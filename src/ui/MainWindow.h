@@ -2,10 +2,12 @@
 
 #include "domain/Models.h"
 #include <QMainWindow>
+#include <QPointer>
 #include <optional>
 
 class QAction;
 class QLabel;
+class QMessageBox;
 class QProgressDialog;
 class QTabWidget;
 class QTimer;
@@ -32,8 +34,11 @@ public:
     // Starts the web view for a tablet when the user chose to have it on at every start.
     void startWebViewIfWanted();
 
+    // After a crash: says that there is a report, and helps to pass it on.
+    void showCrashReport(const QString& reportFile);
+
 private:
-    void showAircraftFileProblems();
+    void showAircraftFileProblems(); // closes the message when there are none any more
     void updateChromeCounts();
     void updateClock();
 
@@ -117,6 +122,7 @@ private:
     QLabel* m_statusCounts = nullptr;
     QLabel* m_statusUtc = nullptr;
     QTimer* m_clockTimer = nullptr;
+    QPointer<QMessageBox> m_fileProblems;
 };
 
 } // namespace apron

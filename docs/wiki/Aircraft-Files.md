@@ -10,12 +10,23 @@ Without a file everything else works. The fuel plan then uses the aircraft's Lit
 
 ## Adding a file
 
-1. **Airline → Add Aircraft File (Performance Tables)...** and choose the `.json` file. It is checked, then copied to the `aircraft-types` folder next to your data file.
-2. That is all. Every aircraft in your fleet with one of the file's ICAO types uses it at once. The *Aircraft File* column of the Fleet Registry shows which one.
+Put the `.json` file in this folder, which the program makes at its first start:
 
-**Airline → Open Aircraft Files Folder** opens the folder, to change or remove a file. Start the program again afterwards.
+```
+Documents\Apron Dispatch\Aircraft Files
+```
 
-A file with a mistake is not used, and the message names the table and the row. If two files cover the same ICAO type, the first by file name is used.
+**Airline → Open Aircraft Files Folder** opens it. Or use **Airline → Add Aircraft File (Performance Tables)...**, which checks the file first and then copies it there.
+
+That is all. Every aircraft in your fleet with one of the file's ICAO types uses it at once. The *Aircraft File* column of the Fleet Registry shows which one.
+
+Files that you add, change or remove are noticed within about a second while the program runs. The status bar says what was loaded. A signed release whose aircraft file has changed gets an alert.
+
+A file with a mistake is not used, and a message names the table and the row. You can leave the message open while you correct the file: it follows every save, and closes when all files are in order.
+
+Earlier versions kept the files in `%APPDATA%\ApronDispatch\aircraft-types`. That folder still works. If two files cover the same ICAO type, the one in Documents is used, and within a folder the first by file name.
+
+With `--data-file` only the `aircraft-types` folder next to that data file is read.
 
 Aircraft files are not part of the backups. Keep your own copy.
 
@@ -46,7 +57,7 @@ What you enter for an aircraft (weights, fuel, reserve) always goes before the f
 
 ## Making a file
 
-Copy `aircraft-types/example-light-jet.json`, which comes with the program, and replace the numbers. All of its numbers are invented. It is a text file in JSON format; rows can be pasted from a spreadsheet.
+Copy `aircraft-types\example-light-jet.json` from the program's folder (with the setup file that is `%LOCALAPPDATA%\Programs\Apron Dispatch`), and replace the numbers. All of its numbers are invented. It is a text file in JSON format; rows can be pasted from a spreadsheet.
 
 > Only share numbers that you are allowed to share. The tables in a manufacturer's manual usually belong to the manufacturer. For flight simulation only.
 

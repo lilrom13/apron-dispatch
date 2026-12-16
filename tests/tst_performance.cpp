@@ -165,14 +165,38 @@ private slots:
         QVERIFY(put("b.json", exampleJson()));
         QVERIFY(put("c.json", "{ not json"));
         QVERIFY(put("readme.txt", "nothing"));
-        const AircraftTypes loaded = loadAircraftTypes(dir.path());
+        const AircraftTypes loaded = loadAircraftTypes({dir.path()});
         QCOMPARE(loaded.types.size(), 2);
         QCOMPARE(loaded.problems.size(), 2);
         QVERIFY(loaded.problems[0].contains("a.json already covers"));
         QVERIFY(loaded.problems[1].startsWith("c.json"));
         const Aircraft ac = exampleAircraft();
         QCOMPARE(findPerformanceTables(loaded.types, &ac)->fileName, QString("a.json"));
-        QVERIFY(loadAircraftTypes(dir.filePath("none")).types.isEmpty());
+        QVERIFY(loadAircraftTypes({dir.filePath("none")}).types.isEmpty());
+    }
+
+    void firstFolderGoesBeforeTheSecond() {
+        QTemporaryDir dir;
+        const auto put = [&](const QString& name, const QByteArray& json) {
+            QDir().mkpath(QFileInfo(dir.filePath(name)).path());
+            QFile f(dir.filePath(name));
+            return f.open(QIODevice::WriteOnly) && f.write(json) == json.size();
+        };
+        const QStringList folders{dir.filePath("documents"), dir.filePath("data")};
+        QVERIFY(put("documents/z.json", exampleJson()));
+        QVERIFY(put("data/a.json", exampleJson())); // the same file under another name: nothing to report
+        AircraftTypes loaded = loadAircraftTypes(folders);
+        QCOMPARE(loaded.types.size(), 1);
+        QCOMPARE(loaded.types.first().fileName, QString("z.json"));
+        QVERIFY(loaded.problems.isEmpty());
+
+        QVERIFY(put("data/a.json", exampleJson() + "\n")); // another version
+        loaded = loadAircraftTypes(folders);
+        QCOMPARE(loaded.problems.size(), 1);
+        QVERIFY2(loaded.problems.first().startsWith("a.json in "), qPrintable(loaded.problems.first()));
+        QVERIFY(loaded.problems.first().contains("which z.json already covers"));
+        const Aircraft ac = exampleAircraft();
+        QCOMPARE(findPerformanceTables(loaded.types, &ac)->fileName, QString("z.json"));
     }
 
     void aircraftMatchByTypeThenModel() {

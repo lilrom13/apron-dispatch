@@ -55,6 +55,7 @@ Pure functions over plain structs; no I/O, no widgets, fully unit-tested.
 | `OsmTileProvider` | OpenStreetMap tiles with disk cache. |
 | `LocalHttpServer` | Small HTTP server for the web view: GET and HEAD only, local network only, and only under an address or a local name, so that no website can read it through a visitor's browser. |
 | `LogFile` | The log for problem reports: Qt messages and the texts of the status bar. |
+| `CrashReport` | Writes a report when the program crashes, and completes it with the log at the next start. |
 | `AirportsApiClient` | AirportsAPI search and lookup. |
 | `TrackFile` | The flown track of one mission, in a file of its own. |
 | `PassengerList` | Passenger lists from CSV files, and the people of earlier missions. |

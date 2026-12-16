@@ -6,11 +6,12 @@
     Uses the MSYS2 MinGW-w64 toolchain with Qt 6 (the configuration the project is developed with).
     Install the prerequisites once from an MSYS2 shell:
         pacman -S --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-qt6-base mingw-w64-x86_64-openjpeg2
+    Packaging also needs mingw-w64-x86_64-nsis, for the setup file.
 
 .EXAMPLE
     .\scripts\build.ps1                       # Release build + unit tests
 .EXAMPLE
-    .\scripts\build.ps1 -Package              # ... and dist\ApronDispatch-<version>-win64.zip
+    .\scripts\build.ps1 -Package              # ... and dist\ApronDispatch-<version>-win64.zip and -setup.exe
 .EXAMPLE
     .\scripts\build.ps1 -Config Debug -SkipTests -BuildDir build-debug
 #>
@@ -48,6 +49,9 @@ function Invoke-Step {
 if (-not (Test-Path (Join-Path $mingw 'g++.exe'))) {
     throw "MinGW-w64 toolchain not found in '$mingw'. Install MSYS2 (https://www.msys2.org) and the packages listed in this script's help, or pass -Msys2Root."
 }
+if ($Package -and -not (Test-Path (Join-Path $mingw 'makensis.exe'))) {
+    throw "NSIS not found, it makes the setup file. Install it with: pacman -S mingw-w64-x86_64-nsis"
+}
 $env:PATH = "$mingw;$env:PATH"
 
 $buildPath = if ([System.IO.Path]::IsPathRooted($BuildDir)) { $BuildDir } else { Join-Path $root $BuildDir }
@@ -74,7 +78,15 @@ if ($Package) {
     if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
     New-Item -ItemType Directory -Force $stage | Out-Null
 
+    # The line numbers go into a file of their own, to read crash reports with (scripts\read-crash.ps1).
+    $program = Join-Path $stage 'ApronDispatch.exe'
+    $debug = Join-Path $buildPath 'ApronDispatch.debug'
     Copy-Item (Join-Path $buildPath 'ApronDispatch.exe') $stage
+    Invoke-Step 'Split off the symbols' { objcopy --only-keep-debug $program $debug }
+    Invoke-Step 'Strip the program' { strip --strip-all $program }
+    $symbols = Join-Path $dist "ApronDispatch-$version-symbols.zip"
+    if (Test-Path $symbols) { Remove-Item -Force $symbols }
+    Compress-Archive -Path $debug -DestinationPath $symbols
     Invoke-Step 'windeployqt' {
         windeployqt6 --no-translations --no-system-d3d-compiler --no-opengl-sw --compiler-runtime (Join-Path $stage 'ApronDispatch.exe')
     }
@@ -116,6 +128,7 @@ if ($Package) {
         if (-not $owner) { throw "No MSYS2 package owns $($dll.Name); its licence is unknown" }
         $packages[$owner] = @($packages[$owner]) + $dll.Name | Where-Object { $_ }
     }
+    $packages['mingw-w64-x86_64-nsis'] = @('the setup program itself')
     $list = @(
         'Libraries in this package, from MSYS2 (https://www.msys2.org). The texts are in the folders next to this file.',
         'Source code: https://repo.msys2.org/mingw/sources/ (recipes: https://github.com/msys2/MINGW-packages)', '')
@@ -158,5 +171,23 @@ if ($Package) {
     $zip = Join-Path $dist "$name.zip"
     if (Test-Path $zip) { Remove-Item -Force $zip }
     Compress-Archive -Path $stage -DestinationPath $zip
+
+    # The setup file. Its uninstaller deletes these files one by one, never a whole folder: someone may have chosen a
+    # folder with other things in it.
+    $fileList = Join-Path $buildPath 'setup-files.nsh'
+    $stageLength = (Get-Item $stage).FullName.Length
+    $inside = { param($item) '$INSTDIR' + $item.FullName.Substring($stageLength).Replace('$', '$$') }
+    $files = @(Get-ChildItem $stage -Recurse -File)
+    $folders = @(Get-ChildItem $stage -Recurse -Directory | Sort-Object { $_.FullName.Length } -Descending)
+    @($files | ForEach-Object { "Delete `"$(& $inside $_)`"" }) + @($folders | ForEach-Object { "RMDir `"$(& $inside $_)`"" }) |
+        Set-Content -Encoding UTF8 $fileList
+    $setup = Join-Path $dist "ApronDispatch-$version-setup.exe"
+    if (Test-Path $setup) { Remove-Item -Force $setup }
+    $sizeKb = [int](($files | Measure-Object Length -Sum).Sum / 1KB)
+    Invoke-Step 'Setup file' {
+        makensis -V2 -WX -INPUTCHARSET UTF8 "-DVERSION=$version" "-DFILE_VERSION=$($match.Matches[0].Groups[1].Value).0" "-DSTAGE=$stage" `
+            "-DFILE_LIST=$fileList" "-DOUT=$setup" "-DSIZE_KB=$sizeKb" (Join-Path $root 'resources\setup.nsi')
+    }
     Write-Host "==> Package: $zip" -ForegroundColor Green
+    Write-Host "==> Setup file: $setup" -ForegroundColor Green
 }

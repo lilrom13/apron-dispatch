@@ -12,9 +12,11 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
+#include <QTimer>
 #include <QUuid>
 #include <algorithm>
 
@@ -88,7 +90,8 @@ DispatchController::DispatchController(std::unique_ptr<IDataStore> store, QObjec
         emit runwayDownloadFinished(r);
     });
 
-    m_aircraftFiles = loadAircraftTypes(aircraftFilesFolder());
+    m_aircraftFolders = {QFileInfo(m_store->storageLocation()).absolutePath() + "/aircraft-types"};
+    m_aircraftFiles = loadAircraftTypes(m_aircraftFolders);
     syncModels();
     m_trackedMissionId = chooseDefaultTrackedMissionId();
     m_flightMilestones.missionId = m_trackedMissionId;
@@ -220,17 +223,95 @@ const MissionMetrics* DispatchController::metricsFor(const QString& missionId) c
 
 // ---- Aircraft files -----------------------------------------------------------------------------
 
-QString DispatchController::aircraftFilesFolder() const {
-    return QFileInfo(m_store->storageLocation()).absolutePath() + "/aircraft-types";
-}
-
 const PerformanceTables* DispatchController::performanceTablesFor(const Aircraft* aircraft) const {
     return findPerformanceTables(m_aircraftFiles.types, aircraft);
 }
 
 void DispatchController::reloadAircraftFiles() {
-    m_aircraftFiles = loadAircraftTypes(aircraftFilesFolder());
+    m_aircraftFiles = loadAircraftTypes(m_aircraftFolders);
+    watchAircraftFolders();
     syncModels();
+}
+
+void DispatchController::watchAircraftFiles(const QString& documentsFolder) {
+    if (!m_aircraftWatcher) {
+        m_aircraftWatcher = new QFileSystemWatcher(this);
+        m_aircraftReload = new QTimer(this);
+        m_aircraftReload->setSingleShot(true);
+        m_aircraftReload->setInterval(700);
+        const auto later = [this]() { m_aircraftReload->start(); };
+        connect(m_aircraftWatcher, &QFileSystemWatcher::directoryChanged, this, later);
+        connect(m_aircraftWatcher, &QFileSystemWatcher::fileChanged, this, later);
+        connect(m_aircraftReload, &QTimer::timeout, this, &DispatchController::onAircraftFolderChanged);
+    }
+    if (!documentsFolder.isEmpty() && !m_aircraftFolders.contains(documentsFolder)) {
+        if (QDir().mkpath(documentsFolder)) {
+            m_aircraftFolders.prepend(documentsFolder);
+        } else {
+            emit statusMessage("COULD NOT CREATE " + QDir::toNativeSeparators(documentsFolder) + ", AIRCRAFT FILES STAY IN " +
+                               QDir::toNativeSeparators(aircraftFilesFolder()));
+        }
+    }
+    reloadAircraftFiles();
+}
+
+// Again after every reading: a file that was replaced, or a folder made since, is not watched yet.
+void DispatchController::watchAircraftFolders() {
+    if (!m_aircraftWatcher) return;
+    QStringList paths;
+    for (const QString& folder : std::as_const(m_aircraftFolders)) {
+        const QDir dir(folder);
+        if (!dir.exists()) continue;
+        paths << folder;
+        for (const QFileInfo& f : dir.entryInfoList({"*.json"}, QDir::Files)) paths << f.filePath();
+    }
+    const QStringList watched = m_aircraftWatcher->files() + m_aircraftWatcher->directories();
+    paths.removeIf([&](const QString& p) { return watched.contains(p); });
+    if (!paths.isEmpty()) m_aircraftWatcher->addPaths(paths);
+}
+
+void DispatchController::onAircraftFolderChanged() {
+    const AircraftTypes before = m_aircraftFiles;
+    AircraftTypes now = loadAircraftTypes(m_aircraftFolders);
+    watchAircraftFolders();
+    const auto namesMissingIn = [](const AircraftTypes& from, const AircraftTypes& in) {
+        QStringList names;
+        for (const PerformanceTables& t : from.types) {
+            if (std::none_of(in.types.begin(), in.types.end(), [&](const auto& o) { return o.checksum == t.checksum; })) names << t.name.toUpper();
+        }
+        return names;
+    };
+    const QStringList added = namesMissingIn(now, before);
+    const QStringList removed = namesMissingIn(before, now);
+    const bool sameOrder = std::equal(now.types.begin(), now.types.end(), before.types.begin(), before.types.end(),
+                                      [](const auto& a, const auto& b) { return a.checksum == b.checksum && a.fileName == b.fileName; });
+    if (sameOrder && now.problems == before.problems) return; // for example our own copy of an added file
+
+    m_aircraftFiles = std::move(now);
+    syncModels();
+    if (!m_aircraftFiles.problems.isEmpty() && m_aircraftFiles.problems != before.problems) {
+        emit statusMessage("AIRCRAFT FILE NOT USED: " + m_aircraftFiles.problems.first());
+    } else if (!added.isEmpty()) {
+        emit statusMessage("AIRCRAFT FILE LOADED: " + added.join(", "));
+    } else if (!removed.isEmpty()) {
+        emit statusMessage("AIRCRAFT FILE REMOVED: " + removed.join(", "));
+    } else if (m_aircraftFiles.problems.isEmpty()) {
+        emit statusMessage("ALL AIRCRAFT FILES ARE IN ORDER.");
+    }
+    emit aircraftFilesChanged();
+}
+
+QString DispatchController::prepareAircraftFilesFolder() {
+    if (QDir().mkpath(aircraftFilesFolder())) watchAircraftFolders();
+    return aircraftFilesFolder();
+}
+
+QString DispatchController::aircraftFileTarget(const QString& filePath) const {
+    const QString name = "/" + QFileInfo(filePath).completeBaseName() + ".json";
+    for (const QString& folder : m_aircraftFolders) {
+        if (QFileInfo::exists(folder + name)) return folder + name;
+    }
+    return aircraftFilesFolder() + name;
 }
 
 std::optional<PerformanceTables> DispatchController::importAircraftFile(const QString& filePath, QString* errorOut) {
@@ -245,10 +326,10 @@ std::optional<PerformanceTables> DispatchController::importAircraftFile(const QS
     auto type = readAircraftType(json, errorOut);
     if (!type) return std::nullopt;
 
-    const QString folder = aircraftFilesFolder();
-    if (!QDir().mkpath(folder)) return fail("Could not create the folder " + QDir::toNativeSeparators(folder));
-    type->fileName = QFileInfo(filePath).completeBaseName() + ".json";
-    QSaveFile out(folder + "/" + type->fileName);
+    const QFileInfo target(aircraftFileTarget(filePath));
+    if (!QDir().mkpath(target.path())) return fail("Could not create the folder " + QDir::toNativeSeparators(target.path()));
+    type->fileName = target.fileName();
+    QSaveFile out(target.filePath());
     if (!out.open(QIODevice::WriteOnly) || out.write(json) != json.size() || !out.commit()) return fail(out.errorString());
     reloadAircraftFiles();
     emit statusMessage("AIRCRAFT FILE ADDED: " + type->name.toUpper());

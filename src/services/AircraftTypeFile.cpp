@@ -11,6 +11,7 @@
 #include <cmath>
 #include <functional>
 #include <type_traits>
+#include <algorithm>
 
 namespace apron {
 
@@ -461,30 +462,40 @@ std::optional<PerformanceTables> readAircraftType(const QByteArray& json, QStrin
     }
 }
 
-AircraftTypes loadAircraftTypes(const QString& folder) {
+AircraftTypes loadAircraftTypes(const QStringList& folders) {
     AircraftTypes out;
-    const QDir dir(folder);
-    for (const QString& name : dir.entryList({"*.json"}, QDir::Files, QDir::Name | QDir::IgnoreCase)) {
-        QFile f(dir.filePath(name));
-        if (!f.open(QIODevice::ReadOnly)) {
-            out.problems << QString("%1: %2").arg(name, f.errorString());
-            continue;
-        }
-        QString error;
-        auto type = readAircraftType(f.read(kMaxFileBytes + 1), &error);
-        if (!type) {
-            out.problems << QString("%1: %2").arg(name, error);
-            continue;
-        }
-        type->fileName = name;
-        for (const PerformanceTables& other : out.types) {
-            for (const QString& icao : type->icaoTypes) {
-                if (other.icaoTypes.contains(icao, Qt::CaseInsensitive)) {
-                    out.problems << QString("%1: not used for %2, which %3 already covers.").arg(name, icao, other.fileName);
+    QStringList labels; // of out.types, for the messages
+    for (const QString& folder : folders) {
+        const QDir dir(folder);
+        const qsizetype fromEarlierFolders = out.types.size();
+        for (const QString& name : dir.entryList({"*.json"}, QDir::Files, QDir::Name | QDir::IgnoreCase)) {
+            const QString label = folder == folders.first() ? name : QString("%1 in %2").arg(name, QDir::toNativeSeparators(folder));
+            QFile f(dir.filePath(name));
+            if (!f.open(QIODevice::ReadOnly)) {
+                out.problems << QString("%1: %2").arg(label, f.errorString());
+                continue;
+            }
+            QString error;
+            auto type = readAircraftType(f.read(kMaxFileBytes + 1), &error);
+            if (!type) {
+                out.problems << QString("%1: %2").arg(label, error);
+                continue;
+            }
+            type->fileName = name;
+            if (std::any_of(out.types.cbegin(), out.types.cbegin() + fromEarlierFolders,
+                            [&](const PerformanceTables& other) { return other.checksum == type->checksum; })) {
+                continue;
+            }
+            for (qsizetype i = 0; i < out.types.size(); ++i) {
+                for (const QString& icao : type->icaoTypes) {
+                    if (out.types[i].icaoTypes.contains(icao, Qt::CaseInsensitive)) {
+                        out.problems << QString("%1: not used for %2, which %3 already covers.").arg(label, icao, labels[i]);
+                    }
                 }
             }
+            out.types << *type;
+            labels << label;
         }
-        out.types << *type;
     }
     return out;
 }

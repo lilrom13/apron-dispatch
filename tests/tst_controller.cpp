@@ -575,6 +575,81 @@ private slots:
         QVERIFY(again.aircraftFiles().problems.isEmpty());
     }
 
+    void aircraftFilesAreReadWhileTheProgramRuns() {
+        QFile in(QStringLiteral(APRON_SOURCE_DIR) + "/aircraft-types/example-light-jet.json");
+        QVERIFY(in.open(QIODevice::ReadOnly));
+        const QByteArray example = in.readAll();
+        const auto put = [](const QString& path, const QByteArray& json) {
+            QFile f(path);
+            return f.open(QIODevice::WriteOnly) && f.write(json) == json.size();
+        };
+        Aircraft jet = m_ctl->data().aircraft.first();
+        jet.icaoType = "EXLJ";
+        QVERIFY(m_ctl->saveAircraft(jet));
+        const auto tables = [&] { return m_ctl->performanceTablesFor(m_ctl->findAircraft(jet.id)); };
+        const QString ownFolder = m_ctl->aircraftFilesFolder();
+        const QString documents = m_dir->filePath("Documents/Apron Dispatch/Aircraft Files");
+        QVERIFY(!QFile::exists(documents));
+        m_ctl->watchAircraftFiles(documents);
+        QVERIFY(QFile::exists(documents)); // so that it can be found
+        QCOMPARE(m_ctl->aircraftFilesFolder(), documents);
+        QVERIFY(!tables());
+
+        QSignalSpy changed(m_ctl.get(), &DispatchController::aircraftFilesChanged);
+        QSignalSpy status(m_ctl.get(), &DispatchController::statusMessage);
+        const QString file = documents + "/jet.json";
+        QVERIFY(put(file, example));
+        QTRY_COMPARE(changed.count(), 1);
+        QVERIFY(tables());
+        QCOMPARE(status.last().first().toString(), QString("AIRCRAFT FILE LOADED: EXAMPLE LIGHT JET"));
+
+        QVERIFY(put(file, QByteArray(example).replace("\"mtowLbs\": 12500", "\"mtowLbs\": 12400"))); // edited
+        QTRY_COMPARE(changed.count(), 2);
+        QCOMPARE(tables()->weights.mtowLbs, 12400);
+
+        QVERIFY(put(file, example.left(example.size() / 2))); // a mistake, or half of a slow copy
+        QTRY_COMPARE(changed.count(), 3);
+        QVERIFY(!tables());
+        QCOMPARE(m_ctl->aircraftFiles().problems.size(), 1);
+        QVERIFY(status.last().first().toString().startsWith("AIRCRAFT FILE NOT USED: jet.json"));
+        QVERIFY(put(file, example));
+        QTRY_COMPARE(changed.count(), 4);
+        QVERIFY(tables());
+        QVERIFY(m_ctl->aircraftFiles().problems.isEmpty());
+
+        QVERIFY(QFile::remove(file));
+        QTRY_COMPARE(changed.count(), 5);
+        QVERIFY(!tables());
+        QCOMPARE(status.last().first().toString(), QString("AIRCRAFT FILE REMOVED: EXAMPLE LIGHT JET"));
+
+        // The folder next to the data file still counts, also when it is made later.
+        QVERIFY(QDir().mkpath(ownFolder));
+        QVERIFY(put(ownFolder + "/example-light-jet.json", example));
+        m_ctl->reloadAircraftFiles();
+        QVERIFY(tables());
+        QCOMPARE(m_ctl->aircraftFileTarget("C:/x/example-light-jet.json"), ownFolder + "/example-light-jet.json");
+        QCOMPARE(m_ctl->aircraftFileTarget("C:/x/other.json"), documents + "/other.json");
+
+        // A file added from the menu is loaded at once, and not a second time when the folder reports it.
+        QVERIFY(QFile::remove(ownFolder + "/example-light-jet.json"));
+        QTRY_COMPARE(changed.count(), 6);
+        QVERIFY(m_ctl->importAircraftFile(in.fileName()));
+        QVERIFY(QFile::exists(documents + "/example-light-jet.json"));
+        QVERIFY(tables());
+        QTest::qWait(1200);
+        QCOMPARE(changed.count(), 6);
+    }
+
+    void aircraftFolderThatCannotBeMadeIsLeftOut() {
+        const QString own = m_ctl->aircraftFilesFolder();
+        QFile blocker(m_dir->filePath("blocked"));
+        QVERIFY(blocker.open(QIODevice::WriteOnly));
+        QSignalSpy status(m_ctl.get(), &DispatchController::statusMessage);
+        m_ctl->watchAircraftFiles(m_dir->filePath("blocked/Aircraft Files"));
+        QCOMPARE(m_ctl->aircraftFilesFolder(), own);
+        QVERIFY(status.first().first().toString().startsWith("COULD NOT CREATE "));
+    }
+
     void simBriefPlanStartsAMission() {
         Aircraft ac = m_ctl->data().aircraft.first();
         ac.id.clear();

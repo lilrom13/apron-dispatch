@@ -2,11 +2,23 @@
 
 ## Install
 
-1. Download `ApronDispatch-<version>-win64.zip` from the repository's **Releases** page.
-2. Unzip it to any folder, for example `C:\Games\ApronDispatch`.
-3. Run `ApronDispatch.exe`.
+Download one of the two files from the repository's **Releases** page. They hold the same program, for Windows 10 and 11 (64-bit).
 
-Nothing is installed system-wide. To remove the app, delete the folder (and the data folder below if you want your data gone too).
+**Setup file**, `ApronDispatch-<version>-setup.exe`
+
+1. Run it. No administrator is needed: it installs for you only, in `%LOCALAPPDATA%\Programs\Apron Dispatch` unless you choose another folder.
+2. Start *Apron Dispatch* from the Start menu.
+
+A later version is installed the same way, over the old one. Close the program first. To remove it, use **Settings → Apps** in Windows.
+
+**Zip file**, `ApronDispatch-<version>-win64.zip`
+
+1. Unzip it to any folder, for example `C:\Games\ApronDispatch`.
+2. Run `ApronDispatch.exe`. To remove the program, delete the folder.
+
+Both keep your data in the same place (see below), so you can change from one to the other. Updating or removing the program never deletes it.
+
+**"Windows protected your PC"** appears because the program is not signed. Choose *More info*, then *Run anyway*. Download it from the Releases page only.
 
 To build it yourself, see [Building](Building.md).
 
@@ -50,7 +62,7 @@ Everything the app can do is in the menus. The toolbar only has the two ways to 
 | Airline | Airline profile and crew, add an aircraft, import a Little Navmap performance file. |
 | Live Flight | Connect to X-Plane, reload its weather, record the post-flight, iPad view, X-Plane settings. |
 | View | Go to a tab, text size (remembered). |
-| Help | Open the folder with the log file, for problem reports. About. |
+| Help | Open the folder with the [log and the crash reports](Data-and-Backups.md#log-and-crash-reports), for problem reports. About. |
 
 - **Missions**: right-click one for its commands, or use the buttons and **More**.
 - **Maintenance** shows in its tab title how many inspections are due.

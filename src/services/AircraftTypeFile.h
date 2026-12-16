@@ -19,7 +19,8 @@ struct AircraftTypes {
     QStringList problems; // files that are not used, and why
 };
 
-// Every *.json file of a folder, in order of file name. When two files cover the same ICAO type, the first is used.
-AircraftTypes loadAircraftTypes(const QString& folder);
+// Every *.json file of the folders, in the order of the folders and then of the file names. When two files cover the
+// same ICAO type, the first is used. A copy of the same file in a later folder is skipped without a word.
+AircraftTypes loadAircraftTypes(const QStringList& folders);
 
 } // namespace apron

@@ -1,4 +1,5 @@
 #include "services/LogFile.h"
+#include "services/CrashReport.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -34,6 +35,7 @@ void onQtMessage(QtMsgType type, const QMessageLogContext& context, const QStrin
                         : type == QtCriticalMsg ? "ERROR" : "FATAL";
     write(level, text);
     if (g_previousHandler) g_previousHandler(type, context, text);
+    if (type == QtFatalMsg) endWithCrashReport(text); // Qt would end the program now
 }
 
 [[noreturn]] void onTerminate() {
@@ -47,8 +49,7 @@ void onQtMessage(QtMsgType type, const QMessageLogContext& context, const QStrin
         }
     }
     write("FATAL", "The program stopped: " + what);
-    if (g_previousTerminate) g_previousTerminate();
-    std::abort();
+    endWithCrashReport(what);
 }
 
 } // namespace

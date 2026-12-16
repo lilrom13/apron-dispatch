@@ -32,7 +32,22 @@ If the data file cannot be read, it is renamed to `apron-dispatch-data.corrupt-<
 
 ## Aircraft files
 
-The `aircraft-types` folder next to the data file holds the [aircraft files](Aircraft-Files.md) you added. They are **not** in the backups: keep your own copy.
+The [aircraft files](Aircraft-Files.md) you added are in `Documents\Apron Dispatch\Aircraft Files`, and in the `aircraft-types` folder next to the data file if you added them with an earlier version. They are **not** in the backups: keep your own copy.
+
+## Log and crash reports
+
+The `logs` folder next to the data file holds what you need for a problem report. **Help → Open Log Folder** opens it.
+
+| File | What |
+|---|---|
+| `apron-dispatch.log` | What the program did, line by line, with every error it noticed. Above 1 MB a new one begins and the old one becomes `apron-dispatch.log.old`. |
+| `crash-<date>-<time>.txt` | Written when the program crashes (Windows): the reason, the calls that led there, and the last lines of the log. The newest 10 are kept. |
+
+After a crash the next start shows a message. **Copy Report** puts the report on the clipboard, to paste it into a bug report on GitHub; **Show Details** lets you read it first. Nothing is ever sent by itself.
+
+The report leaves out the name of your Windows user folder. It can still hold names of missions, airports and files.
+
+A program that hangs, or that Windows closes from outside, leaves no crash report. The log then shows what it did last.
 
 ## Runway cache
 

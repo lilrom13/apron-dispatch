@@ -1,5 +1,6 @@
 #include "app/DispatchController.h"
 #include "domain/AppInfo.h"
+#include "services/CrashReport.h"
 #include "services/JsonDataStore.h"
 #include "services/LogFile.h"
 #include "ui/MainWindow.h"
@@ -122,6 +123,9 @@ int main(int argc, char* argv[]) {
         "data-file", "Use this JSON data file instead of the one in the user's app data folder.", "path");
     const QCommandLineOption screenshotOpt(
         "screenshots", "Render every tab to PNG files in <dir>, then exit (documentation / smoke test).", "dir");
+    QCommandLineOption crashOpt("crash-test", "Crash on purpose, to test the crash report.", "memory|stack|exception|fatal");
+    crashOpt.setFlags(QCommandLineOption::HiddenFromHelp);
+    parser.addOption(crashOpt);
     parser.addOption(dataFileOpt);
     parser.addOption(screenshotOpt);
     parser.process(app);
@@ -136,12 +140,21 @@ int main(int argc, char* argv[]) {
         QDir().mkpath(QFileInfo(dataPath).absolutePath());
     }
 
-    apron::startLogFile(QFileInfo(dataPath).absolutePath() + "/logs/apron-dispatch.log");
-    apron::logLine(QString("START %1 %2, Qt %3, %4").arg(apron::kAppName, app.applicationVersion(), qVersion(), QSysInfo::prettyProductName()));
+    const QString logFolder = QFileInfo(dataPath).absolutePath() + "/logs";
+    const QString about = QString("%1 %2, Qt %3, %4").arg(apron::kAppName, app.applicationVersion(), qVersion(), QSysInfo::prettyProductName());
+    const QString crashReport = apron::takeCrashReport(logFolder, logFolder + "/apron-dispatch.log");
+    apron::installCrashHandler(logFolder, about);
+    apron::startLogFile(logFolder + "/apron-dispatch.log");
+    apron::logLine("START " + about);
+    if (!crashReport.isEmpty()) apron::logLine("THE LAST RUN CRASHED, SEE " + QFileInfo(crashReport).fileName());
 
     auto store = std::make_unique<apron::JsonDataStore>(dataPath);
     apron::DispatchController controller(std::move(store));
     QObject::connect(&controller, &apron::DispatchController::statusMessage, &app, [](const QString& text) { apron::logLine(text); });
+    // Performance files where people find them. With a data file of its own, only the folder next to that file counts.
+    const QString documents = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    const bool ownData = parser.isSet(dataFileOpt) || documents.isEmpty();
+    controller.watchAircraftFiles(ownData ? QString{} : documents + "/" + apron::kAppName + "/Aircraft Files");
     apron::MainWindow window(&controller);
     window.show();
 
@@ -152,6 +165,10 @@ int main(int argc, char* argv[]) {
             controller.enableAutomaticRunways();
             window.startWebViewIfWanted();
         });
+        if (!crashReport.isEmpty()) QTimer::singleShot(0, &window, [&window, crashReport]() { window.showCrashReport(crashReport); });
+        if (const QString kind = parser.value(crashOpt); !kind.isEmpty()) {
+            QTimer::singleShot(500, &window, [kind]() { apron::crashForTest(kind); });
+        }
     } else {
         QDir().mkpath(shotDir);
         QTimer::singleShot(1200, &window, [&window, shotDir]() {

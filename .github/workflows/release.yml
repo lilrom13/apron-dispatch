@@ -28,6 +28,7 @@ jobs:
             mingw-w64-x86_64-ninja
             mingw-w64-x86_64-qt6-base
             mingw-w64-x86_64-openjpeg2
+            mingw-w64-x86_64-nsis
 
       - name: Check tag against project version
         id: version
@@ -45,14 +46,20 @@ jobs:
         shell: pwsh
         run: ./scripts/build.ps1 -Msys2Root "${{ steps.msys2.outputs.msys2-location }}" -Package -VersionSuffix "${{ steps.version.outputs.suffix }}"
 
+      - name: Install, start, update and remove the setup file
+        shell: pwsh
+        run: ./scripts/test-setup.ps1 (Get-ChildItem dist/*-setup.exe).FullName
+
       - name: Publish GitHub release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = '${{ github.ref_name }}'
-          $zip = (Get-ChildItem dist/*.zip).FullName
-          $args = @($tag, $zip, '--title', "Apron Dispatch $tag", '--verify-tag')
+          $setup = (Get-ChildItem dist/*-setup.exe).FullName
+          $zip = (Get-ChildItem dist/*-win64.zip).FullName
+          $symbols = (Get-ChildItem dist/*-symbols.zip).FullName
+          $args = @($tag, $setup, $zip, $symbols, '--title', "Apron Dispatch $tag", '--verify-tag')
           $notes = "docs/release-notes/$tag.md"
           if (Test-Path $notes) {
             $repo = '${{ github.server_url }}/${{ github.repository }}'

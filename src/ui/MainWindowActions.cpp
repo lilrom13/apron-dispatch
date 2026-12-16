@@ -17,6 +17,7 @@
 #include "domain/AppInfo.h"
 
 #include <QApplication>
+#include <QClipboard>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
@@ -27,6 +28,7 @@
 #include <QFileInfo>
 #include <QMessageBox>
 #include <QProgressDialog>
+#include <QPushButton>
 #include <QStandardPaths>
 #include <QTabWidget>
 #include <QUrl>
@@ -351,7 +353,7 @@ void MainWindow::onImportAircraftFile() {
                                                       "Aircraft File (*.json);;All Files (*)");
     if (path.isEmpty()) return;
 
-    const QString target = m_controller->aircraftFilesFolder() + "/" + QFileInfo(path).completeBaseName() + ".json";
+    const QString target = m_controller->aircraftFileTarget(path);
     if (QFileInfo::exists(target) && QFileInfo(target) != QFileInfo(path) &&
         QMessageBox::question(this, "Add Aircraft File",
                               QString("There is already an aircraft file named %1. Replace it?")
@@ -380,17 +382,27 @@ void MainWindow::onImportAircraftFile() {
 }
 
 void MainWindow::onOpenAircraftFilesFolder() {
-    const QString folder = m_controller->aircraftFilesFolder();
-    QDir().mkpath(folder);
-    QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
+    QDesktopServices::openUrl(QUrl::fromLocalFile(m_controller->prepareAircraftFilesFolder()));
 }
 
 void MainWindow::showAircraftFileProblems() {
     const QStringList& problems = m_controller->aircraftFiles().problems;
-    if (problems.isEmpty()) return;
-    QMessageBox::warning(this, "Aircraft Files",
-                         "Some aircraft files are not used:\n\n" + problems.join("\n") +
-                             "\n\nCorrect them in Airline > Open Aircraft Files Folder, then start the program again.");
+    if (problems.isEmpty()) {
+        if (m_fileProblems) m_fileProblems->close();
+        return;
+    }
+    // Not modal: it stays open next to the editor and follows the file. Over an open dialog it belongs to that one,
+    // otherwise it could not be closed.
+    if (!m_fileProblems) {
+        QWidget* dialog = QApplication::activeModalWidget();
+        m_fileProblems = new QMessageBox(QMessageBox::Warning, "Aircraft Files", {}, QMessageBox::Ok, dialog ? dialog : this);
+        m_fileProblems->setAttribute(Qt::WA_DeleteOnClose);
+        m_fileProblems->setModal(false);
+        m_fileProblems->setTextFormat(Qt::PlainText);
+    }
+    m_fileProblems->setText("Some aircraft files are not used:\n\n" + problems.join("\n") +
+                            "\n\nCorrect them in Airline > Open Aircraft Files Folder. They are read again as soon as you save.");
+    m_fileProblems->show();
 }
 
 void MainWindow::onEditAircraft(const QString& aircraftId) {
@@ -471,6 +483,32 @@ void MainWindow::startWebViewIfWanted() {
     if (!m_controller->data().settings.webServerAutoStart) return;
     QString error;
     if (!m_webServer->start(&error)) setStatusMsg("WEB VIEW NOT STARTED: " + error);
+}
+
+void MainWindow::showCrashReport(const QString& reportFile) {
+    auto* box = new QMessageBox(QMessageBox::Warning, "Crash Report",
+                                QString("%1 stopped unexpectedly the last time. Your saved data is not affected.\n\n"
+                                        "A report was written on this PC. It was not sent to anyone. To have the problem "
+                                        "corrected, copy it into a bug report on the page where you downloaded the program, "
+                                        "and say what you were doing.").arg(kAppName),
+                                QMessageBox::Close, this);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setModal(false); // the program can be used meanwhile
+    QPushButton* copy = box->addButton("Copy Report", QMessageBox::ActionRole);
+    QPushButton* folder = box->addButton("Open Folder", QMessageBox::ActionRole);
+    copy->disconnect(); // these two leave the message open
+    folder->disconnect();
+    QFile file(reportFile);
+    const QString text = file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString{};
+    box->setDetailedText(text); // to read it before passing it on
+    connect(copy, &QPushButton::clicked, this, [this, text]() {
+        QApplication::clipboard()->setText(text);
+        setStatusMsg("CRASH REPORT COPIED.");
+    });
+    connect(folder, &QPushButton::clicked, this, [reportFile]() {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(reportFile).absolutePath()));
+    });
+    box->show();
 }
 
 void MainWindow::onAbout() {

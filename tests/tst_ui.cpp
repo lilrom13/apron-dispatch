@@ -20,13 +20,16 @@
 #include "printing/BriefingDocument.h"
 
 #include <QApplication>
+#include <QAbstractButton>
 #include <QBuffer>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
 #include <QLabel>
+#include <QMessageBox>
 #include <QCheckBox>
 #include <QSpinBox>
 #include <QTabWidget>
@@ -78,6 +81,49 @@ private slots:
     void cleanup() {
         m_ctl.reset();
         m_dir.reset();
+    }
+
+    void crashReportCanBeCopied() {
+        const QString file = m_dir->filePath("crash-20261216-120000.txt");
+        QFile f(file);
+        QVERIFY(f.open(QIODevice::WriteOnly) && f.write("CRASH REPORT\nReason: test") > 0);
+        f.close();
+        MainWindow window(m_ctl.get());
+        window.show();
+        window.showCrashReport(file);
+        auto* box = window.findChild<QMessageBox*>();
+        QVERIFY(box && !box->isModal());
+        for (QAbstractButton* b : box->buttons()) {
+            if (b->text() == "Copy Report") b->click();
+        }
+        QCOMPARE(QApplication::clipboard()->text(), QString("CRASH REPORT\nReason: test"));
+        QVERIFY(box->isVisible()); // still there for the other buttons
+    }
+
+    void messageAboutAircraftFilesFollowsTheFile() {
+        const QString folder = m_dir->filePath("Aircraft Files");
+        m_ctl->watchAircraftFiles(folder);
+        MainWindow window(m_ctl.get());
+        window.show();
+        const auto box = [&]() -> QMessageBox* {
+            for (QMessageBox* b : window.findChildren<QMessageBox*>()) {
+                if (b->isVisible() && b->windowTitle() == "Aircraft Files") return b;
+            }
+            return nullptr;
+        };
+        QVERIFY(!box());
+        const auto put = [&](const QByteArray& json) {
+            QFile f(folder + "/mine.json");
+            return f.open(QIODevice::WriteOnly) && f.write(json) == json.size();
+        };
+        QVERIFY(put("{ not json"));
+        QTRY_VERIFY(box());
+        QVERIFY(!box()->isModal());
+        QVERIFY(box()->text().contains("mine.json"));
+        QFile in(QStringLiteral(APRON_SOURCE_DIR) + "/aircraft-types/example-light-jet.json");
+        QVERIFY(in.open(QIODevice::ReadOnly));
+        QVERIFY(put(in.readAll()));
+        QTRY_VERIFY(!box());
     }
 
     void mainWindowHasAllTabs() {

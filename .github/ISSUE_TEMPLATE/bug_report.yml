@@ -1,0 +1,33 @@
+name: Something does not work
+description: A crash, an error or a wrong figure
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What were you doing, what did you expect, and what did you see? A screenshot helps.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: In Apron Dispatch under Help > About.
+      placeholder: 0.1.0-beta.2
+    validations:
+      required: true
+  - type: dropdown
+    id: xplane
+    attributes:
+      label: Was X-Plane connected?
+      options: ["No", "Yes, on the same PC", "Yes, on another PC"]
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Crash report or log
+      description: >-
+        After a crash, start Apron Dispatch again and choose Copy Report. Otherwise open Help > Open Log Folder and paste
+        the last lines of apron-dispatch.log. Read it first: it can hold names of folders, airports and missions.
+      render: text

@@ -22,8 +22,12 @@
 #include <QHash>
 #include <QObject>
 #include <QUrl>
+#include <QStringList>
 #include <memory>
 #include <optional>
+
+class QFileSystemWatcher;
+class QTimer;
 
 namespace apron {
 
@@ -152,12 +156,20 @@ public:
     std::optional<Aircraft> markMaintenanceDone(const QString& aircraftId, const QString& itemId,
                                                 QString* errorOut = nullptr);
 
-    // Aircraft files: performance tables by ICAO type, in the folder next to the data file.
-    QString aircraftFilesFolder() const;
+    // Aircraft files: performance tables by ICAO type, in the folder next to the data file and, once
+    // watchAircraftFiles has named one, first of all in a folder that is easier to find.
+    QString aircraftFilesFolder() const { return m_aircraftFolders.first(); }
+    // Reads the files again whenever one is added, changed or removed. Off until called, so tests and tools
+    // look at the folder of their own data file only. Creates documentsFolder; empty = only the one that is there.
+    void watchAircraftFiles(const QString& documentsFolder = {});
+    // Creates the folder if needed, for opening it. Returns its path.
+    QString prepareAircraftFilesFolder();
+    // Where importAircraftFile puts this file: over one of the same name, otherwise in aircraftFilesFolder.
+    QString aircraftFileTarget(const QString& filePath) const;
     const AircraftTypes& aircraftFiles() const { return m_aircraftFiles; }
     const PerformanceTables* performanceTablesFor(const Aircraft* aircraft) const;
     void reloadAircraftFiles();
-    // Checks the file and copies it to the folder, replacing one of the same name.
+    // Checks the file and copies it to aircraftFileTarget.
     std::optional<PerformanceTables> importAircraftFile(const QString& filePath, QString* errorOut = nullptr);
 
     // Post-flight records
@@ -220,6 +232,7 @@ signals:
     void statusMessage(const QString& message);
     // Persisting failed: the change is visible in this session but not on disk.
     void storageError(const QString& message);
+    void aircraftFilesChanged(); // found by watchAircraftFiles, after dataChanged
     void simBriefReady(const SimBriefPlan& plan);
     void simBriefFailed(const QString& error);
     void weatherUpdated(const QString& missionId, const QString& note);
@@ -237,6 +250,8 @@ private:
     void saveTrackOf(const QString& missionId);
     PlanDraft draftFromPlan(const LnmPlanParseResult& plan, const QString& importedFrom);
     void syncModels();
+    void watchAircraftFolders();
+    void onAircraftFolderChanged();
     void rebuildMetricsCache();
     bool checkStore(const StoreResult& res);
     void fillRunwaysFromCache(QList<Airport*> airports) const;
@@ -249,6 +264,9 @@ private:
 
     std::unique_ptr<IDataStore> m_store;
     AircraftTypes m_aircraftFiles;
+    QStringList m_aircraftFolders;                   // the first one counts first
+    QFileSystemWatcher* m_aircraftWatcher = nullptr; // null until watchAircraftFiles
+    QTimer* m_aircraftReload = nullptr;              // waits until a copy into the folder is finished
     ChangeHistory m_history;
     QStringList m_deletedMissions; // their track files go when the program closes: until then the deletion can be undone
     MissionTableModel* m_missionModel = nullptr;

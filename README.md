@@ -48,7 +48,12 @@ More screenshots and a full user guide: **[documentation](docs/wiki/Home.md)**.
 
 ## Download
 
-Get the Windows build from the [Releases](../../releases) page. Unzip it anywhere and run `ApronDispatch.exe`. No installer is needed and nothing is written outside your user profile. Windows may warn about an unknown publisher, because the program is not signed.
+Get the Windows build from the [Releases](../../releases) page. Two files, the same program:
+
+- `ApronDispatch-<version>-setup.exe` installs it for you, with an entry in the Start menu and an uninstaller. No administrator is needed.
+- `ApronDispatch-<version>-win64.zip` runs without installing: unzip it anywhere and start `ApronDispatch.exe`.
+
+Windows may warn about an unknown publisher, because the program is not signed: *More info*, then *Run anyway*.
 
 ## Build from source
 

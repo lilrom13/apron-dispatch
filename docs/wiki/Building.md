@@ -25,7 +25,7 @@ C:\msys64\usr\bin\pacman.exe -S --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-c
 .\scripts\build.ps1 -Config Debug -BuildDir build-debug
 .\scripts\build.ps1 -SkipTests
 .\scripts\build.ps1 -Clean                           # delete the build folder first
-.\scripts\build.ps1 -Package                         # + dist\ApronDispatch-<version>-win64.zip
+.\scripts\build.ps1 -Package                         # + the zip and the setup file in dist\
 .\scripts\build.ps1 -Package -VersionSuffix -beta.2 # version label for pre-releases
 .\scripts\build.ps1 -Msys2Root D:\msys64             # MSYS2 somewhere else (or set MSYS2_ROOT)
 ```
@@ -38,7 +38,10 @@ C:\msys64\usr\bin\pacman.exe -S --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-c
 4. adds the licence of every library from its MSYS2 package to `licenses\`, with a list in `LIBRARIES.txt`; stops when one is missing,
 5. adds the README, changelog, `LICENSE`, `profiles\` and the example in `aircraft-types\`,
 6. **smoke-tests the package**: starts it without MSYS2 on the `PATH`, renders every tab to PNG with `--screenshots` and fails if it does not exit cleanly,
-7. zips the folder.
+7. zips the folder,
+8. makes the setup file from the same folder with NSIS (`pacman -S mingw-w64-x86_64-nsis`) and `resources/setup.nsi`.
+
+`.\scripts\test-setup.ps1 dist\ApronDispatch-<version>-setup.exe` installs that file in a temporary folder, starts it, updates it, removes it and checks what is left.
 
 ### Linux / macOS: `scripts/build.sh`
 
@@ -69,6 +72,7 @@ ctest --test-dir build --output-on-failure
 | `tst_fuzz` | Qt Test | Randomly damaged files and packets for every reader: flight plans, performance files, aircraft files, runways, METAR, TAF, GRIB, simulator packets, the data file. |
 | `tst_controller` | Qt Test | Mission codes, lifecycle rules, dispatcher requirement, release withdrawal on edit, protected fields, post-flight completion, referential integrity, pending LNM airports, runway import, metrics cache, the web view and its access code. |
 | `tst_ui` | Qt Test (offscreen) | Every dialog opens with real data and returns it unchanged; main window builds all tabs; live map drawing. |
+| `tst_crash` | Qt Test | Crashes the real program in four ways and reads the report it leaves (Windows). |
 | `DomainSmokeTests` | console | Earlier end-to-end checks: math, Little Navmap parsers, persistence. |
 
 Run one suite with its own options, for example only the runway tests:
@@ -79,11 +83,21 @@ Run one suite with its own options, for example only the runway tests:
 
 The UI test and the CTest entries set `QT_QPA_PLATFORM=offscreen`, so no window opens.
 
+## Reading a crash report
+
+A report names the calls as addresses. With the symbols of exactly that version, `scripts/read-crash.ps1` adds the functions and lines:
+
+```powershell
+.\scripts\read-crash.ps1 crash-20261216-184015.txt ApronDispatch.debug
+```
+
+`ApronDispatch.debug` is in `ApronDispatch-<version>-symbols.zip`, which every release has next to its other files and `-Package` writes to `dist\`. To try it, start the program with `--crash-test memory` (or `stack`, `exception`, `fatal`) and a `--data-file` of its own.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request:
 
-- **Windows**: MSYS2 MinGW64 + Qt 6, `scripts/build.ps1 -Package`, uploads the zip as a workflow artifact (kept 14 days).
+- **Windows**: MSYS2 MinGW64 + Qt 6, `scripts/build.ps1 -Package` and `scripts/test-setup.ps1`, uploads the zip and the setup file as a workflow artifact (kept 14 days).
 - **Linux**: Qt 6.8 LTS from `install-qt-action`, `scripts/build.sh`.
 - **Memory checks**: the same tests on Linux with `-DAPRON_SANITIZE=ON`, which stops on reads outside the data, use after free and undefined behaviour.
 
@@ -102,7 +116,7 @@ The drawings are in `resources/logo`: `logo.svg` for 48 pixels and more, the sim
    git push origin v0.1.0-beta.2
    ```
 
-`.github/workflows/release.yml` checks the tag against the CMake version, builds and tests, packages, and publishes a GitHub release with the zip. Tags with a suffix (`-beta.2`, `-rc.1`) become pre-releases.
+`.github/workflows/release.yml` checks the tag against the CMake version, builds and tests, packages, and publishes a GitHub release with the setup file, the zip and the symbols for crash reports. Tags with a suffix (`-beta.2`, `-rc.1`) become pre-releases.
 
 ## Documentation
 

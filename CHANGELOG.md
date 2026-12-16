@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-beta.2 (2026-12-16)
+
+- **Crash reports**: when the program crashes it writes a report with the reason, the calls that led there and the last lines of the log. The next start offers to copy it for a bug report. Nothing is sent by itself.
+- **Setup file**: installs the program with a Start menu entry and an uninstaller, without an administrator, and replaces an earlier version. The zip is still there for those who do not want to install anything.
+- **A folder for aircraft files in Documents**: put a file in `Documents\Apron Dispatch\Aircraft Files` and it is used at once. Files that are added, changed or removed are noticed while the program runs, and a message about a mistake follows the file until it is corrected. Files in the earlier folder still work.
+
 ## 0.1.0-beta.1 (2026-12-16)
 
 First public beta.

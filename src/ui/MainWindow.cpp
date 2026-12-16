@@ -179,6 +179,7 @@ void MainWindow::buildStatusBar() {
 void MainWindow::connectController() {
     connect(m_controller, &DispatchController::dataChanged, this, &MainWindow::updateChromeCounts);
     connect(m_controller, &DispatchController::statusMessage, this, &MainWindow::setStatusMsg);
+    connect(m_controller, &DispatchController::aircraftFilesChanged, this, &MainWindow::showAircraftFileProblems);
     connect(m_controller, &DispatchController::storageError, this, [this](const QString& msg) {
         setStatusMsg("STORAGE ERROR: " + msg);
         QMessageBox::critical(this, "Data Not Saved", msg);

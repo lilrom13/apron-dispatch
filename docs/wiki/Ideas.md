@@ -48,11 +48,10 @@ New ideas, not sorted yet.
 
 ## Technical
 
-- **Crash reports** with a stack trace, next to the log file.
 - **SQLite storage** for several users on a shared drive and for years of logbook.
 - **Background work**: read the 4 MB runway file and recalculate large mission boards off the screen thread.
 - **Change history**: who changed what and when on each mission.
-- **Installer** with a Start menu shortcut and `.lnmpln` file association; code signing against the SmartScreen warning; macOS and Linux packages.
+- **`.lnmpln` file association** in the setup file; code signing against the SmartScreen warning; macOS and Linux packages.
 - **More tests**: UI tests of the status menu and post-flight flow.
 - **CI**: coverage on Linux, an MSVC build, `clang-tidy` and `clang-format`, several Qt versions.
 - **UCRT64**: MSYS2 has deprecated the MINGW64 toolchain that the Windows build uses.

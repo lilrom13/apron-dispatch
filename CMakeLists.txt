@@ -11,6 +11,11 @@ set(CMAKE_AUTOUIC ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets PrintSupport Network)
 
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    # Line numbers for crash reports, with paths that start at this folder. The program itself stays the same.
+    add_compile_options($<$<CONFIG:Release>:-g1> -ffile-prefix-map=${CMAKE_SOURCE_DIR}/= -ffile-prefix-map=${CMAKE_BINARY_DIR}=build)
+endif()
+
 option(APRON_BUILD_TESTS "Build the unit tests" ON)
 option(APRON_SANITIZE "Stop on memory errors and undefined behaviour (GCC and Clang on Linux or macOS)" OFF)
 if(APRON_SANITIZE)
@@ -78,6 +83,8 @@ add_library(apron_services STATIC
     src/services/AirportsApiClient.cpp
     src/services/LnmPerfParser.h
     src/services/LnmPerfParser.cpp
+    src/services/CrashReport.h
+    src/services/CrashReport.cpp
     src/services/LogFile.h
     src/services/LogFile.cpp
     src/services/TrackFile.h
@@ -270,6 +277,9 @@ if(APRON_BUILD_TESTS)
     apron_add_qtest(tst_fuzz apron_domain apron_services)
     apron_add_qtest(tst_controller apron_app)
     apron_add_qtest(tst_ui apron_ui)
+    apron_add_qtest(tst_crash apron_services)
+    target_compile_definitions(tst_crash PRIVATE APRON_PROGRAM="$<TARGET_FILE:ApronDispatch>")
+    add_dependencies(tst_crash ApronDispatch)
 endif()
 
 # ---------------------------------------------------------------------------
