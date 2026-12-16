@@ -26,7 +26,7 @@ C:\msys64\usr\bin\pacman.exe -S --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-c
 .\scripts\build.ps1 -SkipTests
 .\scripts\build.ps1 -Clean                           # delete the build folder first
 .\scripts\build.ps1 -Package                         # + dist\ApronDispatch-<version>-win64.zip
-.\scripts\build.ps1 -Package -VersionSuffix -alpha.2 # version label for pre-releases
+.\scripts\build.ps1 -Package -VersionSuffix -beta.2 # version label for pre-releases
 .\scripts\build.ps1 -Msys2Root D:\msys64             # MSYS2 somewhere else (or set MSYS2_ROOT)
 ```
 
@@ -93,11 +93,11 @@ The UI test and the CTest entries set `QT_QPA_PLATFORM=offscreen`, so no window 
 3. Tag and push:
 
    ```bash
-   git tag -a v2.5.0-alpha.2 -m "Apron Dispatch 2.5.0 alpha 2"
-   git push origin v2.5.0-alpha.2
+   git tag -a v0.1.0-beta.2 -m "Apron Dispatch 0.1.0 beta 2"
+   git push origin v0.1.0-beta.2
    ```
 
-`.github/workflows/release.yml` checks the tag against the CMake version, builds and tests, packages, and publishes a GitHub release with the zip. Tags with a suffix (`-alpha.2`, `-rc.1`) become pre-releases.
+`.github/workflows/release.yml` checks the tag against the CMake version, builds and tests, packages, and publishes a GitHub release with the zip. Tags with a suffix (`-beta.2`, `-rc.1`) become pre-releases.
 
 ## Documentation
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(ApronDispatch VERSION 2.5.0 LANGUAGES CXX)
+project(ApronDispatch VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -228,8 +228,8 @@ add_executable(ApronDispatch WIN32
     src/main.cpp
     resources/app.qrc
 )
-# A pre-release says so itself, for example 2.5.0-rc.1. The scripts pass the end of the release tag.
-set(APRON_VERSION_SUFFIX "" CACHE STRING "Added to the version number, for example -rc.1")
+# A pre-release says so itself, for example 0.1.0-beta.1. The scripts pass the end of the release tag.
+set(APRON_VERSION_SUFFIX "" CACHE STRING "Added to the version number, for example -beta.1")
 set(APRON_VERSION "${PROJECT_VERSION}${APRON_VERSION_SUFFIX}")
 if(WIN32)
     enable_language(RC)

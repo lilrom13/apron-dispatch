@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag such as v2.5.0 or v2.5.0-alpha.1. The tag must match the version in CMakeLists.txt;
+# Push a tag such as v0.1.0 or v0.1.0-beta.1. The tag must match the version in CMakeLists.txt;
 # a suffix after "-" makes it a pre-release. Release notes come from docs/release-notes/<tag>.md
 # when that file exists.
 on:
