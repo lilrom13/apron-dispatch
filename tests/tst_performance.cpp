@@ -463,6 +463,131 @@ private slots:
         QVERIFY(has(computeMissionMetrics(m, in), "LANDING DISTANCE"));
     }
 
+    void icingNeedsColdAndMoisture() {
+        const auto icing = [](const QString& metar, std::optional<double> tempC) {
+            StationWeather wx;
+            wx.metarRaw = metar;
+            wx.tempC = tempC;
+            return icingOnGround(wx);
+        };
+        QVERIFY(icing("LFPB 151200Z 24012KT 4000 RA OVC010 08/07 Q1013", 8));
+        QVERIFY(icing("LFPB 151200Z 00000KT 0300 FG VV001 10/10 Q1013", 10));
+        QVERIFY(icing("LFPB 151200Z 00000KT 0300 FZFG VV001 M02/M02 Q1013", -2));
+        QVERIFY(icing("LFPB 151200Z 24012KT 3000 SN OVC004 Q1013", {})); // no temperature, but snow
+        QVERIFY(!icing("LFPB 151200Z 24012KT 4000 RA OVC010 11/10 Q1013", 11));
+        QVERIFY(!icing("LFPB 151200Z 24012KT 4000 RA OVC010 Q1013", {}));
+        QVERIFY(!icing("LFPB 151200Z 24012KT CAVOK M05/M15 Q1030", -5));
+        QVERIFY(!icing("LFPB 151200Z 24012KT 9999 VCFG BKN030 05/03 Q1013 TEMPO 0500 FG", 5));
+    }
+
+    void missionUsesItsFlapsAndAntiIce() {
+        const Airport dep = airport("LFPB", 48.9694, 2.4414, 218, 9843);
+        const Airport arr = airport("LFMN", 43.6653, 7.2150, 12, 9711);
+        const Airport alt = airport("LFML", 43.4367, 5.2150, 74, 11483);
+        const Aircraft ac = exampleAircraft();
+        Mission m;
+        m.departureAirportId = dep.id;
+        m.arrivalAirportId = arr.id;
+        m.alternateAirportId = alt.id;
+        m.aircraftId = ac.id;
+        m.departureDateTimeUtc = "2026-12-20T09:00";
+        StationWeather wx;
+        wx.icao = "LFPB";
+        wx.metarRaw = "LFPB 200830Z 00000KT 4000 RA OVC010 02/01 Q1013";
+        wx.tempC = 2;
+        m.weather.stations = {wx};
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        in.alt = &alt;
+        in.ac = &ac;
+        in.tables = &m_example;
+        const auto has = [](const MissionMetrics& met, const QString& title) {
+            return std::any_of(met.alerts.begin(), met.alerts.end(), [&](const MissionAlert& a) { return a.title.startsWith(title); });
+        };
+
+        const MissionMetrics standard = computeMissionMetrics(m, in);
+        QCOMPARE(standard.takeoff->flaps, QString("10"));
+        QVERIFY(!standard.takeoff->antiIce);
+        QVERIFY(has(standard, "ICING AT DEP, ANTI-ICE OFF (LFPB)"));
+        QVERIFY(!buildPlainTextBriefing(m, in, standard).contains("ANTI-ICE ON"));
+        const QString signedAs = dispatchFingerprint(m);
+
+        m.antiIce = true;
+        QVERIFY(dispatchFingerprint(m) != signedAs);
+        const MissionMetrics ice = computeMissionMetrics(m, in);
+        QVERIFY(!has(ice, "ICING AT DEP"));
+        QVERIFY(!has(ice, "FUEL WITHOUT ANTI-ICE"));
+        QVERIFY(ice.takeoff->valid && ice.takeoff->antiIce);
+        const TakeoffResult direct = computeTakeoff(m_example, ice.takeoff->inputWeightLbs, ice.takeoff->inputPressureAltFt, 2, "10", true,
+                                                    ice.depRunway.availableFt, ice.takeoff->runway);
+        QCOMPARE(ice.takeoff->fieldLengthFt, direct.fieldLengthFt);
+        QVERIFY(ice.takeoff->fieldLengthFt > standard.takeoff->fieldLengthFt);
+        QVERIFY(*ice.climbOutPercent < *standard.climbOutPercent);
+        QVERIFY(ice.flightProfile->antiIce);
+        QVERIFY(ice.fuel.tripFuelLbs > standard.fuel.tripFuelLbs);
+        QVERIFY(ice.fuel.alternateFuelLbs > standard.fuel.alternateFuelLbs);
+        const QString text = buildPlainTextBriefing(m, in, ice);
+        QVERIFY(text.contains("FLAPS 10 | ANTI-ICE ON | PA"));
+        QVERIFY(text.contains(" LB | ANTI-ICE ON) ---"));
+
+        m.antiIce = false;
+        m.takeoffFlaps = "UP";
+        m.landingFlaps = m_example.landingFlapSettings().last();
+        QVERIFY(dispatchFingerprint(m) != signedAs);
+        const MissionMetrics flaps = computeMissionMetrics(m, in);
+        QCOMPARE(flaps.takeoff->flaps, QString("UP"));
+        QCOMPARE(flaps.landing->flaps, m.landingFlaps);
+        QVERIFY(flaps.takeoff->fieldLengthFt != standard.takeoff->fieldLengthFt);
+
+        // A setting that is not in the file gives no figures, and says so.
+        m.takeoffFlaps = "99";
+        m.landingFlaps = "99";
+        const MissionMetrics unknown = computeMissionMetrics(m, in);
+        QVERIFY(has(unknown, "NO TAKEOFF FIGURE (LFPB)"));
+        QVERIFY(has(unknown, "NO LANDING FIGURE (LFMN)"));
+        QVERIFY(unknown.takeoffLimits.isEmpty());
+
+        m.takeoffFlaps.clear();
+        m.landingFlaps.clear();
+        QCOMPARE(dispatchFingerprint(m), signedAs); // releases from before these fields stay valid
+    }
+
+    void antiIceWithoutFiguresIsSaid() {
+        PerformanceTables t = m_example;
+        t.climb.removeIf([](const ClimbRow& r) { return r.antiIce; });
+        t.takeoffLimits.removeIf([](const TakeoffLimitRow& r) { return r.antiIce; });
+        const Airport dep = airport("LFPB", 48.9694, 2.4414, 218, 9843);
+        const Airport arr = airport("LFMN", 43.6653, 7.2150, 12, 9711);
+        const Aircraft ac = exampleAircraft();
+        Mission m;
+        m.departureDateTimeUtc = "2026-12-20T09:00";
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        in.ac = &ac;
+        in.tables = &t;
+        const auto has = [&](const QString& title) {
+            const MissionMetrics met = computeMissionMetrics(m, in);
+            return std::any_of(met.alerts.begin(), met.alerts.end(), [&](const MissionAlert& a) { return a.title.startsWith(title); });
+        };
+        const int without = computeMissionMetrics(m, in).fuel.totalRequiredLbs;
+        QVERIFY(!has("FUEL WITHOUT ANTI-ICE") && !has("CLIMB LIMIT NOT KNOWN"));
+        m.antiIce = true;
+        QVERIFY(has("FUEL WITHOUT ANTI-ICE") && has("CLIMB LIMIT NOT KNOWN"));
+        const MissionMetrics met = computeMissionMetrics(m, in);
+        QCOMPARE(met.fuel.sourceLabel, QString("Perf. Tables")); // still the tables, not a guess for the category
+        QCOMPARE(met.fuel.totalRequiredLbs, without);
+
+        t = m_example;
+        QVERIFY(!has("CRUISE FUEL WITHOUT ANTI-ICE"));
+        t.antiIceFuelFactor = 1.0;
+        QVERIFY(has("CRUISE FUEL WITHOUT ANTI-ICE"));
+
+        t.takeoff.removeIf([](const TakeoffRow& r) { return r.antiIce; });
+        QVERIFY(has("NO TAKEOFF FIGURE (LFPB)"));
+    }
+
     // ---- Flight profile -------------------------------------------------------------------------
     void profileAddsUp() {
         const FlightProfile p = computeFlightProfile(m_example, 800, 35000, 11000);

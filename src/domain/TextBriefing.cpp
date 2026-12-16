@@ -306,8 +306,8 @@ void TextBriefing::takeoff() {
         const auto& to = *m.takeoff;
         const auto& tc = m.takeoffConditions;
         lines << ""
-              << QString("--- TAKEOFF DATA (%1 | FLAPS %2 | PA %3 FT | OAT %4 C | %5) ---")
-                     .arg(to.tablesName.toUpper(), to.flaps.toUpper()).arg(tc.pressureAltFt).arg(tc.oatC).arg(tc.sourceLabel());
+              << QString("--- TAKEOFF DATA (%1 | FLAPS %2%3 | PA %4 FT | OAT %5 C | %6) ---")
+                     .arg(to.tablesName.toUpper(), to.flaps.toUpper(), to.antiIce ? " | ANTI-ICE ON" : "").arg(tc.pressureAltFt).arg(tc.oatC).arg(tc.sourceLabel());
         if (tc.qnhHpa.has_value()) {
             lines << QString("CONDITIONS   : ELEV %1 FT | QNH %2 HPA | TOW %3 LB")
                          .arg(tc.elevationFt).arg(*tc.qnhHpa, 0, 'f', 0).arg(to.inputWeightLbs);
@@ -379,8 +379,9 @@ void TextBriefing::flightProfile() {
     if (m.flightProfile.has_value() && m.flightProfile->valid) {
         const auto& p = *m.flightProfile;
         lines << ""
-              << QString("--- PERFORMANCE PROFILE (%1 | FL%2 | EST TOW %3 LB) --------")
+              << QString("--- PERFORMANCE PROFILE (%1 | FL%2 | EST TOW %3 LB%4) --------")
                      .arg(p.tablesName.toUpper()).arg(p.cruiseAltitudeFt / 100).arg(p.takeoffWeightLbs)
+                     .arg(p.antiIce ? " | ANTI-ICE ON" : "")
               << QString("CLIMB        : %1 MIN | %2 NM | %3 LB | TOC %4 FPM%5")
                      .arg(p.climbMin).arg(p.climbNm).arg(p.climbFuelLbs).arg(p.climbTopFpm)
                      .arg(p.climbSchedule.isEmpty() ? QString() : " (" + p.climbSchedule + ")")

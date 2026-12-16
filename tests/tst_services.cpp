@@ -314,6 +314,9 @@ private slots:
 
         Mission& m = data.missions.first();
         m.departureRunway = "25";
+        m.takeoffFlaps = "15";
+        m.landingFlaps = "FULL";
+        m.antiIce = true;
         m.passengers.first().weightKg = 61;
         m.weather.fetchedAtUtc = "2026-12-15T10:00Z";
         m.weather.source = "X-Plane real weather, 15 Dec 2026 09:45Z";
@@ -351,6 +354,9 @@ private slots:
         QCOMPARE(ab.maintenance.first().lastDoneDate, QString("2026-01-02"));
         const Mission& mb = back.missions.first();
         QCOMPARE(mb.departureRunway, QString("25"));
+        QCOMPARE(mb.takeoffFlaps, QString("15"));
+        QCOMPARE(mb.landingFlaps, QString("FULL"));
+        QVERIFY(mb.antiIce);
         QCOMPARE(mb.passengers.first().weightKg, 61);
         QCOMPARE(mb.weather.stations.first().windGustKts, std::optional<int>(25));
         QCOMPARE(mb.weather.source, data.missions.first().weather.source);

@@ -361,6 +361,9 @@ struct Mission {
     QString arrivalRunway;
     QString departureSurface;  // "dry", "wet" or a condition of the aircraft file; empty = from the METAR
     QString arrivalSurface;
+    QString takeoffFlaps;      // a setting of the aircraft file; empty = its standard one
+    QString landingFlaps;
+    bool antiIce = false;      // on for the whole flight: takeoff, climbs and fuel
     QString signedFingerprint; // dispatchFingerprint() at sign-off
     QString signedAircraftFile; // identity() of the aircraft file at sign-off, "none" without one; empty = not known
     WeatherBriefing weather;

@@ -18,6 +18,7 @@
 #include "ui/SettingsDialog.h"
 #include "ui/UiHelpers.h"
 #include "ui/WebViewDialog.h"
+#include "app/KneeboardData.h"
 #include "printing/BriefingDocument.h"
 
 #include <QApplication>
@@ -29,6 +30,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QMessageBox>
 #include <QCheckBox>
@@ -387,6 +390,45 @@ private slots:
         QVERIFY(buildPlainTextBriefing(m, inputs, metrics).contains("EXTRA        : 321 LB"));
         const QString printed = createBriefingDocument(m, inputs, metrics)->toPlainText();
         QVERIFY(printed.contains("EXTRA FUEL") && printed.contains("321 LB"));
+    }
+
+    void missionDialogKeepsFlapsAndAntiIce() {
+        const Aircraft* ac = exampleJet();
+        QVERIFY(ac);
+        Mission m = m_ctl->data().missions.first();
+        const QString otherAircraft = m.aircraftId;
+        QVERIFY(otherAircraft != ac->id);
+        m.aircraftId = ac->id;
+        m.takeoffFlaps = "UP";
+        m.antiIce = true;
+        MissionDialog dlg(m, m_ctl.get());
+        QCOMPARE(dlg.resultMission().takeoffFlaps, QString("UP"));
+        QVERIFY(dlg.resultMission().landingFlaps.isEmpty());
+        QVERIFY(dlg.resultMission().antiIce);
+
+        QComboBox* flaps = nullptr;
+        QComboBox* aircraft = nullptr;
+        for (auto* c : dlg.findChildren<QComboBox*>()) {
+            if (c->itemText(0) == "Standard (10)") flaps = c;
+            if (c->findData(ac->id) >= 0) aircraft = c;
+        }
+        QVERIFY(flaps && aircraft);
+        QCOMPARE(flaps->count(), 3);
+
+        // The window for trying other conditions starts with the choices of the mission.
+        PerformanceTablesDialog tables(m, m_ctl->inputsFor(m), m_ctl->computeMetrics(m));
+        const auto labels = tables.findChildren<QLabel*>();
+        QVERIFY(std::any_of(labels.begin(), labels.end(), [](const QLabel* l) { return l->text().contains("[FLAPS UP | A/I ON]"); }));
+        QVERIFY(createBriefingDocument(m, m_ctl->inputsFor(m), m_ctl->computeMetrics(m))->toPlainText().contains("FLAPS UP | ANTI-ICE ON"));
+
+        const QJsonObject tablet = kneeboardJson(m, m_ctl->inputsFor(m), m_ctl->computeMetrics(m), false);
+        const QByteArray cards = QJsonDocument(tablet).toJson();
+        QVERIFY2(cards.contains("UP, anti-ice on"), cards.constData());
+
+        // Another type without this setting forgets it.
+        aircraft->setCurrentIndex(aircraft->findData(otherAircraft));
+        QVERIFY(dlg.resultMission().takeoffFlaps.isEmpty());
+        QVERIFY(!flaps->isEnabled());
     }
 
     void anotherAirportForgetsTheRunway() {

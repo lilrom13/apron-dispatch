@@ -185,6 +185,7 @@ FlightProfile computeFlightProfile(const PerformanceTables& tables, int distance
     p.tablesName = tables.name;
     p.climbSchedule = tables.climbSchedule;
     p.descentMode = descentMode.isEmpty() ? tables.descent.first().mode : descentMode;
+    p.antiIce = antiIce;
     p.cruiseAltitudeFt = cruiseAltitudeFt;
     p.takeoffWeightLbs = std::clamp(takeoffWeightLbs, tables.minWeightLbs(), tables.maxWeightLbs());
     const QString wantedCruise = cruiseMode.isEmpty() ? tables.cruise.first().mode : cruiseMode;

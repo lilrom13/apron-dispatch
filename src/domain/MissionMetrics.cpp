@@ -229,6 +229,7 @@ private:
     void capacityAlerts();
     void runwayAlerts();
     void fuelAndBalance();
+    void antiIceFuelAlert();
     void landing();
     void takeoff();
     void altitudeLimits();
@@ -310,13 +311,21 @@ void MetricsBuilder::flightProfile() {
     const int bow = spec.bowLbs > 0 ? spec.bowLbs : tables->weights.bowLbs;
     const int mtow = spec.mtowLbs > 0 ? spec.mtowLbs : tables->weights.mtowLbs;
     const int zeroFuelLbs = bow + kgToLbs(m.totalLoadKg);
-    const int alternateLbs = planAlternateLeg(*ac, tables, m.alternateDistanceNm, tables->alternateFuelFlowLph).fuelLbs;
+    bool antiIce = mission.antiIce;
+    const auto alternateFuel = [&]() {
+        return planAlternateLeg(*ac, tables, m.alternateDistanceNm, tables->alternateFuelFlowLph, antiIce).fuelLbs;
+    };
     const auto profileFor = [&](int fuelLbs) {
-        return computeFlightProfile(*tables, m.distanceNm, m.cruiseAltitudeFt, std::min(zeroFuelLbs + fuelLbs, mtow), {}, {}, false,
+        return computeFlightProfile(*tables, m.distanceNm, m.cruiseAltitudeFt, std::min(zeroFuelLbs + fuelLbs, mtow), {}, {}, antiIce,
                                     m.cruiseWind ? m.cruiseWind->headwindKts : 0);
     };
 
-    const FlightProfile guess = profileFor(tables->typicalLoadLbs + alternateLbs);
+    FlightProfile guess = profileFor(tables->typicalLoadLbs + alternateFuel());
+    if (antiIce && !guess.valid) { // the file has no such rows: without anti-ice is better than nothing, with an alert
+        antiIce = false;
+        guess = profileFor(tables->typicalLoadLbs + alternateFuel());
+    }
+    const int alternateLbs = alternateFuel();
     const int reserveLbs = ac->perf.reserveFuelLbs > 0.0 ? static_cast<int>(std::lround(ac->perf.reserveFuelLbs))
                                                          : guess.holdingReserveLbs;
     const double contingency = ac->perf.hasFuelProfile ? ac->perf.contingencyPercent : tables->contingencyPercent;
@@ -462,7 +471,20 @@ void MetricsBuilder::fuelAndBalance() {
             });
         }
         addWeightBalanceAlerts(m, *ac);
+        antiIceFuelAlert();
     }
+}
+
+void MetricsBuilder::antiIceFuelAlert() {
+    if (!mission.antiIce) return;
+    const bool profileCounts = m.flightProfile && m.flightProfile->valid && m.flightProfile->antiIce;
+    if (profileCounts && tables->antiIceFuelFactor > 1.0) return;
+    m.alerts.append({
+        AlertLevel::Warning,
+        profileCounts ? "CRUISE FUEL WITHOUT ANTI-ICE" : "FUEL WITHOUT ANTI-ICE",
+        profileCounts ? "Anti-ice is on, but the aircraft file has no factor for the fuel flow in the cruise. Add fuel for it."
+                      : "Anti-ice is on, but there are no climb and descent figures for it. Add fuel for it."
+    });
 }
 
 // A tailwind counts, a headwind does not: it may be gone when the aircraft gets there.
@@ -505,10 +527,18 @@ void MetricsBuilder::landing() {
     const int weightLbs = m.wb.available ? m.wb.landing.weightLbs : tables->typicalTakeoffLbs - m.fuel.tripFuelLbs;
     const RunwayState state = plannedState(*arr, m.arrRunway, m.arrSurface);
     const int runwayFt = m.arrRunway.availableFt;
-    const LandingResult ld = computeLanding(*tables, weightLbs, lc.pressureAltFt, lc.oatC, {}, state, runwayFt, landingFactor);
+    const LandingResult ld = computeLanding(*tables, weightLbs, lc.pressureAltFt, lc.oatC, mission.landingFlaps, state, runwayFt,
+                                            landingFactor);
     m.landing = ld;
-    m.missedApproachPercent = climbGradientPercent(*tables, "approach", lc.pressureAltFt, lc.oatC, weightLbs);
-    if (!ld.valid) return;
+    m.missedApproachPercent = climbGradientPercent(*tables, "approach", lc.pressureAltFt, lc.oatC, weightLbs, mission.antiIce);
+    if (!ld.valid) {
+        m.alerts.append({
+            AlertLevel::Danger,
+            QString("NO LANDING FIGURE (%1)").arg(arr->icao),
+            QString("The aircraft file has no landing figures for flaps %1. Choose another setting in the mission.").arg(ld.flaps)
+        });
+        return;
+    }
 
     const QString runwayName = m.arrRunway.end ? " (RWY " + m.arrRunway.end->ident + ")" : "";
     if (!ld.hasFigures()) {
@@ -570,19 +600,36 @@ void MetricsBuilder::altitudeLimits() {
 }
 
 void MetricsBuilder::takeoff() {
-    // Takeoff speeds and field length with standard flaps, at METAR or ISA conditions
+    // Takeoff speeds and field length with the flaps and anti-ice of the mission, at METAR or ISA conditions
     if (!tables || !tables->hasTakeoff() || !dep) return;
     const int weightLbs = m.wb.available ? m.wb.takeoff.weightLbs : tables->typicalTakeoffLbs;
     const TakeoffConditions& tc = m.takeoffConditions;
     const int runwayFt = m.depRunway.availableFt;
     const RunwayState state = plannedState(*dep, m.depRunway, m.depSurface);
-    const TakeoffResult to = computeTakeoff(*tables, weightLbs, tc.pressureAltFt, tc.oatC, {}, false, runwayFt, state);
+    const TakeoffResult to = computeTakeoff(*tables, weightLbs, tc.pressureAltFt, tc.oatC, mission.takeoffFlaps, mission.antiIce,
+                                            runwayFt, state);
     m.takeoff = to;
+    if (!mission.antiIce && depWx && icingOnGround(*depWx)) {
+        m.alerts.append({
+            AlertLevel::Warning,
+            QString("ICING AT DEP, ANTI-ICE OFF (%1)").arg(dep->icao),
+            "Rain, snow or fog at 10 C or colder. The takeoff, climb and fuel figures are without anti-ice; switch it on in the mission."
+        });
+    }
+    if (!to.valid) {
+        m.alerts.append({
+            AlertLevel::Danger,
+            QString("NO TAKEOFF FIGURE (%1)").arg(dep->icao),
+            QString("The aircraft file has no takeoff figures for flaps %1 %2 anti-ice. Choose another setting in the mission.")
+                .arg(to.flaps, mission.antiIce ? "with" : "without")
+        });
+        return;
+    }
     m.takeoffLimits = takeoffWeightLimits(*tables, spec, tc.pressureAltFt, tc.oatC, runwayFt, m.fuel.tripFuelLbs,
-                                          m.landing ? m.landing->weightLimitLbs.value_or(0) : 0, {}, false, state);
-    m.climbOutPercent = climbGradientPercent(*tables, "second", tc.pressureAltFt, tc.oatC, weightLbs, false, to.flaps);
+                                          m.landing ? m.landing->weightLimitLbs.value_or(0) : 0, to.flaps, to.antiIce, state);
+    m.climbOutPercent = climbGradientPercent(*tables, "second", tc.pressureAltFt, tc.oatC, weightLbs, to.antiIce, to.flaps);
     if (!tables->climbGradients.isEmpty()) {
-        m.oneEngineCeilingFt = oneEngineCeilingFt(*tables, weightLbs - (m.flightProfile ? m.flightProfile->climbFuelLbs : 0));
+        m.oneEngineCeilingFt = oneEngineCeilingFt(*tables, weightLbs - (m.flightProfile ? m.flightProfile->climbFuelLbs : 0), 0, to.antiIce);
     }
 
     if (to.outOfChart) {
@@ -607,7 +654,15 @@ void MetricsBuilder::takeoff() {
                 .arg(m.depRunway.end ? " (RWY " + m.depRunway.end->ident + ")" : "")
         });
     }
-    const auto climb = takeoffClimbLimitLbs(*tables, tc.pressureAltFt, tc.oatC);
+    const auto climb = takeoffClimbLimitLbs(*tables, tc.pressureAltFt, tc.oatC, to.flaps, to.antiIce);
+    if (!climb && !tables->takeoffLimits.isEmpty()) {
+        m.alerts.append({
+            AlertLevel::Warning,
+            QString("CLIMB LIMIT NOT KNOWN (%1)").arg(dep->icao),
+            QString("The aircraft file has climb limits for the takeoff weight, but not for flaps %1 %2 anti-ice.")
+                .arg(to.flaps, to.antiIce ? "with" : "without")
+        });
+    }
     const bool belowStructure = spec.mtowLbs <= 0 || weightLbs <= spec.mtowLbs;
     if (climb && weightLbs > *climb && !to.exceedsLimit && belowStructure) {
         m.alerts.append({
@@ -619,7 +674,7 @@ void MetricsBuilder::takeoff() {
                 .arg(tc.pressureAltFt).arg(tc.oatC)
         });
     }
-    if (to.valid) notInFileAlert("takeoff", *dep, m.depSurface, state, to.notCounted);
+    notInFileAlert("takeoff", *dep, m.depSurface, state, to.notCounted);
 }
 
 void MetricsBuilder::weatherAlerts() {
@@ -627,8 +682,8 @@ void MetricsBuilder::weatherAlerts() {
         return notCounted.contains("tailwind") ? QString("The %1 is a zero-wind figure; add a tailwind margin.").arg(distance)
                                                : QString("It is counted in the %1.").arg(distance);
     };
-    addWindAlerts(m, m.depRunway, *ac, tables, "DEP", m.takeoff ? note(m.takeoff->notCounted, "takeoff field length") : QString());
-    addWindAlerts(m, m.arrRunway, *ac, tables, "ARR", m.landing ? note(m.landing->notCounted, "landing distance") : QString());
+    addWindAlerts(m, m.depRunway, *ac, tables, "DEP", m.takeoff && m.takeoff->valid ? note(m.takeoff->notCounted, "takeoff field length") : QString());
+    addWindAlerts(m, m.arrRunway, *ac, tables, "ARR", m.landing && m.landing->valid ? note(m.landing->notCounted, "landing distance") : QString());
     addWeatherAlerts(m, depWx, arrWx, alt != nullptr);
     if (!isActiveStatus(mission.status)) return;
     const QString file = tables ? tables->identity() : "none";

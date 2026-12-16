@@ -111,6 +111,8 @@ MissionDialog::MissionDialog(
     refillRunwayCombo(m_arrRunway, findAirport(m_arrAirport->currentData().toString()),
                       initial ? initial->arrivalRunway : QString());
     if (initial) refillSurfaceCombos(nullptr, initial->departureSurface, initial->arrivalSurface);
+    refillFlapCombos(nullptr, initial ? initial->takeoffFlaps : QString(), initial ? initial->landingFlaps : QString());
+    m_antiIce->setChecked(initial && initial->antiIce);
     connectInputs(); // only now: filling in the fields must not count as editing
     updateRouteBanner();
     updateLiveSummary();
@@ -297,6 +299,26 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     surfaceRow->addWidget(m_performanceInfo, 1);
     rg->addWidget(new QLabel("Departure Surface:", routeGroup), 7, 0);
     rg->addLayout(surfaceRow, 7, 1, 1, 5);
+
+    m_takeoffFlaps = new QComboBox(routeGroup);
+    m_landingFlaps = new QComboBox(routeGroup);
+    for (auto* c : {m_takeoffFlaps, m_landingFlaps}) {
+        c->setMinimumContentsLength(18);
+        c->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        c->setToolTip("Standard: the first setting in the aircraft file. The others are there when the file has figures for them.");
+    }
+    m_antiIce = new QCheckBox("Anti-Ice ON", routeGroup);
+    m_antiIce->setToolTip("On for the whole flight: counted in the takeoff, the climb with one engine, and the fuel, "
+                          "with the figures of the aircraft file.");
+    auto* flapsRow = new QHBoxLayout();
+    flapsRow->setSpacing(6);
+    flapsRow->addWidget(m_takeoffFlaps);
+    flapsRow->addWidget(new QLabel("Landing Flaps:", routeGroup));
+    flapsRow->addWidget(m_landingFlaps);
+    flapsRow->addWidget(m_antiIce);
+    flapsRow->addStretch(1);
+    rg->addWidget(new QLabel("Takeoff Flaps:", routeGroup), 8, 0);
+    rg->addLayout(flapsRow, 8, 1, 1, 5);
     return routeGroup;
 }
 
@@ -563,7 +585,20 @@ void MissionDialog::connectInputs() {
     connect(m_depSurface, &QComboBox::currentIndexChanged, this, &MissionDialog::updateLiveSummary);
     connect(m_arrSurface, &QComboBox::currentIndexChanged, this, &MissionDialog::updateLiveSummary);
     connect(m_altAirport, &QComboBox::currentIndexChanged, this, &MissionDialog::updateLiveSummary);
-    connect(m_aircraftCombo, &QComboBox::currentIndexChanged, this, &MissionDialog::updateLiveSummary);
+    connect(m_takeoffFlaps, &QComboBox::currentIndexChanged, this, &MissionDialog::updateLiveSummary);
+    connect(m_landingFlaps, &QComboBox::currentIndexChanged, this, &MissionDialog::updateLiveSummary);
+    connect(m_antiIce, &QCheckBox::toggled, this, &MissionDialog::updateLiveSummary);
+    connect(m_aircraftCombo, &QComboBox::currentIndexChanged, this, [this]() {
+        // A flap setting that the new aircraft does not have was of the one before.
+        const PerformanceTables* tables = previewInputs(resultMission()).tables;
+        const auto ifKnown = [](const QComboBox* combo, const QStringList& settings) {
+            const QString chosen = combo->currentData().toString();
+            return settings.contains(chosen) ? chosen : QString();
+        };
+        refillFlapCombos(tables, ifKnown(m_takeoffFlaps, tables ? tables->flapSettings() : QStringList()),
+                         ifKnown(m_landingFlaps, tables ? tables->landingFlapSettings() : QStringList()));
+        updateLiveSummary();
+    });
     connect(m_eteOverride, &QSpinBox::valueChanged, this, &MissionDialog::updateLiveSummary);
     connect(m_payloadWeight, &QSpinBox::valueChanged, this, &MissionDialog::updateLiveSummary);
     connect(m_baggageWeight, &QSpinBox::valueChanged, this, &MissionDialog::updateLiveSummary);
@@ -654,6 +689,25 @@ void MissionDialog::refillSurfaceCombos(const PerformanceTables* tables, const Q
     };
     refill(m_depSurface, "takeoff", departure);
     refill(m_arrSurface, "landing", arrival);
+}
+
+// The flap settings of the aircraft file. One that was chosen stays, also when the file does not have it any more.
+void MissionDialog::refillFlapCombos(const PerformanceTables* tables, const QString& takeoff, const QString& landing) {
+    const auto refill = [](QComboBox* combo, QStringList names, const QString& keep) {
+        const QString standard = names.isEmpty() ? QString("Standard") : QString("Standard (%1)").arg(names.first());
+        if (!keep.isEmpty() && !names.contains(keep)) names << keep;
+        QStringList shown;
+        for (int i = 1; i < combo->count(); ++i) shown << combo->itemData(i).toString();
+        if (combo->count() > 0 && combo->itemText(0) == standard && shown == names && combo->currentData().toString() == keep) return;
+        const QSignalBlocker quiet(combo);
+        combo->clear();
+        combo->addItem(standard, QString());
+        for (const QString& name : names) combo->addItem(name, name);
+        combo->setCurrentIndex(std::max(0, static_cast<int>(combo->findData(keep))));
+        combo->setEnabled(!names.isEmpty());
+    };
+    refill(m_takeoffFlaps, tables ? tables->flapSettings() : QStringList(), takeoff);
+    refill(m_landingFlaps, tables ? tables->landingFlapSettings() : QStringList(), landing);
 }
 
 void MissionDialog::refillRunwayCombo(QComboBox* combo, const Airport* apt, const QString& keepIdent) {
@@ -899,6 +953,7 @@ void MissionDialog::updateLiveSummary() {
     const Aircraft* ac = inputs.ac;
     if (m_btnTables) m_btnTables->setVisible(inputs.tables != nullptr);
     refillSurfaceCombos(inputs.tables, preview.departureSurface, preview.arrivalSurface);
+    refillFlapCombos(inputs.tables, preview.takeoffFlaps, preview.landingFlaps);
     const MissionMetrics met = computeMissionMetrics(preview, inputs);
 
     const auto performanceText = [&met]() -> QString {
@@ -1090,6 +1145,9 @@ Mission MissionDialog::resultMission() const {
     m.arrivalRunway = m_arrRunway ? m_arrRunway->currentData().toString() : QString();
     m.departureSurface = m_depSurface->currentData().toString();
     m.arrivalSurface = m_arrSurface->currentData().toString();
+    m.takeoffFlaps = m_takeoffFlaps->currentData().toString();
+    m.landingFlaps = m_landingFlaps->currentData().toString();
+    m.antiIce = m_antiIce->isChecked();
 
     m.passengers = m_paxModel ? m_paxModel->passengers() : QList<Passenger>{};
     m.passengerNotes = m_paxNotes->text().trimmed();

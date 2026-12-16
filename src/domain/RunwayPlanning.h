@@ -27,6 +27,8 @@ struct RunwaySurface {
 };
 // Rain or snow falling at the airport now, from the METAR.
 RunwaySurface surfaceFromMetar(const QString& metarRaw);
+// Engines and wings can ice up on the ground: 10 C or colder with rain, snow or fog, the usual definition.
+bool icingOnGround(const StationWeather& weather);
 
 struct WindComponents {
     int headwindKts = 0;   // negative = tailwind

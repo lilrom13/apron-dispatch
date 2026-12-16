@@ -52,6 +52,7 @@ Card flightCard(const Mission& m, const MissionInputs& in, const MissionMetrics&
         const FlightProfile& p = *met.flightProfile;
         c.row("Cruise", QString("FL%1, %2 kt, %3 lb/h").arg(p.cruiseAltitudeFt / 100, 3, 10, QChar('0')).arg(p.cruiseKtas).arg(p.cruiseFuelFlowLph));
     }
+    if (m.antiIce) c.row("Anti-ice", "on");
     if (in.alt) c.row("Alternate", QString("%1, %2 NM, %3").arg(in.alt->icao).arg(met.alternateDistanceNm).arg(formatDuration(met.alternateMinutes)));
     return c;
 }
@@ -85,10 +86,10 @@ Card takeoffCard(const Airport& dep, const MissionMetrics& met) {
     Card c("Takeoff " + dep.icao);
     c.row("Runway", runwayText(met.depRunway, false));
     c.row("Air", airTemperature(met.takeoffConditions));
+    c.row("Flaps", to.flaps + (to.antiIce ? ", anti-ice on" : ""));
     if (to.exceedsLimit) {
         c.row("No figures", to.limitReason);
     } else {
-        c.row("Flaps", to.flaps);
         c.row("V1 / VR / V2", QString("%1 / %2 / %3 kt").arg(to.v1Kias).arg(to.vrKias).arg(to.v2Kias));
         if (to.enrouteClimbKias > 0) c.row("Enroute climb", QString("%1 kt").arg(to.enrouteClimbKias));
         c.row("Field length", feet(to.fieldLengthFt));
@@ -108,10 +109,10 @@ Card landingCard(const Airport& arr, const MissionMetrics& met) {
     Card c("Landing " + arr.icao);
     c.row("Runway", runwayText(met.arrRunway, true));
     c.row("Air", airTemperature(met.landingConditions));
+    c.row("Flaps", l.flaps);
     if (!l.hasFigures()) {
         c.row("No figures", l.limitReason);
     } else {
-        c.row("Flaps", l.flaps);
         c.row("VAPP / VREF", QString("%1 / %2 kt").arg(l.vappKias).arg(l.vrefKias));
         c.row("Landing distance", feet(l.distanceFt));
         c.row("Plan with", feet(l.planningDistanceFt));

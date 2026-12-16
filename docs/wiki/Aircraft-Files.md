@@ -53,7 +53,7 @@ What you enter for an aircraft (weights, fuel, reserve) always goes before the f
 - **Above the chart nothing is calculated.** The briefing says *outside chart* and raises a danger alert. This also counts when the chart of a high airport stops at a lower temperature than the one for sea level.
 - **Climb, cruise, descent, holding**: the row nearest in altitude, then in weight.
 - **Reserve**: 45 minutes of holding at 5,000 ft, unless the aircraft has its own reserve.
-- **Missions use the first** flap setting, cruise mode and descent mode of the tables, without anti-ice. The others are for the Performance Tables window.
+- **Missions use the first** flap setting, cruise mode and descent mode of the tables, without anti-ice. Other flaps and anti-ice are chosen [in the mission](Fuel-and-Performance.md#takeoff-performance); the other modes are for the Performance Tables window.
 
 ## Making a file
 

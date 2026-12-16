@@ -250,6 +250,7 @@ QWidget* PerformanceTablesDialog::buildControls(const Mission& mission, const Mi
     m_towSpin = weightSpin(dep, takeoffLbs);
     m_flapsCombo = new QComboBox(dep);
     m_flapsCombo->addItems(m_perf.flapSettings());
+    m_flapsCombo->setCurrentIndex(std::max(0, static_cast<int>(m_perf.flapSettings().indexOf(mission.takeoffFlaps))));
     m_depPaSpin = spin(dep, -1000, 16000, 500, "ft", met.takeoffConditions.pressureAltFt);
     m_oatSpin = spin(dep, -60, 55, 5, "C", met.takeoffConditions.oatC);
     put(dep, depGrid, 0, 0, "Weight:", m_towSpin);
@@ -264,6 +265,7 @@ QWidget* PerformanceTablesDialog::buildControls(const Mission& mission, const Mi
         m_ldwSpin = weightSpin(arr, met.landing ? met.landing->inputWeightLbs : takeoffLbs - met.fuel.tripFuelLbs);
         m_landingFlaps = new QComboBox(arr);
         m_landingFlaps->addItems(m_perf.landingFlapSettings());
+        m_landingFlaps->setCurrentIndex(std::max(0, static_cast<int>(m_perf.landingFlapSettings().indexOf(mission.landingFlaps))));
         m_arrPaSpin = spin(arr, -1000, 16000, 500, "ft", met.landingConditions.pressureAltFt);
         m_arrOatSpin = spin(arr, -60, 55, 5, "C", met.landingConditions.oatC);
         put(arr, arrGrid, 0, 0, "Weight:", m_ldwSpin);
@@ -292,6 +294,7 @@ QWidget* PerformanceTablesDialog::buildControls(const Mission& mission, const Mi
     m_enrouteWind = spin(flight, -200, 200, 10, "kt", met.cruiseWind ? met.cruiseWind->headwindKts : 0);
     m_enrouteWind->setToolTip("Average headwind on the way, negative = tailwind. From the route forecast when the mission has one.");
     m_antiIce = new QCheckBox("Anti-Ice ON", flight);
+    m_antiIce->setChecked(mission.antiIce);
     put(flight, flightGrid, 0, 0, "Cruise Level:", m_altCombo);
     put(flight, flightGrid, 1, 0, "Cruise Power:", m_cruiseMode);
     put(flight, flightGrid, 2, 0, "Descent:", m_descentMode);

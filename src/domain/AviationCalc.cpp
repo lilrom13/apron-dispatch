@@ -295,6 +295,9 @@ QString dispatchFingerprint(const Mission& m) {
     if (!m.departureSurface.isEmpty() || !m.arrivalSurface.isEmpty()) {
         parts << QString("S|%1|%2").arg(m.departureSurface, m.arrivalSurface);
     }
+    if (!m.takeoffFlaps.isEmpty() || !m.landingFlaps.isEmpty() || m.antiIce) {
+        parts << QString("C|%1|%2|%3").arg(m.takeoffFlaps, m.landingFlaps).arg(m.antiIce ? 1 : 0);
+    }
     return QString::fromLatin1(
         QCryptographicHash::hash(parts.join('\x1f').toUtf8(), QCryptographicHash::Sha1).toHex());
 }

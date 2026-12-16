@@ -28,12 +28,17 @@ Alerts appear on the briefing, the state line of the briefing tab and the operat
 | LIFR AT DEP / ARR | Warning | Low IFR conditions. |
 | IMC AT ARR WITHOUT ALTERNATE | Warning | IFR or worse at the arrival and no alternate planned. |
 | T/O OUTSIDE CHART | Danger | Weight, pressure altitude or temperature outside the takeoff table of the [aircraft file](Aircraft-Files.md). |
+| NO TAKEOFF FIGURE | Danger | The aircraft file has no takeoff table for the flaps and anti-ice of the mission. |
+| ICING AT DEP, ANTI-ICE OFF | Warning | Rain, snow or fog at 10 °C or colder at the departure, and [anti-ice](Fuel-and-Performance.md#anti-ice) is off in the mission. |
+| FUEL WITHOUT ANTI-ICE | Warning | Anti-ice is on, but there are no climb and descent figures for it, so the fuel is too low. |
+| CRUISE FUEL WITHOUT ANTI-ICE | Warning | Anti-ice is on, but the aircraft file has no `antiIceFuelFactor`. |
+| CLIMB LIMIT NOT KNOWN | Warning | The aircraft file has takeoff weight limits for the climb, but not for these flaps and anti-ice. |
 | TAKEOFF WAT LIMIT | Danger | The takeoff table gives no figure for this weight, altitude and temperature. |
 | T/O FIELD LENGTH | Danger | Required takeoff field length longer than the runway. |
 | TAKEOFF CLIMB LIMIT | Danger | Takeoff weight above the one that still climbs well enough with one engine. |
 | TAKEOFF / LANDING FIGURE INCOMPLETE | Warning | The aircraft file has no figures for the wet or sloping runway. The distance is too short. |
 | RUNWAY MAY BE COVERED | Warning | Snow or ice in the METAR and no surface chosen. The distances are for a wet runway. |
-| NO LANDING FIGURE | Danger | Weight, altitude, temperature, tailwind or surface outside the landing table. |
+| NO LANDING FIGURE | Danger | Weight, altitude, temperature, tailwind or surface outside the landing table, or no figures for the landing flaps. |
 | LANDING DISTANCE | Danger | Landing distance longer than the runway. |
 | LANDING MARGIN | Warning | The runway is shorter than the planning distance (landing distance × 1.67, more when wet). |
 | LANDING WEIGHT LIMIT | Danger | Landing weight above the limit for a go-around with one engine or for the brakes. |

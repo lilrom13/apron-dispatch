@@ -680,8 +680,8 @@ void BriefingWriter::takeoff() {
                                             to.returnVrefKias > 0);
         insertSectionBar(
             cur,
-            QString("TAKEOFF SPEEDS & FIELD LENGTH (%1 | FLAPS %2 | PA %3 FT | OAT %4 C %5 | TOW %6 LB)")
-                .arg(to.tablesName.toUpper(), to.flaps.toUpper())
+            QString("TAKEOFF SPEEDS & FIELD LENGTH (%1 | FLAPS %2%3 | PA %4 FT | OAT %5 C %6 | TOW %7 LB)")
+                .arg(to.tablesName.toUpper(), to.flaps.toUpper(), to.antiIce ? " | ANTI-ICE ON" : "")
                 .arg(to.inputPressureAltFt)
                 .arg(to.inputOatC)
                 .arg(m.takeoffConditions.sourceLabel())
@@ -790,10 +790,11 @@ void BriefingWriter::flightProfile() {
         const auto& p = *m.flightProfile;
         insertSectionBar(
             cur,
-            QString("PERFORMANCE PROFILE (%1 | FL%2 | EST TOW %3 LB | ISA 0 C)")
+            QString("PERFORMANCE PROFILE (%1 | FL%2 | EST TOW %3 LB | ISA 0 C%4)")
                 .arg(p.tablesName.toUpper())
                 .arg(p.cruiseAltitudeFt / 100)
-                .arg(p.takeoffWeightLbs));
+                .arg(p.takeoffWeightLbs)
+                .arg(p.antiIce ? " | ANTI-ICE ON" : ""));
         QTextTable* ctbl = cur.insertTable(4, 5, gridTableFormat({18.0, 14.0, 14.0, 14.0, 40.0}, false));
         writeCell(ctbl, 0, 0, "PHASE", fLabel, Qt::AlignLeft, hdrBg);
         writeCell(ctbl, 0, 1, "TIME", fLabel, Qt::AlignLeft, hdrBg);

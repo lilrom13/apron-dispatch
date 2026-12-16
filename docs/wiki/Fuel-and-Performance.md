@@ -20,13 +20,15 @@ Import a `.lnmperf` file with **Airline → Import Little Navmap Performance Fil
 
 ## Takeoff performance
 
-For aircraft with an [aircraft file](Aircraft-Files.md) that has a takeoff table, the briefing gives V-speeds and takeoff field length for the standard flap setting:
+For aircraft with an [aircraft file](Aircraft-Files.md) that has a takeoff table, the briefing gives V-speeds and takeoff field length:
 
 - **Runway**: the planned departure runway (not just the longest one).
 - **Elevation**: the higher of the field and runway-end elevation.
 - **Pressure altitude**: from the METAR QNH when weather has been fetched, otherwise the field elevation.
 - **Temperature**: the METAR temperature, otherwise ISA at that pressure altitude.
 - **Weight**: the takeoff weight from weight and balance.
+- **Flaps**: the setting chosen under *Takeoff Flaps* in the mission form. *Standard* is the first one in the aircraft file.
+- **Anti-ice**: as chosen in the mission form, see [below](#anti-ice).
 - **Wind**: a tailwind is counted, gusts included. A headwind is not: it may be gone when the aircraft gets there.
 - **Slope**: from the elevation of both runway ends.
 - **Surface**: *Auto* is wet when the METAR reports rain or snow, otherwise dry. Choose another surface in the mission form when there is a runway report, for example *Compact snow*.
@@ -42,9 +44,17 @@ The sheet states which inputs were used (`METAR` or `ISA`). Conditions outside t
 | RUNWAY | the field length fits the runway |
 | LANDING WEIGHT | the landing weight limit at the destination plus the trip fuel |
 
+### Anti-ice
+
+**Anti-Ice ON** in the mission form means on for the whole flight. The figures with anti-ice are then used for the takeoff, the highest takeoff weight, the climb with one engine, and the fuel for the trip, the alternate and the holding reserve. A reserve entered for the aircraft stays as it is.
+
+The program does not switch it on by itself. It warns (**ICING AT DEP, ANTI-ICE OFF**) when the METAR of the departure reports rain, snow or fog at 10 °C or colder. It does not look at clouds above the airport or at the weather on the way.
+
+When the aircraft file has no figures with anti-ice, an alert says which ones are missing: there is no takeoff data then, and the fuel is the one without anti-ice.
+
 ## Landing performance
 
-When the file has a landing table, the briefing gives VAPP, VREF and two distances for the planned arrival runway, at the estimated landing weight:
+When the file has a landing table, the briefing gives VAPP, VREF and two distances for the planned arrival runway, at the estimated landing weight and with the *Landing Flaps* of the mission:
 
 - **Landing distance**: from 50 ft to a stop, for the arrival weather, surface, slope and tailwind.
 - **Plan with**: the runway length needed before departure. It is the dry distance × 1.67, as for commercial jet flights, 15 % more on a wet runway, and at least 115 % of the distance on a covered one. The factor is in **File → Settings**; 1.00 plans without a margin.
@@ -57,7 +67,7 @@ With gradient tables the briefing shows the climb after takeoff and after a go-a
 
 ## Trying other conditions
 
-**Performance Tables...** (under **More** on the briefing tab) starts with the mission's values and lets you change every one of them: weight, flaps, temperature, wind, slope, surface, level, power, anti-ice. Nothing is written back to the mission.
+**Performance Tables...** (under **More** on the briefing tab) starts with the mission's values, flaps and anti-ice included, and lets you change every one of them: weight, flaps, temperature, wind, slope, surface, level, power, anti-ice. Nothing is written back to the mission.
 
 | Tab | What it shows |
 |---|---|

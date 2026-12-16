@@ -114,6 +114,21 @@ RunwaySurface surfaceFromMetar(const QString& metarRaw) {
     return s;
 }
 
+bool icingOnGround(const StationWeather& weather) {
+    constexpr double kWarmestC = 10.0;
+    static const QRegularExpression fog("^(?:MI|BC|PR|FZ)?FG$");
+    const RunwaySurface now = surfaceFromMetar(weather.metarRaw);
+    bool moisture = now.wet;
+    bool freezing = now.snowOrIce;
+    for (const QString& token : weather.metarRaw.toUpper().split(' ', Qt::SkipEmptyParts)) {
+        if (token == "RMK" || token == "TEMPO" || token == "BECMG") break;
+        if (!fog.match(token).hasMatch()) continue;
+        moisture = true;
+        freezing = freezing || token.startsWith("FZ");
+    }
+    return moisture && (weather.tempC ? *weather.tempC <= kWarmestC : freezing);
+}
+
 std::optional<int> longestRunwayFt(const Airport& airport) {
     int best = 0;
     for (const auto& r : airport.runways) {

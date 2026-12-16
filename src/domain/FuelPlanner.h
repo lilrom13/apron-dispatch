@@ -35,9 +35,9 @@ struct AlternateLeg {
     int fuelLbs = 0;
 };
 
-// Diversion ARR -> ALT including a 9 min missed-approach allowance.
+// Diversion ARR -> ALT including a 9 min missed-approach allowance. Anti-ice counts with the factor of the tables.
 AlternateLeg planAlternateLeg(const Aircraft& ac, const PerformanceTables* tables, int alternateDistanceNm,
-                              double fallbackBurnLph);
+                              double fallbackBurnLph, bool antiIce = false);
 
 // Fuel plan from the best source available: the flight profile from performance tables, the aircraft's
 // Little Navmap fuel profile, or a category-based burn estimate.

@@ -12,6 +12,7 @@
 - **Type**: Charter, Cargo / Payload, Owner Flight and others.
 - **Route**: departure, arrival and optional alternate from your airport directory, ETD in UTC.
 - **Runways**: *Auto* or a specific runway end for departure and arrival. The list comes from the runway database (see [Runways](Runways.md)). A runway from a flight plan that the database does not know is kept and marked *(not in runway data)*.
+- **Flaps and anti-ice**: for aircraft with an [aircraft file](Aircraft-Files.md), see [Takeoff performance](Fuel-and-Performance.md#takeoff-performance).
 - **Aircraft and crew**: aircraft, PIC and SIC (picked from your crew list or typed), FBOs, catering, ground transport, notes.
 - **Passengers**: name, role, baggage and body weight (kg). Rows without a name are ignored in totals. Names from earlier missions are offered while you type, and fill in the rest of the row. **Import CSV...** adds a list saved from a spreadsheet, with a first line of column names (`name` or `first name` and `last name`, `role`, `document`, `baggage`, `weight`, `notes`, in any order).
 - **Payload**: cargo weight and description.
@@ -63,7 +64,7 @@ Rules enforced by the app:
 
 ## Editing a signed mission
 
-The app keeps a fingerprint of everything that affects the plan: code, type, airports, aircraft, ETD, crew, passengers, payload, planned runways and the flight plan (route, cruise level, distance). If you edit a **Briefed** or **Released** mission and the fingerprint changes, the mission goes back to **Scheduled** and the sign-off is cleared, so a printed release can never disagree with the data. Editing notes, FBO, catering or ground transport, or fetching weather, does not withdraw it. If the edit was a mistake, **Edit → Undo** brings back the mission with its sign-off.
+The app keeps a fingerprint of everything that affects the plan: code, type, airports, aircraft, ETD, crew, passengers, payload, planned runways, flaps, anti-ice and the flight plan (route, cruise level, distance). If you edit a **Briefed** or **Released** mission and the fingerprint changes, the mission goes back to **Scheduled** and the sign-off is cleared, so a printed release can never disagree with the data. Editing notes, FBO, catering or ground transport, or fetching weather, does not withdraw it. If the edit was a mistake, **Edit → Undo** brings back the mission with its sign-off.
 
 ## The briefing sheet
 

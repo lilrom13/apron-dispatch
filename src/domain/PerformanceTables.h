@@ -275,6 +275,7 @@ struct FlightProfile {
     QString tablesName;
     QString climbSchedule;
     QString descentMode;
+    bool antiIce = false;
     int cruiseAltitudeFt = 0;
     int takeoffWeightLbs = 0;
 

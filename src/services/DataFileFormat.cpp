@@ -328,6 +328,9 @@ constexpr auto missionFields = [](auto& io, auto& m) {
     io.filled("arrivalRunway", m.arrivalRunway);
     io.filled("departureSurface", m.departureSurface);
     io.filled("arrivalSurface", m.arrivalSurface);
+    io.filled("takeoffFlaps", m.takeoffFlaps);
+    io.filled("landingFlaps", m.landingFlaps);
+    io("antiIce", m.antiIce);
     io.list("passengers", m.passengers, passengerFields);
     io.filled("passengerNotes", m.passengerNotes);
     io.object("payload", m.payload, [](auto& in, auto& p) {

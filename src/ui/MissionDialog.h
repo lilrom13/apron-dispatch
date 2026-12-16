@@ -69,6 +69,7 @@ private:
     const Aircraft* findAircraft(const QString& id) const;
     MissionInputs previewInputs(const Mission& m) const;
     void refillSurfaceCombos(const PerformanceTables* tables, const QString& departure, const QString& arrival);
+    void refillFlapCombos(const PerformanceTables* tables, const QString& takeoff, const QString& landing);
     void refillRunwayCombo(QComboBox* combo, const Airport* apt, const QString& keepIdent);
 
     DispatchController* m_controller = nullptr;
@@ -94,6 +95,9 @@ private:
     QLabel* m_performanceInfo = nullptr;
     QComboBox* m_depSurface = nullptr; // runway surface
     QComboBox* m_arrSurface = nullptr;
+    QComboBox* m_takeoffFlaps = nullptr;
+    QComboBox* m_landingFlaps = nullptr;
+    QCheckBox* m_antiIce = nullptr;
     QLabel* m_runwayInfo = nullptr;
     QPushButton* m_btnLoadLnm = nullptr;
     QPushButton* m_btnClearLnm = nullptr;
