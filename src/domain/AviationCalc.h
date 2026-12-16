@@ -110,6 +110,12 @@ struct MissionMetrics {
     int countAlerts(AlertLevel level) const;
 };
 
+// What the planned flights of an aircraft take before a mission starts.
+struct AircraftUse {
+    int flights = 0;
+    int minutes = 0;
+};
+
 // Everything a mission's metrics depend on besides the mission itself.
 struct MissionInputs {
     const Airport* dep = nullptr;
@@ -118,6 +124,7 @@ struct MissionInputs {
     const Airport* alt = nullptr;
     const PerformanceTables* tables = nullptr; // of the aircraft's type (optional)
     QList<MaintenanceStatus> maintenance; // assigned aircraft's items (optional)
+    AircraftUse usedBefore;               // counts against what remains of them
     double landingFactor = DispatchSettings{}.landingFactor;
     // For the printed briefing
     QString airlineName = DispatchSettings{}.airlineName;

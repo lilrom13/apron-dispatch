@@ -92,12 +92,13 @@ DispatchController::DispatchController(std::unique_ptr<IDataStore> store, QObjec
 
     m_aircraftFolders = {QFileInfo(m_store->storageLocation()).absolutePath() + "/aircraft-types"};
     m_aircraftFiles = loadAircraftTypes(m_aircraftFolders);
-    syncModels();
-    m_trackedMissionId = chooseDefaultTrackedMissionId();
-    m_flightMilestones.missionId = m_trackedMissionId;
+    restoreLiveFlight();
+    syncModels(); // also chooses the mission to follow when none was restored
 }
 
 DispatchController::~DispatchController() {
+    saveLiveFlight();
+    if (isReadOnly()) return; // the deletions were not saved
     for (const QString& id : std::as_const(m_deletedMissions)) {
         if (const QString track = trackFilePath(id); !findMission(id) && !track.isEmpty()) QFile::remove(track);
     }
@@ -132,6 +133,7 @@ void DispatchController::rebuildMetricsCache() {
             m_maintenance.insert(ac.id, maintenanceStatuses(ac, snapshot.missions, day));
         }
     }
+    m_schedule = {};
     m_metrics.clear();
     m_metrics.reserve(snapshot.missions.size());
     for (const auto& m : snapshot.missions) {
@@ -141,6 +143,10 @@ void DispatchController::rebuildMetricsCache() {
     for (auto it = m_metrics.cbegin(); it != m_metrics.cend(); ++it) arrivals.insert(it.key(), it->etaUtc);
     m_schedule = Schedule(snapshot, arrivals);
     for (const auto& m : snapshot.missions) {
+        // Inspections depend on the flights before, which are known only now
+        if (m_maintenance.contains(m.aircraftId) && isActiveStatus(m.status) && m_schedule.usedBefore(m).flights > 0) {
+            m_metrics[m.id] = computeMissionMetrics(m, inputsFor(m));
+        }
         const QList<MissionAlert> alerts = m_schedule.alertsFor(m, arrivals.value(m.id));
         if (!alerts.isEmpty()) m_metrics[m.id].alerts += alerts;
     }
@@ -206,6 +212,7 @@ MissionInputs DispatchController::inputsFor(const Mission& m) const {
         const auto it = m_maintenance.constFind(in.ac->id);
         if (it != m_maintenance.constEnd()) in.maintenance = *it;
         else if (!in.ac->maintenance.isEmpty()) in.maintenance = maintenanceStatuses(*in.ac, data().missions, today());
+        if (!in.maintenance.isEmpty()) in.usedBefore = m_schedule.usedBefore(m);
     }
     return in;
 }
@@ -215,6 +222,8 @@ MissionMetrics DispatchController::computeMetrics(const Mission& mission) const 
     m.alerts += m_schedule.alertsFor(mission, m.etaUtc);
     return m;
 }
+
+AircraftUse DispatchController::usedBefore(const Mission& mission) const { return m_schedule.usedBefore(mission); }
 
 const MissionMetrics* DispatchController::metricsFor(const QString& missionId) const {
     const auto it = m_metrics.constFind(missionId);
@@ -652,10 +661,12 @@ std::optional<Mission> DispatchController::recordPostFlight(
 
     if (found->status != MissionStatus::Completed) saveTrackOf(missionId); // not when an old record is corrected
     const auto block = blockMinutes(record);
-    return persistMission(std::move(updated),
-                          QString("FLIGHT %1 COMPLETED: BLOCK %2, FUEL USED %3 LB.")
-                              .arg(found->missionCode, block ? formatDuration(*block) : QString("--"))
-                              .arg(fuelUsedLbs(record)));
+    const auto saved = persistMission(std::move(updated),
+                                      QString("FLIGHT %1 COMPLETED: BLOCK %2, FUEL USED %3 LB.")
+                                          .arg(found->missionCode, block ? formatDuration(*block) : QString("--"))
+                                          .arg(fuelUsedLbs(record)));
+    if (missionId == m_trackedMissionId) saveLiveFlight(); // it is in the logbook now
+    return saved;
 }
 
 // ---- Weather ----------------------------------------------------------------------------------
@@ -1303,6 +1314,7 @@ void DispatchController::setTrackedMissionId(const QString& missionId) {
     m_flightMilestones = LiveFlightMilestones{};
     m_flightMilestones.missionId = missionId;
     m_prevXPlaneState.reset();
+    saveLiveFlight();
     emit xplaneTrackingUpdated();
 }
 
@@ -1311,6 +1323,7 @@ void DispatchController::clearFlightTrackAndMilestones() {
     m_flightMilestones = LiveFlightMilestones{};
     m_flightMilestones.missionId = m_trackedMissionId;
     m_prevXPlaneState.reset();
+    saveLiveFlight();
     m_xplane->clearRadarCells();
     emit xplaneTrackingUpdated();
 }
@@ -1340,6 +1353,46 @@ void DispatchController::saveTrackOf(const QString& missionId) {
     }
     QString error;
     if (flight.size() >= 2 && !saveTrackFile(path, flight, &error)) emit statusMessage("FLOWN TRACK NOT SAVED: " + error);
+}
+
+QString DispatchController::liveRecordingPath() const {
+    return QFileInfo(m_store->storageLocation()).absolutePath() + "/live-flight.json";
+}
+
+void DispatchController::saveLiveFlight() {
+    if (isReadOnly()) return; // it belongs to the copy of the program that has the data file
+    const auto mission = findMission(m_trackedMissionId);
+    if (!mission || !isActiveStatus(mission->status) || !m_flightMilestones.hasAnyMilestone()) {
+        QFile::remove(liveRecordingPath());
+        m_savedMilestones = {};
+        return;
+    }
+    m_savedMilestones = m_flightMilestones;
+    m_liveSavedUtc = QDateTime::currentDateTimeUtc();
+    QString error;
+    if (!saveLiveRecording(liveRecordingPath(), {m_flightMilestones, m_flightTrack, m_liveSavedUtc}, &error)) {
+        emit statusMessage("FLIGHT RECORDING NOT SAVED: " + error);
+    }
+}
+
+void DispatchController::restoreLiveFlight() {
+    if (isReadOnly()) return;
+    const auto recording = loadLiveRecording(liveRecordingPath());
+    const auto mission = recording ? findMission(recording->milestones.missionId) : std::nullopt;
+    if (!mission || !isActiveStatus(mission->status)) return;
+    // A flight with its landing waits for its post-flight record. An unfinished one only counts when it can still be the
+    // same flight: not when the mission is started again another day, or after a taxi that led nowhere.
+    constexpr qint64 kTaxiSec = 3600, kFlightSec = 24 * 3600;
+    const LiveFlightMilestones& ms = recording->milestones;
+    const qint64 age = recording->savedUtc.secsTo(QDateTime::currentDateTimeUtc());
+    if (ms.landingUtc.isEmpty() && age > (ms.airborneSeen ? kFlightSec : kTaxiSec)) return;
+    m_trackedMissionId = ms.missionId;
+    m_flightMilestones = m_savedMilestones = ms;
+    m_flightTrack = recording->track;
+    m_liveSavedUtc = recording->savedUtc;
+    const QString text = QString("FLIGHT RECORDING OF %1 RESTORED (OFF BLOCK %2).")
+                             .arg(mission->missionCode, formatUtcDateTime(ms.offBlockUtc));
+    QTimer::singleShot(0, this, [this, text]() { emit statusMessage(text); }); // when the window is there
 }
 
 RouteProgress DispatchController::currentRouteProgress() const {
@@ -1448,6 +1501,15 @@ void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) 
         constexpr int kMaxTrackPoints = 3500;
         thinTrack(m_flightTrack, kMaxTrackPoints);
     }
+
+    // At once for a new time, else now and then for the track and the fuel
+    LiveFlightMilestones lastSaved = m_savedMilestones;
+    lastSaved.missionId = m_flightMilestones.missionId;
+    lastSaved.fuelInLbs = m_flightMilestones.fuelInLbs;
+    constexpr qint64 kSaveEverySec = 30;
+    const bool due = !m_liveSavedUtc.isValid() || std::abs(m_liveSavedUtc.secsTo(QDateTime::currentDateTimeUtc())) >= kSaveEverySec;
+    const bool changed = shouldSample || m_savedMilestones.fuelInLbs != m_flightMilestones.fuelInLbs;
+    if (m_flightMilestones.hasAnyMilestone() && (lastSaved != m_flightMilestones || (due && changed))) saveLiveFlight();
 
     // Auto-transition a Released mission to In Flight once airborne in X-Plane
     if (m_autoTransitionFromSim && !prevAirborne && m_flightMilestones.airborneSeen && !m_trackedMissionId.isEmpty()) {

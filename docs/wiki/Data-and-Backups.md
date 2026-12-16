@@ -12,6 +12,10 @@ Everything is in one JSON file:
 
 The file has a `schemaVersion`. Older files are migrated when loaded. A file written by a newer version of the app is opened **read-only**, so an old version can never damage it; the status bar turns red and saving is refused with a message.
 
+Only one copy of the program can write to a data file. If you open the program again while it is running, the second window is **read-only** and says so. The file `apron-dispatch-data.json.lock` marks a data file in use. It goes away when the program closes, and one left by a crash is ignored. Only when the data file is on a shared drive and the *other* computer crashed do you have to delete it yourself.
+
+The flight being followed on the [live map](Live-Flight-Map.md) is kept in `live-flight.json` in the same folder until its post-flight record is made. It is not in the backups.
+
 ## Automatic backups
 
 The `backups` folder next to the data file holds:

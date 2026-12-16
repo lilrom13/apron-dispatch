@@ -32,4 +32,4 @@ The tab title shows the number of items due (`Maintenance [1 DUE]`) and the Oper
 
 ## Alerts
 
-Missions using an aircraft with an overdue item get a **MAINTENANCE OVERDUE** danger alert; due-soon items give a warning. Both appear on the briefing and the operations board.
+Missions using an aircraft with an overdue item get a **MAINTENANCE OVERDUE** danger alert; due-soon items give a warning. An item that falls due during the mission is a danger alert as well; the hours and landings of the planned flights before it are counted, without drafts. Both appear on the briefing and the operations board.
