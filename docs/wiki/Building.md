@@ -28,7 +28,7 @@ Up to 0.1.0-beta.2 the Windows build used MSYS2's MINGW64, which MSYS2 is phasin
 .\scripts\build.ps1 -SkipTests
 .\scripts\build.ps1 -Clean                           # delete the build folder first
 .\scripts\build.ps1 -Package                         # + the zip and the setup file in dist\
-.\scripts\build.ps1 -Package -VersionSuffix -beta.2 # version label for pre-releases
+.\scripts\build.ps1 -Package -VersionSuffix -beta.3 # version label for pre-releases
 .\scripts\build.ps1 -Msys2Root D:\msys64             # MSYS2 somewhere else (or set MSYS2_ROOT)
 ```
 
@@ -114,8 +114,8 @@ The drawings are in `resources/logo`: `logo.svg` for 48 pixels and more, the sim
 3. Tag and push:
 
    ```bash
-   git tag -a v0.1.0-beta.2 -m "Apron Dispatch 0.1.0 beta 2"
-   git push origin v0.1.0-beta.2
+   git tag -a v0.1.0-beta.3 -m "Apron Dispatch 0.1.0 beta 3"
+   git push origin v0.1.0-beta.3
    ```
 
 `.github/workflows/release.yml` checks the tag against the CMake version, builds and tests, packages, and publishes a GitHub release with the setup file, the zip and the symbols for crash reports. Tags with a suffix (`-beta.2`, `-rc.1`) become pre-releases.
