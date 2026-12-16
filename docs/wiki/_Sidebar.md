@@ -17,6 +17,7 @@
 
 **Developers**
 - [Building](Building.md)
+- [Branches and releases](Branches-and-Releases.md)
 - [Architecture](Architecture.md)
 
 **[Ideas](Ideas.md)**

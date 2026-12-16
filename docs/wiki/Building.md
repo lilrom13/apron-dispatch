@@ -109,6 +109,8 @@ The drawings are in `resources/logo`: `logo.svg` for 48 pixels and more, the sim
 
 ## Releasing
 
+A release is made on its release branch, see [Branches and releases](Branches-and-Releases.md).
+
 1. Update `VERSION` in `CMakeLists.txt` and `CHANGELOG.md`.
 2. Optional: write `docs/release-notes/v<version>.md`; otherwise GitHub generates notes. `{REPO}` in it becomes the address of the repository.
 3. Tag and push:

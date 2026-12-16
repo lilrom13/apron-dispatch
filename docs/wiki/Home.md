@@ -25,6 +25,7 @@ Apron Dispatch is the desktop dispatch office of your own virtual airline. You p
 ## Developer guide
 
 - [Building](Building.md): toolchain, build scripts, tests, packaging, CI and releases.
+- [Branches and releases](Branches-and-Releases.md): where features and corrections go, and how testers get a new beta.
 - [Architecture](Architecture.md): layers, main classes and the rules the code follows.
 - [Ideas](Ideas.md): everything we might do one day. Add yours.
 
