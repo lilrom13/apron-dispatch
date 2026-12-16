@@ -34,5 +34,6 @@ First public beta.
 - **Airport weather from X-Plane**: while X-Plane is connected, *Fetch Weather*, the live map and the iPad view use its METARs for the simulator's time, including past days, or its own weather when real weather is off. The briefing names the source.
 - **iPad view**: the app can serve its live map and weather as a web page for an iPad, tablet or phone on the same Wi-Fi, opened with a QR code. It also has the flight plan with the takeoff and landing data, and a notes pad to type or write on. It cannot change anything on the PC, is protected by an access code, and is off until you start it.
 - **Automatic runways**: airports without runways get them from OurAirports in the background, at startup for the existing directory and whenever an airport is added. Runways already present are never overwritten; *Airports > Download Runways for Every Airport* refreshes everything on demand.
+- **Free software** under the GNU General Public License, version 3.
 - **Program icon** in the style of the window: a jet and its route around a globe, for the window, the taskbar and the iPad's Home Screen.
 - **Log file** for problem reports: *Help > Open Log Folder*. It stays on your PC.

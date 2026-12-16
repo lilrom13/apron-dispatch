@@ -12,7 +12,7 @@ New ideas, not sorted yet.
 
 ## Waiting for a decision
 
-- **License**: choose one before the repository becomes public.
+- *(empty)*
 
 ## Aircraft and performance
 

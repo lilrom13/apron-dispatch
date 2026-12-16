@@ -35,9 +35,10 @@ C:\msys64\usr\bin\pacman.exe -S --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-c
 1. copies `ApronDispatch.exe` to `dist\ApronDispatch-<version>-win64\`,
 2. runs `windeployqt` for the Qt libraries and plugins,
 3. copies every other MinGW DLL the program needs (found with `objdump`),
-4. adds the README, changelog, `licenses\`, `profiles\` and the example in `aircraft-types\`,
-5. **smoke-tests the package**: starts it without MSYS2 on the `PATH`, renders every tab to PNG with `--screenshots` and fails if it does not exit cleanly,
-6. zips the folder.
+4. adds the licence of every library from its MSYS2 package to `licenses\`, with a list in `LIBRARIES.txt`; stops when one is missing,
+5. adds the README, changelog, `LICENSE`, `profiles\` and the example in `aircraft-types\`,
+6. **smoke-tests the package**: starts it without MSYS2 on the `PATH`, renders every tab to PNG with `--screenshots` and fails if it does not exit cleanly,
+7. zips the folder.
 
 ### Linux / macOS: `scripts/build.sh`
 

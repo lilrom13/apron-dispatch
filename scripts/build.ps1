@@ -102,7 +102,39 @@ if ($Package) {
 
     Copy-Item (Join-Path $root 'README.md') $stage
     Copy-Item (Join-Path $root 'CHANGELOG.md') $stage -ErrorAction SilentlyContinue
+    Copy-Item (Join-Path $root 'LICENSE') $stage
     Copy-Item (Join-Path $root 'licenses') $stage -Recurse
+
+    # The licence of every library in the package, from the MSYS2 package it belongs to.
+    Write-Host '==> Collecting licences of the libraries' -ForegroundColor Cyan
+    $pacman = Join-Path $Msys2Root 'usr\bin\pacman.exe'
+    $packages = @{}
+    foreach ($dll in Get-ChildItem $stage -Recurse -Filter *.dll) {
+        $plugin = "share/qt6/plugins/$($dll.Directory.Name)/$($dll.Name)"
+        $inside = if (Test-Path (Join-Path $mingw $dll.Name)) { "bin/$($dll.Name)" } else { $plugin }
+        $owner = & $pacman -Qqo "/mingw64/$inside" | Select-Object -First 1
+        if (-not $owner) { throw "No MSYS2 package owns $($dll.Name); its licence is unknown" }
+        $packages[$owner] = @($packages[$owner]) + $dll.Name | Where-Object { $_ }
+    }
+    $list = @(
+        'Libraries in this package, from MSYS2 (https://www.msys2.org). The texts are in the folders next to this file.',
+        'Source code: https://repo.msys2.org/mingw/sources/ (recipes: https://github.com/msys2/MINGW-packages)', '')
+    foreach ($owner in $packages.Keys | Sort-Object) {
+        $short = $owner -replace '^mingw-w64-x86_64-', ''
+        $info = & $pacman -Qi $owner
+        $licence = ($info | Select-String '^Licenses\s*: (.+)$').Matches[0].Groups[1].Value -replace 'spdx:', ''
+        $files = @(& $pacman -Qlq $owner | Where-Object { $_ -match '/share/licenses/.*[^/]$' -or $_ -match '/share/icu/[^/]+/LICENSE$' })
+        if ($files.Count -eq 0) { throw "Package $owner has no licence text" }
+        $target = Join-Path $stage "licenses\$short"
+        New-Item -ItemType Directory -Force $target | Out-Null
+        foreach ($file in $files) {
+            $textName = ($file -replace '^.*/share/(licenses|icu)/[^/]+/', '') -replace '/', '-'
+            Copy-Item (Join-Path $Msys2Root $file.TrimStart('/')) (Join-Path $target $textName)
+        }
+        $ownerVersion = (& $pacman -Q $owner).Split(' ')[1]
+        $list += "$short $ownerVersion", "    Licence: $licence", "    Files: $(($packages[$owner] | Sort-Object) -join ', ')", ''
+    }
+    $list | Set-Content -Encoding UTF8 (Join-Path $stage 'licenses\LIBRARIES.txt')
     Copy-Item (Join-Path $root 'profiles') $stage -Recurse
     Copy-Item (Join-Path $root 'aircraft-types') $stage -Recurse
 

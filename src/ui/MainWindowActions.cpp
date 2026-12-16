@@ -479,6 +479,9 @@ void MainWindow::onAbout() {
         QString("About ") + kAppName,
         QString("%1 %2\n").arg(kAppName, QApplication::applicationVersion()) +
         "Flight dispatch and mission briefing for flight simulators\n\n"
+        "Copyright (C) 2026 Apron Dispatch. Free software under the GNU General Public License, version 3, "
+        "WITHOUT ANY WARRANTY. You may share and change it under the terms in the LICENSE file. "
+        "The source code is on the page where you downloaded it.\n\n"
         "Built with C++20 & Qt6 Widgets (Classic Windows Style).\n"
         "4-Layer Architecture: Domain | Services | App Controller & Models | Printing & UI\n"
         "Weather: aviationweather.gov (NOAA), X-Plane. Runways: OurAirports (public domain).\n"

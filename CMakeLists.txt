@@ -279,6 +279,7 @@ include(GNUInstallDirs)
 install(TARGETS ApronDispatch
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     BUNDLE DESTINATION .)
+install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/apron-dispatch)
 install(DIRECTORY licenses/ DESTINATION ${CMAKE_INSTALL_DATADIR}/apron-dispatch/licenses)
 install(DIRECTORY profiles/ DESTINATION ${CMAKE_INSTALL_DATADIR}/apron-dispatch/profiles)
 install(DIRECTORY aircraft-types/ DESTINATION ${CMAKE_INSTALL_DATADIR}/apron-dispatch/aircraft-types)

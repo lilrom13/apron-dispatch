@@ -103,4 +103,6 @@ The layers and their rules are described in [Architecture](docs/wiki/Architectur
 
 ## License
 
-No license has been chosen yet; all rights reserved by the author until one is added.
+Copyright (C) 2026 Apron Dispatch. Free software under the [GNU General Public License, version 3](LICENSE): you may use, study, share and change it. If you pass on a changed version, its source code must be available under the same license. There is no warranty.
+
+Your own missions, briefings and aircraft files are yours; the license covers the program only. The Windows package contains Qt and other libraries under their own licenses, listed with their texts in its `licenses` folder.
