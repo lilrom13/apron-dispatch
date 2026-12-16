@@ -35,6 +35,9 @@ public:
     // Alerts for one planned mission. Drafts are checked, but they do not block other missions.
     QList<MissionAlert> alertsFor(const Mission& mission, const QDateTime& arrival) const;
 
+    // The flights of its aircraft that leave before it and are not in the logbook yet. Drafts do not count.
+    AircraftUse usedBefore(const Mission& mission) const;
+
 private:
     struct Papers {
         QDate licence;

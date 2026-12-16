@@ -18,6 +18,7 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QCloseEvent>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
@@ -477,6 +478,20 @@ void MainWindow::onAirlineProfile() {
 
 void MainWindow::onWebView() {
     WebViewDialog(m_controller, m_webServer, this).exec();
+}
+
+void MainWindow::closeEvent(QCloseEvent* event) {
+    const LiveFlightMilestones& ms = m_controller->flightMilestones();
+    const bool flying = m_controller->isXPlaneConnected() && ms.airborneSeen && ms.onBlockUtc.isEmpty();
+    if (flying && !m_controller->isReadOnly() &&
+        QMessageBox::question(this, "Flight in Progress",
+                              "A flight is being recorded. What was recorded so far is kept, and goes on when you open the "
+                              "program again. The landing is missed if the program is closed at that moment.\n\nClose now?",
+                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+        event->ignore();
+        return;
+    }
+    QMainWindow::closeEvent(event);
 }
 
 void MainWindow::startWebViewIfWanted() {

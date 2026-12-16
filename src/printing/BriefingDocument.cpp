@@ -863,7 +863,7 @@ void BriefingWriter::postFlight() {
         writeCell(pt, 1, 1, QString("%1 / %2 LB").arg(pf.fuelOutLbs).arg(pf.fuelInLbs), fNormal);
         writeCell(pt, 1, 2, "FUEL USED", fLabel, Qt::AlignLeft, hdrBg);
         writeCell(pt, 1, 3, QString("%1 LB%2").arg(fuelUsedLbs(pf))
-                                .arg(m.fuel.available ? QString(" (PLAN TRIP %1)").arg(m.fuel.tripFuelLbs) : QString()), fBold);
+                                .arg(m.fuel.available ? QString(" (PLAN TAXI+TRIP %1)").arg(m.fuel.taxiFuelLbs + m.fuel.tripFuelLbs) : QString()), fBold);
         writeCell(pt, 2, 0, "CREW / LDG", fLabel, Qt::AlignLeft, hdrBg);
         writeCell(pt, 2, 1, QString("PIC %1%2 | %3 LDG").arg(pf.actualPic, pf.actualSic.isEmpty() ? QString() : " / SIC " + pf.actualSic)
                                 .arg(pf.landings), fNormal);

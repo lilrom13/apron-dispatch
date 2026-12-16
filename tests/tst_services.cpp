@@ -7,6 +7,7 @@
 #include "services/LogFile.h"
 #include "services/OsmTileProvider.h"
 #include "services/RunwayDatabase.h"
+#include "services/TrackFile.h"
 #include "services/WeatherService.h"
 #include "services/XPlaneClient.h"
 #include "services/GribDecoder.h"
@@ -248,6 +249,72 @@ private slots:
         JsonDataStore recovered(path);
         QCOMPARE(recovered.data().defaultCaptain, QString("CAPT-BACKUP"));
         QVERIFY(recovered.loadWarning().contains("backup"));
+    }
+
+    // Each copy writes the whole file, so a second one must not write at all.
+    void secondCopyCannotOverwriteTheData() {
+        QTemporaryDir tmp;
+        const QString path = tmp.filePath("data.json");
+        auto first = std::make_unique<JsonDataStore>(path);
+        auto second = std::make_unique<JsonDataStore>(path);
+        QVERIFY(!first->isReadOnly());
+        Mission a = first->data().missions.first();
+        a.title = "written by the first";
+        QVERIFY(first->saveMission(a).ok);
+        Mission b = second->data().missions.last();
+        b.title = "written by the second";
+        const StoreResult refused = second->saveMission(b);
+        {
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            QVERIFY(f.readAll().contains("written by the first"));
+        }
+        QVERIFY(!refused.ok);
+        QVERIFY(second->isReadOnly());
+        QVERIFY(second->loadWarning().contains("already open"));
+        QString error;
+        QVERIFY(!second->importBackupJson(path, &error));
+        second.reset(); // closing the second copy must not free the file
+        QVERIFY(JsonDataStore(path).isReadOnly());
+        first.reset();
+        JsonDataStore later(path);
+        QVERIFY(!later.isReadOnly() && later.loadWarning().isEmpty());
+        QCOMPARE(later.data().missions.first().title, QString("written by the first"));
+    }
+
+    void damagedFileIsLeftAloneByASecondCopy() {
+        QTemporaryDir tmp;
+        const QString path = tmp.filePath("data.json");
+        JsonDataStore first(path);
+        QVERIFY(writeAll(path, "garbage"));
+        JsonDataStore second(path);
+        QVERIFY(second.isReadOnly());
+        QCOMPARE(readAll(path), QByteArray("garbage"));
+        QVERIFY(QDir(tmp.path()).entryList({"data.corrupt-*.json"}, QDir::Files).isEmpty());
+    }
+
+    void damagedLiveRecordingIsIgnored() {
+        QTemporaryDir tmp;
+        const QString path = tmp.filePath("live-flight.json");
+        QVERIFY(!loadLiveRecording(path)); // no file
+        LiveRecording r;
+        r.savedUtc = QDateTime::fromString("2026-12-20T10:00:00Z", Qt::ISODate);
+        r.milestones.missionId = "msn-1";
+        r.milestones.airborneSeen = true;
+        r.milestones.offBlockUtc = "2026-12-20T09:00";
+        r.milestones.takeoffUtc = "2026-12-20T09:10";
+        r.milestones.fuelOutLbs = 4200;
+        r.track = {{45.0, 5.0, 1000.0, 120.0, 270.0, 10.0, 0.0, 1792227000}};
+        QVERIFY(saveLiveRecording(path, r));
+        const auto back = loadLiveRecording(path);
+        QVERIFY(back && back->milestones == r.milestones);
+        QCOMPARE(back->savedUtc, r.savedUtc);
+        QCOMPARE(back->track.size(), 1);
+        const QByteArray good = readAll(path);
+        QVERIFY(writeAll(path, good.left(good.size() / 2)));
+        QVERIFY(!loadLiveRecording(path));
+        QVERIFY(writeAll(path, QByteArray(good).replace("2026-12-20T09:10", "yesterday")));
+        QVERIFY(loadLiveRecording(path)->milestones.takeoffUtc.isEmpty());
     }
 
     void newerSchemaOpensReadOnly() {

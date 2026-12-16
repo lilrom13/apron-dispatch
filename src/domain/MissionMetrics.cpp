@@ -162,7 +162,8 @@ void addWeightBalanceAlerts(MissionMetrics& m, const Aircraft& ac) {
     }
 }
 
-void addWeatherAlerts(MissionMetrics& m, const StationWeather* depWx, const StationWeather* arrWx, bool hasAlternate) {
+void addWeatherAlerts(MissionMetrics& m, const StationWeather* depWx, const StationWeather* arrWx, const StationWeather* altWx,
+                      bool hasAlternate) {
     if (depWx && depWx->flightCategory.compare("LIFR", Qt::CaseInsensitive) == 0) {
         m.alerts.append({
             AlertLevel::Warning,
@@ -170,8 +171,8 @@ void addWeatherAlerts(MissionMetrics& m, const StationWeather* depWx, const Stat
             "Departure below 500 ft ceiling or 1 SM visibility. Check takeoff minima and a takeoff alternate."
         });
     }
-    if (!arrWx) return;
-    const QString cat = arrWx->flightCategory.toUpper();
+    const QString cat = arrWx ? arrWx->flightCategory.toUpper() : QString();
+    const QString altCat = altWx ? altWx->flightCategory.toUpper() : QString();
     if (cat == "LIFR") {
         m.alerts.append({
             AlertLevel::Warning,
@@ -186,13 +187,26 @@ void addWeatherAlerts(MissionMetrics& m, const StationWeather* depWx, const Stat
             "Destination is IFR/LIFR and no alternate is planned."
         });
     }
+    if (altCat == "LIFR") {
+        m.alerts.append({
+            AlertLevel::Warning,
+            QString("LIFR AT ALT (%1)").arg(altWx->icao),
+            "Alternate below 500 ft ceiling or 1 SM visibility. Choose another alternate, or check its minima and the TAF."
+        });
+    } else if (altCat == "IFR" && (cat == "IFR" || cat == "LIFR")) {
+        m.alerts.append({
+            AlertLevel::Warning,
+            QString("IMC AT ARR AND ALT (%1, %2)").arg(arrWx->icao, altWx->icao),
+            "Destination and alternate are both IFR. Choose an alternate with better weather, or check the minima and the TAF."
+        });
+    }
 }
 
 class MetricsBuilder {
 public:
     MetricsBuilder(const Mission& mission, const MissionInputs& in)
         : mission(mission), dep(in.dep), arr(in.arr), ac(in.ac), alt(in.alt), maintenance(in.maintenance), tables(in.tables),
-          landingFactor(in.landingFactor) {}
+          landingFactor(in.landingFactor), usedBefore(in.usedBefore) {}
 
     // The order matters: each step uses the results of the ones before.
     MissionMetrics build() {
@@ -247,6 +261,7 @@ private:
     const QList<MaintenanceStatus>& maintenance;
     const PerformanceTables* tables;
     const double landingFactor;
+    const AircraftUse usedBefore;
     const WeightBalanceSpec spec = ac ? effectiveWeightSpec(*ac, tables) : WeightBalanceSpec{};
     const StationWeather* depWx = dep ? mission.weather.find(dep->icao) : nullptr;
     const StationWeather* arrWx = arr ? mission.weather.find(arr->icao) : nullptr;
@@ -629,7 +644,7 @@ void MetricsBuilder::weatherAlerts() {
     };
     addWindAlerts(m, m.depRunway, *ac, tables, "DEP", m.takeoff ? note(m.takeoff->notCounted, "takeoff field length") : QString());
     addWindAlerts(m, m.arrRunway, *ac, tables, "ARR", m.landing ? note(m.landing->notCounted, "landing distance") : QString());
-    addWeatherAlerts(m, depWx, arrWx, alt != nullptr);
+    addWeatherAlerts(m, depWx, arrWx, alt && alt != arr ? mission.weather.find(alt->icao) : nullptr, alt != nullptr);
     if (!isActiveStatus(mission.status)) return;
     const QString file = tables ? tables->identity() : "none";
     if (!mission.signedAircraftFile.isEmpty() && mission.signedAircraftFile != file && mission.status != MissionStatus::InFlight) {
@@ -646,8 +661,8 @@ void MetricsBuilder::weatherAlerts() {
 // In the air the time counts on: an inspection that is fine today can be overdue on landing.
 bool MetricsBuilder::fallsDueOnFlight(const MaintenanceStatus& st) const {
     if (mission.status == MissionStatus::InFlight) return false; // too late to change anything
-    return (st.hoursRemaining && *st.hoursRemaining < m.estimatedMinutes / 60.0) ||
-           (st.cyclesRemaining && *st.cyclesRemaining < 1) ||
+    return (st.hoursRemaining && *st.hoursRemaining < (usedBefore.minutes + m.estimatedMinutes) / 60.0) ||
+           (st.cyclesRemaining && *st.cyclesRemaining < usedBefore.flights + 1) ||
            (st.dueDate.isValid() && m.etaUtc.isValid() && st.dueDate < m.etaUtc.date());
 }
 
@@ -664,7 +679,10 @@ void MetricsBuilder::maintenanceAlerts() {
                 m.alerts.append({
                     AlertLevel::Danger,
                     QString("MAINTENANCE DUE BEFORE ARRIVAL (%1)").arg(ac->tailNumber),
-                    QString("%1: %2 today, not enough for this flight.").arg(st.name, st.summary)
+                    usedBefore.flights == 0
+                        ? QString("%1: %2 today, not enough for this flight.").arg(st.name, st.summary)
+                        : QString("%1: %2 today, and %3 planned flight(s) of the aircraft before this one take %4.")
+                              .arg(st.name, st.summary).arg(usedBefore.flights).arg(formatDuration(usedBefore.minutes))
                 });
             } else if (st.state == MaintenanceState::DueSoon) {
                 m.alerts.append({

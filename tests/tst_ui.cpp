@@ -389,6 +389,22 @@ private slots:
         QVERIFY(printed.contains("EXTRA FUEL") && printed.contains("321 LB"));
     }
 
+    // Fuel used is from block to block, so the plan next to it needs the taxi fuel too.
+    void briefingsCompareTheFuelUsedWithTaxiAndTrip() {
+        Mission m = m_ctl->data().missions.first();
+        m.postFlight.recorded = true;
+        m.postFlight.fuelOutLbs = 5000;
+        m.postFlight.fuelInLbs = 2000;
+        const MissionInputs inputs = m_ctl->inputsFor(m);
+        MissionMetrics metrics = m_ctl->computeMetrics(m);
+        QVERIFY(metrics.fuel.available);
+        metrics.fuel.taxiFuelLbs = 111;
+        metrics.fuel.tripFuelLbs = 2000;
+        QVERIFY(buildPlainTextBriefing(m, inputs, metrics).contains("PLANNED TAXI+TRIP 2111 LB"));
+        const QString printed = createBriefingDocument(m, inputs, metrics)->toPlainText();
+        QVERIFY(printed.contains("PLAN TAXI+TRIP 2111"));
+    }
+
     void anotherAirportForgetsTheRunway() {
         Mission m = m_ctl->data().missions.first();
         m.departureRunway = "25";

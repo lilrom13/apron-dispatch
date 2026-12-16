@@ -587,6 +587,36 @@ private slots:
         QVERIFY(std::is_sorted(track.begin(), track.end(), [](const TrackPoint& a, const TrackPoint& b) { return a.epochSec < b.epochSec; }));
     }
 
+    void badWeatherAtTheAlternateIsAnAlert() {
+        const Airport dep = lfpb(), arr = makeAirport("LFMN", 43.67, 7.21, 12), alt = makeAirport("LFML", 43.44, 5.22, 74);
+        const Aircraft ac = lightJet();
+        Mission m;
+        m.status = MissionStatus::Scheduled;
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        in.alt = &alt;
+        in.ac = &ac;
+        const auto alerts = [&](const QString& atArrival, const QString& atAlternate) {
+            m.weather.stations = {wind("LFMN", 0, 0), wind("LFML", 0, 0)};
+            m.weather.stations[0].flightCategory = atArrival;
+            m.weather.stations[1].flightCategory = atAlternate;
+            QStringList out;
+            for (const MissionAlert& a : computeMissionMetrics(m, in).alerts) {
+                if (a.title.contains("LIFR") || a.title.contains("IMC")) out << a.title;
+            }
+            return out;
+        };
+        QCOMPARE(alerts("VFR", "VFR"), QStringList());
+        QCOMPARE(alerts("IFR", "VFR"), QStringList()); // what an alternate is for
+        QCOMPARE(alerts("VFR", "IFR"), QStringList());
+        QCOMPARE(alerts("VFR", "LIFR"), QStringList({"LIFR AT ALT (LFML)"}));
+        QCOMPARE(alerts("IFR", "IFR"), QStringList({"IMC AT ARR AND ALT (LFMN, LFML)"}));
+        QCOMPARE(alerts("LIFR", "LIFR"), QStringList({"LIFR AT ARR (LFMN)", "LIFR AT ALT (LFML)"}));
+        in.alt = &arr; // the same airport twice is said once
+        QCOMPARE(alerts("LIFR", "VFR"), QStringList({"LIFR AT ARR (LFMN)"}));
+    }
+
     void maintenanceFallingDueOnTheFlightIsAnAlert() {
         const Airport dep = makeAirport("LFPB", 48.97, 2.44, 218), arr = makeAirport("LFMN", 43.67, 7.21, 12);
         Aircraft ac;

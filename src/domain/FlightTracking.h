@@ -185,6 +185,7 @@ struct LiveFlightMilestones {
     }
 
     PostFlightRecord toPostFlightRecord(const Mission& mission, const QString& defaultCaptain) const;
+    bool operator==(const LiveFlightMilestones&) const = default;
 };
 
 struct CorridorMatch {

@@ -50,6 +50,20 @@ QList<MissionAlert> Schedule::alertsFor(const Mission& mission, const QDateTime&
     return out;
 }
 
+AircraftUse Schedule::usedBefore(const Mission& mission) const {
+    AircraftUse use;
+    const QDateTime from = parseUtcDateTime(mission.departureDateTimeUtc);
+    if (mission.aircraftId.isEmpty() || !from.isValid()) return use;
+    for (const ScheduledFlight& f : m_flights) {
+        if (f.from >= from) break; // sorted by time
+        if (f.aircraftId != mission.aircraftId || f.missionId == mission.id) continue;
+        if (!isActiveStatus(f.status) || f.status == MissionStatus::Draft) continue;
+        ++use.flights;
+        use.minutes += static_cast<int>(f.from.secsTo(f.to) / 60);
+    }
+    return use;
+}
+
 void Schedule::checkOtherFlights(const Mission& mission, const QDateTime& from, const QDateTime& to, QList<MissionAlert>& out) const {
     const QString captain = mission.captainName.trimmed(), firstOfficer = mission.firstOfficerName.trimmed();
     const ScheduledFlight* before = nullptr; // the last flight of the aircraft before this one

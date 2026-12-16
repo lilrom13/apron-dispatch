@@ -37,6 +37,9 @@ public:
     // After a crash: says that there is a report, and helps to pass it on.
     void showCrashReport(const QString& reportFile);
 
+protected:
+    void closeEvent(QCloseEvent* event) override;
+
 private:
     void showAircraftFileProblems(); // closes the message when there are none any more
     void updateChromeCounts();

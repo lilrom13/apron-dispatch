@@ -688,6 +688,7 @@ MissionInputs MissionDialog::previewInputs(const Mission& m) const {
     in.ac = findAircraft(m.aircraftId);
     if (in.ac && m_controller) {
         in.maintenance = m_controller->maintenanceFor(in.ac->id);
+        in.usedBefore = m_controller->usedBefore(m);
         in.tables = m_controller->performanceTablesFor(in.ac);
         in.landingFactor = m_controller->data().settings.landingFactor;
     }

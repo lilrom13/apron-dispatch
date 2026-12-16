@@ -3,6 +3,7 @@
 #include "app/DispatchController.h"
 #include "app/WeatherWebServer.h"
 #include "services/JsonDataStore.h"
+#include "services/TrackFile.h"
 
 #include <QFile>
 #include <QJsonArray>
@@ -759,6 +760,141 @@ private slots:
         QVERIFY(m_ctl->deleteMission(saved->id));
         m_ctl.reset();
         QVERIFY(!QFile::exists(file));
+    }
+
+    // Closing the program, or a crash, in the middle of a flight must not lose its times and its track.
+    void flightRecordingSurvivesARestart() {
+        setDispatcher("D. Spatcher");
+        const auto saved = m_ctl->saveMission(newMission("VA-LIVE-1"));
+        QVERIFY(saved);
+        QVERIFY(m_ctl->transitionMissionStatus(saved->id, MissionStatus::Briefed));
+        QVERIFY(m_ctl->transitionMissionStatus(saved->id, MissionStatus::Released));
+        FakeSimulator sim;
+        sim.values = {{"sim/flightmodel/position/latitude", 45.0f}, {"sim/flightmodel/position/longitude", 5.0f},
+                      {"sim/flightmodel/position/elevation", 100.0f}, {"sim/flightmodel/position/y_agl", 0.0f},
+                      {"sim/flightmodel/position/groundspeed", 10.0f}, {"sim/flightmodel/failures/onground_any", 1.0f}};
+        DispatchSettings s = m_ctl->data().settings;
+        s.xplaneHost = "127.0.0.1";
+        s.xplaneUdpPort = sim.port();
+        QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, s));
+        m_ctl->setTrackedMissionId(saved->id);
+        m_ctl->connectXPlane();
+        QTRY_VERIFY(!m_ctl->flightMilestones().offBlockUtc.isEmpty());
+        sim.values["sim/flightmodel/failures/onground_any"] = 0.0f;
+        sim.values["sim/flightmodel/position/y_agl"] = 900.0f;
+        sim.values["sim/flightmodel/position/latitude"] = 45.1f;
+        QTRY_VERIFY(m_ctl->flightMilestones().airborneSeen && m_ctl->flightTrack().size() >= 2);
+        const LiveFlightMilestones before = m_ctl->flightMilestones();
+        const qsizetype points = m_ctl->flightTrack().size();
+
+        const QString data = m_dir->filePath("data.json");
+        const QString live = m_dir->filePath("live-flight.json");
+        QVERIFY(QFile::exists(live)); // written at the takeoff already: a crash asks nobody
+        const auto restart = [&]() {
+            m_ctl.reset();
+            m_ctl = std::make_unique<DispatchController>(std::make_unique<JsonDataStore>(data));
+        };
+        restart();
+        QCOMPARE(m_ctl->trackedMissionId(), saved->id);
+        QVERIFY(m_ctl->flightMilestones().airborneSeen);
+        QCOMPARE(m_ctl->flightMilestones().offBlockUtc, before.offBlockUtc);
+        QCOMPARE(m_ctl->flightMilestones().takeoffUtc, before.takeoffUtc);
+        QVERIFY(m_ctl->flightTrack().size() >= points);
+
+        // It goes on where it stopped
+        m_ctl->connectXPlane();
+        QTRY_VERIFY(m_ctl->isXPlaneConnected());
+        sim.values["sim/flightmodel/position/latitude"] = 45.3f;
+        QTRY_VERIFY(m_ctl->flightTrack().last().latitude > 45.25);
+        sim.values["sim/flightmodel/failures/onground_any"] = 1.0f;
+        QTRY_VERIFY(!m_ctl->flightMilestones().landingUtc.isEmpty());
+        QCOMPARE(m_ctl->flightMilestones().landings, 1);
+        QCOMPARE(m_ctl->flightMilestones().takeoffUtc, before.takeoffUtc);
+        m_ctl->disconnectXPlane();
+
+        // A second copy of the program neither shows nor touches it
+        {
+            DispatchController second(std::make_unique<JsonDataStore>(data));
+            QVERIFY(second.isReadOnly());
+            second.clearFlightTrackAndMilestones();
+        }
+        QVERIFY(QFile::exists(live));
+
+        // A finished flight is not brought back
+        PostFlightRecord rec;
+        rec.offBlockUtc = "2026-12-20T09:00";
+        rec.takeoffUtc = "2026-12-20T09:10";
+        rec.landingUtc = "2026-12-20T10:00";
+        rec.onBlockUtc = "2026-12-20T10:10";
+        rec.fuelOutLbs = 2000;
+        rec.fuelInLbs = 1000;
+        rec.actualPic = "Capt. Test";
+        rec.landings = 1;
+        QString err;
+        QVERIFY2(m_ctl->recordPostFlight(saved->id, rec, &err), qPrintable(err));
+        QVERIFY(m_ctl->hasSavedTrack(saved->id));
+        QVERIFY(!QFile::exists(live));
+        restart();
+        QVERIFY(!m_ctl->flightMilestones().hasAnyMilestone() && m_ctl->flightTrack().isEmpty());
+    }
+
+    void oldUnfinishedRecordingIsNotRestored() {
+        const QString id = m_ctl->saveMission(newMission("VA-LIVE-2"))->id;
+        const auto restored = [&](int hoursAgo, bool airborne, const QString& landing) {
+            m_ctl.reset();
+            LiveRecording r;
+            r.savedUtc = QDateTime::currentDateTimeUtc().addSecs(-hoursAgo * 3600);
+            r.milestones.missionId = id;
+            r.milestones.offBlockUtc = "2026-12-20T09:00";
+            r.milestones.airborneSeen = airborne;
+            r.milestones.landingUtc = landing;
+            if (!saveLiveRecording(m_dir->filePath("live-flight.json"), r)) return false;
+            m_ctl = std::make_unique<DispatchController>(std::make_unique<JsonDataStore>(m_dir->filePath("data.json")));
+            return m_ctl->flightMilestones().hasAnyMilestone();
+        };
+        QVERIFY(restored(0, false, {}));
+        QVERIFY(!restored(2, false, {})); // a taxi that led nowhere
+        QVERIFY(restored(2, true, {}));
+        QVERIFY(!restored(30, true, {}));
+        QVERIFY(restored(30, true, "2026-12-20T10:00")); // only its post-flight record is missing
+    }
+
+    void plannedFlightsUseUpTheHoursBeforeAnInspection() {
+        while (!m_ctl->data().missions.isEmpty()) QVERIFY(m_ctl->deleteMission(m_ctl->data().missions.first().id)); // the samples fly too
+        Aircraft ac = m_ctl->data().aircraft.first();
+        MaintenanceItem item;
+        item.name = "Phase 1";
+        item.intervalHours = 100.0;
+        item.lastDoneHours = m_ctl->airframeTotalsFor(ac.id).hours - 97.0; // 3 hours left
+        ac.maintenance = {item};
+        QVERIFY(m_ctl->saveAircraft(ac));
+        const auto add = [&](const QString& code, const QString& departure, MissionStatus status) {
+            Mission m = newMission(code);
+            m.departureDateTimeUtc = departure;
+            m.estimatedFlightMinutes = 80;
+            m.status = status;
+            return m_ctl->saveMission(m)->id;
+        };
+        const QString first = add("VA-MX-1", "2026-12-20T08:00", MissionStatus::Scheduled);
+        const QString second = add("VA-MX-2", "2026-12-20T11:00", MissionStatus::Scheduled);
+        const QString draft = add("VA-MX-3", "2026-12-20T13:00", MissionStatus::Draft);
+        const QString third = add("VA-MX-4", "2026-12-20T15:00", MissionStatus::Scheduled);
+        const auto due = [&](const QString& id) {
+            for (const MissionAlert& a : m_ctl->metricsFor(id)->alerts) {
+                if (a.title.startsWith("MAINTENANCE DUE BEFORE ARRIVAL")) return a.detail;
+            }
+            return QString();
+        };
+        QVERIFY(due(first).isEmpty());
+        QVERIFY2(due(second).isEmpty(), qPrintable(due(second))); // 2 h 40 of 3 hours
+        QVERIFY2(due(third).contains("2 planned flight(s)"), qPrintable(due(third))); // the draft does not count
+        QVERIFY(!due(draft).isEmpty()); // but it is checked itself
+        // The mission form asks for a mission that is not saved yet
+        bool found = false;
+        for (const MissionAlert& a : m_ctl->computeMetrics(*m_ctl->findMission(third)).alerts) found |= a.title.startsWith("MAINTENANCE DUE BEFORE");
+        QVERIFY(found);
+        QVERIFY(m_ctl->transitionMissionStatus(second, MissionStatus::Cancelled));
+        QVERIFY(due(third).isEmpty());
     }
 
     void changesCanBeUndone() {

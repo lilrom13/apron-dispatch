@@ -96,6 +96,7 @@ public:
 
     // Metrics: cached per mission, recomputed whenever data changes.
     MissionInputs inputsFor(const Mission& mission) const;
+    AircraftUse usedBefore(const Mission& mission) const; // by the planned flights of its aircraft
     MissionMetrics computeMetrics(const Mission& mission) const;  // uncached (dialog previews)
     const MissionMetrics* metricsFor(const QString& missionId) const;
     OpsStats computeOpsStats() const;
@@ -248,6 +249,10 @@ private:
     QString restore(const RecordChange<Airport>& change, bool undo);
     QString trackFilePath(const QString& missionId) const; // empty for an id that is no file name
     void saveTrackOf(const QString& missionId);
+    // The flight being followed is kept in a file, for when the program closes or crashes in the middle of it.
+    QString liveRecordingPath() const;
+    void saveLiveFlight();
+    void restoreLiveFlight();
     PlanDraft draftFromPlan(const LnmPlanParseResult& plan, const QString& importedFrom);
     void syncModels();
     void watchAircraftFolders();
@@ -291,6 +296,8 @@ private:
     std::optional<XPlaneAircraftState> m_prevXPlaneState;
     QList<TrackPoint> m_flightTrack;
     LiveFlightMilestones m_flightMilestones;
+    LiveFlightMilestones m_savedMilestones; // as last written by saveLiveFlight
+    QDateTime m_liveSavedUtc;
     QHash<QString, MissionMetrics> m_metrics;
     QHash<QString, QList<MaintenanceStatus>> m_maintenance; // by aircraft id
 };

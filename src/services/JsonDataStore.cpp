@@ -9,6 +9,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSaveFile>
+#include <QSysInfo>
 #include <QUuid>
 #include <algorithm>
 
@@ -29,8 +30,16 @@ void sortAircraft(QList<Aircraft>& aircraft) {
 
 } // namespace
 
-JsonDataStore::JsonDataStore(const QString& filePath) : m_filePath(filePath) {
+JsonDataStore::JsonDataStore(const QString& filePath) : m_filePath(filePath), m_lock(filePath + ".lock") {
+    m_lock.setStaleLockTime(0); // never too old: only the end of the program that made it frees the file
     reload();
+}
+
+bool JsonDataStore::ownsTheFile() {
+    if (m_lock.isLocked()) return true;
+    QDir().mkpath(QFileInfo(m_filePath).absolutePath());
+    // Where no lock can be made, nothing can be saved either, and saving says why.
+    return m_lock.tryLock(0) || m_lock.error() != QLockFile::LockFailedError;
 }
 
 QString JsonDataStore::makeId(const QString& prefix) {
@@ -92,6 +101,23 @@ void JsonDataStore::writeDailyBackup() const {
 bool JsonDataStore::reload() {
     m_loadWarning.clear();
     m_readOnly = false;
+
+    if (!ownsTheFile()) {
+        // Only looks: no repair, no backup, no new file.
+        AppData shown;
+        m_data = loadFile(m_filePath, shown, nullptr) ? std::move(shown) : createSeedData();
+        m_readOnly = true;
+        m_loadWarning = QString("Apron Dispatch is already open with this data file:\n%1\n\n"
+                                "Use the window that is open. This one is read-only: it shows the data as it is now, "
+                                "and nothing you change here is saved.").arg(QDir::toNativeSeparators(m_filePath));
+        qint64 pid = 0;
+        QString host, program;
+        if (m_lock.getLockInfo(&pid, &host, &program) && !host.isEmpty() && host != QSysInfo::machineHostName()) {
+            m_loadWarning += QString("\n\nIt is open on the computer %1. If that computer stopped without closing the program, "
+                                     "delete this file:\n%2").arg(host, QDir::toNativeSeparators(m_filePath + ".lock"));
+        }
+        return false;
+    }
 
     if (!QFile::exists(m_filePath)) {
         m_data = createSeedData();

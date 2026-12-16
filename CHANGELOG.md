@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.0-beta.4 (2026-12-16)
+
+### Corrected
+
+- Opening the program twice could lose work: each copy wrote its whole data file over the other's. The second copy is now read-only and says so.
+- The times, fuel and track of a flight that is being followed were lost when the program closed or crashed before the post-flight record. They are kept in a file now and come back at the next start. Closing the program during a flight asks first.
+- Bad weather at the alternate gave no alert. Now there is one for LIFR at the alternate, and one when the arrival and the alternate are both IFR.
+- The check for an inspection that falls due looked at each flight alone. The planned flights of the aircraft before it count now, so several short flights cannot go past an inspection unnoticed.
+- The printed briefing compared the fuel used, which includes taxi, with the trip fuel only. It compares with taxi and trip now, as the text briefing did.
+
 ## 0.1.0-beta.3 (2026-12-16)
 
 ### Corrected

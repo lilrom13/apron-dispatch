@@ -26,6 +26,8 @@ Alerts appear on the briefing, the state line of the briefing tab and the operat
 | DEP / ARR TAILWIND | Warning | Any tailwind component below the limit. The text says whether the takeoff or landing distance counts it. |
 | DEP / ARR VARIABLE WIND | Warning | Variable wind strong enough to exceed the crosswind limit on any runway. |
 | LIFR AT DEP / ARR | Warning | Low IFR conditions. |
+| LIFR AT ALT | Warning | Low IFR conditions at the alternate. |
+| IMC AT ARR AND ALT | Warning | The arrival is IFR or worse, and the alternate is IFR too. |
 | IMC AT ARR WITHOUT ALTERNATE | Warning | IFR or worse at the arrival and no alternate planned. |
 | T/O OUTSIDE CHART | Danger | Weight, pressure altitude or temperature outside the takeoff table of the [aircraft file](Aircraft-Files.md). |
 | TAKEOFF WAT LIMIT | Danger | The takeoff table gives no figure for this weight, altitude and temperature. |
@@ -49,5 +51,5 @@ Alerts appear on the briefing, the state line of the briefing tab and the operat
 | STORMS ON THE ROUTE | Warning | Storm clouds reach the flight path, in the climb, the cruise or the descent, see [Weather](Weather.md#along-the-route). |
 | TURBULENCE ON THE ROUTE | Warning / Info | Severe / moderate turbulence within 2,000 ft of the flight path, in the climb, the cruise or the descent. |
 | MAINTENANCE OVERDUE | Danger | The aircraft has an overdue inspection. |
-| MAINTENANCE DUE BEFORE ARRIVAL | Danger | An inspection falls due during the flight: too few hours or landings left, or the due date is before arrival. |
+| MAINTENANCE DUE BEFORE ARRIVAL | Danger | An inspection falls due during the flight: too few hours or landings left, or the due date is before arrival. The planned flights of the aircraft that leave before this one count too; drafts do not. |
 | MAINTENANCE DUE SOON | Warning | The aircraft has an inspection due soon. |

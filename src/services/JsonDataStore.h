@@ -2,6 +2,7 @@
 
 #include "DataStore.h"
 #include <QJsonObject>
+#include <QLockFile>
 
 namespace apron {
 
@@ -56,7 +57,10 @@ private:
     static QString makeId(const QString& prefix);
     static QString nowIsoUtc();
 
+    bool ownsTheFile(); // false while another copy of the program has it open
+
     QString m_filePath;
+    QLockFile m_lock; // held as long as the program runs: each save writes the whole file
     AppData m_data;
     QString m_loadWarning;
     bool m_readOnly = false;
