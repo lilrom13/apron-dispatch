@@ -191,6 +191,8 @@ private slots:
         QCOMPARE(deriveFlightCategory(800, 5.0), QString("IFR"));
         QCOMPARE(deriveFlightCategory(2000, 10.0), QString("MVFR"));
         QCOMPARE(deriveFlightCategory(std::nullopt, 10.0), QString("VFR"));
+        QCOMPARE(deriveFlightCategory(400, std::nullopt), QString("LIFR"));
+        QCOMPARE(deriveFlightCategory(std::nullopt, std::nullopt), QString());
     }
 
     void rejectsMalformedWeatherJson() {
@@ -515,6 +517,14 @@ private slots:
         QCOMPARE(kjfk.tempC, std::optional<double>(-2.0));
         QVERIFY(kjfk.qnhHpa.has_value() && qAbs(*kjfk.qnhHpa - 1013.2) < 0.6);
 
+        const StationWeather fog = parseRawMetarLine("KSFO 151756Z 00000KT M1/4SM FG VV/// 10/10 A3001"); // M: less than
+        QCOMPARE(fog.flightCategory, QString("LIFR"));
+        QCOMPARE(fog.visibility, QString("<1/4"));
+        QCOMPARE(formatWind(fog), QString("CALM"));
+        const StationWeather blind = parseRawMetarLine("EGXX 151750Z AUTO /////KT //// // ////// 04/03 Q1011");
+        QCOMPARE(blind.flightCategory, QString()); // nothing is known, so it is not VFR
+        QCOMPARE(formatWind(blind), QString("N/A"));
+
         Airport lfpb; lfpb.id = "a1"; lfpb.icao = "LFPB"; lfpb.name = "Le Bourget"; lfpb.latitude = 48.9694; lfpb.longitude = 2.4414;
         Airport ellx; ellx.id = "a2"; ellx.icao = "ELLX"; ellx.name = "Luxembourg"; ellx.latitude = 49.6233; ellx.longitude = 6.2044;
         Airport eddp; eddp.id = "a3"; eddp.icao = "EDDP"; eddp.name = "Leipzig";    eddp.latitude = 51.4239; eddp.longitude = 12.2364;
@@ -617,6 +627,15 @@ private slots:
         // Damage never crashes or invents fields
         QCOMPARE(decodeGribFile(clouds.left(clouds.size() - 10)).size(), 2);
         QVERIFY(decodeGribFile("not a grib file, just some text").isEmpty());
+
+        // Damaged: a second, much larger grid after the values
+        QByteArray twoGrids = gribMessage(6, 3, 9, low);
+        QByteArray grid = twoGrids.mid(16 + 21, 72);
+        grid.replace(30, 8, QByteArray::fromHex("000005a0000002d1"));     // 1440 x 721 points
+        grid.replace(63, 9, QByteArray::fromHex("0003d0900003d09040"));   // every 0.25 degrees, from south to north
+        twoGrids.insert(twoGrids.size() - 4, grid);
+        twoGrids.replace(14, 2, QByteArray::fromHex(QByteArray::number(twoGrids.size(), 16).rightJustified(4, '0')));
+        QVERIFY(decodeGribFile(twoGrids).isEmpty());
         for (int i = 8; i < clouds.size(); ++i) {
             QByteArray broken = clouds;
             broken[i] = static_cast<char>(0xFF);

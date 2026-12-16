@@ -45,7 +45,7 @@ Alerts appear on the briefing, the state line of the briefing tab and the operat
 | AIRCRAFT NOT AT DEPARTURE | Warning | The aircraft's mission before this one ends at another airport. |
 | LICENCE / MEDICAL EXPIRED | Danger | The date in the [crew list](Airline-and-Crew.md) is before the day of the flight. |
 | LICENCE / MEDICAL EXPIRES SOON | Info | Less than 30 days after the flight. |
-| LANDING CURRENCY | Info | A flight with passengers, and fewer than three landings of the pilot in the logbook in the 90 days before. Only for pilots who have flights in the logbook. |
+| LANDING CURRENCY | Info | A flight with passengers, and fewer than three landings of the captain in the logbook in the 90 days before. Only for captains who have flights in the logbook, which gives the landings of a flight to its captain. |
 | STORMS ON THE ROUTE | Warning | Storm clouds reach the flight path, in the climb, the cruise or the descent, see [Weather](Weather.md#along-the-route). |
 | TURBULENCE ON THE ROUTE | Warning / Info | Severe / moderate turbulence within 2,000 ft of the flight path, in the climb, the cruise or the descent. |
 | MAINTENANCE OVERDUE | Danger | The aircraft has an overdue inspection. |

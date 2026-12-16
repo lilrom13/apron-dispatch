@@ -149,6 +149,8 @@ private slots:
         QVERIFY(pa > 1250 && pa < 1300);
         QCOMPARE(qRound(geo::isaTempC(0)), 15);
         QCOMPARE(qRound(geo::isaTempC(5000)), 5);
+        QCOMPARE(geo::isaTempC(39000), -56.5); // constant above the tropopause
+        QCOMPARE(geo::isaTempC(45000), -56.5);
     }
 
     // ---- Runways & wind -----------------------------------------------------------------
@@ -719,6 +721,19 @@ private slots:
         st.simLocalDayOfYear = 347;
         st.simLocalSec = 22 * 3600;
         QCOMPARE(simWeatherTimeUtc(st, now), QDateTime(QDate(2026, 12, 15), QTime(6, 0), QTimeZone::utc()));
+
+        const QDateTime lastDay(QDate(2026, 12, 31), QTime(20, 0), QTimeZone::utc());
+        st.longitude = 151.2; // Sydney, 1 January 06:00 local = 31 December 20:00 UTC
+        st.simLocalDayOfYear = 0;
+        st.simZuluSec = 20 * 3600;
+        st.simLocalSec = 6 * 3600;
+        QCOMPARE(simWeatherTimeUtc(st, lastDay), lastDay);
+        const QDateTime firstDay(QDate(2027, 1, 1), QTime(5, 0), QTimeZone::utc());
+        st.longitude = -118.4; // Los Angeles, 31 December 21:00 local = 1 January 05:00 UTC
+        st.simLocalDayOfYear = 364;
+        st.simZuluSec = 5 * 3600;
+        st.simLocalSec = 21 * 3600;
+        QCOMPARE(simWeatherTimeUtc(st, firstDay), firstDay);
     }
 
     void weatherLayerBandsAndPressureAltitudes() {
@@ -941,6 +956,18 @@ private slots:
         QCOMPARE(hazardsAlong(f, path).size(), 1);
         QVERIFY(hazardsAlong(f, path).first().fromNm > 740);
         QVERIFY(hazardsAlong(f, FlightPath{39000, 800.0, 0.0, 0.0}).isEmpty());
+
+        // A layer along the whole route, crossed in the climb and in the descent: the cruise is free of it
+        f.hazards = {turbulence(0, 800, 19000), turbulence(0, 800, 20000)};
+        const auto crossed = hazardsAlong(f, path);
+        QCOMPARE(crossed.size(), 2);
+        QVERIFY(crossed[0].fromNm >= 40 && crossed[0].toNm <= 60);
+        QVERIFY(crossed[1].fromNm >= 720 && crossed[1].toNm <= 750);
+        QCOMPARE(crossed[0].topFt, 20000); // both levels in one entry
+        f.hazards = {turbulence(0, 800, 19000), turbulence(0, 800, 39000)};
+        QCOMPARE(hazardsAlong(f, path).size(), 3);
+        f.hazards = {turbulence(0, 800, 38000), turbulence(0, 800, 35000), turbulence(0, 800, 36500)};
+        QCOMPARE(hazardsAlong(f, path).size(), 1); // the levels join into one stretch
     }
 
     void routeForecastCountsForItsRouteOnly() {
@@ -1026,8 +1053,7 @@ private slots:
         ann.medicalExpiry = "2026-12-19";
         d.crew = {ann};
         Mission flown = flight("F1", "a", "b", "2026-12-01T08:00", "jet", "Ann", MissionStatus::Completed);
-        flown.postFlight.recorded = true;
-        flown.postFlight.offBlockUtc = "2026-12-01T08:00";
+        flown.postFlight = flightRecord("2026-12-01T08:00", "2026-12-01T08:10", "2026-12-01T08:50", "2026-12-01T09:00");
         flown.postFlight.actualPic = "Ann";
         flown.postFlight.landings = 2;
         d.missions = {flown};
@@ -1037,6 +1063,18 @@ private slots:
         QVERIFY(titles(Schedule(d, {}).alertsFor(next, {})).contains("LANDING CURRENCY"));
         d.missions.first().postFlight.landings = 3;
         QVERIFY(!titles(Schedule(d, {}).alertsFor(next, {})).contains("LANDING CURRENCY"));
+        d.missions.first().postFlight.actualPic.clear(); // the planned captain flew, as in the logbook
+        QVERIFY(!titles(Schedule(d, {}).alertsFor(next, {})).contains("LANDING CURRENCY"));
+        d.missions.first().postFlight.actualPic = "Carl"; // the logbook gives the landings to the captain
+        d.missions.first().postFlight.actualSic = "Ann";
+        QVERIFY(titles(Schedule(d, {}).alertsFor(next, {})).contains("LANDING CURRENCY"));
+        next.captainName = "Carl";
+        next.firstOfficerName = "Ann";
+        QVERIFY(!titles(Schedule(d, {}).alertsFor(next, {})).contains("LANDING CURRENCY"));
+        next.captainName = "Ann";
+        next.firstOfficerName.clear();
+        d.missions.first().postFlight.actualPic = "Ann";
+        d.missions.first().postFlight.actualSic.clear();
         next.departureDateTimeUtc = "2026-12-19T08:00"; // valid on the last day
         QCOMPARE(titles(Schedule(d, {}).alertsFor(next, {})), QStringList({"LICENCE EXPIRES SOON", "MEDICAL EXPIRES SOON"}));
         next.captainName = "Bob"; // not in the list and no flights: nothing is known

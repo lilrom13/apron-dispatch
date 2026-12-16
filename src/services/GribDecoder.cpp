@@ -268,6 +268,7 @@ std::optional<GribField> decodeMessage(const uchar* msg, qint64 size, const std:
                 field.grid.westLon = sec.s(51, 4) / 1e6;
                 field.grid.stepDeg = stepLon;
                 haveGrid = true;
+                haveValues = false; // values that came before belong to another grid
                 break;
             }
             case 4: {

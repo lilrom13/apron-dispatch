@@ -245,7 +245,7 @@ struct StationWeather {
     std::optional<double> tempC;
     std::optional<double> dewpointC;
     std::optional<double> qnhHpa;
-    std::optional<int> windDirDegTrue; // empty when variable or calm
+    std::optional<int> windDirDegTrue; // empty when variable or not reported; 0 with 0 kt when calm
     bool windVariable = false;
     int windSpeedKts = 0;
     std::optional<int> windGustKts;

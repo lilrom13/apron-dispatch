@@ -67,9 +67,11 @@ QDateTime simWeatherTimeUtc(const XPlaneAircraftState& st, const QDateTime& nowU
             .addSecs(static_cast<qint64>(st.simZuluSec));
     };
     constexpr qint64 kForecastStepSec = 3 * 3600;
-    const int year = nowUtc.date().year();
-    const QDateTime thisYear = forYear(year);
-    return thisYear > nowUtc.addSecs(kForecastStepSec) ? forYear(year - 1) : thisYear;
+    // The latest one that is not in the future. It can be 1 January in the simulator and 31 December in UTC.
+    const QDateTime latest = nowUtc.addSecs(kForecastStepSec);
+    int year = nowUtc.date().year() + 1;
+    while (year > nowUtc.date().year() - 1 && forYear(year) > latest) --year;
+    return forYear(year);
 }
 
 QString toString(FlightPhase phase) {

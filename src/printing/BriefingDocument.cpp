@@ -569,7 +569,7 @@ void BriefingWriter::fuel() {
             QString("FUEL LOADING PLAN (%1 | %2)")
                 .arg(m.fuel.sourceLabel.toUpper())
                 .arg(ac && ac->perf.hasFuelProfile && !ac->perf.jetFuel ? "AVGAS" : "JET-A1"));
-        const int fRows = (m.fuel.estimatedTowLbs > 0 ? 4 : 3) + (alt ? 1 : 0);
+        const int fRows = (m.fuel.estimatedTowLbs > 0 ? 4 : 3) + (alt ? 1 : 0) + (m.fuel.extraFuelLbs > 0 ? 1 : 0);
         QTextTable* ftbl = cur.insertTable(fRows, 4, gridTableFormat({21.0, 29.0, 21.0, 29.0}, false));
         int rowIdx = 0;
         writeCell(ftbl, rowIdx, 0, "TAXI FUEL", fLabel, Qt::AlignLeft, hdrBg);
@@ -593,6 +593,13 @@ void BriefingWriter::fuel() {
                                            .arg(arr ? arr->icao : "ARR", alt->icao)
                                            .arg(m.alternateDistanceNm)
                                            .arg(formatDuration(m.alternateMinutes)), fNormal);
+            ++rowIdx;
+        }
+
+        if (m.fuel.extraFuelLbs > 0) {
+            writeCell(ftbl, rowIdx, 0, "EXTRA FUEL", fLabel, Qt::AlignLeft, hdrBg);
+            writeCell(ftbl, rowIdx, 1, QString("%1 LB (%2 KG)").arg(m.fuel.extraFuelLbs).arg(lbsToKg(m.fuel.extraFuelLbs)), fNormal);
+            ftbl->mergeCells(rowIdx, 1, 1, 3);
             ++rowIdx;
         }
 

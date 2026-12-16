@@ -259,8 +259,11 @@ void TextBriefing::fuel() {
                                     .arg(arr ? arr->icao : "ARR", alt->icao)
                                     .arg(m.alternateDistanceNm)
                                     .arg(formatDuration(m.alternateMinutes))
-                              : "  [NO ALTERNATE]")
-              << QString("FUEL TO LOAD : %1 LB (%2 KG / ~%3 GAL)  |  USABLE: %4 LB  |  MARGIN: %5 LB")
+                              : "  [NO ALTERNATE]");
+        if (m.fuel.extraFuelLbs > 0) {
+            lines << QString("EXTRA        : %1 LB (%2 KG)").arg(m.fuel.extraFuelLbs).arg(lbsToKg(m.fuel.extraFuelLbs));
+        }
+        lines << QString("FUEL TO LOAD : %1 LB (%2 KG / ~%3 GAL)  |  USABLE: %4 LB  |  MARGIN: %5 LB")
                      .arg(m.fuel.totalRequiredLbs).arg(m.fuel.totalRequiredKg).arg(m.fuel.totalRequiredGal)
                      .arg(m.fuel.usableFuelLbs)
                      .arg(m.fuel.marginLbs);

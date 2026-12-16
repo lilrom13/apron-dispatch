@@ -31,7 +31,7 @@ std::optional<double> numberOrNull(const QJsonValue& v) {
 std::optional<double> parseVisibilitySm(const QJsonValue& v) {
     if (v.isDouble()) return v.toDouble();
     QString s = v.toString().trimmed().toUpper();
-    s.remove("SM").remove('+').remove('P');
+    s.remove("SM").remove('+').remove('P').remove('M').remove('<');
     if (s.isEmpty()) return std::nullopt;
     double total = 0.0;
     bool any = false;
@@ -69,7 +69,7 @@ QString deriveFlightCategory(std::optional<int> ceilingFt, std::optional<double>
     if (ceil < 500 || vis < 1.0) return "LIFR";
     if (ceil < 1000 || vis < 3.0) return "IFR";
     if (ceil <= 3000 || vis <= 5.0) return "MVFR";
-    return "VFR";
+    return visibilitySm ? "VFR" : QString(); // good weather is never assumed
 }
 
 QList<StationWeather> parseMetarJson(const QByteArray& json, QString* error) {

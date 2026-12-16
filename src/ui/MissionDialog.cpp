@@ -551,13 +551,11 @@ void MissionDialog::connectInputs() {
         updateLiveSummary();
     });
     connect(m_depAirport, &QComboBox::currentIndexChanged, this, [this]() {
-        refillRunwayCombo(m_depRunway, findAirport(m_depAirport->currentData().toString()),
-                          m_depRunway->currentData().toString());
+        refillRunwayCombo(m_depRunway, findAirport(m_depAirport->currentData().toString()), {}); // it was of another airport
         updateLiveSummary();
     });
     connect(m_arrAirport, &QComboBox::currentIndexChanged, this, [this]() {
-        refillRunwayCombo(m_arrRunway, findAirport(m_arrAirport->currentData().toString()),
-                          m_arrRunway->currentData().toString());
+        refillRunwayCombo(m_arrRunway, findAirport(m_arrAirport->currentData().toString()), {});
         updateLiveSummary();
     });
     connect(m_depRunway, &QComboBox::currentIndexChanged, this, &MissionDialog::updateLiveSummary);

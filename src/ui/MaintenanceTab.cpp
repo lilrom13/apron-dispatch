@@ -66,13 +66,14 @@ MaintenanceTab::MaintenanceTab(DispatchController* controller, QWidget* parent)
         const QString acId = selectedAircraftId();
         const QTableWidgetItem* it = m_items->item(m_items->currentRow(), 0);
         if (acId.isEmpty() || !it) return;
+        const QString itemId = it->data(Qt::UserRole).toString(); // the table may be filled again while the question is open
         const auto ans = QMessageBox::question(
             this, "Mark Maintenance Done",
             QString("Record '%1' as done now (current airframe hours, cycles and today's date)?").arg(it->text()),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
         if (ans != QMessageBox::Yes) return;
         QString err;
-        if (!m_controller->markMaintenanceDone(acId, it->data(Qt::UserRole).toString(), &err)) {
+        if (!m_controller->markMaintenanceDone(acId, itemId, &err)) {
             QMessageBox::warning(this, "Maintenance", err);
         }
     });

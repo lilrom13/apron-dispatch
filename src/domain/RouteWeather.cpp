@@ -222,30 +222,39 @@ std::optional<RouteWind> routeWindAt(const RouteForecast& forecast, int altitude
 
 QList<RouteHazard> hazardsAlong(const RouteForecast& forecast, const FlightPath& path) {
     QList<RouteHazard> out;
-    for (RouteHazard h : forecast.hazards) {
+    // The same turbulence usually shows at two levels: one entry with the higher value
+    const auto add = [&out](RouteHazard h) {
+        if (h.kind != RouteHazard::kStorm) {
+            out.removeIf([&h](const RouteHazard& o) {
+                if (o.kind != h.kind || o.fromNm > h.toNm || h.fromNm > o.toNm) return false;
+                h.fromNm = std::min(o.fromNm, h.fromNm);
+                h.toNm = std::max(o.toNm, h.toNm);
+                h.baseFt = std::min(o.baseFt, h.baseFt);
+                h.topFt = std::max(o.topFt, h.topFt);
+                h.value = std::max(o.value, h.value);
+                h.severe = o.severe || h.severe;
+                return true;
+            });
+        }
+        out << h;
+    };
+    for (const RouteHazard& h : forecast.hazards) {
         const bool storm = h.kind == RouteHazard::kStorm;
         const auto meets = [&](int nm) {
             const double altitude = path.altitudeAt(nm);
             return storm ? altitude <= h.topFt + kTurbulenceReachFt : std::abs(altitude - h.baseFt) <= kTurbulenceReachFt;
         };
-        while (h.fromNm < h.toNm && !meets(h.fromNm)) ++h.fromNm; // only the part that is flown through
-        while (h.toNm > h.fromNm && !meets(h.toNm)) --h.toNm;
-        if (!meets(h.fromNm)) continue;
-        // The same turbulence usually shows at two levels: one entry with the higher value
-        auto same = std::find_if(out.begin(), out.end(), [&](const RouteHazard& o) {
-            return !storm && o.kind == h.kind && o.fromNm <= h.toNm && h.fromNm <= o.toNm;
-        });
-        if (same == out.end()) {
-            out << h;
-            continue;
+        // Only the parts that are flown through: a layer below the cruise is crossed in the climb and again in the descent
+        for (int nm = h.fromNm; nm <= h.toNm; ++nm) {
+            if (!meets(nm)) continue;
+            RouteHazard part = h;
+            part.fromNm = nm;
+            while (nm < h.toNm && meets(nm + 1)) ++nm;
+            part.toNm = nm;
+            add(part);
         }
-        same->fromNm = std::min(same->fromNm, h.fromNm);
-        same->toNm = std::max(same->toNm, h.toNm);
-        same->baseFt = std::min(same->baseFt, h.baseFt);
-        same->topFt = std::max(same->topFt, h.topFt);
-        same->value = std::max(same->value, h.value);
-        same->severe = same->severe || h.severe;
     }
+    std::stable_sort(out.begin(), out.end(), [](const RouteHazard& a, const RouteHazard& b) { return a.fromNm < b.fromNm; });
     return out;
 }
 

@@ -154,7 +154,7 @@ StationWeather parseRawMetarLine(const QString& rawLine, const QDateTime& around
     }
 
     static const QRegularExpression kWindRe("^(VRB|\\d{3})(\\d{2,3})(?:G(\\d{2,3}))?(KT|MPS|KMH)$");
-    static const QRegularExpression kSmFracRe("^(\\d+)/(\\d+)SM$");
+    static const QRegularExpression kSmFracRe("^(M?)(\\d+)/(\\d+)SM$"); // M: less than
     static const QRegularExpression kSmSimpleRe("^P?(\\d+(?:\\.\\d+)?)SM$");
     static const QRegularExpression kMetersRe("^(\\d{4})(?:[NSEW]{1,2}|NDV)?$");
     static const QRegularExpression kCloudRe("^(FEW|SCT|BKN|OVC|VV)(\\d{3}|///)(?:CB|TCU)?$");
@@ -181,10 +181,7 @@ StationWeather parseRawMetarLine(const QString& rawLine, const QDateTime& around
             if (dirStr == "VRB") {
                 out.windVariable = true;
             } else {
-                const int d = dirStr.toInt();
-                if (d > 0 || wm.captured(2).toInt() > 0) {
-                    out.windDirDegTrue = d % 360;
-                }
+                out.windDirDegTrue = dirStr.toInt() % 360;
             }
             out.windSpeedKts = static_cast<int>(std::lround(wm.captured(2).toInt() * unitToKt));
             if (!wm.captured(3).isEmpty()) {
@@ -206,10 +203,10 @@ StationWeather parseRawMetarLine(const QString& rawLine, const QDateTime& around
             const int whole = t.toInt(&okWhole);
             if (okWhole && whole >= 0 && whole <= 20) {
                 if (const auto fm = kSmFracRe.match(tokens[i + 1]); fm.hasMatch()) {
-                    const double num = fm.captured(1).toDouble();
-                    const double den = std::max(1.0, fm.captured(2).toDouble());
+                    const double num = fm.captured(2).toDouble();
+                    const double den = std::max(1.0, fm.captured(3).toDouble());
                     visSm = whole + num / den;
-                    out.visibility = QString("%1 %2/%3").arg(whole).arg(fm.captured(1), fm.captured(2));
+                    out.visibility = QString("%1 %2/%3").arg(whole).arg(fm.captured(2), fm.captured(3));
                     ++i;
                     continue;
                 }
@@ -219,10 +216,10 @@ StationWeather parseRawMetarLine(const QString& rawLine, const QDateTime& around
         // Fractional statute miles ("3/4SM")
         if (!visSm.has_value()) {
             if (const auto fm = kSmFracRe.match(t); fm.hasMatch()) {
-                const double num = fm.captured(1).toDouble();
-                const double den = std::max(1.0, fm.captured(2).toDouble());
+                const double num = fm.captured(2).toDouble();
+                const double den = std::max(1.0, fm.captured(3).toDouble());
                 visSm = num / den;
-                out.visibility = QString("%1/%2").arg(fm.captured(1), fm.captured(2));
+                out.visibility = QString("%1%2/%3").arg(fm.captured(1).isEmpty() ? "" : "<", fm.captured(2), fm.captured(3));
                 continue;
             }
             if (const auto sm = kSmSimpleRe.match(t); sm.hasMatch()) {

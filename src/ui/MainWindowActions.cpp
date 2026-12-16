@@ -129,7 +129,7 @@ void MainWindow::onDeleteMission(const QString& missionId) {
     const auto found = m_controller->findMission(missionId);
     if (!found) return;
 
-    if (confirm("Confirm Delete", QString("Delete mission %1? This action cannot be undone.").arg(found->missionCode))) {
+    if (confirm("Confirm Delete", QString("Delete mission %1? Edit > Undo brings it back until the program is closed.").arg(found->missionCode))) {
         m_controller->deleteMission(missionId);
     }
 }

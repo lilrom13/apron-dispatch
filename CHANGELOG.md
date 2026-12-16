@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Corrected
+
+- Fog reported as `M1/4SM` (less than a quarter mile) without a ceiling was shown as VFR. It is LIFR now, and a report without a visibility is no longer called VFR.
+- A calm wind in X-Plane's reports was shown as "N/A" instead of "CALM".
+- The ISA temperature above 36,000 ft was too low, so the deviation shown there was wrong: by 6 degrees at FL390.
+- Turbulence below the cruise level was reported for the whole route. Now the climb and the descent through it are listed on their own.
+- On 31 December and 1 January the forecast of the wrong year could be looked for when X-Plane's weather follows its own clock.
+- A damaged forecast file could crash the program.
+- *Mark Selected Item Done Now* could fail or crash when data changed while the question was open.
+- Choosing another airport in the mission form kept the runway of the one before. It goes back to *Auto*.
+- The landing currency counted landings for first officers that the logbook gives to the captain. It is checked for the captain only.
+- Extra fuel of an aircraft profile was in the total of the briefing but not in its list.
+- The question before deleting a mission said that it cannot be undone.
+
+### Changed
+
 - The Windows build uses the UCRT64 toolchain of MSYS2 instead of MINGW64, which is being phased out. The program works the same.
 
 ## 0.1.0-beta.2 (2026-12-16)

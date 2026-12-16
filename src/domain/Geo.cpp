@@ -67,7 +67,7 @@ double pressureAltitudeFt(double elevationFt, double qnhHpa) {
 }
 
 double isaTempC(double pressureAltFt) {
-    return 15.0 - 1.98 * (pressureAltFt / 1000.0);
+    return std::max(-56.5, 15.0 - 1.98 * (pressureAltFt / 1000.0)); // constant above the tropopause
 }
 
 } // namespace apron::geo

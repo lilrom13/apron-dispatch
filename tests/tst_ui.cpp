@@ -10,6 +10,7 @@
 #include "ui/FlightTrackerTab.h"
 #include "ui/FlightWeatherMapWidget.h"
 #include "ui/MainWindow.h"
+#include "ui/MaintenanceTab.h"
 #include "ui/MissionDialog.h"
 #include "ui/PerformanceTablesDialog.h"
 #include "ui/PostFlightDialog.h"
@@ -37,6 +38,7 @@
 #include <QTemporaryDir>
 #include <QAbstractTextDocumentLayout>
 #include <QPrinter>
+#include <QPushButton>
 #include <QTextBlock>
 #include <QTextTable>
 #include <QTextDocument>
@@ -370,6 +372,64 @@ private slots:
         AirlineDialog again(m_ctl->data());
         again.setLogo({});
         QVERIFY(again.settings().airlineLogo.isEmpty());
+    }
+
+    // The extra fuel of an aircraft profile is in the total, so it has to be in the list as well.
+    void briefingsListTheExtraFuel() {
+        const Mission m = m_ctl->data().missions.first();
+        const MissionInputs inputs = m_ctl->inputsFor(m);
+        MissionMetrics metrics = m_ctl->computeMetrics(m);
+        QVERIFY(metrics.fuel.available);
+        metrics.fuel.extraFuelLbs = 0;
+        QVERIFY(!buildPlainTextBriefing(m, inputs, metrics).contains("EXTRA"));
+        QVERIFY(!createBriefingDocument(m, inputs, metrics)->toPlainText().contains("EXTRA FUEL"));
+        metrics.fuel.extraFuelLbs = 321;
+        QVERIFY(buildPlainTextBriefing(m, inputs, metrics).contains("EXTRA        : 321 LB"));
+        const QString printed = createBriefingDocument(m, inputs, metrics)->toPlainText();
+        QVERIFY(printed.contains("EXTRA FUEL") && printed.contains("321 LB"));
+    }
+
+    void anotherAirportForgetsTheRunway() {
+        Mission m = m_ctl->data().missions.first();
+        m.departureRunway = "25";
+        m.arrivalRunway = "04";
+        MissionDialog dlg(m, m_ctl.get());
+        QCOMPARE(dlg.resultMission().departureRunway, QString("25"));
+        QCOMPARE(dlg.resultMission().arrivalRunway, QString("04"));
+        for (QPushButton* b : dlg.findChildren<QPushButton*>()) {
+            if (b->text() == "<->") b->click();
+        }
+        QCOMPARE(dlg.resultMission().departureAirportId, m.arrivalAirportId);
+        QVERIFY(dlg.resultMission().departureRunway.isEmpty()); // Auto
+        QVERIFY(dlg.resultMission().arrivalRunway.isEmpty());
+    }
+
+    // The tables are filled again whenever data changes, also while the question is open.
+    void maintenanceIsMarkedWhileTheTableChanges() {
+        Aircraft ac = m_ctl->data().aircraft.first();
+        MaintenanceItem item;
+        item.name = "Test item";
+        item.intervalDays = 30;
+        item.lastDoneDate = "2026-01-01";
+        ac.maintenance = {item};
+        QVERIFY(m_ctl->saveAircraft(ac));
+        MaintenanceTab tab(m_ctl.get());
+        tab.show();
+        QTableWidget* items = nullptr;
+        for (QTableWidget* t : tab.findChildren<QTableWidget*>()) {
+            if (t->horizontalHeaderItem(0)->text() == "Item") items = t;
+        }
+        QVERIFY(items && items->rowCount() == 1);
+        items->setCurrentCell(0, 0);
+        QTimer::singleShot(0, this, [this]() {
+            m_ctl->reloadAircraftFiles();
+            QCoreApplication::processEvents();
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) box->button(QMessageBox::Yes)->click();
+        });
+        for (QPushButton* b : tab.findChildren<QPushButton*>()) {
+            if (b->text().startsWith("Mark Selected")) b->click();
+        }
+        QVERIFY(m_ctl->findAircraft(ac.id)->maintenance.first().lastDoneDate > "2026-01-01");
     }
 
     void tabsRefreshOnceWhenShown() {

@@ -1,5 +1,7 @@
 #include "Scheduling.h"
 
+#include "PostFlight.h"
+
 #include <QTimeZone>
 #include <algorithm>
 
@@ -26,13 +28,10 @@ Schedule::Schedule(const AppData& data, const QHash<QString, QDateTime>& arrival
     for (const CrewMember& c : data.crew) {
         m_papers.insert(pilotKey(c.name), {QDate::fromString(c.licenceExpiry, Qt::ISODate), QDate::fromString(c.medicalExpiry, Qt::ISODate)});
     }
+    for (const LogbookEntry& e : buildLogbook(data)) {
+        m_landings[pilotKey(e.pilot)].append({QDate::fromString(e.dateUtc, Qt::ISODate), e.landings});
+    }
     for (const Mission& m : data.missions) {
-        if (m.status == MissionStatus::Completed && m.postFlight.recorded) {
-            const QDate day = parseUtcDateTime(m.postFlight.offBlockUtc).date();
-            for (const QString& name : {pilotKey(m.postFlight.actualPic), pilotKey(m.postFlight.actualSic)}) {
-                if (!name.isEmpty()) m_landings[name].append({day, m.postFlight.landings});
-            }
-        }
         const QDateTime from = parseUtcDateTime(m.departureDateTimeUtc);
         const QDateTime to = arrivals.value(m.id);
         if (m.status == MissionStatus::Cancelled || !from.isValid() || !to.isValid()) continue;
@@ -95,6 +94,8 @@ void Schedule::checkCrew(const Mission& mission, const QDate& day, QList<Mission
         checkExpiry(name, "licence", papers.licence);
         checkExpiry(name, "medical", papers.medical);
 
+        // The logbook gives the landings of a flight to its captain, so nothing can be said about a first officer.
+        if (pilotKey(name) != pilotKey(mission.captainName)) continue;
         const auto flown = m_landings.constFind(pilotKey(name));
         if (mission.passengers.isEmpty() || flown == m_landings.constEnd()) continue;
         int landings = 0;
