@@ -122,7 +122,7 @@ find_path(OPENJPEG_INCLUDE_DIR openjpeg.h
 find_library(OPENJPEG_LIBRARY openjp2)
 if(NOT OPENJPEG_INCLUDE_DIR OR NOT OPENJPEG_LIBRARY)
     message(FATAL_ERROR "OpenJPEG 2 was not found. Install it first:\n"
-        "  MSYS2:         pacman -S --needed mingw-w64-x86_64-openjpeg2\n"
+        "  MSYS2:         pacman -S --needed mingw-w64-ucrt-x86_64-openjpeg2\n"
         "  Debian/Ubuntu: apt install libopenjp2-7-dev\n"
         "  macOS:         brew install openjpeg")
 endif()

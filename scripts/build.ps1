@@ -3,10 +3,10 @@
     Configure, build, test and (optionally) package Apron Dispatch on Windows.
 
 .DESCRIPTION
-    Uses the MSYS2 MinGW-w64 toolchain with Qt 6 (the configuration the project is developed with).
+    Uses the MSYS2 UCRT64 toolchain (MinGW-w64 GCC) with Qt 6 (the configuration the project is developed with).
     Install the prerequisites once from an MSYS2 shell:
-        pacman -S --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-qt6-base mingw-w64-x86_64-openjpeg2
-    Packaging also needs mingw-w64-x86_64-nsis, for the setup file.
+        pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-qt6-base mingw-w64-ucrt-x86_64-openjpeg2
+    Packaging also needs mingw-w64-ucrt-x86_64-nsis, for the setup file.
 
 .EXAMPLE
     .\scripts\build.ps1                       # Release build + unit tests
@@ -28,7 +28,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$mingw = Join-Path $Msys2Root 'mingw64\bin'
+$mingw = Join-Path $Msys2Root 'ucrt64\bin'
 
 function Invoke-Step {
     param([string]$Title, [scriptblock]$Command)
@@ -47,10 +47,10 @@ function Invoke-Step {
 }
 
 if (-not (Test-Path (Join-Path $mingw 'g++.exe'))) {
-    throw "MinGW-w64 toolchain not found in '$mingw'. Install MSYS2 (https://www.msys2.org) and the packages listed in this script's help, or pass -Msys2Root."
+    throw "UCRT64 toolchain not found in '$mingw'. Install MSYS2 (https://www.msys2.org) and the packages listed in this script's help, or pass -Msys2Root."
 }
 if ($Package -and -not (Test-Path (Join-Path $mingw 'makensis.exe'))) {
-    throw "NSIS not found, it makes the setup file. Install it with: pacman -S mingw-w64-x86_64-nsis"
+    throw "NSIS not found, it makes the setup file. Install it with: pacman -S mingw-w64-ucrt-x86_64-nsis"
 }
 $env:PATH = "$mingw;$env:PATH"
 
@@ -60,7 +60,18 @@ if ($Clean -and (Test-Path $buildPath)) {
     Remove-Item -Recurse -Force $buildPath
 }
 
-Invoke-Step 'Configure' { cmake -S $root -B $buildPath -G Ninja "-DCMAKE_BUILD_TYPE=$Config" "-DCMAKE_PREFIX_PATH=$($Msys2Root)\mingw64" "-DAPRON_VERSION_SUFFIX=$VersionSuffix" }
+# A folder configured with another compiler, for example before the move from MINGW64 to UCRT64, is configured again.
+$fresh = @()
+$cache = Join-Path $buildPath 'CMakeCache.txt'
+if (Test-Path $cache) {
+    $compiler = (Select-String -Path $cache -Pattern '^CMAKE_CXX_COMPILER:[A-Z]+=(.+)$' | Select-Object -First 1).Matches.Groups[1].Value
+    if ($compiler -and -not $compiler.Replace('/', '\').StartsWith($mingw, [StringComparison]::OrdinalIgnoreCase)) {
+        Write-Host "==> $buildPath was made with $compiler, configuring it again" -ForegroundColor Cyan
+        $fresh = @('--fresh')
+    }
+}
+
+Invoke-Step 'Configure' { cmake @fresh -S $root -B $buildPath -G Ninja "-DCMAKE_BUILD_TYPE=$Config" "-DCMAKE_PREFIX_PATH=$($Msys2Root)\ucrt64" "-DAPRON_VERSION_SUFFIX=$VersionSuffix" }
 Invoke-Step 'Build' { cmake --build $buildPath --parallel }
 
 if (-not $SkipTests) {
@@ -124,16 +135,16 @@ if ($Package) {
     foreach ($dll in Get-ChildItem $stage -Recurse -Filter *.dll) {
         $plugin = "share/qt6/plugins/$($dll.Directory.Name)/$($dll.Name)"
         $inside = if (Test-Path (Join-Path $mingw $dll.Name)) { "bin/$($dll.Name)" } else { $plugin }
-        $owner = & $pacman -Qqo "/mingw64/$inside" | Select-Object -First 1
+        $owner = & $pacman -Qqo "/ucrt64/$inside" | Select-Object -First 1
         if (-not $owner) { throw "No MSYS2 package owns $($dll.Name); its licence is unknown" }
         $packages[$owner] = @($packages[$owner]) + $dll.Name | Where-Object { $_ }
     }
-    $packages['mingw-w64-x86_64-nsis'] = @('the setup program itself')
+    $packages['mingw-w64-ucrt-x86_64-nsis'] = @('the setup program itself')
     $list = @(
         'Libraries in this package, from MSYS2 (https://www.msys2.org). The texts are in the folders next to this file.',
         'Source code: https://repo.msys2.org/mingw/sources/ (recipes: https://github.com/msys2/MINGW-packages)', '')
     foreach ($owner in $packages.Keys | Sort-Object) {
-        $short = $owner -replace '^mingw-w64-x86_64-', ''
+        $short = $owner -replace '^mingw-w64-ucrt-x86_64-', ''
         $info = & $pacman -Qi $owner
         $licence = ($info | Select-String '^Licenses\s*: (.+)$').Matches[0].Groups[1].Value -replace 'spdx:', ''
         $files = @(& $pacman -Qlq $owner | Where-Object { $_ -match '/share/licenses/.*[^/]$' -or $_ -match '/share/icu/[^/]+/LICENSE$' })

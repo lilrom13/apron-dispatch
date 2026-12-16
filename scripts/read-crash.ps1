@@ -15,7 +15,7 @@ param(
     [string]$Msys2Root = $(if ($env:MSYS2_ROOT) { $env:MSYS2_ROOT } else { 'C:\msys64' })
 )
 $ErrorActionPreference = 'Stop'
-$bin = Join-Path $Msys2Root 'mingw64\bin'
+$bin = Join-Path $Msys2Root 'ucrt64\bin'
 $header = & (Join-Path $bin 'objdump.exe') -p $Symbols | Select-String '^ImageBase\s+([0-9a-fA-F]+)'
 if (-not $header) { throw "$Symbols is not a program or a symbols file" }
 $base = [Convert]::ToInt64($header.Matches[0].Groups[1].Value, 16)

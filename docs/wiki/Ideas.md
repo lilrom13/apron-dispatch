@@ -54,4 +54,3 @@ New ideas, not sorted yet.
 - **`.lnmpln` file association** in the setup file; code signing against the SmartScreen warning; macOS and Linux packages.
 - **More tests**: UI tests of the status menu and post-flight flow.
 - **CI**: coverage on Linux, an MSVC build, `clang-tidy` and `clang-format`, several Qt versions.
-- **UCRT64**: MSYS2 has deprecated the MINGW64 toolchain that the Windows build uses.

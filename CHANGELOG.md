@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The Windows build uses the UCRT64 toolchain of MSYS2 instead of MINGW64, which is being phased out. The program works the same.
+
 ## 0.1.0-beta.2 (2026-12-16)
 
 - **Crash reports**: when the program crashes it writes a report with the reason, the calls that led there and the last lines of the log. The next start offers to copy it for a bug report. Nothing is sent by itself.

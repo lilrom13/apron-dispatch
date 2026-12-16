@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Configure, build and test Apron Dispatch (Linux, macOS, or an MSYS2 MinGW64 shell).
+# Configure, build and test Apron Dispatch (Linux, macOS, or an MSYS2 UCRT64 shell).
 #
 #   scripts/build.sh                 Release build + unit tests
 #   scripts/build.sh --debug         Debug build

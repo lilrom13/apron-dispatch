@@ -4,17 +4,19 @@
 
 | | Windows (main platform) | Linux / macOS |
 |---|---|---|
-| Compiler | MSYS2 MinGW-w64 GCC (C++20) | GCC 12+, Clang 15+ or Apple Clang |
+| Compiler | MSYS2 UCRT64 GCC (C++20) | GCC 12+, Clang 15+ or Apple Clang |
 | Qt | 6.7 or newer: Core, Gui, Widgets, PrintSupport, Network, Test | same |
-| OpenJPEG 2 | `mingw-w64-x86_64-openjpeg2` | `libopenjp2-7-dev` (Debian, Ubuntu) or `brew install openjpeg` |
+| OpenJPEG 2 | `mingw-w64-ucrt-x86_64-openjpeg2` | `libopenjp2-7-dev` (Debian, Ubuntu) or `brew install openjpeg` |
 | Tools | CMake 3.21+, Ninja | CMake 3.21+, Ninja |
 
 Windows setup, from PowerShell:
 
 ```powershell
 winget install MSYS2.MSYS2
-C:\msys64\usr\bin\pacman.exe -S --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-qt6-base mingw-w64-x86_64-openjpeg2
+C:\msys64\usr\bin\pacman.exe -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-qt6-base mingw-w64-ucrt-x86_64-openjpeg2
 ```
+
+Up to 0.1.0-beta.2 the Windows build used MSYS2's MINGW64, which MSYS2 is phasing out. A build folder from that time is configured again by `build.ps1`.
 
 ## Build scripts
 
@@ -39,7 +41,7 @@ C:\msys64\usr\bin\pacman.exe -S --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-c
 5. adds the README, changelog, `LICENSE`, `profiles\` and the example in `aircraft-types\`,
 6. **smoke-tests the package**: starts it without MSYS2 on the `PATH`, renders every tab to PNG with `--screenshots` and fails if it does not exit cleanly,
 7. zips the folder,
-8. makes the setup file from the same folder with NSIS (`pacman -S mingw-w64-x86_64-nsis`) and `resources/setup.nsi`.
+8. makes the setup file from the same folder with NSIS (`pacman -S mingw-w64-ucrt-x86_64-nsis`) and `resources/setup.nsi`.
 
 `.\scripts\test-setup.ps1 dist\ApronDispatch-<version>-setup.exe` installs that file in a temporary folder, starts it, updates it, removes it and checks what is left.
 
@@ -97,7 +99,7 @@ A report names the calls as addresses. With the symbols of exactly that version,
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request:
 
-- **Windows**: MSYS2 MinGW64 + Qt 6, `scripts/build.ps1 -Package` and `scripts/test-setup.ps1`, uploads the zip and the setup file as a workflow artifact (kept 14 days).
+- **Windows**: MSYS2 UCRT64 + Qt 6, `scripts/build.ps1 -Package` and `scripts/test-setup.ps1`, uploads the zip and the setup file as a workflow artifact (kept 14 days).
 - **Linux**: Qt 6.8 LTS from `install-qt-action`, `scripts/build.sh`.
 - **Memory checks**: the same tests on Linux with `-DAPRON_SANITIZE=ON`, which stops on reads outside the data, use after free and undefined behaviour.
 
