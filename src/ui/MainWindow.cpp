@@ -91,8 +91,16 @@ QWidget* MainWindow::buildBanner(QWidget* parent) {
         "QFrame { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0a246a, stop:0.65 #1c448e, stop:1 #3a6ea5); "
         "border-bottom: 1px solid #404040; }");
     auto* lay = new QHBoxLayout(banner);
-    lay->setContentsMargins(8, 4, 8, 4);
+    lay->setContentsMargins(8, 2, 8, 2);
     lay->setSpacing(8);
+
+    auto* logo = new QLabel(banner);
+    logo->setStyleSheet("background:transparent; border:none;");
+    logo->setPixmap(QApplication::windowIcon().pixmap(QSize(64, 64)).scaled(
+        QSize(30, 30) * devicePixelRatioF(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    logo->setScaledContents(true);
+    logo->setFixedSize(30, 30);
+    logo->setVisible(!logo->pixmap().isNull());
 
     m_badge = new QLabel(banner);
     m_badge->setStyleSheet(
@@ -109,6 +117,7 @@ QWidget* MainWindow::buildBanner(QWidget* parent) {
         "background:#000000; color:#33ff66; font-family:'Courier New',monospace; "
         "font-weight:bold; font-size:14px; padding:3px 10px; border:1px inset #606060;");
 
+    lay->addWidget(logo);
     lay->addWidget(m_badge);
     lay->addWidget(m_airline);
     lay->addWidget(sub);

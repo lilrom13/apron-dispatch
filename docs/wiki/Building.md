@@ -86,6 +86,10 @@ The UI test and the CTest entries set `QT_QPA_PLATFORM=offscreen`, so no window 
 - **Linux**: Qt 6.8 LTS from `install-qt-action`, `scripts/build.sh`.
 - **Memory checks**: the same tests on Linux with `-DAPRON_SANITIZE=ON`, which stops on reads outside the data, use after free and undefined behaviour.
 
+## Logo
+
+The drawings are in `resources/logo`: `logo.svg` for 48 pixels and more, the simpler `logo-small.svg` for 32 pixels and less, and `logo-ipad.svg` with a background for the iPad's Home Screen. After changing one, export the pictures again: `resources/apron-dispatch*.png`, `resources/apron-dispatch.ico` (16, 24, 32, 48, 64 and 256 pixels), `src/web/icon.png` (180 pixels), `src/web/logo.png` (96 pixels) and `docs/images/logo.png`.
+
 ## Releasing
 
 1. Update `VERSION` in `CMakeLists.txt` and `CHANGELOG.md`.

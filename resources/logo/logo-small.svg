@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+<defs>
+<linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".72"/><stop offset="1" stop-color="#fff" stop-opacity=".06"/></linearGradient>
+<radialGradient id="orb" cx=".38" cy=".28" r=".85"><stop offset="0" stop-color="#8fc0ff"/><stop offset=".45" stop-color="#2a68e0"/><stop offset="1" stop-color="#081d5a"/></radialGradient>
+</defs>
+<circle cx="128" cy="128" r="118" fill="url(#orb)" stroke="#071a52" stroke-width="13"/><path d="M36,92 A100,100 0 0 1 220,92 Q128,140 36,92Z" fill="url(#gloss)" opacity=".7"/><path d="M34,222 Q50,186 84,160" fill="none" stroke="#071a52" stroke-width="42" stroke-linecap="round"/><path d="M34,222 Q50,186 84,160" fill="none" stroke="#ffc928" stroke-width="26" stroke-linecap="round"/><g transform="translate(136,122) rotate(50)"><path d="M0,-108 C13,-96 19,-76 19,-52 L19,-18 L104,38 V64 L19,38 V70 L50,94 V114 L0,104 L-50,114 V94 L-19,70 V38 L-104,64 V38 L-19,-18 V-52 C-19,-76 -13,-96 0,-108Z" fill="#fff" stroke="#0a246a" stroke-width="9" stroke-linejoin="round"/></g>
+</svg>

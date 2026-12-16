@@ -1,6 +1,12 @@
-# Apron Dispatch
+<p align="center">
+  <img src="docs/images/logo.png" alt="Apron Dispatch logo" width="180">
+</p>
 
-Desktop flight dispatch and mission briefing for your own virtual airline, with a live weather map for X-Plane 12. It plans charter, cargo and owner flights, then checks runways, weather, weight and balance, fuel and maintenance. It prints a dispatch release and keeps a pilot logbook and airframe hours from the actual times you record after each flight.
+<h1 align="center">Apron Dispatch</h1>
+
+<p align="center"><b>Flight dispatch, mission briefing and live weather map for your own virtual airline in X-Plane 12</b></p>
+
+It plans charter, cargo and owner flights, then checks runways, weather, weight and balance, fuel and maintenance. It prints a dispatch release and keeps a pilot logbook and airframe hours from the actual times you record after each flight.
 
 Built with C++20, Qt 6 Widgets and CMake, in a classic Win32 operations-terminal look.
 

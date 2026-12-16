@@ -1,5 +1,7 @@
 <RCC>
     <qresource prefix="/app">
         <file>apron-dispatch.png</file>
+        <file>apron-dispatch-16.png</file>
+        <file>apron-dispatch-32.png</file>
     </qresource>
 </RCC>

@@ -109,7 +109,10 @@ int main(int argc, char* argv[]) {
     const QString appFolder = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     app.setOrganizationName("ApronDispatch");
     app.setApplicationVersion(QStringLiteral(APRON_VERSION));
-    app.setWindowIcon(QIcon(":/app/apron-dispatch.png"));
+    QIcon icon(":/app/apron-dispatch.png");
+    icon.addFile(":/app/apron-dispatch-32.png"); // simpler drawings, clear at small sizes
+    icon.addFile(":/app/apron-dispatch-16.png");
+    app.setWindowIcon(icon);
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QString(apron::kAppName) + ": flight dispatch and mission briefing for flight simulators");

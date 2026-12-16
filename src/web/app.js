@@ -1,5 +1,5 @@
 'use strict';
-// Apron Weather: live map for a tablet. Read-only client of WeatherWebServer (src/app).
+// Apron Dispatch: live map for a tablet. Read-only client of WeatherWebServer (src/app).
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));

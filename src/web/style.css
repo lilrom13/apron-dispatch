@@ -35,6 +35,7 @@ header {
   padding: 8px 14px;
   border-bottom: 1px solid var(--line);
 }
+.logo { flex: none; margin: -2px -4px -2px 0; }
 .flight { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #route-label { margin-left: 10px; color: var(--muted); }
 .badge { padding: 3px 10px; border-radius: 4px; background: #33455f; font-size: 14px; white-space: nowrap; }

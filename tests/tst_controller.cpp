@@ -238,6 +238,7 @@ private slots:
         QVERIFY(QString::fromUtf8(board()).contains("CAPT. TEST", Qt::CaseInsensitive));
         QCOMPARE(webGet(server, "/api/kneeboard").status, 403);
         QCOMPARE(webGet(server, "/icon.png").type, QByteArray("image/png"));
+        QCOMPARE(webGet(server, "/logo.png").type, QByteArray("image/png"));
         QVERIFY(!state.body.contains("Capt. Test")); // crew and passengers stay on the PC
         QCOMPARE(server.connectedDevices(), 1);
         QCOMPARE(webGet(server, "/api/radar?code=" + code).status, 200);

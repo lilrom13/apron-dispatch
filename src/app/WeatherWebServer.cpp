@@ -287,6 +287,7 @@ void WeatherWebServer::handle(const HttpRequest& request, const LocalHttpServer:
         {"/app.js", {":/web/app.js", "text/javascript; charset=utf-8"}},
         {"/style.css", {":/web/style.css", "text/css; charset=utf-8"}},
         {"/icon.png", {":/web/icon.png", "image/png"}},
+        {"/logo.png", {":/web/logo.png", "image/png"}},
     };
     if (const auto page = pages.constFind(request.path); page != pages.constEnd()) {
         QFile f(page->first);

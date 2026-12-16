@@ -4,5 +4,6 @@
         <file>app.js</file>
         <file>style.css</file>
         <file>icon.png</file>
+        <file>logo.png</file>
     </qresource>
 </RCC>
