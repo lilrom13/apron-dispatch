@@ -1,0 +1,108 @@
+# Aircraft files
+
+An aircraft file gives Apron Dispatch the performance tables of one aircraft type: takeoff and landing speeds and distances, climb, cruise, descent and holding. The program comes with the method and **no tables of real aircraft**. You add the file for your aircraft, made by you or by someone who shares theirs.
+
+Without a file everything else works. The fuel plan then uses the aircraft's Little Navmap profile, or an estimate for its category, and the briefing has no takeoff speeds.
+
+![Performance tables](../images/dialog-performance.png)
+
+*The picture shows the example file, an aircraft that does not exist.*
+
+## Adding a file
+
+1. **Airline → Add Aircraft File (Performance Tables)...** and choose the `.json` file. It is checked, then copied to the `aircraft-types` folder next to your data file.
+2. That is all. Every aircraft in your fleet with one of the file's ICAO types uses it at once. The *Aircraft File* column of the Fleet Registry shows which one.
+
+**Airline → Open Aircraft Files Folder** opens the folder, to change or remove a file. Start the program again afterwards.
+
+A file with a mistake is not used, and the message names the table and the row. If two files cover the same ICAO type, the first by file name is used.
+
+Aircraft files are not part of the backups. Keep your own copy.
+
+## What it changes
+
+| Where | With a file |
+|---|---|
+| Fuel plan | Trip fuel and time from the climb, cruise and descent tables at the planned level. The source reads **Perf. Tables**. |
+| Weight and balance | The file's weights are used when the aircraft has none. **Use Weights from Aircraft File** in the aircraft window fills them in. |
+| Briefing | Takeoff speeds and field length, the highest takeoff weight and what limits it, landing speeds and distance, climb with one engine, and the flight profile. |
+| Alerts | Takeoff or landing outside the chart, weight limits, and distances longer than the runway. The wind limits of the type, when the aircraft has none of its own. |
+| Performance Tables... | The tables with the rows for the mission marked, and fields to try other conditions. In the **More** menu, the right-click menu of a mission, and the mission form. |
+
+What you enter for an aircraft (weights, fuel, reserve) always goes before the file.
+
+## How the tables are read
+
+- **Takeoff**: the next higher pressure altitude and temperature of the chart, and the weight in between two rows. Below the chart, its lowest values are used, which is on the safe side.
+- **Landing**: read like takeoff.
+- **Wind**: between the columns for 10 kt tailwind, no wind and 10, 20 and 30 kt headwind. More headwind than 30 kt is not counted; more tailwind than 10 kt is outside the chart.
+- **Slope**: between the slopes of the table. Downhill at takeoff and uphill at landing count as level when the file has no figures for them.
+- **Wet and covered runways**: at takeoff the rows for `wet`, otherwise the condition table, read with the distance on a dry runway after wind and slope.
+- **What the file has no figures for is named**: *NOT COUNTED: TAILWIND, WET RUNWAY*. The distance is then too short, and an alert says so.
+- **Above the chart nothing is calculated.** The briefing says *outside chart* and raises a danger alert. This also counts when the chart of a high airport stops at a lower temperature than the one for sea level.
+- **Climb, cruise, descent, holding**: the row nearest in altitude, then in weight.
+- **Reserve**: 45 minutes of holding at 5,000 ft, unless the aircraft has its own reserve.
+- **Missions use the first** flap setting, cruise mode and descent mode of the tables, without anti-ice. The others are for the Performance Tables window.
+
+## Making a file
+
+Copy `aircraft-types/example-light-jet.json`, which comes with the program, and replace the numbers. All of its numbers are invented. It is a text file in JSON format; rows can be pasted from a spreadsheet.
+
+> Only share numbers that you are allowed to share. The tables in a manufacturer's manual usually belong to the manufacturer. For flight simulation only.
+
+```json
+{
+  "format": "apron-aircraft-type",
+  "formatVersion": 1,
+  "name": "Example Light Jet",
+  "icaoTypes": ["EXLJ"],
+  "revision": "1",
+  "author": "Your name",
+  "source": "Where the numbers come from",
+  "license": "How others may use the file",
+
+  "weights": { "bowLbs": 7600, "maxRampLbs": 12600, "mtowLbs": 12500, "mlwLbs": 11600, "mzfwLbs": 9800 },
+  "fuel": { "usableLbs": 4200, "taxiLbs": 100, "alternateKtas": 320, "alternateFuelLbsPerHour": 800 },
+
+  "takeoff": {
+    "enrouteClimbKias": 145,
+    "columns": ["flaps", "antiIce", "pressureAltFt", "oatC", "weightLbs", "v1", "vr", "v2", "fieldFt"],
+    "rows": [
+      ["10", false, 0, 15, 10500, 94, 97, 106, 2860],
+      ["10", false, 0, 15, 12500, 102, 105, 114, 3480]
+    ]
+  }
+}
+```
+
+### Sections
+
+`weights`, `fuel`, and either `takeoff` or the three tables `climb`, `cruise` and `descent` are needed. The rest is optional: start small and add tables later.
+
+| Section | Values and columns |
+|---|---|
+| *(top)* | `name` and `icaoTypes` are needed. `modelContains` lists words in the model name, for aircraft entered without an ICAO type. |
+| `weights` | `bowLbs`, `mtowLbs`. Optional: `maxRampLbs`, `mlwLbs`, `mzfwLbs`, `typicalTakeoffLbs`. |
+| `fuel` | `usableLbs`, `alternateKtas`, `alternateFuelLbsPerHour`. Optional: `taxiLbs`, `contingencyPercent` (5), `typicalLoadLbs`. |
+| `takeoff` | `flaps`, `antiIce`, `pressureAltFt`, `oatC`, `weightLbs`, `v1`, `vr`, `v2`, `fieldFt`. Beside the table: `enrouteClimbKias`. Optional: `runway` (`dry` or `wet`), and the field length and V1 with wind: `fieldTw10Ft`, `fieldHw10Ft`, `fieldHw20Ft`, `fieldHw30Ft`, `v1Tw10`, `v1Hw10`, `v1Hw20`, `v1Hw30`. |
+| `takeoffLimits` | `flaps`, `antiIce`, `pressureAltFt`, `oatC`, `maxLbs`: the highest weight that climbs well enough with one engine. |
+| `returnSpeeds` | `antiIce`, `weightLbs`, `vapp`, `vref`: the speeds for coming back after takeoff. |
+| `climb` | `antiIce`, `altitudeFt`, `weightLbs` (at takeoff), `minutes`, `nm`, `fuelLbs`, `fpm`. Optional: `kias`. Beside the table: `schedule`, a text. |
+| `cruise` | `mode`, `altitudeFt`, `weightLbs`, `ktas`, `fuelLbsPerHour`. Optional: `kias`, `mach`, `n1`, `nmPer100LbHw50`, `nmPer100Lb`, `nmPer100LbTw50`. Beside the table: `antiIceFuelFactor`. |
+| `descent` | `mode`, `antiIce`, `altitudeFt`, `weightLbs`, `minutes`, `nm`, `fuelLbs`, `kias`. |
+| `holding` | `antiIce`, `altitudeFt`, `weightLbs`, `kias`, `fuelLbsPerHour`. |
+| `landing` | `flaps`, `pressureAltFt`, `oatC`, `weightLbs`, `vapp`, `vref`, `distanceFt` from 50 ft on a dry runway. Optional: `distanceTw10Ft`, `distanceHw10Ft`, `distanceHw20Ft`, `distanceHw30Ft`. |
+| `landingLimits` | `flaps`, `pressureAltFt`, `oatC`, `maxLbs`: the highest weight for a go-around with one engine and for the brakes. Optional: `slopePercent` and `windKts`, zero or negative (downhill, tailwind). |
+| `climbGradients` | `segment` (`second` after takeoff, `enroute` or `approach`), `flaps`, `antiIce`, `pressureAltFt`, `oatC`, `weightLbs`, `percent` without wind. |
+| `runwayConditions` | `phase` (`takeoff` or `landing`), `flaps`, `condition`, `dryFt`, `requiredFt`. Optional: `tailwindFactor`. The condition is a name of your choice, such as *Compact snow*; it appears in the mission form. For landing, `Wet` is the wet runway. |
+| `runwaySlopes` | `phase`, `flaps`, `slopePercent` (negative = downhill), `levelFt`, `correctedFt`. Optional: `antiIce` and `runway`. |
+| `limits` | `maxTailwindKts`, `maxCrosswindKts`, `maxAltitudeFt`, `maxAirportAltitudeFt`. A section without a table. |
+| `altitudeForDistance` | `belowNm`, `altitudeFt`: the cruise level for a trip without a flight plan. The last row has `null` for any distance. |
+
+### Rules
+
+- Columns can be in any order. Temperatures are in °C, speeds in knots, weights in pounds.
+- `null` for `v1`, `vr`, `v2` and `fieldFt` together means that the chart gives no figure there. The program then warns.
+- The same goes for `vapp`, `vref` and `distanceFt` together, and for a single column with wind.
+- In the takeoff table, every altitude and temperature needs a row for every weight.
+- Climb, cruise and descent minutes and distances count from sea level to the altitude, or back.

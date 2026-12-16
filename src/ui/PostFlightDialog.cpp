@@ -1,0 +1,177 @@
+#include "PostFlightDialog.h"
+#include "domain/AviationCalc.h"
+#include "domain/PostFlight.h"
+
+#include <QCheckBox>
+#include <QDateTimeEdit>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QGridLayout>
+#include <QGroupBox>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QTimeZone>
+#include <QVBoxLayout>
+#include <algorithm>
+
+namespace apron {
+
+namespace {
+constexpr const char* kTimeFormat = "yyyy-MM-ddTHH:mm";
+
+QDateTimeEdit* makeUtcEdit(QWidget* parent, const QDateTime& value) {
+    auto* e = new QDateTimeEdit(parent);
+    e->setTimeZone(QTimeZone::UTC);
+    e->setDisplayFormat("yyyy-MM-dd HH:mm 'Z'");
+    e->setCalendarPopup(true);
+    e->setDateTime(value);
+    return e;
+}
+
+QDateTime utcOr(const QString& iso, const QDateTime& fallback) {
+    const QDateTime dt = parseUtcDateTime(iso);
+    return dt.isValid() ? dt : fallback;
+}
+} // namespace
+
+PostFlightDialog::PostFlightDialog(const Mission& mission, int plannedRampFuelLbs, int plannedTripFuelLbs,
+                                   QWidget* parent)
+    : QDialog(parent), m_mission(mission), m_plannedTripFuelLbs(plannedTripFuelLbs) {
+    setWindowTitle(QString("Post-Flight Record - %1").arg(mission.missionCode));
+    resize(560, 520);
+
+    const PostFlightRecord& prev = mission.postFlight;
+    QDateTime etd = parseUtcDateTime(mission.departureDateTimeUtc);
+    if (!etd.isValid()) etd = QDateTime::currentDateTimeUtc();
+    const int ete = mission.estimatedFlightMinutes.value_or(60);
+
+    auto* root = new QVBoxLayout(this);
+
+    auto* timesBox = new QGroupBox("Actual Times (UTC)", this);
+    auto* tg = new QGridLayout(timesBox);
+    m_offBlock = makeUtcEdit(timesBox, utcOr(prev.offBlockUtc, etd));
+    m_takeoff = makeUtcEdit(timesBox, utcOr(prev.takeoffUtc, etd.addSecs(10 * 60)));
+    m_landing = makeUtcEdit(timesBox, utcOr(prev.landingUtc, etd.addSecs((10 + ete) * 60)));
+    m_onBlock = makeUtcEdit(timesBox, utcOr(prev.onBlockUtc, etd.addSecs((15 + ete) * 60)));
+    m_hasAirborne = new QCheckBox("Record takeoff / landing times", timesBox);
+    m_hasAirborne->setChecked(!prev.recorded || !prev.takeoffUtc.isEmpty());
+    tg->addWidget(new QLabel("Off-Block:", timesBox), 0, 0);
+    tg->addWidget(m_offBlock, 0, 1);
+    tg->addWidget(new QLabel("On-Block:", timesBox), 0, 2);
+    tg->addWidget(m_onBlock, 0, 3);
+    tg->addWidget(m_hasAirborne, 1, 0, 1, 4);
+    tg->addWidget(new QLabel("Takeoff:", timesBox), 2, 0);
+    tg->addWidget(m_takeoff, 2, 1);
+    tg->addWidget(new QLabel("Landing:", timesBox), 2, 2);
+    tg->addWidget(m_landing, 2, 3);
+    root->addWidget(timesBox);
+
+    auto* fuelBox = new QGroupBox("Fuel && Landings", this);
+    auto* ff = new QFormLayout(fuelBox);
+    m_fuelOut = new QSpinBox(fuelBox);
+    m_fuelOut->setRange(0, 100000);
+    m_fuelOut->setSingleStep(50);
+    m_fuelOut->setSuffix(" lb");
+    m_fuelOut->setValue(prev.recorded ? prev.fuelOutLbs : plannedRampFuelLbs);
+    m_fuelIn = new QSpinBox(fuelBox);
+    m_fuelIn->setRange(0, 100000);
+    m_fuelIn->setSingleStep(50);
+    m_fuelIn->setSuffix(" lb");
+    m_fuelIn->setValue(prev.recorded ? prev.fuelInLbs : std::max(0, plannedRampFuelLbs - plannedTripFuelLbs));
+    m_landings = new QSpinBox(fuelBox);
+    m_landings->setRange(1, 50);
+    m_landings->setValue(prev.recorded ? std::max(1, prev.landings) : 1);
+    ff->addRow("Fuel at Off-Block (out):", m_fuelOut);
+    ff->addRow("Fuel at On-Block (in):", m_fuelIn);
+    ff->addRow("Landings:", m_landings);
+    root->addWidget(fuelBox);
+
+    auto* crewBox = new QGroupBox("Crew Flown", this);
+    auto* cf = new QFormLayout(crewBox);
+    m_pic = new QLineEdit(prev.recorded ? prev.actualPic : mission.captainName, crewBox);
+    m_sic = new QLineEdit(prev.recorded ? prev.actualSic : mission.firstOfficerName, crewBox);
+    m_remarks = new QPlainTextEdit(prev.remarks, crewBox);
+    m_remarks->setFixedHeight(60);
+    cf->addRow("PIC *:", m_pic);
+    cf->addRow("SIC:", m_sic);
+    cf->addRow("Remarks / Defects:", m_remarks);
+    root->addWidget(crewBox);
+
+    m_summary = new QLabel(this);
+    m_summary->setFrameStyle(QFrame::Panel | QFrame::Sunken);
+    m_summary->setWordWrap(true);
+    m_summary->setStyleSheet("background:#ffffff; font-family:'Courier New',monospace; padding:4px 6px;");
+    root->addWidget(m_summary);
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, this);
+    buttons->button(QDialogButtonBox::Save)->setText("Save && Complete Flight");
+    connect(buttons, &QDialogButtonBox::accepted, this, &PostFlightDialog::onAccept);
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    root->addWidget(buttons);
+
+    auto syncAirborne = [this]() {
+        m_takeoff->setEnabled(m_hasAirborne->isChecked());
+        m_landing->setEnabled(m_hasAirborne->isChecked());
+        updateSummary();
+    };
+    connect(m_hasAirborne, &QCheckBox::toggled, this, syncAirborne);
+    for (auto* e : {m_offBlock, m_takeoff, m_landing, m_onBlock}) {
+        connect(e, &QDateTimeEdit::dateTimeChanged, this, &PostFlightDialog::updateSummary);
+    }
+    connect(m_fuelOut, &QSpinBox::valueChanged, this, &PostFlightDialog::updateSummary);
+    connect(m_fuelIn, &QSpinBox::valueChanged, this, &PostFlightDialog::updateSummary);
+    syncAirborne();
+}
+
+PostFlightRecord PostFlightDialog::record() const {
+    PostFlightRecord r;
+    r.recorded = true;
+    r.offBlockUtc = m_offBlock->dateTime().toUTC().toString(kTimeFormat);
+    r.onBlockUtc = m_onBlock->dateTime().toUTC().toString(kTimeFormat);
+    if (m_hasAirborne->isChecked()) {
+        r.takeoffUtc = m_takeoff->dateTime().toUTC().toString(kTimeFormat);
+        r.landingUtc = m_landing->dateTime().toUTC().toString(kTimeFormat);
+    }
+    r.fuelOutLbs = m_fuelOut->value();
+    r.fuelInLbs = m_fuelIn->value();
+    r.landings = m_landings->value();
+    r.actualPic = m_pic->text().trimmed();
+    r.actualSic = m_sic->text().trimmed();
+    r.remarks = m_remarks->toPlainText().trimmed();
+    return r;
+}
+
+void PostFlightDialog::updateSummary() {
+    const PostFlightRecord r = record();
+    const auto block = blockMinutes(r);
+    const auto air = airborneMinutes(r);
+    const int used = fuelUsedLbs(r);
+    QString text = QString("BLOCK %1  |  FLIGHT %2  |  FUEL USED %3 lb")
+                       .arg(block ? formatDuration(*block) : QString("--"))
+                       .arg(air ? formatDuration(*air) : QString("--"))
+                       .arg(used);
+    if (m_plannedTripFuelLbs > 0) {
+        const int diff = used - m_plannedTripFuelLbs;
+        text += QString(" (plan trip %1 lb, %2%3)").arg(m_plannedTripFuelLbs).arg(diff >= 0 ? "+" : "").arg(diff);
+    }
+    const QStringList problems = validatePostFlight(r);
+    if (!problems.isEmpty()) text += "\n" + problems.join("\n");
+    m_summary->setText(text);
+    m_summary->setStyleSheet(QString("background:#ffffff; font-family:'Courier New',monospace; padding:4px 6px; color:%1;")
+                                 .arg(problems.isEmpty() ? "#0a246a" : "#900000"));
+}
+
+void PostFlightDialog::onAccept() {
+    const QStringList problems = validatePostFlight(record());
+    if (!problems.isEmpty()) {
+        QMessageBox::warning(this, "Post-Flight Record", problems.join("\n"));
+        return;
+    }
+    accept();
+}
+
+} // namespace apron

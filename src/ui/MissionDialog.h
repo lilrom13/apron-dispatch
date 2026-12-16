@@ -1,0 +1,130 @@
+#pragma once
+
+#include "domain/AviationCalc.h"
+#include "domain/Models.h"
+#include <QDialog>
+#include <optional>
+
+class QCheckBox;
+class QComboBox;
+class QDateTimeEdit;
+class QLabel;
+class QLineEdit;
+class QPlainTextEdit;
+class QPushButton;
+class QSpinBox;
+class QTableView;
+
+namespace apron {
+
+class DispatchController;
+class PassengerTableModel;
+
+class MissionDialog : public QDialog {
+    Q_OBJECT
+public:
+    // pendingAirports: airports from a Little Navmap plan that are not in the directory yet
+    // (ids start with kPendingAirportPrefix). They are saved only with the mission.
+    MissionDialog(
+        const std::optional<Mission>& initial,
+        DispatchController* controller,
+        const QList<Airport>& pendingAirports = {},
+        QWidget* parent = nullptr
+    );
+
+    Mission resultMission() const;
+    QList<Airport> resultPendingAirports() const { return m_pendingAirports; }
+
+signals:
+    void defaultCaptainSaved(const QString& captainPic);
+
+private slots:
+    void onLoadLnmPlan();
+    void onClearLnmPlan();
+    void addPassengerRow();
+    void addRandomPassenger();
+    void importPassengers();
+    void removeSelectedPassengerRow();
+    void syncBaggageFromPassengers();
+    void randomizeDispatchDetails();
+    void updateLiveSummary();
+    void onAccept();
+
+private:
+    const Airport* findAirport(const QString& id) const;
+    const Airport* findAirportByIcao(const QString& icao) const;
+    int ensureAirportInCombos(const RouteWaypoint& wp);
+    void updateRouteBanner();
+
+    QWidget* buildRoutingGroup(QWidget* parent);
+    QWidget* buildPassengerGroup(QWidget* parent);
+    QWidget* buildLoadGroup(QWidget* parent);
+    QWidget* buildCrewGroup(QWidget* parent);
+    QLayout* buildFooter();
+    void showMission(const Mission& m);
+    void connectInputs();
+    void sizeToContent(const QSize& content);
+    void setPayloadEnabled(bool on);
+    bool isNew() const;
+    const Aircraft* findAircraft(const QString& id) const;
+    MissionInputs previewInputs(const Mission& m) const;
+    void refillSurfaceCombos(const PerformanceTables* tables, const QString& departure, const QString& arrival);
+    void refillRunwayCombo(QComboBox* combo, const Airport* apt, const QString& keepIdent);
+
+    DispatchController* m_controller = nullptr;
+    QList<Airport> m_airports;
+    QList<Aircraft> m_aircraft;
+    QList<Airport> m_pendingAirports;
+    std::optional<Mission> m_initial; // carries fields the dialog does not edit
+    QString m_existingId;
+    ProposedRoute m_proposedRoute;
+
+    QLabel* m_summaryBanner = nullptr;
+    QLabel* m_alertBanner = nullptr;
+
+    QLineEdit* m_code = nullptr;
+    QComboBox* m_type = nullptr;
+    QComboBox* m_status = nullptr;
+    QLineEdit* m_title = nullptr;
+    QComboBox* m_depAirport = nullptr;
+    QComboBox* m_arrAirport = nullptr;
+    QComboBox* m_altAirport = nullptr;
+    QComboBox* m_depRunway = nullptr;
+    QComboBox* m_arrRunway = nullptr;
+    QLabel* m_performanceInfo = nullptr;
+    QComboBox* m_depSurface = nullptr; // runway surface
+    QComboBox* m_arrSurface = nullptr;
+    QLabel* m_runwayInfo = nullptr;
+    QPushButton* m_btnLoadLnm = nullptr;
+    QPushButton* m_btnClearLnm = nullptr;
+    QLabel* m_routeSummary = nullptr;
+    QDateTimeEdit* m_etd = nullptr;
+    QComboBox* m_aircraftCombo = nullptr;
+    QSpinBox* m_eteOverride = nullptr;
+
+    PassengerTableModel* m_paxModel = nullptr;
+    QTableView* m_paxView = nullptr;
+    QLineEdit* m_paxNotes = nullptr;
+
+    QCheckBox* m_hasPayload = nullptr;
+    QLineEdit* m_payloadDesc = nullptr;
+    QSpinBox* m_payloadWeight = nullptr;
+    QCheckBox* m_autoSumBaggage = nullptr;
+    QSpinBox* m_baggageWeight = nullptr;
+    QLineEdit* m_specialHandling = nullptr;
+    QLabel* m_fuelLine1 = nullptr;
+    QLabel* m_fuelLine2 = nullptr;
+    QLabel* m_fuelLine3 = nullptr;
+    QLabel* m_wbLine = nullptr;
+
+    QComboBox* m_captain = nullptr;
+    QComboBox* m_firstOfficer = nullptr;
+    QLineEdit* m_depFbo = nullptr;
+    QLineEdit* m_arrFbo = nullptr;
+    QLineEdit* m_catering = nullptr;
+    QLineEdit* m_groundTrans = nullptr;
+    QPlainTextEdit* m_opsNotes = nullptr;
+    QPushButton* m_btnTables = nullptr;
+};
+
+} // namespace apron

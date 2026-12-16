@@ -1,0 +1,755 @@
+// Unit tests for DispatchController: mission validation, lifecycle and sign-off rules,
+// release invalidation, post-flight completion, directory integrity and runway import.
+#include "app/DispatchController.h"
+#include "app/WeatherWebServer.h"
+#include "services/JsonDataStore.h"
+
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QSignalSpy>
+#include <QDir>
+#include <QHash>
+#include <QLocale>
+#include <QTemporaryDir>
+#include <QTimeZone>
+#include <QTimer>
+#include <QUdpSocket>
+#include <QtEndian>
+#include <QUrl>
+#include <QtTest>
+
+#include "SimBriefSample.h"
+#include <memory>
+
+using namespace apron;
+
+namespace {
+
+const QByteArray kRunwaysCsv =
+    "\"id\",\"airport_ref\",\"airport_ident\",\"length_ft\",\"width_ft\",\"surface\",\"lighted\",\"closed\","
+    "\"le_ident\",\"le_latitude_deg\",\"le_longitude_deg\",\"le_elevation_ft\",\"le_heading_degT\",\"le_displaced_threshold_ft\","
+    "\"he_ident\",\"he_latitude_deg\",\"he_longitude_deg\",\"he_elevation_ft\",\"he_heading_degT\",\"he_displaced_threshold_ft\"\n"
+    "235906,4183,\"LFPB\",9843,148,\"PEM\",1,0,\"07\",48.963799,2.42029,148,69,985,\"25\",48.973999,2.45825,186,249,2953\n";
+
+// Answers the app's subscriptions like X-Plane does.
+class FakeSimulator : public QObject {
+public:
+    QHash<QString, float> values;
+
+    FakeSimulator() {
+        m_socket.bind(QHostAddress::LocalHost, 0);
+        connect(&m_socket, &QUdpSocket::readyRead, this, [this]() {
+            while (m_socket.hasPendingDatagrams()) {
+                QByteArray d(m_socket.pendingDatagramSize(), '\0');
+                m_socket.readDatagram(d.data(), d.size(), &m_app, &m_appPort);
+                if (d.startsWith("RREF")) m_ids[QString::fromLatin1(d.constData() + 13)] = d.mid(9, 4);
+            }
+        });
+        connect(&m_timer, &QTimer::timeout, this, [this]() {
+            QByteArray reply("RREF,");
+            for (auto it = values.cbegin(); it != values.cend(); ++it) {
+                if (!m_ids.contains(it.key())) continue;
+                char v[4];
+                qToLittleEndian<float>(it.value(), v);
+                reply += m_ids.value(it.key()) + QByteArray(v, 4);
+            }
+            if (reply.size() > 5) m_socket.writeDatagram(reply, m_app, m_appPort);
+        });
+        m_timer.start(20);
+    }
+    int port() const { return m_socket.localPort(); }
+
+private:
+    QUdpSocket m_socket;
+    QTimer m_timer;
+    QHostAddress m_app;
+    quint16 m_appPort = 0;
+    QHash<QString, QByteArray> m_ids;
+};
+
+} // namespace
+
+class ControllerTest : public QObject {
+    Q_OBJECT
+
+private:
+    std::unique_ptr<QTemporaryDir> m_dir;
+    std::unique_ptr<DispatchController> m_ctl;
+
+    Mission newMission(const QString& code) const {
+        const AppData& d = m_ctl->data();
+        Mission m;
+        m.missionCode = code;
+        m.status = MissionStatus::Scheduled;
+        m.departureAirportId = d.airports.at(0).id;
+        m.arrivalAirportId = d.airports.at(1).id;
+        m.aircraftId = d.aircraft.at(0).id;
+        m.captainName = "Capt. Test";
+        m.departureDateTimeUtc = "2026-12-20T09:00";
+        return m;
+    }
+
+    void setDispatcher(const QString& name) {
+        DispatchSettings s = m_ctl->data().settings;
+        s.dispatcherName = name;
+        s.dispatcherLicense = name.isEmpty() ? QString() : "LIC-1";
+        QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, s));
+    }
+
+    // Automatic runways: downloads come from a local file, never from the network.
+    QUrl writeRunwaySource(const QByteArray& csv = kRunwaysCsv) {
+        QFile f(m_dir->filePath("source.csv"));
+        if (!f.open(QIODevice::WriteOnly)) return {};
+        f.write(csv);
+        return QUrl::fromLocalFile(f.fileName());
+    }
+
+    struct WebReply {
+        int status = 0;
+        QByteArray body;
+        QByteArray type;
+    };
+    WebReply webGet(const WeatherWebServer& server, const QString& pathAndQuery) {
+        QNetworkAccessManager nam;
+        QNetworkReply* r = nam.get(QNetworkRequest(QUrl(QString("http://127.0.0.1:%1%2").arg(server.port()).arg(pathAndQuery))));
+        QSignalSpy done(r, &QNetworkReply::finished);
+        if (!r->isFinished()) done.wait(15000);
+        return {r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), r->readAll(),
+                r->header(QNetworkRequest::ContentTypeHeader).toByteArray()};
+    }
+
+private slots:
+    void weatherComesFromXPlaneWhileConnected() {
+        // The simulator's clock is five hours behind, and its real weather follows it
+        const QDateTime simTime = QDateTime::currentDateTimeUtc().addSecs(-5 * 3600);
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        const QString dep = m_ctl->data().airports.at(0).icao;
+        const auto writeMetar = [&](const QDateTime& t, const char* wind) {
+            const QString folder = m_dir->filePath("xp/Output/real weather");
+            QDir().mkpath(folder);
+            QFile f(folder + "/metar-" + t.toString("yyyy-MM-dd-HH.mm") + ".txt");
+            return f.open(QIODevice::WriteOnly) &&
+                   f.write((dep + " " + t.toString("ddHHmm") + "Z " + wind + " 9999 BKN020 10/05 Q1013\n").toLatin1()) > 0;
+        };
+        QVERIFY(writeMetar(now, "36033KT"));
+
+        FakeSimulator sim;
+        const float seconds = static_cast<float>(QTime(0, 0).secsTo(simTime.time()));
+        sim.values = {{"sim/flightmodel/position/latitude", 48.9f}, {"sim/flightmodel/position/longitude", 0.0f},
+                      {"sim/weather/region/weather_source", 1.0f}, {"sim/weather/region/rwx_time_source", 1.0f},
+                      {"sim/time/zulu_time_sec", seconds}, {"sim/time/local_time_sec", seconds},
+                      {"sim/time/local_date_days", static_cast<float>(simTime.date().dayOfYear() - 1)}};
+        DispatchSettings s = m_ctl->data().settings;
+        s.xplaneHost = "127.0.0.1";
+        s.xplaneUdpPort = sim.port();
+        s.xplaneFolder = m_dir->filePath("xp");
+        QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, s));
+        Mission m = newMission("VA-WX-1");
+        const auto saved = m_ctl->saveMission(m);
+        QVERIFY(saved);
+        m_ctl->connectXPlane();
+        QTRY_VERIFY(m_ctl->isXPlaneConnected() && m_ctl->xplaneClient()->aircraftState().simLocalDayOfYear >= 0 &&
+                    m_ctl->xplaneClient()->aircraftState().simLocalSec >= 0 &&
+                    m_ctl->xplaneClient()->aircraftState().weatherSource == 1 &&
+                    m_ctl->xplaneClient()->aircraftState().weatherFollowsSimTime);
+        QVERIFY(std::abs(m_ctl->xplaneWeatherTimeUtc().secsTo(simTime)) < 60);
+
+        // X-Plane has not downloaded that time yet: no weather, and above all not today's
+        QSignalSpy updated(m_ctl.get(), &DispatchController::weatherUpdated);
+        QSignalSpy failed(m_ctl.get(), &DispatchController::weatherFailed);
+        m_ctl->fetchWeather(saved->id);
+        QCOMPARE(failed.size(), 1);
+        QCOMPARE(updated.size(), 0);
+        QVERIFY(m_ctl->findMission(saved->id)->weather.stations.isEmpty());
+
+        QVERIFY(writeMetar(simTime.addSecs(-600), "18007KT"));
+        m_ctl->fetchWeather(saved->id);
+        QCOMPARE(updated.size(), 1);
+        const WeatherBriefing wx = m_ctl->findMission(saved->id)->weather;
+        QVERIFY(wx.source.startsWith("X-Plane real weather, "));
+        QCOMPARE(wx.stations.size(), 2);
+        QCOMPARE(wx.find(dep)->windSpeedKts, 7);
+        QVERIFY(wx.find(dep)->tafRaw.isEmpty());
+        QCOMPARE(m_ctl->resolveXPlaneRouteWeather(saved->id).stations.first().weather.windSpeedKts, 7);
+
+        // Preset weather: the real reports no longer apply
+        sim.values["sim/weather/region/weather_source"] = 0.0f;
+        sim.values["sim/weather/region/wind_speed_msc[0]"] = 10.0f;
+        sim.values["sim/weather/region/wind_direction_degt[0]"] = 90.0f;
+        QTRY_COMPARE(m_ctl->xplaneClient()->aircraftState().weatherSource, 0);
+        QTRY_VERIFY(m_ctl->xplaneClient()->aircraftState().lowWindsKnown);
+        m_ctl->fetchWeather(saved->id);
+        QCOMPARE(updated.size(), 2);
+        QCOMPARE(m_ctl->findMission(saved->id)->weather.find(dep)->windSpeedKts, 19);
+        m_ctl->disconnectXPlane();
+        QVERIFY(!m_ctl->isXPlaneConnected());
+    }
+
+    void webViewServesWeatherWithTheCodeOnly() {
+        Mission m = newMission("VA-WEB-1");
+        const auto saved = m_ctl->saveMission(m);
+        QVERIFY(saved);
+        m_ctl->setTrackedMissionId(saved->id);
+
+        WeatherWebServer server(m_ctl.get());
+        QVERIFY(server.start(QHostAddress::LocalHost, 0));
+        const QString code = server.accessCode();
+        QCOMPARE(code.size(), 6);
+        QCOMPARE(m_ctl->data().settings.webServerCode, code); // the same code next time
+
+        const WebReply page = webGet(server, "/");
+        QCOMPARE(page.status, 200);
+        QVERIFY(page.type.startsWith("text/html") && page.body.contains("app.js") && !page.body.contains(code.toLatin1()));
+        QCOMPARE(webGet(server, "/app.js").status, 200);
+        QCOMPARE(webGet(server, "/style.css").status, 200);
+        QCOMPARE(webGet(server, "/../apron-dispatch-data.json?code=" + code).status, 404);
+        QCOMPARE(webGet(server, "/api/state").status, 403);
+        QCOMPARE(webGet(server, "/tiles/3/1/1").status, 403);
+        QCOMPARE(server.connectedDevices(), 0);
+
+        const WebReply state = webGet(server, "/api/state?code=" + code);
+        QCOMPARE(state.status, 200);
+        const QJsonObject o = QJsonDocument::fromJson(state.body).object();
+        const QJsonObject plan = o["plan"].toObject();
+        QCOMPARE(plan["mission"].toObject()["code"].toString(), QString("VA-WEB-1"));
+        QCOMPARE(plan["route"].toArray().size(), 2);
+        // The next answer is short: the tablet has the plan and the track already
+        const auto next = [&]() {
+            return QJsonDocument::fromJson(webGet(server, QString("/api/state?plan=%1&track=%2&code=%3")
+                                                              .arg(o["planVersion"].toString(), o["trackVersion"].toString(), code)).body).object();
+        };
+        QVERIFY(!next().contains("plan") && !next().contains("track"));
+        Mission changed = *saved;
+        changed.arrivalAirportId = m_ctl->data().airports.at(2).id;
+        QVERIFY(m_ctl->saveMission(changed));
+        QVERIFY(next().contains("plan"));
+
+        // Names only with the dispatcher's permission
+        const auto board = [&]() { return webGet(server, "/api/kneeboard?code=" + code).body; };
+        QVERIFY(QJsonDocument::fromJson(board()).object()["cards"].toArray().size() >= 2);
+        QVERIFY(!board().contains("Capt. Test") && !board().contains("sheet"));
+        DispatchSettings settings = m_ctl->data().settings;
+        settings.webServerBriefing = true;
+        QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, settings));
+        QVERIFY(QString::fromUtf8(board()).contains("CAPT. TEST", Qt::CaseInsensitive));
+        QCOMPARE(webGet(server, "/api/kneeboard").status, 403);
+        QCOMPARE(webGet(server, "/icon.png").type, QByteArray("image/png"));
+        QVERIFY(!state.body.contains("Capt. Test")); // crew and passengers stay on the PC
+        QCOMPARE(server.connectedDevices(), 1);
+        QCOMPARE(webGet(server, "/api/radar?code=" + code).status, 200);
+        QCOMPARE(webGet(server, "/tiles/3/9/1?code=" + code).status, 404); // outside the map
+        const QJsonArray layers = QJsonDocument::fromJson(webGet(server, "/api/layers?code=" + code).body).array();
+        QCOMPARE(layers.size(), weatherLayers().size());
+        QCOMPARE(layers[2].toObject()["levels"].toArray().size(), 4);
+        QCOMPARE(webGet(server, "/api/field?layer=nothing&level=0&code=" + code).status, 404);
+        QCOMPARE(webGet(server, "/api/field?layer=wind&level=99&code=" + code).status, 404);
+        QCOMPARE(webGet(server, "/api/field?layer=wind&level=0").status, 403);
+
+        // Guessing is stopped, even with the right code afterwards
+        const QString wrong = code == "000000" ? "000001" : "000000";
+        for (int i = 0; i < 10; ++i) QCOMPARE(webGet(server, "/api/state?code=" + wrong).status, 403);
+        QCOMPARE(webGet(server, "/api/state?code=" + code).status, 429);
+        server.renewAccessCode();
+        QVERIFY(server.accessCode() != code);
+        QCOMPARE(webGet(server, "/api/state?code=" + code).status, 403);
+        QCOMPARE(webGet(server, "/api/state?code=" + server.accessCode()).status, 200);
+        QCOMPARE(m_ctl->data().settings.webServerCode, server.accessCode());
+        server.stop();
+        QVERIFY(!server.isRunning());
+    }
+
+    void init() {
+        m_dir = std::make_unique<QTemporaryDir>();
+        QVERIFY(m_dir->isValid());
+        m_ctl = std::make_unique<DispatchController>(
+            std::make_unique<JsonDataStore>(m_dir->filePath("data.json")));
+        QVERIFY(m_ctl->data().airports.size() >= 3);
+        QVERIFY(!m_ctl->data().aircraft.isEmpty());
+    }
+
+    void cleanup() {
+        m_ctl.reset();
+        m_dir.reset();
+    }
+
+    void missionCodesAreUnique() {
+        const QString code = m_ctl->nextMissionCode();
+        QVERIFY(!m_ctl->isMissionCodeTaken(code));
+        QString err;
+        const auto first = m_ctl->saveMission(newMission(code), &err);
+        QVERIFY2(first.has_value(), qPrintable(err));
+        QVERIFY(m_ctl->isMissionCodeTaken(code));
+        QVERIFY(!m_ctl->isMissionCodeTaken(code, first->id));
+        QVERIFY(m_ctl->nextMissionCode() != code);
+
+        QVERIFY(!m_ctl->saveMission(newMission(code.toLower()), &err).has_value());
+        QVERIFY(err.contains("already used"));
+    }
+
+    void newMissionsCannotStartSigned() {
+        Mission m = newMission("VA-T-001");
+        m.status = MissionStatus::Released;
+        QString err;
+        QVERIFY(!m_ctl->saveMission(m, &err).has_value());
+        QVERIFY(!err.isEmpty());
+    }
+
+    void unknownReferencesAreRejected() {
+        Mission m = newMission("VA-T-002");
+        m.arrivalAirportId = "apt-does-not-exist";
+        QString err;
+        QVERIFY(!m_ctl->saveMission(m, &err).has_value());
+        QVERIFY(err.contains("arrival"));
+    }
+
+    void briefingRequiresDispatcher() {
+        setDispatcher("");
+        const auto saved = m_ctl->saveMission(newMission("VA-T-003"));
+        QVERIFY(saved);
+        QString err;
+        QVERIFY(!m_ctl->transitionMissionStatus(saved->id, MissionStatus::Briefed, &err).has_value());
+        QVERIFY(err.contains("dispatcher", Qt::CaseInsensitive));
+
+        setDispatcher("D. Ispatcher");
+        const auto briefed = m_ctl->transitionMissionStatus(saved->id, MissionStatus::Briefed, &err);
+        QVERIFY2(briefed.has_value(), qPrintable(err));
+        QCOMPARE(briefed->dispatcherName, QString("D. Ispatcher"));
+        QCOMPARE(briefed->picSignature, QString("Capt. Test"));
+        QVERIFY(!briefed->briefedAtUtc.isEmpty());
+        QVERIFY(!briefed->dispatchReleaseCode.isEmpty());
+        QCOMPARE(briefed->signedFingerprint, dispatchFingerprint(*briefed));
+    }
+
+    void lifecycleCannotSkipSteps() {
+        setDispatcher("D. Ispatcher");
+        const auto saved = m_ctl->saveMission(newMission("VA-T-004"));
+        QVERIFY(saved);
+        QString err;
+        QVERIFY(!m_ctl->transitionMissionStatus(saved->id, MissionStatus::Released, &err).has_value());
+        QVERIFY(m_ctl->transitionMissionStatus(saved->id, MissionStatus::Briefed, &err).has_value());
+        QVERIFY(m_ctl->transitionMissionStatus(saved->id, MissionStatus::Released, &err).has_value());
+        // Completion only through post-flight records.
+        QVERIFY(!m_ctl->transitionMissionStatus(saved->id, MissionStatus::Completed, &err).has_value());
+        QVERIFY(m_ctl->allowedTransitionsFor(saved->id).contains(MissionStatus::InFlight));
+    }
+
+    void editingAReleasedPlanWithdrawsTheRelease() {
+        setDispatcher("D. Ispatcher");
+        const auto saved = m_ctl->saveMission(newMission("VA-T-005"));
+        QVERIFY(saved);
+        QVERIFY(m_ctl->transitionMissionStatus(saved->id, MissionStatus::Briefed));
+        auto released = m_ctl->transitionMissionStatus(saved->id, MissionStatus::Released);
+        QVERIFY(released);
+
+        // Cosmetic edit (title is not covered by the release): status stays.
+        Mission cosmetic = *released;
+        cosmetic.title = "New title";
+        auto after = m_ctl->saveMission(cosmetic);
+        QVERIFY(after);
+        QVERIFY((after->status) == (MissionStatus::Released));
+
+        // Planning edit: back to Scheduled, sign-off cleared.
+        Mission edited = *after;
+        edited.arrivalAirportId = m_ctl->data().airports.at(2).id;
+        after = m_ctl->saveMission(edited);
+        QVERIFY(after);
+        QVERIFY((after->status) == (MissionStatus::Scheduled));
+        QVERIFY(after->briefedAtUtc.isEmpty());
+        QVERIFY(after->dispatcherName.isEmpty());
+    }
+
+    void editsCannotOverwriteControllerOwnedFields() {
+        setDispatcher("D. Ispatcher");
+        const auto saved = m_ctl->saveMission(newMission("VA-T-006"));
+        QVERIFY(saved);
+        const auto briefed = m_ctl->transitionMissionStatus(saved->id, MissionStatus::Briefed);
+        QVERIFY(briefed);
+        Mission forged = *briefed;
+        forged.dispatcherName = "Forged";
+        forged.dispatchReleaseCode = "REL-FAKE";
+        const auto after = m_ctl->saveMission(forged);
+        QVERIFY(after);
+        QCOMPARE(after->dispatcherName, QString("D. Ispatcher"));
+        QCOMPARE(after->dispatchReleaseCode, briefed->dispatchReleaseCode);
+    }
+
+    void postFlightCompletesTheMission() {
+        setDispatcher("D. Ispatcher");
+        const auto saved = m_ctl->saveMission(newMission("VA-T-007"));
+        QVERIFY(saved);
+        PostFlightRecord rec;
+        rec.offBlockUtc = "2026-12-20T09:00";
+        rec.takeoffUtc = "2026-12-20T09:10";
+        rec.landingUtc = "2026-12-20T10:10";
+        rec.onBlockUtc = "2026-12-20T10:15";
+        rec.fuelOutLbs = 2000;
+        rec.fuelInLbs = 900;
+        rec.actualPic = "Capt. Test";
+        QString err;
+        QVERIFY(!m_ctl->recordPostFlight(saved->id, rec, &err).has_value()); // not released yet
+
+        QVERIFY(m_ctl->transitionMissionStatus(saved->id, MissionStatus::Briefed));
+        QVERIFY(m_ctl->transitionMissionStatus(saved->id, MissionStatus::Released));
+        PostFlightRecord bad = rec;
+        bad.fuelInLbs = 5000;
+        QVERIFY(!m_ctl->recordPostFlight(saved->id, bad, &err).has_value());
+
+        const auto done = m_ctl->recordPostFlight(saved->id, rec, &err);
+        QVERIFY2(done.has_value(), qPrintable(err));
+        QVERIFY((done->status) == (MissionStatus::Completed));
+        QVERIFY(done->postFlight.recorded);
+
+        bool inLog = false;
+        for (const auto& e : m_ctl->logbook()) inLog = inLog || e.missionId == saved->id;
+        QVERIFY(inLog);
+        QVERIFY(m_ctl->airframeTotalsFor(saved->aircraftId).trackedFlights >= 1);
+    }
+
+    void alternateAirportsCannotBeDeleted() {
+        Mission m = newMission("VA-T-008");
+        const QString altId = m_ctl->data().airports.last().id;
+        m.alternateAirportId = altId;
+        QVERIFY(m_ctl->saveMission(m));
+        const DeleteResult res = m_ctl->deleteAirport(altId);
+        QVERIFY(!res.ok);
+        QVERIFY(m_ctl->findAirport(altId));
+    }
+
+    void duplicateIcaoAndTailAreRejected() {
+        Airport copy = m_ctl->data().airports.first();
+        copy.id.clear();
+        QString err;
+        QVERIFY(!m_ctl->saveAirport(copy, &err).has_value());
+        QVERIFY(err.contains("already"));
+
+        Aircraft ac = m_ctl->data().aircraft.first();
+        ac.id.clear();
+        ac.tailNumber = ac.tailNumber.toLower();
+        QVERIFY(!m_ctl->saveAircraft(ac, &err).has_value());
+        QVERIFY(err.contains("already"));
+    }
+
+    void pendingLnmAirportsAreSavedOnlyWhenUsed() {
+        Airport used;
+        used.id = QString(kPendingAirportPrefix) + "EGLF";
+        used.icao = "EGLF";
+        used.name = "Farnborough";
+        used.city = "Farnborough";
+        used.country = "United Kingdom";
+        Airport unused = used;
+        unused.id = QString(kPendingAirportPrefix) + "EGKB";
+        unused.icao = "EGKB";
+
+        Mission m = newMission("VA-T-009");
+        m.arrivalAirportId = used.id;
+        QString err;
+        const auto saved = m_ctl->saveMissionWithAirports(m, {used, unused}, &err);
+        QVERIFY2(saved.has_value(), qPrintable(err));
+        const Airport* eglf = m_ctl->findAirportByIcao("EGLF");
+        QVERIFY(eglf);
+        QCOMPARE(saved->arrivalAirportId, eglf->id);
+        QVERIFY(!eglf->id.startsWith(kPendingAirportPrefix));
+        QVERIFY(!m_ctl->findAirportByIcao("EGKB"));
+    }
+
+    void runwayImportFillsDirectoryAirports() {
+        QVERIFY(m_ctl->findAirportByIcao("LFPB"));
+        const RunwayImportResult res = m_ctl->importRunwayDatabase(kRunwaysCsv, true);
+        QVERIFY2(res.ok, qPrintable(res.error));
+        QVERIFY(res.airportsUpdated >= 1);
+        const Airport* lfpb = m_ctl->findAirportByIcao("LFPB");
+        QCOMPARE(lfpb->runways.size(), 1);
+        QCOMPARE(lfpb->runways.first().lengthFt, 9843);
+        QVERIFY(m_ctl->hasRunwayCache());
+    }
+
+    void automaticRunwaysFillExistingAirports() {
+        QVERIFY(m_ctl->findAirportByIcao("LFPB")->runways.isEmpty());
+        QSignalSpy dialogs(m_ctl.get(), &DispatchController::runwayDownloadFinished);
+        m_ctl->enableAutomaticRunways(writeRunwaySource());
+        QTRY_COMPARE(m_ctl->findAirportByIcao("LFPB")->runways.size(), 1);
+        QVERIFY(m_ctl->hasRunwayCache());
+        QCOMPARE(dialogs.count(), 0); // background work must not pop up a result dialog
+    }
+
+    void automaticRunwaysFillAddedAirport() {
+        // Start with every airport complete, so nothing is downloaded until one is added.
+        Runway own;
+        own.leIdent = "01";
+        own.heIdent = "19";
+        own.lengthFt = 1234;
+        const QList<Airport> airports = m_ctl->data().airports;
+        for (Airport a : airports) {
+            a.runways = {own};
+            QVERIFY(m_ctl->saveAirport(a));
+        }
+        m_ctl->enableAutomaticRunways(writeRunwaySource(QByteArray(kRunwaysCsv).replace("LFPB", "LFPN")));
+        QTest::qWait(50);
+        QVERIFY(!m_ctl->hasRunwayCache());
+
+        Airport added;
+        added.icao = "lfpn";
+        added.name = "Toussus";
+        QVERIFY(m_ctl->saveAirport(added));
+        QTRY_COMPARE(m_ctl->findAirportByIcao("LFPN")->runways.size(), 1);
+        QCOMPARE(m_ctl->findAirportByIcao("LFPN")->runways.first().lengthFt, 9843);
+        // Existing (hand-edited) runways survive the automatic import.
+        QCOMPARE(m_ctl->findAirportByIcao("LFPB")->runways.first().lengthFt, 1234);
+    }
+
+    void automaticRunwaysUseFreshCacheWithoutDownloading() {
+        QFile cache(m_ctl->runwayCachePath());
+        QVERIFY(cache.open(QIODevice::WriteOnly));
+        cache.write(kRunwaysCsv);
+        cache.close();
+        QSignalSpy messages(m_ctl.get(), &DispatchController::statusMessage);
+        m_ctl->enableAutomaticRunways(writeRunwaySource());
+        QCOMPARE(m_ctl->findAirportByIcao("LFPB")->runways.size(), 1);
+        // Other airports are not in the list; a fresh cache means asking again is pointless.
+        for (const auto& m : messages) QVERIFY(!m.first().toString().startsWith("DOWNLOADING"));
+    }
+
+    void automaticRunwaysRetryAfterFailure() {
+        QSignalSpy dialogs(m_ctl.get(), &DispatchController::runwayDownloadFinished);
+        QSignalSpy messages(m_ctl.get(), &DispatchController::statusMessage);
+        m_ctl->enableAutomaticRunways(QUrl::fromLocalFile(m_dir->filePath("source.csv"))); // not there yet
+        QTRY_VERIFY(!messages.isEmpty() &&
+                    messages.last().first().toString().startsWith("AUTOMATIC RUNWAY DOWNLOAD FAILED"));
+        QCOMPARE(dialogs.count(), 0);
+        writeRunwaySource();
+        QVERIFY(m_ctl->saveAirport(*m_ctl->findAirportByIcao("LFPB")).has_value());
+        QTRY_COMPARE(m_ctl->findAirportByIcao("LFPB")->runways.size(), 1);
+    }
+
+    void metricsCacheFollowsChanges() {
+        const auto saved = m_ctl->saveMission(newMission("VA-T-010"));
+        QVERIFY(saved);
+        const MissionMetrics* met = m_ctl->metricsFor(saved->id);
+        QVERIFY(met);
+        const int before = met->distanceNm;
+        Mission edited = *saved;
+        edited.arrivalAirportId = m_ctl->data().airports.at(2).id;
+        QVERIFY(m_ctl->saveMission(edited));
+        met = m_ctl->metricsFor(saved->id);
+        QVERIFY(met);
+        QVERIFY(met->distanceNm != before);
+    }
+
+    // ---- Aircraft files --------------------------------------------------------------------------
+    void aircraftFileGivesTheFleetItsTables() {
+        QTemporaryDir dir;
+        const QString example = QStringLiteral(APRON_SOURCE_DIR) + "/aircraft-types/example-light-jet.json";
+        Aircraft jet;
+        jet.tailNumber = "F-TEST";
+        jet.icaoType = "EXLJ";
+        jet.model = "Example Light Jet";
+        {
+            DispatchController ctl(std::make_unique<JsonDataStore>(dir.filePath("data.json")));
+            const auto saved = ctl.saveAircraft(jet);
+            QVERIFY(saved);
+            QVERIFY(!ctl.performanceTablesFor(&*saved));
+            QString err;
+            QVERIFY(!ctl.importAircraftFile(dir.filePath("data.json"), &err));
+            QVERIFY(err.contains("not an aircraft file"));
+            QVERIFY(!QFile::exists(ctl.aircraftFilesFolder()));
+
+            QSignalSpy changed(&ctl, &DispatchController::dataChanged);
+            const auto added = ctl.importAircraftFile(example, &err);
+            QVERIFY2(added, qPrintable(err));
+            QCOMPARE(changed.count(), 1);
+            QVERIFY(ctl.performanceTablesFor(ctl.findAircraft(saved->id)));
+            QVERIFY(ctl.importAircraftFile(ctl.aircraftFilesFolder() + "/example-light-jet.json", &err)); // the same file
+            QCOMPARE(ctl.aircraftFiles().types.size(), 1);
+
+            Mission m = ctl.data().missions.first();
+            m.aircraftId = saved->id;
+            QVERIFY(ctl.computeMetrics(m).flightProfile.has_value());
+        }
+        DispatchController again(std::make_unique<JsonDataStore>(dir.filePath("data.json")));
+        QCOMPARE(again.aircraftFiles().types.size(), 1);
+        QVERIFY(again.aircraftFiles().problems.isEmpty());
+    }
+
+    void simBriefPlanStartsAMission() {
+        Aircraft ac = m_ctl->data().aircraft.first();
+        ac.id.clear();
+        ac.tailNumber = "F-TEST";
+        const auto saved = m_ctl->saveAircraft(ac);
+        QVERIFY(saved);
+        const auto plan = parseSimBriefPlan(simBriefSample());
+        QVERIFY(plan);
+        const PlanDraft draft = m_ctl->buildDraftMissionFromSimBrief(*plan);
+        QCOMPARE(draft.mission.aircraftId, saved->id);
+        QCOMPARE(draft.mission.departureDateTimeUtc, QString("2026-12-20T09:00"));
+        QVERIFY(draft.mission.operationalNotes.startsWith("SIMBRIEF TST42: "));
+        for (const Airport& a : draft.pendingAirports) QVERIFY(a.country == "Imported (SimBrief)");
+        QString err;
+        const auto mission = m_ctl->saveMissionWithAirports(draft.mission, draft.pendingAirports, &err);
+        QVERIFY2(mission, qPrintable(err));
+        QCOMPARE(m_ctl->findAirport(mission->alternateAirportId)->icao, QString("EGHH"));
+        const MissionMetrics met = m_ctl->computeMetrics(*mission);
+        QCOMPARE(met.distanceNm, 583);
+        QCOMPARE(met.cruiseAltitudeFt, 36000);
+    }
+
+    void changedAircraftFileIsReportedAfterSigning() {
+        const QString example = QStringLiteral(APRON_SOURCE_DIR) + "/aircraft-types/example-light-jet.json";
+        QVERIFY(m_ctl->importAircraftFile(example));
+        Aircraft jet = m_ctl->data().aircraft.first();
+        jet.icaoType = "EXLJ";
+        QVERIFY(m_ctl->saveAircraft(jet));
+        setDispatcher("D. Ispatcher");
+        Mission m = newMission("VA-T-AF");
+        m.aircraftId = jet.id;
+        const auto saved = m_ctl->saveMission(m);
+        QVERIFY(saved);
+        const auto briefed = m_ctl->transitionMissionStatus(saved->id, MissionStatus::Briefed);
+        QVERIFY(briefed);
+        QVERIFY(briefed->signedAircraftFile.startsWith("Example Light Jet, revision 2 ["));
+        const auto reported = [&] {
+            const auto& alerts = m_ctl->metricsFor(saved->id)->alerts;
+            return std::any_of(alerts.begin(), alerts.end(), [](const MissionAlert& a) { return a.title == "AIRCRAFT FILE CHANGED"; });
+        };
+        QVERIFY(!reported());
+
+        QFile in(example);
+        QVERIFY(in.open(QIODevice::ReadOnly));
+        const QString changed = m_dir->filePath("example-light-jet.json");
+        QFile out(changed);
+        QVERIFY(out.open(QIODevice::WriteOnly) && out.write(in.readAll().replace("\"mtowLbs\": 12500", "\"mtowLbs\": 12400")) > 0);
+        out.close();
+        QVERIFY(m_ctl->importAircraftFile(changed)); // same name and revision, other figures
+        QVERIFY(reported());
+        QVERIFY(m_ctl->saveMission(*m_ctl->findMission(saved->id))); // saving without a change signs nothing
+        QVERIFY(reported());
+        QVERIFY(m_ctl->transitionMissionStatus(saved->id, MissionStatus::Released));
+        QVERIFY(!reported());
+    }
+
+    void trackIsKeptWithThePostFlightRecord() {
+        setDispatcher("D. Spatcher");
+        const auto saved = m_ctl->saveMission(newMission("VA-TRK-1"));
+        QVERIFY(saved);
+        QVERIFY(m_ctl->transitionMissionStatus(saved->id, MissionStatus::Briefed));
+        QVERIFY(m_ctl->transitionMissionStatus(saved->id, MissionStatus::Released));
+        FakeSimulator sim;
+        sim.values = {{"sim/flightmodel/position/latitude", 45.0f}, {"sim/flightmodel/position/longitude", 5.0f},
+                      {"sim/flightmodel/position/elevation", 100.0f}, {"sim/flightmodel/position/y_agl", 0.0f},
+                      {"sim/flightmodel/position/groundspeed", 0.0f}, {"sim/flightmodel/failures/onground_any", 1.0f}};
+        DispatchSettings s = m_ctl->data().settings;
+        s.xplaneHost = "127.0.0.1";
+        s.xplaneUdpPort = sim.port();
+        QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, s));
+        m_ctl->setTrackedMissionId(saved->id);
+        m_ctl->connectXPlane();
+        QTRY_VERIFY(m_ctl->isXPlaneConnected() && !m_ctl->flightTrack().isEmpty());
+
+        sim.values["sim/flightmodel/failures/onground_any"] = 0.0f;
+        sim.values["sim/flightmodel/position/y_agl"] = 900.0f;
+        sim.values["sim/flightmodel/position/elevation"] = 1000.0f;
+        sim.values["sim/flightmodel/position/groundspeed"] = 120.0f;
+        sim.values["sim/flightmodel/position/latitude"] = 45.1f;
+        QTRY_VERIFY(m_ctl->flightMilestones().airborneSeen);
+        sim.values["sim/flightmodel/position/latitude"] = 45.2f;
+        QTRY_VERIFY(m_ctl->flightTrack().size() >= 3);
+        QVERIFY(!m_ctl->hasSavedTrack(saved->id));
+
+        PostFlightRecord rec;
+        rec.offBlockUtc = "2026-12-20T09:00";
+        rec.takeoffUtc = "2026-12-20T09:10";
+        rec.landingUtc = "2026-12-20T10:00";
+        rec.onBlockUtc = "2026-12-20T10:10";
+        rec.fuelOutLbs = 2000;
+        rec.fuelInLbs = 1000;
+        rec.actualPic = "Capt. Test";
+        rec.landings = 1;
+        QString err;
+        QVERIFY2(m_ctl->recordPostFlight(saved->id, rec, &err), qPrintable(err));
+        QVERIFY(m_ctl->hasSavedTrack(saved->id));
+        const auto track = m_ctl->savedTrack(saved->id);
+        QCOMPARE(track.size(), m_ctl->flightTrack().size());
+        QVERIFY(std::abs(track.last().latitude - 45.2) < 1e-4);
+        QVERIFY(!m_ctl->hasSavedTrack("../apron-dispatch-data")); // an id is never a path
+        m_ctl->disconnectXPlane();
+        // The track goes with its mission, but only when the program closes: the deletion can be undone
+        QVERIFY(m_ctl->deleteMission(saved->id) && m_ctl->undo());
+        QVERIFY(m_ctl->hasSavedTrack(saved->id));
+        const QString file = QFileInfo(m_ctl->storageLocation()).absolutePath() + "/tracks/" + saved->id + ".json";
+        QVERIFY(QFile::exists(file));
+        QVERIFY(m_ctl->deleteMission(saved->id));
+        m_ctl.reset();
+        QVERIFY(!QFile::exists(file));
+    }
+
+    void changesCanBeUndone() {
+        QVERIFY(m_ctl->undoText().isEmpty() && !m_ctl->undo());
+        setDispatcher("D. Spatcher");
+        const auto added = m_ctl->saveMission(newMission("VA-UN-1"));
+        QVERIFY(added);
+        const QString id = added->id;
+        QVERIFY(m_ctl->transitionMissionStatus(id, MissionStatus::Briefed));
+        QVERIFY(m_ctl->transitionMissionStatus(id, MissionStatus::Released));
+        const QString release = m_ctl->findMission(id)->dispatchReleaseCode;
+
+        // An edit by mistake withdrew the release: undo brings it back, signature and all
+        Mission edited = *m_ctl->findMission(id);
+        edited.arrivalAirportId = m_ctl->data().airports.at(2).id;
+        QVERIFY(m_ctl->saveMission(edited));
+        QVERIFY(m_ctl->findMission(id)->status == MissionStatus::Scheduled);
+        QVERIFY(m_ctl->undo());
+        QVERIFY(m_ctl->findMission(id)->status == MissionStatus::Released);
+        QCOMPARE(m_ctl->findMission(id)->dispatchReleaseCode, release);
+        QVERIFY(m_ctl->redo());
+        QCOMPARE(m_ctl->findMission(id)->arrivalAirportId, edited.arrivalAirportId);
+        QVERIFY(m_ctl->undo());
+
+        const int count = m_ctl->data().missions.size();
+        QVERIFY(m_ctl->deleteMission(id));
+        QCOMPARE(m_ctl->undoText(), QString("Delete VA-UN-1"));
+        QVERIFY(m_ctl->undo());
+        QCOMPARE(m_ctl->data().missions.size(), count);
+        QVERIFY(m_ctl->findMission(id)->status == MissionStatus::Released); // under the same id
+        QCOMPARE(m_ctl->redoText(), QString("Delete VA-UN-1"));
+
+        // Back to before it was added, and all of it again
+        while (!m_ctl->undoText().isEmpty()) QVERIFY(m_ctl->undo());
+        QVERIFY(!m_ctl->findMission(id));
+        while (!m_ctl->redoText().isEmpty()) QVERIFY(m_ctl->redo());
+        QVERIFY(!m_ctl->findMission(id)); // the deletion was the last change
+        QVERIFY(m_ctl->undo());
+        QVERIFY(m_ctl->findMission(id));
+    }
+
+    void undoNeverBreaksTheDirectory() {
+        Aircraft a = m_ctl->data().aircraft.first();
+        a.id.clear();
+        a.tailNumber = "F-UNDO";
+        const auto jet = m_ctl->saveAircraft(a);
+        QVERIFY(jet);
+        Mission m = newMission("VA-UN-2");
+        m.aircraftId = jet->id;
+        const auto saved = m_ctl->saveMission(m);
+        QVERIFY(m_ctl->deleteMission(saved->id));
+        QVERIFY(m_ctl->deleteAircraft(jet->id).ok);
+        QVERIFY(m_ctl->undo());
+        QVERIFY(m_ctl->findAircraft(jet->id)); // under its old id, so the mission can come back too
+        QVERIFY(m_ctl->undo());
+        QVERIFY(m_ctl->findMission(saved->id));
+        QVERIFY(m_ctl->undo()); // the mission was not added
+        QVERIFY(m_ctl->redo());
+        // Somebody took the tail number: the change is dropped, not forced
+        QVERIFY(m_ctl->undo());
+        QVERIFY(m_ctl->undo());
+        QVERIFY(!m_ctl->findAircraft(jet->id));
+        QCOMPARE(m_ctl->redoText(), QString("Add F-UNDO"));
+        QVERIFY(m_ctl->saveAircraft(a)); // a new change ends redo
+        QVERIFY(m_ctl->redoText().isEmpty());
+    }
+};
+
+QTEST_GUILESS_MAIN(ControllerTest)
+#include "tst_controller.moc"

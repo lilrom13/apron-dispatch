@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows (MSYS2 MinGW-w64, Qt 6)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-qt6-base
+            mingw-w64-x86_64-openjpeg2
+
+      - name: Build, test and package
+        shell: pwsh
+        run: ./scripts/build.ps1 -Msys2Root "${{ steps.msys2.outputs.msys2-location }}" -Package -VersionSuffix "-ci.${{ github.run_number }}"
+
+      - name: Upload package
+        uses: actions/upload-artifact@v7
+        with:
+          name: ApronDispatch-win64
+          path: dist/*.zip
+          retention-days: 14
+
+  linux:
+    name: Linux (Qt 6.8 LTS, GCC)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.*'
+          cache: true
+
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libgl1-mesa-dev libegl1 libxkbcommon0 libfontconfig1 libopenjp2-7-dev
+
+      - name: Build and test
+        run: scripts/build.sh
+
+  memory:
+    name: Memory checks (Linux, address and undefined-behaviour sanitizers)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.*'
+          cache: true
+
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libgl1-mesa-dev libegl1 libxkbcommon0 libfontconfig1 libopenjp2-7-dev
+
+      # Leaks are not reported: Qt and fontconfig keep memory until the process ends.
+      - name: Build and test
+        env:
+          CMAKE_ARGS: -DAPRON_SANITIZE=ON
+          ASAN_OPTIONS: detect_leaks=0
+        run: scripts/build.sh --debug --build-dir build-memory

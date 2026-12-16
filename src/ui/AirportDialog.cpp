@@ -1,0 +1,347 @@
+#include "AirportDialog.h"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QHeaderView>
+#include <QTableWidget>
+#include <QVBoxLayout>
+
+namespace apron {
+
+AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* parent)
+    : QDialog(parent), m_api(new AirportsApiClient(this)) {
+    setWindowTitle(initial ? QString("Edit Airport - %1").arg(initial->icao) : "Add New Airport");
+    setMinimumWidth(520);
+
+    if (initial) m_existingId = initial->id;
+
+    auto* root = new QVBoxLayout(this);
+    root->setSpacing(8);
+
+    auto* idGroup = new QGroupBox("Identification && Location", this);
+    auto* idForm = new QFormLayout(idGroup);
+    idForm->setSpacing(6);
+
+    auto* codeRow = new QHBoxLayout();
+    m_icao = new QLineEdit(this);
+    m_icao->setMaxLength(8);
+    m_icao->setPlaceholderText("LFPB");
+    m_btnLookup = new QPushButton("Lookup ICAO (AirportsAPI)", this);
+    m_iata = new QLineEdit(this);
+    m_iata->setMaxLength(3);
+    m_iata->setFixedWidth(55);
+    m_iata->setPlaceholderText("LBG");
+    codeRow->addWidget(m_icao);
+    codeRow->addWidget(m_btnLookup);
+    codeRow->addSpacing(6);
+    codeRow->addWidget(new QLabel("IATA:", this));
+    codeRow->addWidget(m_iata);
+    idForm->addRow("ICAO / Code *:", codeRow);
+
+    m_lookupStatus = new QLabel(this);
+    m_lookupStatus->setVisible(false);
+    m_lookupStatus->setStyleSheet("font-family:'Courier New',monospace; font-size:11px; color:#0a246a;");
+    idForm->addRow("", m_lookupStatus);
+
+    m_name = new QLineEdit(this);
+    m_name->setPlaceholderText("Paris-Le Bourget Airport");
+    idForm->addRow("Airport Name *:", m_name);
+
+    m_airportType = new QComboBox(this);
+    m_airportType->addItem("", QString{});
+    for (const auto& t : airportTypeList()) m_airportType->addItem(airportTypeLabel(t), t);
+    idForm->addRow("Airport Type:", m_airportType);
+
+    auto* locRow = new QHBoxLayout();
+    m_city = new QLineEdit(this);
+    m_region = new QLineEdit(this);
+    m_region->setPlaceholderText("Region / State");
+    locRow->addWidget(m_city, 1);
+    locRow->addSpacing(6);
+    locRow->addWidget(new QLabel("Region:", this));
+    locRow->addWidget(m_region, 1);
+    idForm->addRow("City *:", locRow);
+
+    auto* countryRow = new QHBoxLayout();
+    m_country = new QLineEdit(this);
+    m_countryCode = new QLineEdit(this);
+    m_countryCode->setMaxLength(2);
+    m_countryCode->setFixedWidth(40);
+    m_countryCode->setPlaceholderText("FR");
+    m_continent = new QLineEdit(this);
+    m_continent->setMaxLength(2);
+    m_continent->setFixedWidth(40);
+    m_continent->setPlaceholderText("EU");
+    countryRow->addWidget(m_country, 1);
+    countryRow->addSpacing(6);
+    countryRow->addWidget(new QLabel("ISO:", this));
+    countryRow->addWidget(m_countryCode);
+    countryRow->addWidget(new QLabel("Cont:", this));
+    countryRow->addWidget(m_continent);
+    idForm->addRow("Country *:", countryRow);
+    root->addWidget(idGroup);
+
+    auto* navGroup = new QGroupBox("Navigation && Runway Data", this);
+    auto* navForm = new QFormLayout(navGroup);
+    navForm->setSpacing(6);
+
+    m_lat = new QDoubleSpinBox(this);
+    m_lat->setRange(-90.0, 90.0);
+    m_lat->setDecimals(6);
+    m_lat->setSingleStep(0.01);
+    navForm->addRow("Latitude (dec) *:", m_lat);
+
+    m_lon = new QDoubleSpinBox(this);
+    m_lon->setRange(-180.0, 180.0);
+    m_lon->setDecimals(6);
+    m_lon->setSingleStep(0.01);
+    navForm->addRow("Longitude (dec) *:", m_lon);
+
+    auto* elevRow = new QHBoxLayout();
+    m_hasElev = new QCheckBox("Specify", this);
+    m_elev = new QSpinBox(this);
+    m_elev->setRange(-1500, 18000);
+    m_elev->setSuffix(" ft");
+    m_elev->setEnabled(false);
+    connect(m_hasElev, &QCheckBox::toggled, m_elev, &QSpinBox::setEnabled);
+    elevRow->addWidget(m_hasElev);
+    elevRow->addWidget(m_elev, 1);
+    navForm->addRow("Field Elevation:", elevRow);
+
+    auto* rwyRow = new QHBoxLayout();
+    m_hasRwy = new QCheckBox("Specify", this);
+    m_rwy = new QSpinBox(this);
+    m_rwy->setRange(1000, 20000);
+    m_rwy->setSuffix(" ft");
+    m_rwy->setValue(8000);
+    m_rwy->setEnabled(false);
+    connect(m_hasRwy, &QCheckBox::toggled, m_rwy, &QSpinBox::setEnabled);
+    rwyRow->addWidget(m_hasRwy);
+    rwyRow->addWidget(m_rwy, 1);
+    navForm->addRow("Longest Runway:", rwyRow);
+    root->addWidget(navGroup);
+
+    auto* fboGroup = new QGroupBox("Handling && Airfield Remarks", this);
+    auto* fboForm = new QFormLayout(fboGroup);
+    m_fbo = new QLineEdit(this);
+    m_fbo->setPlaceholderText("Signature Aviation / Jet Aviation...");
+    fboForm->addRow("Preferred FBO:", m_fbo);
+
+    m_notes = new QPlainTextEdit(this);
+    m_notes->setMaximumHeight(68);
+    fboForm->addRow("Airfield Notes:", m_notes);
+    root->addWidget(fboGroup);
+
+    auto* rwyGroup = new QGroupBox("Runways (headings true; leave a heading empty if unknown)", this);
+    auto* rwyLay = new QVBoxLayout(rwyGroup);
+    m_runways = new QTableWidget(0, 8, rwyGroup);
+    m_runways->setHorizontalHeaderLabels({"End 1", "End 2", "Length (ft)", "Width (ft)", "Surface",
+                                          "End 1 Hdg", "End 2 Hdg", "Closed (Y/N)"});
+    m_runways->verticalHeader()->setVisible(false);
+    m_runways->verticalHeader()->setDefaultSectionSize(22);
+    m_runways->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    m_runways->horizontalHeader()->setStretchLastSection(true);
+    m_runways->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_runways->setMinimumHeight(110);
+    rwyLay->addWidget(m_runways);
+    auto* rwyBtns = new QHBoxLayout();
+    auto* btnAddRwy = new QPushButton("+ Add Runway", rwyGroup);
+    auto* btnDelRwy = new QPushButton("Remove Selected", rwyGroup);
+    auto* rwyHint = new QLabel("Left empty, this is filled from OurAirports after saving.", rwyGroup);
+    rwyHint->setStyleSheet("color:#444444;");
+    rwyBtns->addWidget(btnAddRwy);
+    rwyBtns->addWidget(btnDelRwy);
+    rwyBtns->addWidget(rwyHint, 1);
+    rwyLay->addLayout(rwyBtns);
+    connect(btnAddRwy, &QPushButton::clicked, this, [this]() {
+        const int r = m_runways->rowCount();
+        m_runways->insertRow(r);
+        m_runways->setItem(r, 4, new QTableWidgetItem("ASP"));
+        m_runways->setItem(r, 7, new QTableWidgetItem("N"));
+    });
+    connect(btnDelRwy, &QPushButton::clicked, this, [this]() {
+        const int r = m_runways->currentRow();
+        if (r >= 0) m_runways->removeRow(r);
+    });
+    root->addWidget(rwyGroup, 1);
+
+    if (initial) {
+        m_icao->setText(initial->icao);
+        m_iata->setText(initial->iata);
+        m_name->setText(initial->name);
+        m_airportType->setCurrentIndex(m_airportType->findData(initial->airportType));
+        m_city->setText(initial->city);
+        m_region->setText(initial->regionName);
+        m_country->setText(initial->country);
+        m_countryCode->setText(initial->countryCode);
+        m_continent->setText(initial->continent);
+        m_lat->setValue(initial->latitude);
+        m_lon->setValue(initial->longitude);
+        if (initial->elevationFt.has_value()) {
+            m_hasElev->setChecked(true);
+            m_elev->setValue(*initial->elevationFt);
+        }
+        if (initial->longestRunwayFt.has_value()) {
+            m_hasRwy->setChecked(true);
+            m_rwy->setValue(*initial->longestRunwayFt);
+        }
+        m_fbo->setText(initial->fboName);
+        m_notes->setPlainText(initial->notes);
+        m_initialRunways = initial->runways;
+        for (const Runway& rw : initial->runways) {
+            const int r = m_runways->rowCount();
+            m_runways->insertRow(r);
+            auto set = [&](int c, const QString& t) { m_runways->setItem(r, c, new QTableWidgetItem(t)); };
+            set(0, rw.leIdent);
+            set(1, rw.heIdent);
+            set(2, QString::number(rw.lengthFt));
+            set(3, rw.widthFt > 0 ? QString::number(rw.widthFt) : QString());
+            set(4, rw.surface);
+            set(5, rw.leHeadingTrue >= 0 ? QString::number(rw.leHeadingTrue, 'f', 0) : QString());
+            set(6, rw.heHeadingTrue >= 0 ? QString::number(rw.heHeadingTrue, 'f', 0) : QString());
+            set(7, rw.closed ? "Y" : "N");
+        }
+    }
+
+    connect(m_btnLookup, &QPushButton::clicked, this, &AirportDialog::onLookupIcao);
+    connect(m_api, &AirportsApiClient::airportLookupSucceeded, this, &AirportDialog::onLookupSucceeded);
+    connect(m_api, &AirportsApiClient::airportLookupFailed, this, &AirportDialog::onLookupFailed);
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+    connect(buttons, &QDialogButtonBox::accepted, this, &AirportDialog::onAccept);
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    root->addWidget(buttons);
+}
+
+void AirportDialog::onLookupIcao() {
+    const QString code = m_icao->text().trimmed().toUpper();
+    if (code.isEmpty()) {
+        QMessageBox::information(this, "AirportsAPI Lookup", "Enter an ICAO or airport code (e.g. LFPB, LSGG, KJFK) first.");
+        return;
+    }
+    m_btnLookup->setEnabled(false);
+    m_lookupStatus->setVisible(true);
+    m_lookupStatus->setStyleSheet("font-family:'Courier New',monospace; font-size:11px; color:#0a246a;");
+    m_lookupStatus->setText("Querying https://airportsapi.com/api/airports/" + code + " ...");
+    m_api->lookupAirportByCode(code);
+}
+
+void AirportDialog::onLookupSucceeded(const Airport& apt) {
+    m_btnLookup->setEnabled(true);
+    m_icao->setText(apt.icao);
+    m_iata->setText(apt.iata);
+    m_name->setText(apt.name);
+    m_airportType->setCurrentIndex(m_airportType->findData(apt.airportType));
+    if (m_city->text().trimmed().isEmpty() || !apt.regionName.isEmpty()) {
+        m_city->setText(apt.city);
+    }
+    m_region->setText(apt.regionName);
+    m_country->setText(apt.country);
+    m_countryCode->setText(apt.countryCode);
+    m_continent->setText(apt.continent);
+    m_lat->setValue(apt.latitude);
+    m_lon->setValue(apt.longitude);
+    if (apt.elevationFt.has_value()) {
+        m_hasElev->setChecked(true);
+        m_elev->setValue(*apt.elevationFt);
+    }
+    m_lookupStatus->setVisible(true);
+    m_lookupStatus->setStyleSheet("font-family:'Courier New',monospace; font-size:11px; color:#005c1c;");
+    m_lookupStatus->setText(
+        QString("LOADED FROM AIRPORTSAPI: %1 - %2 [%3 / %4]")
+            .arg(apt.icao, apt.country, apt.countryCode, apt.continent));
+}
+
+void AirportDialog::onLookupFailed(const QString& error) {
+    m_btnLookup->setEnabled(true);
+    m_lookupStatus->setVisible(true);
+    m_lookupStatus->setStyleSheet("font-family:'Courier New',monospace; font-size:11px; color:#900000;");
+    m_lookupStatus->setText("LOOKUP FAILED: " + error);
+}
+
+QList<Runway> AirportDialog::runwaysFromTable() const {
+    auto text = [this](int r, int c) {
+        const QTableWidgetItem* it = m_runways->item(r, c);
+        return it ? it->text().trimmed() : QString();
+    };
+    QList<Runway> out;
+    for (int r = 0; r < m_runways->rowCount(); ++r) {
+        Runway rw;
+        rw.leIdent = text(r, 0).toUpper();
+        rw.heIdent = text(r, 1).toUpper();
+        if (rw.leIdent.isEmpty() && rw.heIdent.isEmpty()) continue;
+        // Keep fields the table does not show (lighting, displaced thresholds, elevations).
+        for (const Runway& old : m_initialRunways) {
+            if (old.leIdent == rw.leIdent && old.heIdent == rw.heIdent) {
+                rw = old;
+                break;
+            }
+        }
+        rw.lengthFt = text(r, 2).toInt();
+        rw.widthFt = text(r, 3).toInt();
+        rw.surface = text(r, 4).toUpper();
+        bool ok = false;
+        const double le = text(r, 5).toDouble(&ok);
+        rw.leHeadingTrue = ok ? le : -1.0;
+        const double he = text(r, 6).toDouble(&ok);
+        rw.heHeadingTrue = ok ? he : -1.0;
+        rw.closed = text(r, 7).startsWith('Y', Qt::CaseInsensitive);
+        out.append(rw);
+    }
+    return out;
+}
+
+void AirportDialog::onAccept() {
+    for (const Runway& rw : runwaysFromTable()) {
+        if (rw.lengthFt <= 0) {
+            QMessageBox::warning(this, "Validation Error",
+                                 QString("Runway %1/%2 needs a length in feet.").arg(rw.leIdent, rw.heIdent));
+            return;
+        }
+    }
+    const QString icao = m_icao->text().trimmed().toUpper();
+    if (icao.length() < 3) {
+        QMessageBox::warning(this, "Validation Error", "ICAO / Airport code must be at least 3 characters (e.g. LFPB).");
+        return;
+    }
+    if (m_name->text().trimmed().isEmpty() || m_city->text().trimmed().isEmpty() || m_country->text().trimmed().isEmpty()) {
+        QMessageBox::warning(this, "Validation Error", "Airport name, city, and country are required.");
+        return;
+    }
+    accept();
+}
+
+Airport AirportDialog::resultAirport() const {
+    Airport a;
+    a.id = m_existingId;
+    a.icao = m_icao->text().trimmed().toUpper();
+    a.iata = m_iata->text().trimmed().toUpper();
+    a.name = m_name->text().trimmed();
+    a.airportType = m_airportType->currentData().toString();
+    a.city = m_city->text().trimmed();
+    a.regionName = m_region->text().trimmed();
+    a.country = m_country->text().trimmed();
+    a.countryCode = m_countryCode->text().trimmed().toUpper();
+    a.continent = m_continent->text().trimmed().toUpper();
+    a.latitude = m_lat->value();
+    a.longitude = m_lon->value();
+    if (m_hasElev->isChecked()) a.elevationFt = m_elev->value();
+    if (m_hasRwy->isChecked()) a.longestRunwayFt = m_rwy->value();
+    a.fboName = m_fbo->text().trimmed();
+    a.notes = m_notes->toPlainText().trimmed();
+    a.runways = runwaysFromTable();
+    return a;
+}
+
+} // namespace apron

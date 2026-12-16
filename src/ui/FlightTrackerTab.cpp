@@ -1,0 +1,676 @@
+#include "FlightTrackerTab.h"
+#include "FlightWeatherMapWidget.h"
+#include "UiHelpers.h"
+#include "app/DispatchController.h"
+#include "domain/AviationCalc.h"
+#include "domain/Geo.h"
+#include "services/XPlaneClient.h"
+
+#include <QAction>
+#include <QActionGroup>
+#include <QComboBox>
+#include <QFont>
+#include <QFormLayout>
+#include <QFrame>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QMenu>
+#include <QPushButton>
+#include <QSignalBlocker>
+#include <QSplitter>
+#include <QTableWidget>
+#include <QTimer>
+#include <QVBoxLayout>
+#include <algorithm>
+#include <cmath>
+
+namespace apron {
+
+namespace {
+// A line of a form whose value is filled in later.
+QLabel* addReadout(QFormLayout* form, const QString& name) {
+    auto* key = new QLabel(name);
+    key->setStyleSheet("font-weight:bold; color:#222222;");
+    auto* value = new QLabel("---");
+    value->setFont(monoFont(9.0));
+    value->setTextFormat(Qt::PlainText);
+    value->setWordWrap(true);
+    form->addRow(key, value);
+    return value;
+}
+} // namespace
+
+FlightTrackerTab::FlightTrackerTab(DispatchController* controller, QWidget* parent)
+    : QWidget(parent), m_controller(controller) {
+    auto* root = new QVBoxLayout(this);
+    root->setContentsMargins(6, 6, 6, 6);
+    root->setSpacing(6);
+
+    auto* splitter = new QSplitter(Qt::Horizontal, this);
+    splitter->setChildrenCollapsible(false);
+    auto* mapFrame = new QFrame(splitter);
+    mapFrame->setFrameStyle(QFrame::Panel | QFrame::Sunken);
+    auto* mapLay = new QVBoxLayout(mapFrame);
+    mapLay->setContentsMargins(0, 0, 0, 0);
+    m_map = new FlightWeatherMapWidget(m_controller->osmTileProvider(), mapFrame);
+    mapLay->addWidget(m_map);
+
+    auto* panels = new QWidget(splitter);
+    auto* panelLay = new QVBoxLayout(panels);
+    panelLay->setContentsMargins(2, 0, 0, 0);
+    panelLay->setSpacing(6);
+    panelLay->addWidget(buildTelemetryPanel(panels));
+    panelLay->addWidget(buildAircraftWeatherPanel(panels));
+    panelLay->addWidget(buildRouteWeatherPanel(panels), 1);
+
+    splitter->addWidget(mapFrame);
+    splitter->addWidget(panels);
+    splitter->setStretchFactor(0, 17);
+    splitter->setStretchFactor(1, 10);
+    splitter->setSizes({820, 480});
+
+    root->addLayout(buildTopBar());
+    root->addLayout(buildMapBar());
+    root->addWidget(splitter, 1);
+    onWeatherLayerPicked();
+
+    m_wxRefreshTimer = new QTimer(this);
+    m_wxRefreshTimer->setInterval(60000);
+    connect(m_wxRefreshTimer, &QTimer::timeout, this, [this]() {
+        if (isVisible()) refreshRouteWeather();
+        else onDataChanged(); // reads it when the tab is next shown
+    });
+    m_wxRefreshTimer->start();
+
+    m_refresh = new RefreshWhenShown(this, [this]() {
+        if (m_missionsChanged) {
+            m_missionsChanged = false;
+            fillMissionPicker();
+            refreshRouteWeather();
+        }
+        showTracking();
+    });
+    connect(m_controller, &DispatchController::dataChanged, this, &FlightTrackerTab::onDataChanged);
+    connect(m_controller, &DispatchController::xplaneTrackingUpdated, m_refresh, &RefreshWhenShown::request);
+    onDataChanged();
+}
+
+QLayout* FlightTrackerTab::buildTopBar() {
+    auto* topBar = new QHBoxLayout();
+    topBar->setSpacing(6);
+
+    topBar->addWidget(new QLabel("Tracked Mission:", this));
+    m_missionPicker = new QComboBox(this);
+    m_missionPicker->setMinimumWidth(230);
+    topBar->addWidget(m_missionPicker);
+
+    m_linkBadge = new QLabel("X-PLANE: DISCONNECTED", this);
+    m_linkBadge->setFrameStyle(QFrame::Panel | QFrame::Sunken);
+    m_linkBadge->setFont(monoFont(9.5, true));
+    m_linkBadge->setStyleSheet("background:#e4e4e4; color:#333333; padding:3px 8px;");
+    topBar->addWidget(m_linkBadge);
+
+    m_btnConnect = new QPushButton("Connect X-Plane", this);
+    m_btnConnect->setStyleSheet("font-weight:bold; color:#0a246a;");
+    topBar->addWidget(m_btnConnect);
+
+    topBar->addStretch();
+
+    m_actReloadWx = new QAction("Reload X-Plane Weather", this);
+    m_actReloadWx->setToolTip("Reload X-Plane real-weather METARs along the route and around the aircraft");
+    m_actAutoStatus = new QAction("Set Released Missions In Flight at Takeoff", this);
+    m_actAutoStatus->setCheckable(true);
+    m_actAutoStatus->setChecked(m_controller->autoTransitionFromSim());
+    m_actPostFlight = new QAction("Record Post-Flight...", this);
+    m_actPostFlight->setToolTip("Open Post-Flight pre-filled with X-Plane off-block, takeoff, landing, and fuel");
+    m_actWebView = new QAction(this);
+    m_actWebView->setToolTip("Open this map and its weather on an iPad, tablet or phone on the same network");
+    setWebViewRunning(false);
+    m_actSettings = new QAction("X-Plane Settings...", this);
+    topBar->addWidget(makeButton(m_actPostFlight, this));
+    topBar->addWidget(makeButton(m_actWebView, this));
+
+    connect(m_missionPicker, &QComboBox::currentIndexChanged, this, [this]() {
+        const QString id = m_missionPicker->currentData().toString();
+        m_controller->setTrackedMissionId(id);
+        refreshRouteWeather();
+        m_map->fitToRoute();
+    });
+    connect(m_btnConnect, &QPushButton::clicked, this, &FlightTrackerTab::onToggleConnect);
+    connect(m_actReloadWx, &QAction::triggered, this, &FlightTrackerTab::refreshRouteWeather);
+    connect(m_actAutoStatus, &QAction::toggled, m_controller, &DispatchController::setAutoTransitionFromSim);
+    connect(m_actSettings, &QAction::triggered, this, &FlightTrackerTab::openSettingsRequested);
+    connect(m_actWebView, &QAction::triggered, this, &FlightTrackerTab::webViewRequested);
+    connect(m_actPostFlight, &QAction::triggered, this, [this]() {
+        const QString id = m_controller->trackedMissionId();
+        const auto m = m_controller->findMission(id);
+        if (!m) return;
+        const PostFlightRecord rec = m_controller->flightMilestones().toPostFlightRecord(
+            *m, m_controller->data().defaultCaptain);
+        emit postFlightWithActualsRequested(id, rec);
+    });
+    return topBar;
+}
+
+QLayout* FlightTrackerTab::buildMapBar() {
+    auto* mapBar = new QHBoxLayout();
+    mapBar->setSpacing(6);
+
+    m_layerPicker = new QComboBox(this);
+    m_layerPicker->setToolTip("Weather for the whole world from X-Plane's real weather forecast files");
+    for (const WeatherLayerInfo& info : weatherLayers()) m_layerPicker->addItem(info.name, static_cast<int>(info.layer));
+    m_layerPicker->addItem("Off");
+    m_levelPicker = new QComboBox(this);
+    m_levelPicker->setToolTip("Cloud layer or altitude");
+    m_levelPicker->setMinimumWidth(84);
+
+    m_btnFollow = new QPushButton("Follow Aircraft", this);
+    m_btnFollow->setCheckable(true);
+    m_btnFollow->setChecked(true);
+    auto* btnFit = new QPushButton("Fit Route", this);
+    auto* btnZoomIn = new QPushButton("+", this);
+    btnZoomIn->setToolTip("Zoom in");
+    auto* btnZoomOut = new QPushButton("-", this);
+    btnZoomOut->setToolTip("Zoom out");
+    for (auto* b : {btnZoomIn, btnZoomOut}) b->setFixedWidth(30);
+    auto* showMenu = new QMenu(this);
+
+    mapBar->addWidget(new QLabel("Weather:", this));
+    mapBar->addWidget(m_layerPicker);
+    mapBar->addWidget(m_levelPicker);
+    mapBar->addStretch();
+    mapBar->addWidget(m_btnFollow);
+    mapBar->addWidget(btnFit);
+    mapBar->addWidget(btnZoomIn);
+    mapBar->addWidget(btnZoomOut);
+    mapBar->addWidget(makeMenuButton("Show on Map", showMenu, this));
+
+    connect(m_btnFollow, &QPushButton::toggled, m_map, &FlightWeatherMapWidget::setFollowAircraft);
+    connect(m_map, &FlightWeatherMapWidget::followAircraftToggled, this, [this](bool following) {
+        m_btnFollow->blockSignals(true);
+        m_btnFollow->setChecked(following);
+        m_btnFollow->blockSignals(false);
+    });
+    connect(btnFit, &QPushButton::clicked, this, [this]() {
+        m_map->setFollowAircraft(false);
+        m_map->fitToRoute();
+    });
+    connect(btnZoomIn, &QPushButton::clicked, m_map, &FlightWeatherMapWidget::zoomIn);
+    connect(btnZoomOut, &QPushButton::clicked, m_map, &FlightWeatherMapWidget::zoomOut);
+    fillShowMenu(showMenu);
+    connect(m_layerPicker, &QComboBox::currentIndexChanged, this, &FlightTrackerTab::onWeatherLayerPicked);
+    connect(m_levelPicker, &QComboBox::currentIndexChanged, this, &FlightTrackerTab::showWeatherLayer);
+    return mapBar;
+}
+
+QWidget* FlightTrackerTab::buildTelemetryPanel(QWidget* parent) {
+    auto* telemBox = new QGroupBox("1. Live Flight Telemetry && Route Progress", parent);
+    auto* telemLay = new QVBoxLayout(telemBox);
+    telemLay->setContentsMargins(8, 6, 8, 6);
+    telemLay->setSpacing(4);
+
+    m_phaseBanner = new QLabel("WAITING FOR X-PLANE TELEMETRY", telemBox);
+    m_phaseBanner->setFrameStyle(QFrame::Panel | QFrame::Sunken);
+    m_phaseBanner->setFont(monoFont(9.5, true));
+    m_phaseBanner->setStyleSheet("background:#0a246a; color:#ffffff; padding:3px 6px;");
+    telemLay->addWidget(m_phaseBanner);
+
+    auto* tf = new QFormLayout();
+    tf->setVerticalSpacing(3);
+    tf->setHorizontalSpacing(8);
+    m_valPos = addReadout(tf, "Position:");
+    m_valAlt = addReadout(tf, "Altitude:");
+    m_valSpeeds = addReadout(tf, "Speeds:");
+    m_valCourse = addReadout(tf, "HDG / TRK / VS:");
+    m_valFuel = addReadout(tf, "Fuel / Gross:");
+    m_valActiveLeg = addReadout(tf, "Active Leg:");
+    m_valRemaining = addReadout(tf, "Rem / ETA:");
+    m_valMilestones = addReadout(tf, "OOOI Actuals:");
+    telemLay->addLayout(tf);
+    return telemBox;
+}
+
+QWidget* FlightTrackerTab::buildAircraftWeatherPanel(QWidget* parent) {
+    auto* acWxBox = new QGroupBox("2. X-Plane Weather Around Aircraft", parent);
+    auto* wf = new QFormLayout(acWxBox);
+    wf->setContentsMargins(8, 6, 8, 6);
+    wf->setVerticalSpacing(3);
+    wf->setHorizontalSpacing(8);
+
+    m_valOat = addReadout(wf, "OAT / ISA:");
+    m_valAloftWind = addReadout(wf, "Wind Aloft:");
+    m_valQnhVis = addReadout(wf, "QNH / Vis:");
+    m_valClouds = addReadout(wf, "XP Clouds:");
+    m_valHazards = addReadout(wf, "Radar / Ice:");
+    return acWxBox;
+}
+
+QWidget* FlightTrackerTab::buildRouteWeatherPanel(QWidget* parent) {
+    auto* routeWxBox = new QGroupBox("3. X-Plane Weather Along Route && Vicinity", parent);
+    auto* rwLay = new QVBoxLayout(routeWxBox);
+    rwLay->setContentsMargins(8, 6, 8, 6);
+    rwLay->setSpacing(4);
+
+    m_wxSourceLabel = new QLabel("Source: ---", routeWxBox);
+    m_wxSourceLabel->setTextFormat(Qt::PlainText);
+    m_wxSourceLabel->setStyleSheet("color:#333333; font-size:10px;");
+    rwLay->addWidget(m_wxSourceLabel);
+
+    m_wxTable = makeRecordTable(routeWxBox, {"ICAO", "ROLE", "CAT", "WIND", "CEIL / VIS", "TEMP / QNH"});
+    m_wxTable->verticalHeader()->setDefaultSectionSize(22);
+    m_wxTable->horizontalHeader()->setHighlightSections(false);
+    rwLay->addWidget(m_wxTable, 1);
+
+    m_selectedMetarLabel = new QLabel("Select a station above or on the map to view its raw X-Plane METAR.", routeWxBox);
+    m_selectedMetarLabel->setFrameStyle(QFrame::Panel | QFrame::Sunken);
+    m_selectedMetarLabel->setFont(monoFont(8.5));
+    m_selectedMetarLabel->setTextFormat(Qt::PlainText);
+    m_selectedMetarLabel->setWordWrap(true);
+    m_selectedMetarLabel->setStyleSheet("background:#ffffff; color:#000000; padding:3px 5px;");
+    rwLay->addWidget(m_selectedMetarLabel);
+
+    connect(m_wxTable, &QTableWidget::itemSelectionChanged, this, &FlightTrackerTab::onStationTableSelectionChanged);
+    connect(m_wxTable, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
+        if (row >= 0 && row < m_lastWxReport.stations.size()) {
+            const auto& st = m_lastWxReport.stations[row];
+            m_map->centerOnLatLon(st.latitude, st.longitude);
+        }
+    });
+    connect(m_map, &FlightWeatherMapWidget::stationClicked, this, [this](const QString& icao) {
+        for (int r = 0; r < m_lastWxReport.stations.size(); ++r) {
+            if (m_lastWxReport.stations[r].icao == icao) {
+                m_wxTable->selectRow(r);
+                break;
+            }
+        }
+    });
+    return routeWxBox;
+}
+
+QList<QAction*> FlightTrackerTab::menuActions() const {
+    return {m_actReloadWx, m_actAutoStatus, m_actPostFlight, m_actWebView, m_actSettings};
+}
+
+void FlightTrackerTab::fillShowMenu(QMenu* menu) {
+    const auto addToggle = [this, menu](const QString& text, void (FlightWeatherMapWidget::*setShown)(bool)) {
+        QAction* action = menu->addAction(text);
+        action->setCheckable(true);
+        action->setChecked(true);
+        connect(action, &QAction::toggled, m_map, setShown);
+        return action;
+    };
+    menu->setToolTipsVisible(true);
+    m_actRadar = addToggle("Live Radar", &FlightWeatherMapWidget::setShowRadarLayer);
+    m_actRadar->setToolTip("X-Plane's weather radar, 120 NM around the aircraft. Shown with the rain layers.");
+    addToggle("Weather Stations", &FlightWeatherMapWidget::setShowWeatherStations);
+    addToggle("Wind Barbs", &FlightWeatherMapWidget::setShowWindBarbs);
+    addToggle("Waypoints", &FlightWeatherMapWidget::setShowWaypoints);
+
+    menu->addSeparator();
+    auto* maps = new QActionGroup(menu);
+    const std::pair<const char*, MapBasemapStyle> styles[] = {{"OpenStreetMap", MapBasemapStyle::OsmStandard},
+                                                              {"OpenStreetMap, Dark", MapBasemapStyle::OsmDarkRadar},
+                                                              {"Plain Grid (Offline)", MapBasemapStyle::TacticalOffline}};
+    for (const auto& [name, style] : styles) {
+        QAction* action = maps->addAction(menu->addAction(name));
+        action->setCheckable(true);
+        action->setChecked(style == m_map->basemapStyle());
+        connect(action, &QAction::triggered, this, [this, style = style]() { m_map->setBasemapStyle(style); });
+    }
+    menu->addSeparator();
+    menu->addAction("Clear Flown Track", m_controller, &DispatchController::clearFlightTrackAndMilestones);
+}
+
+void FlightTrackerTab::setWebViewRunning(bool running) {
+    m_actWebView->setText(running ? "iPad View: ON" : "iPad View...");
+}
+
+void FlightTrackerTab::onToggleConnect() {
+    if (m_controller->xplaneClient()->isActive()) {
+        m_controller->disconnectXPlane();
+    } else {
+        m_controller->connectXPlane();
+        refreshRouteWeather();
+    }
+}
+
+void FlightTrackerTab::onDataChanged() {
+    m_missionsChanged = true;
+    m_refresh->request();
+}
+
+void FlightTrackerTab::fillMissionPicker() {
+    const auto& missions = m_controller->data().missions;
+    const QString trackedId = m_controller->trackedMissionId();
+
+    m_missionPicker->blockSignals(true);
+    m_missionPicker->clear();
+    int targetIdx = 0;
+    for (int i = 0; i < missions.size(); ++i) {
+        const auto& m = missions[i];
+        const Airport* dep = m_controller->findAirport(m.departureAirportId);
+        const Airport* arr = m_controller->findAirport(m.arrivalAirportId);
+        const QString label = QString("%1 (%2 -> %3) [%4]")
+                                  .arg(m.missionCode,
+                                       dep ? dep->icao : "----",
+                                       arr ? arr->icao : "----",
+                                       toString(m.status).toUpper());
+        m_missionPicker->addItem(label, m.id);
+        if (m.id == trackedId) targetIdx = i;
+    }
+    if (!missions.isEmpty()) {
+        m_missionPicker->setCurrentIndex(targetIdx);
+        m_controller->setTrackedMissionId(m_missionPicker->currentData().toString());
+    }
+    m_missionPicker->blockSignals(false);
+}
+
+void FlightTrackerTab::refreshRouteWeather() {
+    m_lastWxReport = m_controller->resolveXPlaneRouteWeather(m_controller->trackedMissionId());
+    const XPlaneAircraftState& acState = m_controller->xplaneClient()->aircraftState();
+    if (acState.valid) {
+        m_lastWxRefreshLat = acState.latitude;
+        m_lastWxRefreshLon = acState.longitude;
+    }
+    m_wxSourceLabel->setText("Source: " + m_lastWxReport.sourceDescription);
+    m_map->setWeatherStations(m_lastWxReport.stations);
+    QString note;
+    const WeatherForecastPtr forecast = m_controller->xplaneForecast(&note);
+    m_map->setForecast(forecast, note);
+    showWeatherLayer();
+    populateWeatherTable();
+}
+
+void FlightTrackerTab::onWeatherLayerPicked() {
+    {
+        const QSignalBlocker blocker(m_levelPicker);
+        m_levelPicker->clear();
+        const QVariant layer = m_layerPicker->currentData();
+        if (layer.isValid()) {
+            const WeatherLayerInfo& info = weatherLayerInfo(static_cast<WeatherLayer>(layer.toInt()));
+            m_levelPicker->addItems(info.levels);
+            if (!info.levels.isEmpty()) m_levelPicker->setCurrentIndex(info.defaultLevel);
+        }
+        m_levelPicker->setEnabled(m_levelPicker->count() > 0);
+    }
+    showWeatherLayer();
+}
+
+void FlightTrackerTab::showWeatherLayer() {
+    const QVariant data = m_layerPicker->currentData();
+    const bool on = data.isValid();
+    m_map->setShowForecast(on);
+    m_actRadar->setEnabled(!on || weatherLayerInfo(static_cast<WeatherLayer>(data.toInt())).continuesRadar());
+    if (!on) return;
+    const auto layer = static_cast<WeatherLayer>(data.toInt());
+    const int level = std::max(0, m_levelPicker->currentIndex());
+    const bool isField = !weatherLayerInfo(layer).continuesRadar();
+    m_map->setWeatherLayer(layer, level, isField ? m_controller->xplaneWeatherField(layer, level) : WeatherFieldPtr{});
+}
+
+void FlightTrackerTab::showLinkState(XPlaneLinkState link) {
+    const auto* xp = m_controller->xplaneClient();
+    const QString target = QString(" (%1:%2)").arg(xp->targetHost()).arg(xp->targetPort());
+    const bool live = link == XPlaneLinkState::Live;
+    const bool waiting = link == XPlaneLinkState::WaitingForSim;
+    m_linkBadge->setText(live ? "X-PLANE: LIVE" + target : waiting ? "X-PLANE: WAITING" + target : "X-PLANE: DISCONNECTED");
+    if (link == m_shownLink) return; // a style sheet is slow to set, and this runs at every update
+    m_shownLink = link;
+    m_linkBadge->setStyleSheet(live      ? "background:#000000; color:#33ff66; padding:3px 8px;"
+                               : waiting ? "background:#ffffcc; color:#663300; padding:3px 8px;"
+                                         : "background:#e4e4e4; color:#333333; padding:3px 8px;");
+    m_btnConnect->setText(live || waiting ? "Disconnect" : "Connect X-Plane");
+}
+
+void FlightTrackerTab::showTracking() {
+    const auto* xp = m_controller->xplaneClient();
+    const XPlaneLinkState link = xp->linkState();
+    showLinkState(link);
+
+    const XPlaneAircraftState& acState = xp->aircraftState();
+    // Auto-refresh nearby aerodrome weather once aircraft moves > 25 NM from last check
+    if (acState.valid) {
+        // Real weather switched on or off, or the clock of the weather in another quarter hour: new reports
+        const auto wxMode = qMakePair(acState.weatherSource, m_controller->xplaneWeatherTimeUtc().toSecsSinceEpoch() / 900);
+        const bool wxModeChanged = wxMode != m_lastWxMode;
+        m_lastWxMode = wxMode;
+        if (wxModeChanged || m_lastWxRefreshLat > 90.0 ||
+            geo::greatCircleNm(m_lastWxRefreshLat, m_lastWxRefreshLon, acState.latitude, acState.longitude) > 25.0) {
+            refreshRouteWeather();
+        }
+    }
+
+    const auto mission = m_controller->findMission(m_controller->trackedMissionId());
+    const Airport* dep = mission ? m_controller->findAirport(mission->departureAirportId) : nullptr;
+    const Airport* arr = mission ? m_controller->findAirport(mission->arrivalAirportId) : nullptr;
+    const Airport* alt = mission ? m_controller->findAirport(mission->alternateAirportId) : nullptr;
+    const Aircraft* ac = mission ? m_controller->findAircraft(mission->aircraftId) : nullptr;
+
+    const QList<RouteNode> nodes = buildRouteNodes(mission ? &(*mission) : nullptr, dep, arr);
+    const RouteProgress prog = m_controller->currentRouteProgress();
+
+    const QString msnLabel = mission
+        ? QString("%1  %2 -> %3%4")
+              .arg(mission->missionCode,
+                   dep ? dep->icao : "----",
+                   arr ? arr->icao : "----",
+                   alt ? QString(" (ALT %1)").arg(alt->icao) : "")
+        : QStringLiteral("NO ACTIVE MISSION");
+    const QString acLabel = ac ? ac->tailNumber : QStringLiteral("SIM-ACFT");
+
+    m_map->setLinkStatus(link, m_lastWxReport.sourceDescription);
+    m_map->setMissionRoute(msnLabel, acLabel, nodes, alt, prog);
+    m_map->setAircraftState(acState);
+    m_map->setFlightTrack(m_controller->flightTrack());
+    m_map->setRadarCells(xp->radarCells());
+
+    updateTelemetryPanels();
+}
+
+void FlightTrackerTab::updateTelemetryPanels() {
+    const auto* xp = m_controller->xplaneClient();
+    const XPlaneAircraftState& st = xp->aircraftState();
+    const RouteProgress prog = m_controller->currentRouteProgress();
+    const LiveFlightMilestones& ms = m_controller->flightMilestones();
+    const auto mission = m_controller->findMission(m_controller->trackedMissionId());
+    const MissionMetrics* met = mission ? m_controller->metricsFor(mission->id) : nullptr;
+
+    m_actPostFlight->setEnabled(mission.has_value() &&
+                                (ms.hasAnyMilestone() || mission->status == MissionStatus::InFlight ||
+                                 mission->status == MissionStatus::Released));
+
+    const auto fmtHhMm = [](const QString& iso) {
+        if (iso.isEmpty()) return QStringLiteral("--:--");
+        const QDateTime dt = parseUtcDateTime(iso);
+        return dt.isValid() ? dt.toUTC().toString("HH:mm") + "Z" : iso.right(5);
+    };
+    m_valMilestones->setText(QString("OUT %1 | OFF %2 | ON %3 | IN %4")
+                                 .arg(fmtHhMm(ms.offBlockUtc),
+                                      fmtHhMm(ms.takeoffUtc),
+                                      fmtHhMm(ms.landingUtc),
+                                      fmtHhMm(ms.onBlockUtc)));
+
+    if (!st.valid) {
+        m_phaseBanner->setText(xp->isActive()
+                                   ? "LISTENING ON UDP - START A FLIGHT IN X-PLANE"
+                                   : "CLICK 'CONNECT X-PLANE' TO STREAM LIVE FLIGHT & WEATHER");
+        m_valPos->setText("---");
+        m_valAlt->setText("---");
+        m_valSpeeds->setText("---");
+        m_valCourse->setText("---");
+        m_valFuel->setText("---");
+        m_valActiveLeg->setText(prog.hasRoute
+                                    ? QString("%1 -> %2 (Planned %3 NM)")
+                                          .arg(prog.fromIdent, prog.toIdent)
+                                          .arg(static_cast<int>(std::lround(prog.totalRouteNm)))
+                                    : "---");
+        m_valRemaining->setText("---");
+        m_valOat->setText("---");
+        m_valAloftWind->setText("---");
+        m_valQnhVis->setText("---");
+        m_valClouds->setText("---");
+        m_valHazards->setText(QString("Radar cells: %1").arg(xp->radarCells().size()));
+        return;
+    }
+
+    m_phaseBanner->setText(QString("%1PHASE: %2%3  |  %4")
+                               .arg(xp->linkState() == XPlaneLinkState::Live ? "" : "LAST KNOWN - ",
+                                    toString(prog.phase),
+                                    st.simPaused ? " [PAUSED]" : "",
+                                    st.onGround ? "ON GROUND" : "AIRBORNE"));
+
+    m_valPos->setText(QString("%1  %2").arg(formatCoordinate(st.latitude, true),
+                                            formatCoordinate(st.longitude, false)));
+    m_valAlt->setText(QString("%1 ft MSL  (%2 ft AGL)")
+                          .arg(static_cast<int>(std::lround(st.altitudeMslFt)))
+                          .arg(static_cast<int>(std::lround(st.altitudeAglFt))));
+    m_valSpeeds->setText(QString("GS %1 kt | IAS %2 kt | TAS %3 kt")
+                             .arg(static_cast<int>(std::lround(st.groundSpeedKts)))
+                             .arg(static_cast<int>(std::lround(st.iasKts)))
+                             .arg(static_cast<int>(std::lround(st.tasKts))));
+    m_valCourse->setText(QString("HDG %1 deg | TRK %2 deg | VS %3%4 fpm")
+                             .arg(static_cast<int>(std::lround(st.headingTrueDeg)), 3, 10, QChar('0'))
+                             .arg(static_cast<int>(std::lround(st.trackTrueDeg)), 3, 10, QChar('0'))
+                             .arg(st.verticalSpeedFpm >= 0 ? "+" : "")
+                             .arg(static_cast<int>(std::lround(st.verticalSpeedFpm))));
+
+    const int fuelLb = static_cast<int>(std::lround(st.fuelTotalLbs));
+    const int grossLb = static_cast<int>(std::lround(st.grossWeightLbs));
+    QString fuelLine = QString("%1 lb (%2 kg) | GW %3 lb").arg(fuelLb).arg(lbsToKg(fuelLb)).arg(grossLb);
+    if (met && met->fuel.available && met->fuel.reserveFuelLbs > 0) {
+        const int aboveRes = fuelLb - met->fuel.reserveFuelLbs;
+        fuelLine += QString(" [RES %1%2 lb]").arg(aboveRes >= 0 ? "+" : "").arg(aboveRes);
+    }
+    m_valFuel->setText(fuelLine);
+
+    if (prog.hasRoute) {
+        const QString xtkDir = std::abs(prog.crossTrackErrorNm) < 0.05
+            ? QStringLiteral("ON CRS")
+            : QString("XTK %1 NM %2")
+                  .arg(std::abs(prog.crossTrackErrorNm), 0, 'f', 1)
+                  .arg(prog.crossTrackErrorNm > 0 ? "R" : "L");
+        m_valActiveLeg->setText(QString("%1 -> %2  (%3 NM, BRG %4 deg, %5)")
+                                    .arg(prog.fromIdent, prog.toIdent)
+                                    .arg(prog.distToNextNm, 0, 'f', 1)
+                                    .arg(static_cast<int>(std::lround(prog.bearingToNextDeg)), 3, 10, QChar('0'))
+                                    .arg(xtkDir));
+        m_valRemaining->setText(QString("%1 / %2 NM (%3%) | ETE %4 | ETA %5")
+                                    .arg(static_cast<int>(std::lround(prog.distanceRemainingNm)))
+                                    .arg(static_cast<int>(std::lround(prog.totalRouteNm)))
+                                    .arg(static_cast<int>(std::lround(prog.progressFraction * 100.0)))
+                                    .arg(formatDuration(prog.eteRemainingMin))
+                                    .arg(formatUtcTimeOnly(prog.etaUtc)));
+    } else {
+        m_valActiveLeg->setText("No route selected");
+        m_valRemaining->setText("---");
+    }
+
+    // X-Plane Weather at Aircraft
+    const double isaAtAlt = geo::isaTempC(st.altitudeMslFt);
+    const double isaDev = st.ambientTempC - isaAtAlt;
+    m_valOat->setText(QString("%1 C  (ISA %2%3 C)")
+                          .arg(st.ambientTempC, 0, 'f', 1)
+                          .arg(isaDev >= 0 ? "+" : "")
+                          .arg(isaDev, 0, 'f', 1));
+
+    const QString hwPart = prog.aloftWind.isTailwind()
+        ? QString("TW %1 kt").arg(prog.aloftWind.tailwindKts())
+        : QString("HW %1 kt").arg(prog.aloftWind.headwindKts);
+    const QString xwPart = QString("XW %1%2 kt")
+                               .arg(prog.aloftWind.crosswindKts)
+                               .arg(prog.aloftWind.crosswindKts > 0 ? (prog.aloftWind.fromRight ? "R" : "L") : "");
+    m_valAloftWind->setText(QString("%1 deg / %2 kt  (%3, %4)")
+                                .arg(static_cast<int>(std::lround(st.windDirTrueDeg)), 3, 10, QChar('0'))
+                                .arg(static_cast<int>(std::lround(st.windSpeedKts)))
+                                .arg(hwPart, xwPart));
+
+    m_valQnhVis->setText(QString("%1 hPa (%2 inHg)  |  Vis %3 SM")
+                             .arg(static_cast<int>(std::lround(st.qnhHpa)))
+                             .arg(st.qnhHpa / 33.8638866667, 0, 'f', 2)
+                             .arg(st.visibilitySm, 0, 'f', 1));
+    m_valClouds->setText(formatAircraftCloudSummary(st));
+    m_valHazards->setText(QString("Precip %1% | Turb %2% | Ice %3% | Cells %4")
+                              .arg(static_cast<int>(std::lround(std::max(st.precipOnAircraftRatio, st.regionRainRatio) * 100.0)))
+                              .arg(static_cast<int>(std::lround(st.turbulenceRatio * 100.0)))
+                              .arg(static_cast<int>(std::lround(st.icingRatio * 100.0)))
+                              .arg(xp->radarCells().size()));
+}
+
+void FlightTrackerTab::populateWeatherTable() {
+    // The report has already changed: the selected airport is what the table still shows.
+    const QTableWidgetItem* prevItem = m_wxTable->item(m_wxTable->currentRow(), 0);
+    const QString prevIcao = prevItem ? prevItem->text() : QString{};
+
+    const QSignalBlocker blocker(m_wxTable);
+    m_wxTable->setRowCount(m_lastWxReport.stations.size());
+    const QFont fMono = monoFont(8.8, false);
+    const QFont fBold = monoFont(8.8, true);
+
+    int selectRow = -1;
+    for (int r = 0; r < m_lastWxReport.stations.size(); ++r) {
+        const auto& st = m_lastWxReport.stations[r];
+        if (!prevIcao.isEmpty() && st.icao == prevIcao) selectRow = r;
+
+        auto makeItem = [&](const QString& txt, bool bold = false) {
+            auto* it = new QTableWidgetItem(txt);
+            it->setFont(bold ? fBold : fMono);
+            if (!st.weather.metarRaw.isEmpty()) it->setToolTip(st.weather.metarRaw);
+            return it;
+        };
+
+        m_wxTable->setItem(r, 0, makeItem(st.icao, true));
+        m_wxTable->setItem(r, 1, makeItem(st.role));
+
+        auto* catItem = makeItem(st.weather.flightCategory.isEmpty() ? "---" : st.weather.flightCategory, true);
+        const QString cat = st.weather.flightCategory;
+        if (cat == "VFR") catItem->setForeground(QColor("#005c1c"));
+        else if (cat == "MVFR") catItem->setForeground(QColor("#0a246a"));
+        else if (cat == "IFR") catItem->setForeground(QColor("#900000"));
+        else if (cat == "LIFR") catItem->setForeground(QColor("#800080"));
+        m_wxTable->setItem(r, 2, catItem);
+
+        m_wxTable->setItem(r, 3, makeItem(st.weather.metarRaw.isEmpty() ? "---" : formatWind(st.weather)));
+
+        const QString ceilStr = st.weather.ceilingFt.has_value()
+            ? QString("%1ft").arg(*st.weather.ceilingFt)
+            : QStringLiteral("UNL");
+        const QString visStr = st.weather.visibility.isEmpty() ? "---" : (st.weather.visibility + "SM");
+        m_wxTable->setItem(r, 4, makeItem(st.weather.metarRaw.isEmpty() ? "---" : (ceilStr + " / " + visStr)));
+
+        QString tq = "---";
+        if (st.weather.tempC.has_value() || st.weather.qnhHpa.has_value()) {
+            tq = QString("%1 / %2")
+                     .arg(st.weather.tempC.has_value() ? QString("%1C").arg(static_cast<int>(std::lround(*st.weather.tempC))) : "--",
+                          st.weather.qnhHpa.has_value() ? QString("Q%1").arg(static_cast<int>(std::lround(*st.weather.qnhHpa))) : "--");
+        }
+        m_wxTable->setItem(r, 5, makeItem(tq));
+    }
+
+    m_wxTable->resizeColumnsToContents();
+    m_wxTable->horizontalHeader()->setStretchLastSection(true);
+    if (selectRow >= 0) {
+        m_wxTable->selectRow(selectRow);
+    } else if (!m_lastWxReport.stations.isEmpty()) {
+        m_wxTable->selectRow(0);
+    }
+    onStationTableSelectionChanged();
+}
+
+void FlightTrackerTab::onStationTableSelectionChanged() {
+    const int row = m_wxTable->currentRow();
+    if (row < 0 || row >= m_lastWxReport.stations.size()) {
+        m_map->setHighlightedStation({});
+        m_selectedMetarLabel->setText("Select a station above or on the map to view its raw X-Plane METAR.");
+        return;
+    }
+    const auto& st = m_lastWxReport.stations[row];
+    m_map->setHighlightedStation(st.icao);
+    m_selectedMetarLabel->setText(
+        st.weather.metarRaw.isEmpty()
+            ? QString("%1 (%2): No METAR found in X-Plane real-weather cache.").arg(st.icao, st.role)
+            : st.weather.metarRaw);
+}
+
+} // namespace apron

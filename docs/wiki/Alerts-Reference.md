@@ -1,0 +1,53 @@
+# Alerts reference
+
+Alerts appear on the briefing, the state line of the briefing tab and the operations board. **Danger** alerts ask for confirmation before Briefed or Released; **warnings** and **info** are shown only.
+
+| Alert | Level | Cause |
+|---|---|---|
+| SAME DEPARTURE & ARRIVAL | Warning | Departure and arrival are the same airport. |
+| NO AIRCRAFT ASSIGNED | Info | The mission has no aircraft. |
+| EXCEEDS AIRCRAFT RANGE | Danger | Route longer than the aircraft's range. |
+| NEAR MAXIMUM RANGE | Warning | Route uses most of the aircraft's range. |
+| PAX CAPACITY EXCEEDED | Danger | More passengers than seats. |
+| MAX PAYLOAD EXCEEDED | Danger | Passengers, baggage and cargo above the payload limit. |
+| INSUFFICIENT FUEL | Danger | Required fuel above usable capacity. |
+| MZFW EXCEEDED | Danger | Zero-fuel weight above MZFW. |
+| MAX RAMP WEIGHT EXCEEDED | Danger | Ramp weight above maximum ramp weight. |
+| EST. MTOW EXCEEDED | Danger | Takeoff weight above MTOW. |
+| MLW EXCEEDED | Danger | Landing weight above MLW. |
+| CG OUT OF LIMITS | Danger | CG outside the envelope at one of the conditions. |
+| COMPARTMENT LIMIT | Warning | A load station above its maximum weight. |
+| SHORT DEP / ARR RUNWAY | Warning | Planned runway shorter than the aircraft minimum. |
+| UNKNOWN DEP / ARR RUNWAY | Warning | Planned runway not found or closed. |
+| NO RUNWAY DATA | Info | Airport without runway list. |
+| SHORT ALT RUNWAY | Warning | Alternate runway shorter than the aircraft minimum. |
+| DEP / ARR CROSSWIND LIMIT | Danger | Crosswind (gusts included) on the planned runway above the aircraft limit. |
+| DEP / ARR TAILWIND LIMIT | Danger | Tailwind above the aircraft limit. Choose another runway. |
+| DEP / ARR TAILWIND | Warning | Any tailwind component below the limit. The text says whether the takeoff or landing distance counts it. |
+| DEP / ARR VARIABLE WIND | Warning | Variable wind strong enough to exceed the crosswind limit on any runway. |
+| LIFR AT DEP / ARR | Warning | Low IFR conditions. |
+| IMC AT ARR WITHOUT ALTERNATE | Warning | IFR or worse at the arrival and no alternate planned. |
+| T/O OUTSIDE CHART | Danger | Weight, pressure altitude or temperature outside the takeoff table of the [aircraft file](Aircraft-Files.md). |
+| TAKEOFF WAT LIMIT | Danger | The takeoff table gives no figure for this weight, altitude and temperature. |
+| T/O FIELD LENGTH | Danger | Required takeoff field length longer than the runway. |
+| TAKEOFF CLIMB LIMIT | Danger | Takeoff weight above the one that still climbs well enough with one engine. |
+| TAKEOFF / LANDING FIGURE INCOMPLETE | Warning | The aircraft file has no figures for the wet or sloping runway. The distance is too short. |
+| RUNWAY MAY BE COVERED | Warning | Snow or ice in the METAR and no surface chosen. The distances are for a wet runway. |
+| NO LANDING FIGURE | Danger | Weight, altitude, temperature, tailwind or surface outside the landing table. |
+| LANDING DISTANCE | Danger | Landing distance longer than the runway. |
+| LANDING MARGIN | Warning | The runway is shorter than the planning distance (landing distance × 1.67, more when wet). |
+| LANDING WEIGHT LIMIT | Danger | Landing weight above the limit for a go-around with one engine or for the brakes. |
+| AIRPORT TOO HIGH | Danger | Pressure altitude above the limit of the aircraft type. |
+| CRUISE LEVEL TOO HIGH | Danger | The flight plan cruises above the limit of the aircraft type. |
+| AIRCRAFT FILE CHANGED | Warning | The [aircraft file](Aircraft-Files.md) is not the one the briefing was signed with. Sign or release again after checking the figures. |
+| AIRCRAFT DOUBLE BOOKED | Danger | The aircraft flies another mission at the same time. Drafts and cancelled missions do not count. |
+| CREW DOUBLE BOOKED | Danger | The captain or first officer flies another mission at the same time. |
+| AIRCRAFT NOT AT DEPARTURE | Warning | The aircraft's mission before this one ends at another airport. |
+| LICENCE / MEDICAL EXPIRED | Danger | The date in the [crew list](Airline-and-Crew.md) is before the day of the flight. |
+| LICENCE / MEDICAL EXPIRES SOON | Info | Less than 30 days after the flight. |
+| LANDING CURRENCY | Info | A flight with passengers, and fewer than three landings of the pilot in the logbook in the 90 days before. Only for pilots who have flights in the logbook. |
+| STORMS ON THE ROUTE | Warning | Storm clouds reach the flight path, in the climb, the cruise or the descent, see [Weather](Weather.md#along-the-route). |
+| TURBULENCE ON THE ROUTE | Warning / Info | Severe / moderate turbulence within 2,000 ft of the flight path, in the climb, the cruise or the descent. |
+| MAINTENANCE OVERDUE | Danger | The aircraft has an overdue inspection. |
+| MAINTENANCE DUE BEFORE ARRIVAL | Danger | An inspection falls due during the flight: too few hours or landings left, or the due date is before arrival. |
+| MAINTENANCE DUE SOON | Warning | The aircraft has an inspection due soon. |

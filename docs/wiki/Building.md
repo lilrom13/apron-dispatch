@@ -1,0 +1,112 @@
+# Building
+
+## Requirements
+
+| | Windows (main platform) | Linux / macOS |
+|---|---|---|
+| Compiler | MSYS2 MinGW-w64 GCC (C++20) | GCC 12+, Clang 15+ or Apple Clang |
+| Qt | 6.7 or newer: Core, Gui, Widgets, PrintSupport, Network, Test | same |
+| OpenJPEG 2 | `mingw-w64-x86_64-openjpeg2` | `libopenjp2-7-dev` (Debian, Ubuntu) or `brew install openjpeg` |
+| Tools | CMake 3.21+, Ninja | CMake 3.21+, Ninja |
+
+Windows setup, from PowerShell:
+
+```powershell
+winget install MSYS2.MSYS2
+C:\msys64\usr\bin\pacman.exe -S --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-qt6-base mingw-w64-x86_64-openjpeg2
+```
+
+## Build scripts
+
+### Windows: `scripts/build.ps1`
+
+```powershell
+.\scripts\build.ps1                                  # Release build into .\build, then all tests
+.\scripts\build.ps1 -Config Debug -BuildDir build-debug
+.\scripts\build.ps1 -SkipTests
+.\scripts\build.ps1 -Clean                           # delete the build folder first
+.\scripts\build.ps1 -Package                         # + dist\ApronDispatch-<version>-win64.zip
+.\scripts\build.ps1 -Package -VersionSuffix -alpha.2 # version label for pre-releases
+.\scripts\build.ps1 -Msys2Root D:\msys64             # MSYS2 somewhere else (or set MSYS2_ROOT)
+```
+
+`-Package`:
+
+1. copies `ApronDispatch.exe` to `dist\ApronDispatch-<version>-win64\`,
+2. runs `windeployqt` for the Qt libraries and plugins,
+3. copies every other MinGW DLL the program needs (found with `objdump`),
+4. adds the README, changelog, `licenses\`, `profiles\` and the example in `aircraft-types\`,
+5. **smoke-tests the package**: starts it without MSYS2 on the `PATH`, renders every tab to PNG with `--screenshots` and fails if it does not exit cleanly,
+6. zips the folder.
+
+### Linux / macOS: `scripts/build.sh`
+
+```bash
+scripts/build.sh                  # Release build + tests
+scripts/build.sh --debug --no-tests
+scripts/build.sh --package        # cmake --install into dist/ and a .tar.gz
+CMAKE_ARGS="-DCMAKE_PREFIX_PATH=$HOME/Qt/6.8.3/gcc_64" scripts/build.sh
+```
+
+### Plain CMake
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+`-DAPRON_BUILD_TESTS=OFF` skips the tests.
+
+## Tests
+
+| Test | Kind | Covers |
+|---|---|---|
+| `tst_domain` | Qt Test | Status machine, geo and atmosphere math, runway selection and wind components, weight and balance, metrics and alerts, fingerprint and sign-off, post-flight, logbook, maintenance, route progress, forecast grids. |
+| `tst_performance` | Qt Test | Aircraft files: reading, the checks and their messages, takeoff and flight profile, and their use in a mission. Uses the invented example aircraft. |
+| `tst_services` | Qt Test | OurAirports CSV parsing, METAR/TAF parsing and flight categories, the JSON store (seed, corrupt-file quarantine, backup recovery, read-only newer schema, v1 migration, round trip, restore safety copy), X-Plane packets, METAR and GRIB2 files, map tile cache, the local web server. |
+| `tst_fuzz` | Qt Test | Randomly damaged files and packets for every reader: flight plans, performance files, aircraft files, runways, METAR, TAF, GRIB, simulator packets, the data file. |
+| `tst_controller` | Qt Test | Mission codes, lifecycle rules, dispatcher requirement, release withdrawal on edit, protected fields, post-flight completion, referential integrity, pending LNM airports, runway import, metrics cache, the web view and its access code. |
+| `tst_ui` | Qt Test (offscreen) | Every dialog opens with real data and returns it unchanged; main window builds all tabs; live map drawing. |
+| `DomainSmokeTests` | console | Earlier end-to-end checks: math, Little Navmap parsers, persistence. |
+
+Run one suite with its own options, for example only the runway tests:
+
+```powershell
+.\build\tst_domain.exe runwaySelectionPriority
+```
+
+The UI test and the CTest entries set `QT_QPA_PLATFORM=offscreen`, so no window opens.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every push to `main` and every pull request:
+
+- **Windows**: MSYS2 MinGW64 + Qt 6, `scripts/build.ps1 -Package`, uploads the zip as a workflow artifact (kept 14 days).
+- **Linux**: Qt 6.8 LTS from `install-qt-action`, `scripts/build.sh`.
+- **Memory checks**: the same tests on Linux with `-DAPRON_SANITIZE=ON`, which stops on reads outside the data, use after free and undefined behaviour.
+
+## Releasing
+
+1. Update `VERSION` in `CMakeLists.txt` and `CHANGELOG.md`.
+2. Optional: write `docs/release-notes/v<version>.md`; otherwise GitHub generates notes. `{REPO}` in it becomes the address of the repository.
+3. Tag and push:
+
+   ```bash
+   git tag -a v2.5.0-alpha.2 -m "Apron Dispatch 2.5.0 alpha 2"
+   git push origin v2.5.0-alpha.2
+   ```
+
+`.github/workflows/release.yml` checks the tag against the CMake version, builds and tests, packages, and publishes a GitHub release with the zip. Tags with a suffix (`-alpha.2`, `-rc.1`) become pre-releases.
+
+## Documentation
+
+The pages you are reading live in `docs/wiki/`; the screenshots of the tabs in `docs/images/` are produced with:
+
+```powershell
+.\build\ApronDispatch.exe --data-file $env:TEMP\apron-doc\data.json --screenshots docs\images
+```
+
+The numbers in their names follow the order of the tabs. The pictures of the live map (`04-…`, `live-…`, `ipad-…`) need X-Plane running and connected, and the dialogs were taken by hand: after running the command, put `04-live-flight-wx-map.png` back.
+
+`scripts/publish-wiki.sh` copies the pages to the repository's GitHub wiki (the wiki needs a public repository or a paid plan, and its first page must be created once in the web interface).

@@ -1,0 +1,280 @@
+#pragma once
+
+#include "app/ChangeHistory.h"
+#include "AirportTableModel.h"
+#include "FleetTableModel.h"
+#include "MissionTableModel.h"
+#include "RouteProfilePainter.h"
+#include "domain/AviationCalc.h"
+#include "domain/FlightTracking.h"
+#include "domain/Models.h"
+#include "domain/PostFlight.h"
+#include "domain/Scheduling.h"
+#include "services/AircraftTypeFile.h"
+#include "services/DataStore.h"
+#include "services/OsmTileProvider.h"
+#include "services/SimBriefImport.h"
+#include "services/XPlaneClient.h"
+#include "services/XPlaneForecastReader.h"
+#include "services/XPlaneWeatherReader.h"
+
+#include <QDate>
+#include <QHash>
+#include <QObject>
+#include <QUrl>
+#include <memory>
+#include <optional>
+
+namespace apron {
+
+class WeatherApiClient;
+class RunwayDataClient;
+
+struct OpsStats {
+    int activeMissions = 0;
+    int withPayload = 0;
+    int activeCargoKg = 0;
+    int totalPax = 0;
+    int alertCount = 0;       // warnings + dangers on active missions
+    int dangerCount = 0;      // dangers on active missions
+    int maintenanceDue = 0;   // overdue or due-soon items across the fleet
+};
+
+struct AirportImportResult {
+    int added = 0;
+    int updated = 0;
+    int withRunways = 0;      // airports that received runway data from the cached runway list
+};
+
+struct RunwayImportResult {
+    bool ok = false;
+    QString error;
+    int airportsUpdated = 0;
+    int runways = 0;
+    QStringList notFound;     // directory airports absent from the runway list
+};
+
+// A mission drafted from a flight plan plus the airports it needs that are not in the
+// directory yet. Nothing is saved until the dispatcher accepts the mission.
+struct PlanDraft {
+    Mission mission;
+    QList<Airport> pendingAirports; // ids start with kPendingAirportPrefix
+};
+
+inline constexpr const char* kPendingAirportPrefix = "pending-";
+
+/**
+ * Application-layer controller that owns the persistence store,
+ * enforces the flight lifecycle and dispatch sign-off rules,
+ * caches mission metrics, and keeps the shared Qt item models synchronized.
+ */
+class DispatchController : public QObject {
+    Q_OBJECT
+public:
+    explicit DispatchController(std::unique_ptr<IDataStore> store, QObject* parent = nullptr);
+    ~DispatchController() override;
+
+    // Store metadata & read accessors
+    QString backendName() const;
+    QString storageLocation() const;
+    QString loadWarning() const;
+    bool isReadOnly() const;
+    const AppData& data() const;
+
+    MissionTableModel* missionModel() const { return m_missionModel; }
+    AirportTableModel* airportModel() const { return m_airportModel; }
+    FleetTableModel* fleetModel() const { return m_fleetModel; }
+
+    std::optional<Mission> findMission(const QString& id) const;
+    const Airport* findAirport(const QString& id) const;
+    const Airport* findAirportByIcao(const QString& icao) const;
+    const Aircraft* findAircraft(const QString& id) const;
+
+    // Metrics: cached per mission, recomputed whenever data changes.
+    MissionInputs inputsFor(const Mission& mission) const;
+    MissionMetrics computeMetrics(const Mission& mission) const;  // uncached (dialog previews)
+    const MissionMetrics* metricsFor(const QString& missionId) const;
+    OpsStats computeOpsStats() const;
+    const Schedule& schedule() const { return m_schedule; } // times of all missions
+
+    // Lifecycle
+    QString nextMissionCode() const;
+    bool isMissionCodeTaken(const QString& code, const QString& excludeMissionId = {}) const;
+    QList<MissionStatus> allowedTransitionsFor(const QString& missionId) const;
+
+    // Mission commands. Failures return nullopt / false and describe the reason in *errorOut.
+    std::optional<Mission> saveMission(Mission mission, QString* errorOut = nullptr);
+    std::optional<Mission> saveMissionWithAirports(Mission mission, const QList<Airport>& pendingAirports,
+                                                   QString* errorOut = nullptr);
+    std::optional<Mission> buildNextLeg(const QString& missionId) const; // not saved yet, for the mission dialog
+    std::optional<Mission> duplicateMission(const QString& missionId);
+    bool deleteMission(const QString& missionId);
+    std::optional<Mission> transitionMissionStatus(const QString& missionId, MissionStatus to,
+                                                   QString* errorOut = nullptr);
+    std::optional<Mission> recordPostFlight(const QString& missionId, const PostFlightRecord& record,
+                                            QString* errorOut = nullptr);
+
+    // METARs from X-Plane while it is connected, for the time of its weather; otherwise METARs and TAFs from
+    // aviationweather.gov. Results arrive through weatherUpdated / weatherFailed, possibly right away.
+    void fetchWeather(const QString& missionId);
+
+    // Little Navmap (.lnmpln / .lnmperf) workflows
+    std::optional<PlanDraft> buildDraftMissionFromLnmPlan(const QString& filePath, QString* errorOut = nullptr);
+    // Fetches the pilot's latest SimBrief plan; emits simBriefReady or simBriefFailed.
+    void fetchSimBriefPlan(const QString& pilot);
+    PlanDraft buildDraftMissionFromSimBrief(const SimBriefPlan& plan);
+    std::optional<Mission> attachLnmPlanToMission(const QString& missionId, const QString& filePath, QString* errorOut = nullptr);
+    std::optional<Aircraft> loadLnmPerfTemplate(const QString& filePath, QString* errorOut = nullptr) const;
+    // Directory record for an airport waypoint of a flight plan (not saved).
+    static Airport airportFromLnmWaypoint(const RouteWaypoint& wp, const QString& importedFrom = "Little Navmap");
+
+    // Airport commands
+    std::optional<Airport> saveAirport(Airport airport, QString* errorOut = nullptr);
+    DeleteResult deleteAirport(const QString& airportId);
+    AirportImportResult importAirportsFromApi(const QList<Airport>& incomingList);
+
+    // Runway database (OurAirports runways.csv)
+    QString runwayCachePath() const;
+    bool hasRunwayCache() const;
+    void downloadRunwayDatabase();
+    // onlyMissing: leaves airports that already have runways (possibly hand-edited) untouched.
+    RunwayImportResult importRunwayDatabase(const QByteArray& csv, bool updateCache, bool onlyMissing = false);
+    // Keeps runways filled in without user action: airports without runways are completed now (cached
+    // list first, then a background download) and again whenever airports are added or restored.
+    // Off until called, so tests and tools never touch the network. A source URL replaces OurAirports.
+    void enableAutomaticRunways(const QUrl& source = {});
+
+    // Fleet commands
+    std::optional<Aircraft> saveAircraft(Aircraft aircraft, QString* errorOut = nullptr);
+    DeleteResult deleteAircraft(const QString& aircraftId);
+    QList<MaintenanceStatus> maintenanceFor(const QString& aircraftId) const;
+    AirframeTotals airframeTotalsFor(const QString& aircraftId) const;
+    std::optional<Aircraft> markMaintenanceDone(const QString& aircraftId, const QString& itemId,
+                                                QString* errorOut = nullptr);
+
+    // Aircraft files: performance tables by ICAO type, in the folder next to the data file.
+    QString aircraftFilesFolder() const;
+    const AircraftTypes& aircraftFiles() const { return m_aircraftFiles; }
+    const PerformanceTables* performanceTablesFor(const Aircraft* aircraft) const;
+    void reloadAircraftFiles();
+    // Checks the file and copies it to the folder, replacing one of the same name.
+    std::optional<PerformanceTables> importAircraftFile(const QString& filePath, QString* errorOut = nullptr);
+
+    // Post-flight records
+    QList<LogbookEntry> logbook() const;
+
+    // X-Plane Live Flight Tracking & Simulator Weather
+    XPlaneClient* xplaneClient() const { return m_xplane; }
+    OsmTileProvider* osmTileProvider() const { return m_osmTiles; }
+    void connectXPlane();
+    void disconnectXPlane();
+    void setTrackedMissionId(const QString& missionId);
+    QString trackedMissionId() const { return m_trackedMissionId; }
+    void setAutoTransitionFromSim(bool enabled) { m_autoTransitionFromSim = enabled; }
+    bool autoTransitionFromSim() const { return m_autoTransitionFromSim; }
+    const QList<TrackPoint>& flightTrack() const { return m_flightTrack; }
+    const LiveFlightMilestones& flightMilestones() const { return m_flightMilestones; }
+    void clearFlightTrackAndMilestones();
+    // The track of a finished flight; saved when its post-flight record is made.
+    bool hasSavedTrack(const QString& missionId) const;
+    QList<TrackPoint> savedTrack(const QString& missionId) const;
+    RouteProgress currentRouteProgress() const;
+    XPlaneRouteWeatherReport resolveXPlaneRouteWeather(const QString& missionId) const;
+    bool isXPlaneConnected() const;
+    QDateTime xplaneWeatherTimeUtc() const; // follows the simulator's clock if its weather does
+
+    // Real-world rain and cloud forecast for the time of the simulator's weather. The note says why there
+    // is none, or that the simulator is not using it.
+    WeatherForecastPtr xplaneForecast(QString* note = nullptr) const;
+    // One map layer of the same forecast, see XPlaneForecastReader::loadField.
+    WeatherFieldPtr xplaneWeatherField(WeatherLayer layer, int level) const;
+    // The same forecast along the route of a mission, from the side.
+    RouteCrossSection routeCrossSection(const Mission& mission) const;
+    RouteProfileView routeProfileView(const Mission& mission, const MissionMetrics& metrics) const;
+
+    // Settings & Backup
+    bool saveSettings(const QString& defaultCaptain, const DispatchSettings& settings, QString* errorOut = nullptr);
+    void setDefaultCaptain(const QString& captainPic);
+    // Airline name, code and callsign (in the settings), default captain and crew.
+    bool saveAirline(const QString& defaultCaptain, const DispatchSettings& settings, const QList<CrewMember>& crew,
+                     QString* errorOut = nullptr);
+    bool exportBackup(const QString& filePath, QString* errorOut = nullptr);
+    // Takes back the last change to a mission, aircraft or airport, or makes it again. The texts name that change and
+    // are empty when there is none.
+    QString undoText() const { return m_history.undoText(); }
+    QString redoText() const { return m_history.redoText(); }
+    bool undo() { return reverse(true); }
+    bool redo() { return reverse(false); }
+
+    bool importBackup(const QString& filePath, QString* errorOut = nullptr);
+
+    // Fills sign-off fields when a mission enters Briefed (or later) and clears them when it
+    // leaves the signed states. Returns an error when no dispatcher or PIC is known.
+    QString applySignOffRules(Mission& mission, MissionStatus from) const;
+
+    static QDate today();
+
+signals:
+    void dataChanged();
+    void missionSaved(const QString& missionId);
+    void statusMessage(const QString& message);
+    // Persisting failed: the change is visible in this session but not on disk.
+    void storageError(const QString& message);
+    void simBriefReady(const SimBriefPlan& plan);
+    void simBriefFailed(const QString& error);
+    void weatherUpdated(const QString& missionId, const QString& note);
+    void weatherFailed(const QString& missionId, const QString& error);
+    void runwayDownloadProgress(qint64 received, qint64 total);
+    void runwayDownloadFinished(const RunwayImportResult& result);
+    void xplaneTrackingUpdated();
+
+private:
+    bool reverse(bool undo);
+    QString restore(const RecordChange<Mission>& change, bool undo);  // these return what is in the way
+    QString restore(const RecordChange<Aircraft>& change, bool undo);
+    QString restore(const RecordChange<Airport>& change, bool undo);
+    QString trackFilePath(const QString& missionId) const; // empty for an id that is no file name
+    void saveTrackOf(const QString& missionId);
+    PlanDraft draftFromPlan(const LnmPlanParseResult& plan, const QString& importedFrom);
+    void syncModels();
+    void rebuildMetricsCache();
+    bool checkStore(const StoreResult& res);
+    void fillRunwaysFromCache(QList<Airport*> airports) const;
+    void fillMissingRunways();
+    void downloadMissingRunways();
+    QString ensureAirportFromWaypoint(const std::optional<RouteWaypoint>& wp);
+    std::optional<Mission> persistMission(Mission mission, const QString& message);
+    void onXPlaneStateUpdated(const XPlaneAircraftState& state);
+    QString chooseDefaultTrackedMissionId() const;
+
+    std::unique_ptr<IDataStore> m_store;
+    AircraftTypes m_aircraftFiles;
+    ChangeHistory m_history;
+    QStringList m_deletedMissions; // their track files go when the program closes: until then the deletion can be undone
+    MissionTableModel* m_missionModel = nullptr;
+    AirportTableModel* m_airportModel = nullptr;
+    FleetTableModel* m_fleetModel = nullptr;
+    WeatherApiClient* m_weather = nullptr;
+    SimBriefClient* m_simBrief = nullptr;
+    Schedule m_schedule;
+    mutable RouteCrossSection m_section;
+    mutable QString m_sectionKey;
+    RunwayDataClient* m_runwayClient = nullptr;
+    bool m_autoRunways = false;
+    bool m_runwayDownloadIsAutomatic = false;
+    XPlaneClient* m_xplane = nullptr;
+    OsmTileProvider* m_osmTiles = nullptr;
+    mutable XPlaneWeatherReader m_xplaneWxReader;
+    mutable XPlaneForecastReader m_xplaneForecastReader;
+    void fetchWeatherFromXPlane(const Mission& mission, const QStringList& icaos);
+    void applyWeather(const QString& missionId, const WeatherBriefing& briefing, const QString& note);
+    QString m_trackedMissionId;
+    bool m_autoTransitionFromSim = true;
+    std::optional<XPlaneAircraftState> m_prevXPlaneState;
+    QList<TrackPoint> m_flightTrack;
+    LiveFlightMilestones m_flightMilestones;
+    QHash<QString, MissionMetrics> m_metrics;
+    QHash<QString, QList<MaintenanceStatus>> m_maintenance; // by aircraft id
+};
+
+} // namespace apron

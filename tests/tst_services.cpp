@@ -1,0 +1,1002 @@
+// Unit tests for the services layer: OurAirports runway CSV, aviationweather.gov JSON,
+// and the JSON data store (corruption handling, migration, round trip of new fields).
+#include "GribSample.h"
+#include "domain/AviationCalc.h"
+#include "services/JsonDataStore.h"
+#include "services/LocalHttpServer.h"
+#include "services/LogFile.h"
+#include "services/OsmTileProvider.h"
+#include "services/RunwayDatabase.h"
+#include "services/WeatherService.h"
+#include "services/XPlaneClient.h"
+#include "services/GribDecoder.h"
+#include "services/XPlaneForecastReader.h"
+#include "services/XPlaneWeatherReader.h"
+
+#include <QNetworkDatagram>
+#include <QTcpSocket>
+#include <QUdpSocket>
+#include <QtEndian>
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <memory>
+
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include "SimBriefSample.h"
+#include "services/PassengerList.h"
+#include "services/SimBriefImport.h"
+#include "services/TrackFile.h"
+
+using namespace apron;
+
+namespace {
+
+const QByteArray kRunwaysCsv =
+    "\"id\",\"airport_ref\",\"airport_ident\",\"length_ft\",\"width_ft\",\"surface\",\"lighted\",\"closed\","
+    "\"le_ident\",\"le_latitude_deg\",\"le_longitude_deg\",\"le_elevation_ft\",\"le_heading_degT\",\"le_displaced_threshold_ft\","
+    "\"he_ident\",\"he_latitude_deg\",\"he_longitude_deg\",\"he_elevation_ft\",\"he_heading_degT\",\"he_displaced_threshold_ft\"\n"
+    "235905,4183,\"LFPB\",7858,148,\"ASP\",1,0,\"03\",48.9487,2.42686,147,26,878,\"21\",48.968264,2.440606,173,206,\n"
+    "235906,4183,\"LFPB\",9843,148,\"PEM\",1,0,\"07\",48.963799,2.42029,148,69,985,\"25\",48.973999,2.45825,186,249,2953\n"
+    "239128,4507,\"LSZS\",5905,130,\"ASP\",1,0,\"03\",46.527025,9.878102,5600,,,\"21\",46.541489,9.889842,5574,,360\n"
+    "269408,6523,\"00A\",80,80,\"ASPH-G\",1,0,\"H1\",,,,,,,,,,,\n"
+    "999999,1,\"ZZZZ\",0,0,\"\",0,0,\"09\",,,,,,\"27\",,,,,\n";
+
+QByteArray metarJson() {
+    QJsonArray arr;
+    QJsonObject older;
+    older["icaoId"] = "LFPB";
+    older["obsTime"] = 1765790000;
+    older["temp"] = 2;
+    older["rawOb"] = "LFPB OLDER";
+    arr.append(older);
+
+    QJsonObject lfpb;
+    lfpb["icaoId"] = "LFPB";
+    lfpb["obsTime"] = 1765792800;
+    lfpb["temp"] = 4;
+    lfpb["dewp"] = 1;
+    lfpb["wdir"] = 250;
+    lfpb["wspd"] = 12;
+    lfpb["wgst"] = 22;
+    lfpb["visib"] = "6+";
+    lfpb["altim"] = 1008;
+    lfpb["fltCat"] = "MVFR";
+    lfpb["rawOb"] = "LFPB 151030Z 25012G22KT 9999 BKN025 04/01 Q1008";
+    QJsonArray clouds;
+    QJsonObject bkn;
+    bkn["cover"] = "BKN";
+    bkn["base"] = 2500;
+    clouds.append(bkn);
+    lfpb["clouds"] = clouds;
+    arr.append(lfpb);
+
+    QJsonObject vrb;
+    vrb["icaoId"] = "LSZS";
+    vrb["obsTime"] = 1765792800;
+    vrb["wdir"] = "VRB";
+    vrb["wspd"] = 3;
+    vrb["altim"] = 29.92; // inHg
+    vrb["rawOb"] = "LSZS 151020Z VRB03KT CAVOK M05/M12 Q1013";
+    arr.append(vrb);
+    return QJsonDocument(arr).toJson();
+}
+
+QByteArray tafJson() {
+    QJsonArray arr;
+    QJsonObject t;
+    t["icaoId"] = "LFPB";
+    t["rawTAF"] = "TAF LFPB 151100Z 1512/1612 24010KT 9999 SCT030";
+    t["issueTime"] = "2026-12-15T11:00:00Z";
+    arr.append(t);
+    return QJsonDocument(arr).toJson();
+}
+
+QByteArray readAll(const QString& path) {
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+
+bool writeAll(const QString& path, const QByteArray& bytes) {
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+    return f.write(bytes) == bytes.size();
+}
+
+} // namespace
+
+class ServicesTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    // ---- OurAirports runways ---------------------------------------------------------------
+    void csvSplitHandlesQuotes() {
+        QCOMPARE(splitCsvLine("a,\"b,c\",\"d\"\"e\",,f"), (QStringList{"a", "b,c", "d\"e", "", "f"}));
+    }
+
+    void parsesRunwaysForRequestedAirports() {
+        QString err;
+        const auto all = parseOurAirportsRunways(kRunwaysCsv, {"LFPB", "LSZS", "ZZZZ"}, &err);
+        QVERIFY2(err.isEmpty(), qPrintable(err));
+        QCOMPARE(all.value("LFPB").size(), 2);
+        QVERIFY(!all.contains("00A"));            // not requested
+        QVERIFY(all.value("ZZZZ").isEmpty());     // zero length skipped
+
+        const Runway r07 = all.value("LFPB").at(1);
+        QCOMPARE(r07.leIdent, QString("07"));
+        QCOMPARE(r07.lengthFt, 9843);
+        QCOMPARE(r07.surface, QString("PEM"));
+        QCOMPARE(r07.heDisplacedThresholdFt, 2953);
+        QCOMPARE(qRound(r07.heHeadingTrue), 249);
+
+        // Missing headings are derived from the threshold coordinates.
+        const Runway lszs = all.value("LSZS").at(0);
+        QVERIFY(lszs.leHeadingTrue > 20 && lszs.leHeadingTrue < 35);
+        QVERIFY(lszs.heHeadingTrue > 200 && lszs.heHeadingTrue < 215);
+    }
+
+    void rejectsCsvWithoutRunwayColumns() {
+        QString err;
+        const auto res = parseOurAirportsRunways("name,city\nfoo,bar\n", {}, &err);
+        QVERIFY(res.isEmpty());
+        QVERIFY(!err.isEmpty());
+    }
+
+    // ---- Weather ------------------------------------------------------------------------------
+    void parsesMetarJson() {
+        QString err;
+        const QList<StationWeather> wx = parseMetarJson(metarJson(), &err);
+        QVERIFY2(err.isEmpty(), qPrintable(err));
+        QCOMPARE(wx.size(), 2);
+        const StationWeather* lfpb = nullptr;
+        const StationWeather* lszs = nullptr;
+        for (const auto& w : wx) {
+            if (w.icao == "LFPB") lfpb = &w;
+            if (w.icao == "LSZS") lszs = &w;
+        }
+        QVERIFY(lfpb && lszs);
+        QCOMPARE(lfpb->tempC, std::optional<double>(4.0)); // newest observation kept
+        QCOMPARE(lfpb->windDirDegTrue, std::optional<int>(250));
+        QCOMPARE(lfpb->windGustKts, std::optional<int>(22));
+        QCOMPARE(lfpb->ceilingFt, std::optional<int>(2500));
+        QCOMPARE(lfpb->flightCategory, QString("MVFR"));
+        QVERIFY(lszs->windVariable);
+        QVERIFY(!lszs->windDirDegTrue.has_value());
+        QVERIFY(lszs->qnhHpa.has_value());
+        QVERIFY(qAbs(*lszs->qnhHpa - 1013.2) < 0.5); // inHg converted
+        QCOMPARE(formatWind(*lfpb), QString("250/12G22KT"));
+    }
+
+    void buildsBriefingInRequestOrder() {
+        const auto metars = parseMetarJson(metarJson());
+        const auto tafs = parseTafJson(tafJson());
+        QCOMPARE(tafs.value("LFPB").left(8), QString("TAF LFPB"));
+        const WeatherBriefing b = buildWeatherBriefing({"LSZS", "LFPB", "EDDP"}, metars, tafs,
+                                                       QDateTime(QDate(2026, 12, 15), QTime(11, 0), QTimeZone::utc()));
+        QCOMPARE(b.stations.size(), 3);
+        QCOMPARE(b.stations[0].icao, QString("LSZS"));
+        QVERIFY(b.find("LFPB") && !b.find("LFPB")->tafRaw.isEmpty());
+        QVERIFY(b.find("EDDP") && b.find("EDDP")->metarRaw.isEmpty());
+    }
+
+    void derivesFlightCategory() {
+        QCOMPARE(deriveFlightCategory(400, 3.0), QString("LIFR"));
+        QCOMPARE(deriveFlightCategory(800, 5.0), QString("IFR"));
+        QCOMPARE(deriveFlightCategory(2000, 10.0), QString("MVFR"));
+        QCOMPARE(deriveFlightCategory(std::nullopt, 10.0), QString("VFR"));
+    }
+
+    void rejectsMalformedWeatherJson() {
+        QString err;
+        QVERIFY(parseMetarJson("{not json", &err).isEmpty());
+        QVERIFY(!err.isEmpty());
+    }
+
+    // ---- JSON data store ----------------------------------------------------------------------
+    void newFileIsSeededAtCurrentSchema() {
+        QTemporaryDir tmp;
+        const QString path = tmp.filePath("data.json");
+        JsonDataStore store(path);
+        QVERIFY(QFile::exists(path));
+        QCOMPARE(store.data().schemaVersion, AppData::kCurrentSchemaVersion);
+        QVERIFY(!store.isReadOnly());
+        QVERIFY(store.loadWarning().isEmpty());
+    }
+
+    void corruptFileIsQuarantinedNotOverwritten() {
+        QTemporaryDir tmp;
+        const QString path = tmp.filePath("data.json");
+        const QByteArray garbage = "{ \"missions\": [ this is not json";
+        QVERIFY(writeAll(path, garbage));
+
+        JsonDataStore store(path);
+        QVERIFY(!store.loadWarning().isEmpty());
+        const QStringList copies = QDir(tmp.path()).entryList({"data.corrupt-*.json"}, QDir::Files);
+        QCOMPARE(copies.size(), 1);
+        QCOMPARE(readAll(tmp.filePath(copies.first())), garbage);
+    }
+
+    void corruptFileRecoversFromDailyBackup() {
+        QTemporaryDir tmp;
+        const QString path = tmp.filePath("data.json");
+        {
+            JsonDataStore first(path);
+            DispatchSettings settings = first.data().settings;
+            settings.airlineName = "Nova Air";
+            settings.airlineCode = "NVA";
+            QVERIFY(first.saveSettings("CAPT-BACKUP", settings).ok);
+            QVERIFY(first.saveCrew({{"Capt. A. Pilot", "Captain", "ATPL-77", "", "", "LFPB", "SB1", "Type rated C25A"}}).ok);
+        }
+        {
+            JsonDataStore second(path); // successful load writes today's daily backup
+            QCOMPARE(second.data().defaultCaptain, QString("CAPT-BACKUP"));
+            QCOMPARE(second.data().settings.airlineName, QString("Nova Air"));
+            QCOMPARE(second.data().settings.airlineCode, QString("NVA"));
+            QCOMPARE(second.data().crew.size(), 1);
+            QCOMPARE(second.data().crew[0].notes, QString("Type rated C25A"));
+        }
+        QVERIFY(writeAll(path, "garbage"));
+        JsonDataStore recovered(path);
+        QCOMPARE(recovered.data().defaultCaptain, QString("CAPT-BACKUP"));
+        QVERIFY(recovered.loadWarning().contains("backup"));
+    }
+
+    void newerSchemaOpensReadOnly() {
+        QTemporaryDir tmp;
+        const QString path = tmp.filePath("data.json");
+        QJsonObject root = JsonDataStore::serialize(JsonDataStore::createSeedData());
+        root["schemaVersion"] = AppData::kCurrentSchemaVersion + 1;
+        const QByteArray bytes = QJsonDocument(root).toJson();
+        QVERIFY(writeAll(path, bytes));
+
+        JsonDataStore store(path);
+        QVERIFY(store.isReadOnly());
+        Mission m = store.data().missions.first();
+        m.title = "changed";
+        QVERIFY(!store.saveMission(m).ok);
+        QCOMPARE(readAll(path), bytes); // untouched
+    }
+
+    void migratesVersion1Files() {
+        AppData seed = JsonDataStore::createSeedData();
+        for (auto& m : seed.missions) m.signedFingerprint.clear();
+        QJsonObject root = JsonDataStore::serialize(seed);
+        root["schemaVersion"] = 1;
+
+        AppData loaded;
+        QString err;
+        QVERIFY2(JsonDataStore::deserialize(root, loaded, &err), qPrintable(err));
+        QCOMPARE(loaded.schemaVersion, 2);
+        for (const auto& m : loaded.missions) {
+            if (isSignedStatus(m.status)) QCOMPARE(m.signedFingerprint, dispatchFingerprint(m));
+        }
+    }
+
+    void roundTripsNewFields() {
+        AppData data = JsonDataStore::createSeedData();
+        data.settings.dispatcherName = "Dispatcher Test";
+        data.settings.xplaneHost = "192.168.1.42";
+        data.settings.xplaneUdpPort = 49005;
+        data.settings.xplaneFolder = "D:/X-Plane 12";
+        data.settings.webServerPort = 9001;
+        data.settings.webServerCode = "012345";
+        data.settings.webServerAutoStart = true;
+        Airport& apt = data.airports.first();
+        Runway rw;
+        rw.leIdent = "07";
+        rw.heIdent = "25";
+        rw.lengthFt = 9843;
+        rw.leHeadingTrue = 69;
+        rw.heDisplacedThresholdFt = 2953;
+        rw.leElevationFt = 148;
+        apt.runways = {rw};
+
+        Aircraft& ac = data.aircraft.first();
+        ac.wb.stations = {LoadStation{"Row 1", "Pax", 150.5, 400, 2}};
+        ac.wb.envelope = {CgLimitPoint{6000, 280.0, 300.0}};
+        ac.limits.maxCrosswindKts = 18;
+        ac.baseAirframeHours = 1234.5;
+        MaintenanceItem mx;
+        mx.id = "mx-1";
+        mx.name = "Phase 1";
+        mx.intervalHours = 300;
+        mx.lastDoneDate = "2026-01-02";
+        ac.maintenance = {mx};
+
+        Mission& m = data.missions.first();
+        m.departureRunway = "25";
+        m.passengers.first().weightKg = 61;
+        m.weather.fetchedAtUtc = "2026-12-15T10:00Z";
+        m.weather.source = "X-Plane real weather, 15 Dec 2026 09:45Z";
+        StationWeather w;
+        w.icao = "LFPB";
+        w.windDirDegTrue = 250;
+        w.windGustKts = 25;
+        w.qnhHpa = 1008.0;
+        m.weather.stations = {w};
+        m.weather.route = {"2026-12-15T21:00Z", "A-B", {{35000, -19, -56}, {39000, 12, {}}},
+                           {{RouteHazard::kStorm, 10, 40, 3000, 38000, 35.0, true}}};
+        m.postFlight = PostFlightRecord{true, "2026-12-15T10:00", "", "", "2026-12-15T11:00", 2000, 1000, 2,
+                                        "PIC", "SIC", "ok"};
+
+        AppData back;
+        QString err;
+        QVERIFY2(JsonDataStore::deserialize(JsonDataStore::serialize(data), back, &err), qPrintable(err));
+        QCOMPARE(back.settings.dispatcherName, QString("Dispatcher Test"));
+        QCOMPARE(back.settings.xplaneHost, QString("192.168.1.42"));
+        QCOMPARE(back.settings.xplaneUdpPort, 49005);
+        QCOMPARE(back.settings.xplaneFolder, QString("D:/X-Plane 12"));
+        QCOMPARE(back.settings.webServerPort, 9001);
+        QCOMPARE(back.settings.webServerCode, QString("012345"));
+        QVERIFY(back.settings.webServerAutoStart);
+        const Runway& rb = back.airports.first().runways.first();
+        QCOMPARE(rb.heDisplacedThresholdFt, 2953);
+        QCOMPARE(rb.leElevationFt, std::optional<int>(148));
+        QCOMPARE(qRound(rb.leHeadingTrue), 69);
+        QVERIFY(rb.heHeadingTrue < 0);
+        const Aircraft& ab = back.aircraft.first();
+        QCOMPARE(ab.wb.stations.first().armIn, 150.5);
+        QCOMPARE(ab.wb.envelope.first().aftArmIn, 300.0);
+        QCOMPARE(ab.limits.maxCrosswindKts, 18);
+        QCOMPARE(ab.baseAirframeHours, 1234.5);
+        QCOMPARE(ab.maintenance.first().lastDoneDate, QString("2026-01-02"));
+        const Mission& mb = back.missions.first();
+        QCOMPARE(mb.departureRunway, QString("25"));
+        QCOMPARE(mb.passengers.first().weightKg, 61);
+        QCOMPARE(mb.weather.stations.first().windGustKts, std::optional<int>(25));
+        QCOMPARE(mb.weather.source, data.missions.first().weather.source);
+        QCOMPARE(mb.weather.route.routeKey, QString("A-B"));
+        QCOMPARE(mb.weather.route.winds.size(), 2);
+        QCOMPARE(mb.weather.route.winds.first().headwindKts, -19);
+        QCOMPARE(mb.weather.route.winds.first().tempC, std::optional<int>(-56));
+        QVERIFY(!mb.weather.route.winds.last().tempC);
+        QCOMPARE(mb.weather.route.hazards.first().topFt, 38000);
+        QVERIFY(mb.weather.route.hazards.first().severe);
+        QCOMPARE(mb.postFlight.landings, 2);
+        QCOMPARE(mb.postFlight.remarks, QString("ok"));
+        QVERIFY((mb.status) == (data.missions.first().status));
+    }
+
+    void restoreKeepsSafetyCopyOutsideDailyRotation() {
+        QTemporaryDir tmp;
+        const QString path = tmp.filePath("data.json");
+        JsonDataStore store(path);
+        const QString exported = tmp.filePath("export.json");
+        QString err;
+        QVERIFY(store.exportBackupJson(exported, &err));
+        QVERIFY2(store.importBackupJson(exported, &err), qPrintable(err));
+        const QDir backups(store.backupDirectory());
+        QCOMPARE(backups.entryList({"data-before-restore-*.json"}, QDir::Files).size(), 1);
+    }
+
+    // ---- X-Plane UDP telemetry / radar & X-Plane real-weather METAR reader ----------------------
+    void xplaneUdpPacketsBuildAndParse() {
+        const QByteArray rrefReq = buildRrefRequestPacket(5, 7, "sim/flightmodel/position/latitude");
+        QCOMPARE(rrefReq.size(), 413);
+        QCOMPARE(rrefReq.left(4), QByteArray("RREF"));
+
+        const QByteArray radrReq = buildRadrRequestPacket(60);
+        QCOMPARE(radrReq.size(), 15);
+        QCOMPARE(radrReq.left(4), QByteArray("RADR"));
+        QCOMPARE(QString::fromLatin1(radrReq.constData() + 5), QString("60"));
+
+        // Build synthetic RREF response with 2 pairs: (1 -> 48.9694f), (2 -> 2.4414f)
+        auto appendLeInt32 = [](QByteArray& b, qint32 v) {
+            char buf[4];
+            qToLittleEndian<qint32>(v, reinterpret_cast<uchar*>(buf));
+            b.append(buf, 4);
+        };
+        auto appendLeFloat = [](QByteArray& b, float v) {
+            quint32 raw = 0;
+            std::memcpy(&raw, &v, 4);
+            char buf[4];
+            qToLittleEndian<quint32>(raw, reinterpret_cast<uchar*>(buf));
+            b.append(buf, 4);
+        };
+
+        QByteArray rrefResp("RREF,", 5);
+        appendLeInt32(rrefResp, 1);
+        appendLeFloat(rrefResp, 48.9694f);
+        appendLeInt32(rrefResp, 2);
+        appendLeFloat(rrefResp, 2.4414f);
+
+        QList<QPair<qint32, float>> vals;
+        QVERIFY(parseRrefPacket(rrefResp, vals));
+        QCOMPARE(vals.size(), 2);
+        QCOMPARE(vals[0].first, 1);
+        QVERIFY(qAbs(vals[0].second - 48.9694f) < 0.001f);
+
+        // Build synthetic X-Plane 12 RADR response (5-byte header + 24 bytes: lon, lat, base_m, top_m, clouds, precip)
+        QByteArray radrXp12("RADR\0", 5);
+        appendLeFloat(radrXp12, 6.13f);    // lon
+        appendLeFloat(radrXp12, 49.86f);   // lat
+        appendLeFloat(radrXp12, 1200.0f);  // cloud base m
+        appendLeFloat(radrXp12, 4500.0f);  // cloud top m
+        appendLeFloat(radrXp12, 0.75f);    // cloud ratio
+        appendLeFloat(radrXp12, 0.45f);    // precip ratio
+
+        QList<XPlaneRadarCell> cells;
+        QVERIFY(parseRadrPacket(radrXp12, cells, 1700000000));
+        QCOMPARE(cells.size(), 1);
+        QVERIFY(qAbs(cells[0].latitude - 49.86) < 0.01);
+        QVERIFY(qAbs(cells[0].longitude - 6.13) < 0.01);
+        QVERIFY(cells[0].cloudTopFt > 14000.0);
+        QVERIFY(qAbs(cells[0].cloudRatio - 0.75) < 0.01);
+        QVERIFY(qAbs(cells[0].precipRatio - 0.45) < 0.01);
+
+        // Build synthetic X-Plane 11 13-byte RADR response
+        QByteArray radrXp11("RADR\0", 5);
+        appendLeFloat(radrXp11, 8.55f);
+        appendLeFloat(radrXp11, 50.03f);
+        radrXp11.append(static_cast<char>(80)); // 80% storm
+        appendLeFloat(radrXp11, 9000.0f);
+        QVERIFY(parseRadrPacket(radrXp11, cells, 1700000000));
+        QCOMPARE(cells.size(), 1);
+        QVERIFY(qAbs(cells[0].precipRatio - 0.80) < 0.01);
+
+        // Build synthetic BECN packet
+        QByteArray becn("BECN\0", 5);
+        becn.append(char(1)).append(char(2)); // major/minor
+        appendLeInt32(becn, 1);               // host id
+        appendLeInt32(becn, 121400);          // XP 12.1.4
+        appendLeInt32(becn, 1);               // role
+        char portBuf[2];
+        qToLittleEndian<quint16>(49010, reinterpret_cast<uchar*>(portBuf));
+        becn.append(portBuf, 2);
+        becn.append("SIM-PC\0", 7);
+        const auto info = parseBecnPacket(becn, "192.168.1.88");
+        QVERIFY(info.has_value());
+        QCOMPARE(info->host, QString("192.168.1.88"));
+        QCOMPARE(info->port, quint16(49010));
+        QCOMPARE(info->xplaneVersion, 121400);
+        QCOMPARE(info->computerName, QString("SIM-PC"));
+    }
+
+    void xplaneRadarKeepsEveryCellOfTheScan() {
+        // Stand-in simulator on the loopback interface.
+        QUdpSocket sim;
+        QVERIFY(sim.bind(QHostAddress::LocalHost, 0));
+        XPlaneClient client;
+        client.connectToSim("127.0.0.1", sim.localPort());
+        QTRY_VERIFY(sim.hasPendingDatagrams());
+        const QNetworkDatagram request = sim.receiveDatagram();
+
+        auto sendScan = [&](double lat0, double lon0, float clouds) { // 10 x 10 cells, 1 NM apart
+            QByteArray pkt("RADR5", 5);
+            auto add = [&pkt](float v) {
+                quint32 raw = 0;
+                std::memcpy(&raw, &v, 4);
+                raw = qToLittleEndian(raw);
+                pkt.append(reinterpret_cast<const char*>(&raw), 4);
+            };
+            for (int i = 0; i < 100; ++i) {
+                add(static_cast<float>(lon0 + (i % 10) / 60.0 / 0.7314)); // cos(43 deg)
+                add(static_cast<float>(lat0 + (i / 10) / 60.0));
+                add(1000.0f);
+                add(3000.0f);
+                add(clouds);
+                add(0.0f);
+            }
+            sim.writeDatagram(pkt, request.senderAddress(), static_cast<quint16>(request.senderPort()));
+        };
+        sendScan(43.0, 7.0, 0.8f);
+        QTRY_COMPARE(client.radarCells().size(), 100);
+        // The next scan is slightly shifted because the aircraft moved: clear sky replaces the clouds.
+        sendScan(43.003, 7.004, 0.0f);
+        QTRY_COMPARE(client.radarCells().size(), 0);
+        client.disconnectFromSim();
+    }
+
+    void xplaneMetarReaderParsesRouteAndVicinityWeather() {
+        QTemporaryDir xpDir;
+        QVERIFY(QDir().mkpath(xpDir.filePath("Output/real weather")));
+        const QByteArray sampleMetars =
+            "2026/12/15 18:00\n"
+            "LFPB 151800Z 25014G24KT 9999 BKN022 OVC040 06/03 Q1009 NOSIG\n"
+            "2026/12/15 18:00\n"
+            "ELLX 151750Z 24018KT 1200 +RA OVC004 03/03 Q1006\n"
+            "2026/12/15 18:00\n"
+            "EDDP 151750Z 27010KT CAVOK M01/M05 Q1014\n"
+            "2026/12/15 17:51\n"
+            "KJFK 151751Z 31016KT 1 1/2SM -SN OVC008 M02/M06 A2992 RMK AO2\n";
+        QVERIFY(writeAll(xpDir.filePath("Output/real weather/METAR-2026-12-15-18.00.txt"), sampleMetars));
+
+        const StationWeather kjfk = parseRawMetarLine("KJFK 151751Z 31016KT 1 1/2SM -SN OVC008 M02/M06 A2992 RMK AO2");
+        QCOMPARE(kjfk.icao, QString("KJFK"));
+        QCOMPARE(kjfk.flightCategory, QString("IFR"));
+        QCOMPARE(kjfk.ceilingFt, std::optional<int>(800));
+        QCOMPARE(kjfk.tempC, std::optional<double>(-2.0));
+        QVERIFY(kjfk.qnhHpa.has_value() && qAbs(*kjfk.qnhHpa - 1013.2) < 0.6);
+
+        Airport lfpb; lfpb.id = "a1"; lfpb.icao = "LFPB"; lfpb.name = "Le Bourget"; lfpb.latitude = 48.9694; lfpb.longitude = 2.4414;
+        Airport ellx; ellx.id = "a2"; ellx.icao = "ELLX"; ellx.name = "Luxembourg"; ellx.latitude = 49.6233; ellx.longitude = 6.2044;
+        Airport eddp; eddp.id = "a3"; eddp.icao = "EDDP"; eddp.name = "Leipzig";    eddp.latitude = 51.4239; eddp.longitude = 12.2364;
+        Airport kjfkApt; kjfkApt.id = "a4"; kjfkApt.icao = "KJFK"; kjfkApt.name = "JFK"; kjfkApt.latitude = 40.6413; kjfkApt.longitude = -73.7781;
+
+        Mission m;
+        m.departureAirportId = lfpb.id;
+        m.arrivalAirportId = eddp.id;
+
+        XPlaneAircraftState live;
+        live.valid = true;
+        live.latitude = 49.70;
+        live.longitude = 6.25;
+
+        XPlaneWeatherReader reader;
+        const auto at = [](int year, int hour, int minute = 0) {
+            return QDateTime(QDate(year, 12, 15), QTime(hour, minute), QTimeZone::utc());
+        };
+        const QList<Airport> airports = {lfpb, ellx, eddp, kjfkApt};
+        const XPlaneRouteWeatherReport rep = reader.resolveRouteAndVicinityWeather(
+            xpDir.path(), &m, airports, &live, true, at(2026, 18, 10));
+        QCOMPARE(rep.sourceDescription, QString("X-Plane real weather, 15 Dec 2026 18:00Z"));
+
+        QCOMPARE(rep.stations.size(), 3); // LFPB (DEP), ELLX (NEAR ACFT / CORRIDOR), EDDP (ARR); KJFK excluded!
+        QCOMPARE(rep.stations[0].icao, QString("LFPB"));
+        QCOMPARE(rep.stations[0].weather.flightCategory, QString("MVFR"));
+        QCOMPARE(rep.stations[1].icao, QString("ELLX"));
+        QCOMPARE(rep.stations[1].weather.flightCategory, QString("LIFR"));
+        QCOMPARE(rep.stations[2].icao, QString("EDDP"));
+        QCOMPARE(rep.stations[2].weather.flightCategory, QString("VFR"));
+
+        // The simulator's clock decides, not which file was downloaded last
+        const auto metarFile = [&](const QString& time, const QByteArray& metar) {
+            return writeAll(xpDir.filePath("Output/real weather/metar-" + time + ".txt"), metar + " RMK A FILE OF SOME LENGTH\n");
+        };
+        QVERIFY(metarFile("2026-12-15-11.45", "LFPB 151130Z 09007KT 0800 FG OVC002 02/02 Q1030"));
+        QVERIFY(metarFile("2026-12-15-12.15", "LFPB 151200Z 09008KT 0900 FG OVC002 02/02 Q1030"));
+        QVERIFY(metarFile("2025-12-15-04.30", "LFPB 150430Z 18003KT CAVOK 08/01 Q1001"));
+        const auto departure = [&](const QDateTime& when, bool connected = true) {
+            return reader.resolveRouteAndVicinityWeather(xpDir.path(), &m, airports, &live, connected, when).stations[0];
+        };
+        QCOMPARE(departure(at(2026, 11, 50)).weather.windSpeedKts, 7);  // the last one before
+        QCOMPARE(departure(at(2026, 11, 0)).weather.windSpeedKts, 7);   // none before: the first one after
+        QCOMPARE(departure(at(2026, 13, 0)).weather.windSpeedKts, 8);
+        const StationWeather lastYear = departure(at(2025, 5, 0)).weather;
+        QCOMPARE(lastYear.windSpeedKts, 3);
+        QCOMPARE(lastYear.observedUtc.left(16), QString("2025-12-15T04:30"));
+
+        // No file for that time: the briefing's weather only while X-Plane is not connected
+        StationWeather online;
+        online.icao = "LFPB";
+        online.metarRaw = "LFPB 150730Z 25012KT 9999 BKN035 06/02 Q1018";
+        m.weather.stations = {online};
+        QVERIFY(departure(at(2026, 6, 0)).weather.metarRaw.isEmpty());
+        QCOMPARE(departure(at(2026, 6, 0), false).weather.metarRaw, online.metarRaw);
+
+        // Preset weather: the same everywhere, with the wind near the ground and not the one in cruise
+        live.weatherSource = 0;
+        live.altitudeMslFt = 34000;
+        live.windSpeedKts = 120;
+        live.lowWindsKnown = true;
+        for (int i = 0; i < 4; ++i) {
+            live.lowWindAltitudeMslFt[i] = i * 2000.0;
+            live.lowWindDirTrueDeg[i] = 200.0 + i;
+            live.lowWindSpeedKts[i] = 10.0 + i;
+        }
+        live.cloudCoverageRatio[0] = 1.0;
+        live.cloudBaseMslFt[0] = 3000.0;
+        lfpb.elevationFt = 2200;
+        const XPlaneRouteWeatherReport preset =
+            reader.resolveRouteAndVicinityWeather(xpDir.path(), &m, {lfpb, ellx, eddp}, &live, true, at(2026, 18, 10));
+        QVERIFY(preset.simulatorOwnWeather);
+        QCOMPARE(preset.stations.first().weather.windSpeedKts, 11);
+        QCOMPARE(preset.stations.first().weather.ceilingFt, std::optional<int>(800)); // above the ground
+        QCOMPARE(preset.stations.last().weather.windSpeedKts, 10);
+        QVERIFY(!preset.stations.first().weather.metarRaw.contains("25014"));
+
+        // A report gives the day of the month only
+        const auto observed = [](const QString& metar, const QDate& around) {
+            return parseRawMetarLine(metar, QDateTime(around, QTime(0, 10), QTimeZone::utc())).observedUtc.left(10);
+        };
+        QCOMPARE(observed("LFPB 312350Z 18003KT", QDate(2026, 1, 1)), QString("2025-12-31"));
+        QCOMPARE(observed("LFPB 312350Z 18003KT", QDate(2026, 3, 1)), QString("2026-01-31"));
+        QCOMPARE(observed("LFPB 282350Z 18003KT", QDate(2026, 3, 1)), QString("2026-02-28"));
+        QCOMPARE(observed("LFPB 010000Z 18003KT", QDate(2026, 3, 31)), QString("2026-03-01"));
+    }
+
+    void xplaneForecastReadsGribFiles() {
+        const QDateTime valid(QDate(2026, 12, 15), QTime(21, 0), QTimeZone::utc());
+        const QList<qint64> low = {0, 0, 0, 0, 10, 25, 100, 60, 5, 5, 5, 5};
+        const QList<qint64> high(12, 50);
+
+        QByteArray clouds = gribMessage(6, 3, 9, low) + gribMessage(6, 4, 9, QList<qint64>(12, 0)) + gribMessage(6, 5, 9, high);
+        const QList<GribField> fields = decodeGribFile(clouds);
+        QCOMPARE(fields.size(), 3);
+        QCOMPARE(fields[0].parameter, 3);
+        QCOMPARE(fields[0].validUtc, valid);
+        for (int i = 0; i < 12; ++i) QCOMPARE(fields[0].grid.values[i], static_cast<float>(low[i]));
+
+        // Damage never crashes or invents fields
+        QCOMPARE(decodeGribFile(clouds.left(clouds.size() - 10)).size(), 2);
+        QVERIFY(decodeGribFile("not a grib file, just some text").isEmpty());
+        for (int i = 8; i < clouds.size(); ++i) {
+            QByteArray broken = clouds;
+            broken[i] = static_cast<char>(0xFF);
+            decodeGribFile(broken);
+        }
+
+        QTemporaryDir xp;
+        const QString wx = xp.path() + "/Output/real weather";
+        QVERIFY(QDir().mkpath(wx));
+        XPlaneForecastReader reader;
+        QVERIFY(!reader.load(xp.path(), valid));
+        QVERIFY(writeAll(wx + "/GRIB-2026-12-15-21.00-ZULU-ccov.grib", clouds));
+        QVERIFY(writeAll(wx + "/GRIB-2026-12-15-21.00-ZULU-prcp.grib", gribMessage(1, 7, 9, QList<qint64>(12, 1))));
+        const WeatherForecastPtr f = reader.load(xp.path(), valid.addSecs(-3600));
+        QVERIFY(f);
+        QCOMPARE(f->validUtc, valid);
+        QCOMPARE(f->rainMmPerHour.values[0], 3600.0f); // kg/m2/s -> mm/h
+        QCOMPARE(f->cloudMaxPct.values[4], 50.0f);
+        QCOMPARE(f->cloudMaxPct.values[6], 100.0f);
+        QCOMPARE(reader.load(xp.path(), valid), f);             // kept in memory
+        QVERIFY(!reader.load(xp.path(), valid.addSecs(4 * 3600))); // too old to show
+
+        // Map layers of the same forecast
+        const auto field = [&](WeatherLayer layer, int level) { return reader.loadField(xp.path(), valid, layer, level); };
+        QCOMPARE(field(WeatherLayer::CloudCover, 0)->values.values[6], 100.0f);
+        QCOMPARE(field(WeatherLayer::CloudCover, 2)->values.values[6], 0.0f);
+        QVERIFY(!field(WeatherLayer::CloudCover, 4));
+        QVERIFY(!field(WeatherLayer::RainAndClouds, 0));
+        QVERIFY(!field(WeatherLayer::CloudTops, 0)); // no file yet
+
+        // Low cloud tops have a value at points 4 to 7 only; high cloud is everywhere, middle cloud nowhere (0 %)
+        const QByteArray some("\x0F\x00", 2), all("\xFF\xF0", 2);
+        QVERIFY(writeAll(wx + "/GRIB-2026-12-15-21.00-ZULU-calt.grib",
+                         gribMessage(3, 0, 9, QList<qint64>(4, 30000), {213, 0, true, some}) +
+                             gribMessage(3, 0, 9, QList<qint64>(12, 28000), {223, 0, true, all}) +
+                             gribMessage(3, 0, 9, QList<qint64>(12, 22632), {233, 0, true, all})));
+        const WeatherFieldPtr lowTops = field(WeatherLayer::CloudTops, 1);
+        QVERIFY(lowTops);
+        QVERIFY(std::isnan(lowTops->values.values[0]));
+        QVERIFY(std::abs(lowTops->values.values[6] - 30065.0f) < 5.0f); // 300 hPa
+        QVERIFY(std::isnan(field(WeatherLayer::CloudTops, 2)->values.values[6]));
+        QVERIFY(std::abs(field(WeatherLayer::CloudTops, 0)->values.values[6] - 36089.0f) < 5.0f);
+        QVERIFY(!field(WeatherLayer::CloudBase, 0)); // the file has tops only
+        QCOMPARE(describeFieldValue(*lowTops, 90.0, 0.0), QString("no cloud"));
+
+        // Wind from the north-west at 250 hPa, and nothing at the other levels
+        QVERIFY(writeAll(wx + "/GRIB-2026-12-15-21.00-ZULU-wind-v2.grib",
+                         gribMessage(2, 2, 9, QList<qint64>(12, 30), {100, 25000}) +
+                             gribMessage(2, 3, 9, QList<qint64>(12, -30), {100, 25000})));
+        const WeatherFieldPtr wind = field(WeatherLayer::Wind, 9);
+        QVERIFY(wind);
+        QCOMPARE(describeFieldValue(*wind, 10.0, 10.0), QString("315 deg / 82 kt"));
+        QCOMPARE(field(WeatherLayer::Wind, 9), wind); // kept in memory
+        QVERIFY(!field(WeatherLayer::Wind, 8));
+
+        // Turbulence at FL340, packed as a 4 x 3 picture with the pixels 0 0 0 0 / 10 20 30 60 / 1 1 1 1
+        const QByteArray picture = QByteArray::fromHex("ff4fff510029000000000004000000030000000000000000000000040000000300000000000000000001070101ff52000c00000001000004040001ff5c00044040ff90000a00000000001e0001ff93df806807909784e1c0063256bfa73babffd9");
+        const QByteArray turbulence = gribMessage(19, 30, 9, QList<qint64>(12, 0), {100, 25000, false, {}, picture});
+        QVERIFY(!field(WeatherLayer::Turbulence, 24));
+        QVERIFY(writeAll(wx + "/GRIB-2026-12-15-21.00-ZULU-turb-v2.grib", turbulence));
+        const WeatherFieldPtr edr = field(WeatherLayer::Turbulence, 24);
+        QVERIFY(edr);
+        QCOMPARE(edr->values.values[5], 0.20f);
+        QCOMPARE(describeFieldValue(*edr, 0.0, 270.0), QString("severe, EDR 0.60"));
+        QVERIFY(!field(WeatherLayer::Turbulence, 23));
+        QCOMPARE(decodeGribFile(turbulence).size(), 1);
+        for (int i = 8; i < turbulence.size(); ++i) { // damage never crashes
+            for (const int bad : {0x00, 0x7F, 0xFF}) {
+                QByteArray broken = turbulence;
+                broken[i] = static_cast<char>(bad);
+                decodeGribFile(broken);
+            }
+        }
+
+        // Storm clouds: top, base and coverage in three files
+        const auto storm = [&](const char* name, int category, int parameter, qint64 value) {
+            return writeAll(wx + "/GRIB-2026-12-15-21.00-ZULU-" + name + "-v2.grib",
+                            gribMessage(category, parameter, 9, QList<qint64>(4, -1) + QList<qint64>(8, value)));
+        };
+        QVERIFY(storm("cbtp", 3, 3, 10000) && storm("cbbs", 3, 3, 1000));
+        QVERIFY(!field(WeatherLayer::Storms, 0)); // the third one is missing
+        QVERIFY(storm("cbcv", 6, 25, 1));
+        const WeatherFieldPtr storms = field(WeatherLayer::Storms, 0);
+        QVERIFY(storms);
+        QCOMPARE(describeFieldValue(*storms, 90.0, 0.0), QString("none"));
+        QCOMPARE(describeFieldValue(*storms, 0.0, 0.0), QString("top 32,800 ft, base 3,300 ft, 100% of the area"));
+    }
+
+    void logFileKeepsMessagesAndStartsAnew() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("logs/app.log");
+        logLine("before the start");
+        QVERIFY(startLogFile(path));
+        logLine("WEATHER UPDATED");
+        qWarning("a Qt\nwarning");
+        stopLogFile();
+        logLine("after the end");
+        const QString text = QString::fromUtf8(readAll(path));
+        QCOMPARE(text.count('\n'), 2);
+        QVERIFY(text.contains("INFO  WEATHER UPDATED") && text.contains("WARN  a Qt warning"));
+
+        QVERIFY(writeAll(path, QByteArray(1024 * 1024 + 1, 'x')));
+        QVERIFY(startLogFile(path));
+        stopLogFile();
+        QCOMPARE(QFileInfo(path).size(), 0);
+        QCOMPARE(QFileInfo(path + ".old").size(), 1024 * 1024 + 1);
+    }
+
+    void weatherFetchesRunSideBySide() {
+        QList<QPair<QString, LocalHttpServer::Reply>> asked;
+        LocalHttpServer server([&asked](const HttpRequest& r, const LocalHttpServer::Reply& reply) {
+            asked.append({r.path + ' ' + r.query.queryItemValue("ids"), reply});
+        });
+        QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+        WeatherApiClient client(nullptr, QString("http://127.0.0.1:%1").arg(server.port()));
+        QSignalSpy ready(&client, &WeatherApiClient::weatherReady);
+        QSignalSpy failed(&client, &WeatherApiClient::weatherFailed);
+        client.fetch("one", {"lfpb", "LFPB"});
+        client.fetch("two", {"LFMN"});
+        client.fetch("three", {"LSGG"});
+        QTRY_COMPARE(asked.size(), 6);
+        client.cancel("three");
+        for (const auto& [what, reply] : asked) {
+            const QString icao = what.section(' ', 1);
+            HttpResponse r;
+            r.body = what.startsWith("/metar")
+                         ? QString(R"([{"icaoId":"%1","obsTime":1765000000,"rawOb":"%1 151200Z 24012KT"}])").arg(icao).toUtf8()
+                         : QByteArray("[]");
+            reply(r);
+        }
+        QTRY_COMPARE(ready.size(), 2);
+        QTest::qWait(50);
+        QCOMPARE(ready.size(), 2);
+        QVERIFY(failed.isEmpty());
+        for (const auto& args : ready) {
+            const auto briefing = args[1].value<WeatherBriefing>();
+            QCOMPARE(briefing.stations.size(), 1);
+            QCOMPARE(briefing.stations.first().icao, args[0].toString() == "one" ? QString("LFPB") : QString("LFMN"));
+            QVERIFY(!briefing.stations.first().metarRaw.isEmpty());
+        }
+        client.fetch("none", {" "});
+        QCOMPARE(failed.size(), 1);
+    }
+
+    void httpServerAnswersGetOnly() {
+        LocalHttpServer::Reply later;
+        LocalHttpServer server([&later](const HttpRequest& r, const LocalHttpServer::Reply& reply) {
+            if (r.path == "/later") { later = reply; return; }
+            HttpResponse out;
+            out.body = r.path.toUtf8() + '|' + r.query.queryItemValue("a").toUtf8();
+            if (r.path == "/kept") out.etag = "v1";
+            reply(out);
+            reply(out); // a second answer is ignored
+        });
+        QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+        const auto exchange = [&server](QTcpSocket& s, const QByteArray& request, const QByteArray& until) {
+            if (s.state() != QAbstractSocket::ConnectedState) s.connectToHost(QHostAddress::LocalHost, server.port());
+            s.write(request);
+            QByteArray got;
+            [&]() { QTRY_VERIFY((got += s.readAll()).contains(until)); }();
+            return got;
+        };
+
+        QTcpSocket keep;
+        QVERIFY(exchange(keep, "GET /x%20y?a=1 HTTP/1.1\r\nHost: t\r\n\r\n", "/x y|1").startsWith("HTTP/1.1 200"));
+        // Two requests at once on the same connection, one of them in pieces
+        QCOMPARE(exchange(keep, "GET /one HTTP/1.1\r\n\r\nGET /tw", "/one|").count("HTTP/1.1 200"), 1);
+        QVERIFY(exchange(keep, "o HTTP/1.1\r\n\r\n", "/two|").contains("keep-alive"));
+        const QByteArray head = exchange(keep, "HEAD /abc HTTP/1.1\r\n\r\n", "\r\n\r\n");
+        QVERIFY(head.contains("Content-Length: 5") && head.endsWith("\r\n\r\n"));
+
+        // What the device has already is not sent again
+        const QByteArray first = exchange(keep, "GET /kept HTTP/1.1\r\n\r\n", "/kept|");
+        QVERIFY(first.startsWith("HTTP/1.1 200") && first.contains("ETag: \"v1\""));
+        const QByteArray again = exchange(keep, "GET /kept HTTP/1.1\r\nIf-None-Match: \"v1\"\r\n\r\n", "\r\n\r\n");
+        QVERIFY(again.startsWith("HTTP/1.1 304") && again.contains("Content-Length: 0"));
+        QVERIFY(exchange(keep, "GET /kept HTTP/1.1\r\nIf-None-Match: \"v0\"\r\n\r\n", "/kept|").startsWith("HTTP/1.1 200"));
+
+        // A website whose name points at this PC gets nothing
+        QTcpSocket foreign, byAddress;
+        QVERIFY(exchange(foreign, "GET /x HTTP/1.1\r\nHost: evil.example.com:8770\r\n\r\n", "\r\n\r\n").startsWith("HTTP/1.1 421"));
+        QVERIFY(exchange(byAddress, "GET /x HTTP/1.1\r\nHost: 192.168.1.20:8770\r\n\r\n", "/x|").startsWith("HTTP/1.1 200"));
+        for (const char* host : {"my-pc", "My-PC.local", "localhost", "10.0.0.5", "fe80::1"}) QVERIFY2(isLocalHostName(host), host);
+        for (const char* host : {"example.com", "192.168.1.20.example.com", "local.example.com"}) QVERIFY2(!isLocalHostName(host), host);
+
+        QTcpSocket post, junk, huge;
+        QVERIFY(exchange(post, "POST / HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc", "\r\n\r\n").startsWith("HTTP/1.1 405"));
+        QVERIFY(exchange(junk, "hello\r\n\r\n", "\r\n\r\n").startsWith("HTTP/1.1 400"));
+        QVERIFY(exchange(huge, "GET / HTTP/1.1\r\nX: " + QByteArray(20000, 'a'), "\r\n\r\n").startsWith("HTTP/1.1 431"));
+
+        // An answer after the device has gone must not crash
+        auto gone = std::make_unique<QTcpSocket>();
+        gone->connectToHost(QHostAddress::LocalHost, server.port());
+        gone->write("GET /later HTTP/1.1\r\n\r\n");
+        QTRY_VERIFY(later);
+        gone.reset();
+        QTest::qWait(50);
+        later(HttpResponse{});
+        server.close();
+        later(HttpResponse{});
+
+        QVERIFY(isLocalNetworkAddress(QHostAddress("192.168.1.20")));
+        QVERIFY(isLocalNetworkAddress(QHostAddress("::ffff:10.0.0.5")));
+        QVERIFY(isLocalNetworkAddress(QHostAddress::LocalHost));
+        QVERIFY(!isLocalNetworkAddress(QHostAddress("8.8.8.8")));
+        QVERIFY(!isLocalNetworkAddress(QHostAddress("172.32.0.1")));
+    }
+
+    void osmMercatorAndDiskCacheRoundTrip() {
+        // Paris Le Bourget (LFPB: 48.9694N, 2.4414E) at z=10 -> x=518, y=351
+        QCOMPARE(mercator::lonToTileX(2.4414, 10), 518);
+        QCOMPARE(mercator::latToTileY(48.9694, 10), 351);
+        QCOMPARE(mercator::wrapTileX(-1, 4), 15);
+        QCOMPARE(mercator::wrapTileX(17, 4), 1);
+
+        // Continuous Web Mercator world pixel round-trip at fractional zoom
+        const double px = mercator::lonToWorldPx(12.2364, 8.35);
+        const double py = mercator::latToWorldPy(51.4239, 8.35);
+        QVERIFY(qAbs(mercator::worldPxToLon(px, 8.35) - 12.2364) < 1e-6);
+        QVERIFY(qAbs(mercator::worldPyToLat(py, 8.35) - 51.4239) < 1e-6);
+
+        const double nmPx = mercator::nmPerPixelAtLat(49.0, 9.5);
+        QVERIFY(qAbs(mercator::zoomForNmPerPixel(49.0, nmPx) - 9.5) < 1e-4);
+
+        // Persistent disk cache round-trip & corrupt file rejection (offline mode)
+        QTemporaryDir cacheTmp;
+        OsmTileProvider provider(cacheTmp.path());
+        provider.setNetworkEnabled(false);
+
+        QCOMPARE(provider.cachedTileBytes(6, 32, 21), QByteArray());
+
+        const QString tilePath = provider.tileCacheFilePath(6, 32, 21);
+        QVERIFY(QDir().mkpath(QFileInfo(tilePath).absolutePath()));
+
+        // Non-PNG bytes should be rejected
+        QVERIFY(writeAll(tilePath, QByteArray(128, 'X')));
+        QVERIFY(provider.cachedTileBytes(6, 32, 21).isEmpty());
+
+        // Valid PNG signature + >= 64 bytes should be served from disk cache
+        QByteArray fakePng("\x89PNG\r\n\x1a\n", 8);
+        fakePng.append(QByteArray(80, '\0'));
+        QVERIFY(writeAll(tilePath, fakePng));
+        QCOMPARE(provider.cachedTileBytes(6, 32, 21), fakePng);
+        QCOMPARE(provider.tileBytesOrRequest(6, 32, 21), fakePng);
+    }
+
+    // ---- SimBrief ---------------------------------------------------------------------------------
+    void simBriefPlanIsRead() {
+        QString err;
+        const auto p = parseSimBriefPlan(simBriefSample(), &err);
+        QVERIFY2(p, qPrintable(err));
+        const ProposedRoute& r = p->plan.route;
+        QCOMPARE(r.departureIdent, QString("LFMN"));
+        QCOMPARE(r.departureRunway, QString("04L"));
+        QCOMPARE(r.destinationRunway, QString("24"));
+        QCOMPARE(r.alternateIdent, QString("EGHH"));
+        QCOMPARE(r.cruisingAltFt, 36000);
+        QCOMPARE(r.routeDistanceNm, 583);
+        QCOMPARE(r.routeString, QString("LFMN OKRIX UM975 NATLI EGLF"));
+        QCOMPARE(r.sid, QString("NIZ5A"));
+        QCOMPARE(r.star, QString("GWC1F"));
+        QStringList idents;
+        for (const RouteWaypoint& w : r.waypoints) idents << w.ident;
+        QCOMPARE(idents, QStringList({"LFMN", "NIZ", "OKRIX", "NATLI", "GWC", "EGLF"})); // no top of climb
+        QCOMPARE(r.waypoints[3].airway, QString("UM975"));
+        QCOMPARE(p->departureTimeUtc, QString("2026-12-20T09:00"));
+        QCOMPARE(p->summary(), QString("SIMBRIEF TST42: ETE 1h 34m, TRIP 1102 LB, BLOCK 2205 LB, ZFW 6614 LB")); // kg in the plan
+    }
+
+    void simBriefOddAnswers() {
+        QString err;
+        QVERIFY(!parseSimBriefPlan("<html>", &err) && !err.isEmpty());
+        QVERIFY(!parseSimBriefPlan(R"({"fetch":{"status":"Error: Unknown UserID"}})", &err));
+        QCOMPARE(err, QString("SimBrief: Error: Unknown UserID"));
+        QVERIFY(!parseSimBriefPlan(QByteArray(simBriefSample()).replace("51.275833", "951.2"), &err));
+        // The other shapes of the same answer: numbers, no alternate, a list of alternates, a plain list of fixes.
+        QVERIFY(!parseSimBriefPlan(QByteArray(simBriefSample()).replace("\"alternate\":{\"icao_code\":\"EGHH\"", "\"alternate\":{\"icao_code\":{}"))->plan.alternateAirport);
+        const auto p = parseSimBriefPlan(QByteArray(simBriefSample()).replace("\"583\"", "0").replace("\"36000\",\"route\"", "36000,\"route\"")
+                                             .replace("\"navlog\":{\"fix\":[", "\"navlog\":[").replace("\"238\"}]}", "\"238\"}]"));
+        QVERIFY(p);
+        QCOMPARE(p->plan.route.cruisingAltFt, 36000);
+        QCOMPARE(p->plan.route.waypoints.size(), 6);
+        QVERIFY(p->plan.route.routeDistanceNm > 540 && p->plan.route.routeDistanceNm < 620); // along the fixes
+    }
+
+    void simBriefClientAsksForThePilot() {
+        QStringList asked;
+        LocalHttpServer server([&](const HttpRequest& r, const LocalHttpServer::Reply& reply) {
+            asked << r.query.toString(QUrl::FullyDecoded);
+            HttpResponse answer;
+            answer.status = asked.size() == 1 ? 200 : 400;
+            answer.body = asked.size() == 1 ? simBriefSample() : QByteArray("<OFP><fetch><status>Error: Unknown UserID</status></fetch></OFP>");
+            reply(answer);
+        });
+        QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+        SimBriefClient client(nullptr, QString("http://127.0.0.1:%1/fetch").arg(server.port()));
+        QStringList results;
+        const auto done = [&](const std::optional<SimBriefPlan>& p, const QString& error) { results << (p ? p->flightNumber : error); };
+        client.fetch(" 123456 ", done);
+        QTRY_COMPARE(results.size(), 1);
+        client.fetch("some pilot&x=1", done);
+        QTRY_COMPARE(results.size(), 2);
+        QCOMPARE(results, QStringList({"TST42", "SimBrief: Error: Unknown UserID"}));
+        QCOMPARE(asked.first(), QString("userid=123456&json=1"));
+        QVERIFY(asked.last().startsWith("username=some pilot") && asked.last().endsWith("&json=1"));
+    }
+
+    void passengerListsAreRead() {
+        QString err;
+        // As a German or French spreadsheet saves it, in the Windows character set
+        auto p = parsePassengerCsv(QByteArray("Notes;Last Name;First Name;Baggage (kg);Weight\r\n\"Window; left\";M\xfcller;Eva;12,4;61 kg\r\n;;;;\r\n;Roux;;;999\r\n"), &err);
+        QVERIFY2(p.size() == 2, qPrintable(err));
+        QCOMPARE(p[0].fullName, QString::fromUtf8("Eva M\xc3\xbcller"));
+        QCOMPARE(p[0].notes, QString("Window; left"));
+        QCOMPARE(p[0].baggageKg, 12);
+        QCOMPARE(p[0].weightKg, 61);
+        QCOMPARE(p[0].role, QString("Guest"));
+        QCOMPARE(p[1].fullName, QString("Roux"));
+        QCOMPARE(p[1].weightKg, kStandardPaxWeightKg); // 999 kg is no weight
+        p = parsePassengerCsv("\xef\xbb\xbf" "Ann Berg,vip,P123,0,70,\"Says \"\"hi\"\"\"\nBob Holm\n", &err); // without column names
+        QCOMPARE(p.size(), 2);
+        QCOMPARE(p[0].fullName, QString("Ann Berg"));
+        QCOMPARE(p[0].role, QString("VIP"));
+        QCOMPARE(p[0].documentRef, QString("P123"));
+        QVERIFY(!p[0].hasCarryOn);
+        QCOMPARE(p[0].notes, QString("Says \"hi\""));
+        QVERIFY(parsePassengerCsv("", &err).isEmpty() && !err.isEmpty());
+        err.clear();
+        QVERIFY(parsePassengerCsv("name,role\n", &err).isEmpty() && !err.isEmpty());
+    }
+
+    void knownPassengersHaveTheirNewestDetails() {
+        Mission older, newer;
+        older.departureDateTimeUtc = "2026-11-01T08:00";
+        newer.departureDateTimeUtc = "2026-12-01T08:00";
+        Passenger ann;
+        ann.id = "x";
+        ann.fullName = "Ann Berg";
+        ann.weightKg = 70;
+        older.passengers = {ann};
+        ann.fullName = "ann berg ";
+        ann.weightKg = 66;
+        newer.passengers = {ann, Passenger{}};
+        const auto known = knownPassengers({newer, older});
+        QCOMPARE(known.size(), 1);
+        QCOMPARE(known.first().weightKg, 66);
+        QVERIFY(known.first().id.isEmpty());
+    }
+
+    void trackFilesAreSavedAndPlayed() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("tracks/one.json");
+        QVERIFY(loadTrackFile(path).isEmpty());
+        TrackPoint a, b;
+        a.epochSec = 1000000;
+        a.latitude = 50.0;
+        a.longitude = 179.5; // across the date line
+        a.altitudeMslFt = 10000;
+        a.groundSpeedKts = 300;
+        b = a;
+        b.epochSec += 60;
+        b.longitude = -179.5;
+        b.altitudeMslFt = 12000;
+        b.groundSpeedKts = 320;
+        QString err;
+        QVERIFY2(saveTrackFile(path, {a, b}, &err), qPrintable(err));
+        const auto track = loadTrackFile(path);
+        QCOMPARE(track.size(), 2);
+        const XPlaneAircraftState s = stateOnTrack(track, 1000030);
+        QVERIFY(s.valid && std::abs(std::abs(s.longitude) - 180.0) < 0.01);
+        QCOMPARE(qRound(s.altitudeMslFt), 11000);
+        QCOMPARE(qRound(s.verticalSpeedFpm), 2000);
+        QCOMPARE(qRound(s.headingTrueDeg / 10.0), 9);
+        QCOMPARE(qRound(stateOnTrack(track, 0).altitudeMslFt), 10000);
+        QCOMPARE(qRound(stateOnTrack(track, 2000000).altitudeMslFt), 12000);
+        QVERIFY(!stateOnTrack({}, 5).valid);
+        QVERIFY(parseTrack("{\"format\":\"other\",\"version\":1,\"points\":[[1,2,3]]}").isEmpty());
+        QCOMPARE(parseTrack("{\"format\":\"apron-track\",\"version\":1,\"points\":[[9,1,2],[5,1,2],[7,999,2],3]}").size(), 2);
+    }
+};
+
+QTEST_GUILESS_MAIN(ServicesTest)
+#include "tst_services.moc"

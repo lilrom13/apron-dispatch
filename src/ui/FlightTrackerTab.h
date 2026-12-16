@@ -1,0 +1,110 @@
+#pragma once
+
+#include "domain/FlightTracking.h"
+#include "domain/Models.h"
+#include "services/XPlaneClient.h"
+#include "services/XPlaneWeatherReader.h"
+
+#include <QPair>
+#include <QWidget>
+#include <optional>
+
+class QAction;
+class QComboBox;
+class QLabel;
+class QMenu;
+class QPushButton;
+class QTableWidget;
+class QTimer;
+
+namespace apron {
+
+class DispatchController;
+class FlightWeatherMapWidget;
+class RefreshWhenShown;
+
+class FlightTrackerTab : public QWidget {
+    Q_OBJECT
+public:
+    explicit FlightTrackerTab(DispatchController* controller, QWidget* parent = nullptr);
+
+    QList<QAction*> menuActions() const; // for the Live Flight menu of the window
+    void onToggleConnect();
+    void setWebViewRunning(bool running);
+
+signals:
+    void postFlightWithActualsRequested(const QString& missionId, const apron::PostFlightRecord& prefilled);
+    void openSettingsRequested();
+    void webViewRequested();
+
+private:
+    QLayout* buildTopBar();
+    QLayout* buildMapBar();
+    QWidget* buildTelemetryPanel(QWidget* parent);
+    QWidget* buildAircraftWeatherPanel(QWidget* parent);
+    QWidget* buildRouteWeatherPanel(QWidget* parent);
+
+    void onDataChanged();
+    void fillMissionPicker();
+    void fillShowMenu(QMenu* menu);
+    void showLinkState(XPlaneLinkState link);
+    void showTracking();
+    void refreshRouteWeather();
+    void onStationTableSelectionChanged();
+    void updateTelemetryPanels();
+    void populateWeatherTable();
+    void onWeatherLayerPicked(); // fills the level list
+    void showWeatherLayer();
+
+    DispatchController* m_controller = nullptr;
+    FlightWeatherMapWidget* m_map = nullptr;
+    QTimer* m_wxRefreshTimer = nullptr;
+    RefreshWhenShown* m_refresh = nullptr;
+    bool m_missionsChanged = false;
+    std::optional<XPlaneLinkState> m_shownLink;
+    XPlaneRouteWeatherReport m_lastWxReport;
+    double m_lastWxRefreshLat = 999.0;
+    double m_lastWxRefreshLon = 999.0;
+    QPair<int, qint64> m_lastWxMode{-1, 0}; // weather source, quarter hour of the weather
+
+    // Top bar
+    QComboBox* m_missionPicker = nullptr;
+    QLabel* m_linkBadge = nullptr;
+    QPushButton* m_btnConnect = nullptr;
+    QAction* m_actReloadWx = nullptr;
+    QAction* m_actAutoStatus = nullptr;
+    QAction* m_actPostFlight = nullptr;
+    QAction* m_actSettings = nullptr;
+    QAction* m_actWebView = nullptr;
+
+    // Map toolbar
+    QPushButton* m_btnFollow = nullptr;
+    QComboBox* m_layerPicker = nullptr;
+    QComboBox* m_levelPicker = nullptr;
+    QAction* m_actRadar = nullptr;
+
+    // Telemetry & progress readouts
+    QLabel* m_phaseBanner = nullptr;
+    QLabel* m_valPos = nullptr;
+    QLabel* m_valAlt = nullptr;
+    QLabel* m_valSpeeds = nullptr;
+    QLabel* m_valCourse = nullptr;
+    QLabel* m_valFuel = nullptr;
+    QLabel* m_valActiveLeg = nullptr;
+    QLabel* m_valRemaining = nullptr;
+    QLabel* m_valMilestones = nullptr;
+
+    // X-Plane weather at aircraft readouts
+    QLabel* m_valOat = nullptr;
+    QLabel* m_valAloftWind = nullptr;
+    QLabel* m_valQnhVis = nullptr;
+    QLabel* m_valClouds = nullptr;
+    QLabel* m_valHazards = nullptr;
+
+    // Route & vicinity weather table
+    QLabel* m_wxSourceLabel = nullptr;
+    QTableWidget* m_wxTable = nullptr;
+    QLabel* m_selectedMetarLabel = nullptr;
+};
+
+} // namespace apron

@@ -1,0 +1,44 @@
+#pragma once
+
+#include "domain/Models.h"
+#include <QDialog>
+
+class QComboBox;
+class QImage;
+class QLabel;
+class QLineEdit;
+class QPushButton;
+class QTableWidget;
+
+namespace apron {
+
+// The airline the user flies for: its name, code and callsign, and its crew.
+class AirlineDialog : public QDialog {
+    Q_OBJECT
+public:
+    explicit AirlineDialog(const AppData& data, QWidget* parent = nullptr);
+
+    DispatchSettings settings() const; // with the airline fields changed
+    QString defaultCaptain() const;
+    QList<CrewMember> crew() const;
+
+    void setLogo(const QString& base64);
+    static QString logoFromPicture(const QImage& picture); // as kept in the settings
+
+private:
+    void chooseLogo();
+    void onAccept();
+    void addCrewRow(const CrewMember& member);
+    void fillCaptains(); // offers the crew's captains as default captain
+
+    DispatchSettings m_initial;
+    QLineEdit* m_name = nullptr;
+    QLineEdit* m_code = nullptr;
+    QLineEdit* m_callsign = nullptr;
+    QLabel* m_logoPicture = nullptr;
+    QPushButton* m_removeLogo = nullptr;
+    QComboBox* m_defaultCaptain = nullptr;
+    QTableWidget* m_crew = nullptr;
+};
+
+} // namespace apron

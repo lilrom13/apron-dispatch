@@ -1,0 +1,37 @@
+# Weight and balance
+
+## Aircraft data
+
+**Fleet Registry → Edit → Weight & Balance**:
+
+| Field | Meaning |
+|---|---|
+| BOW and BOW arm | Basic operating weight including crew, and its arm (inches aft of datum). |
+| Max ramp, MTOW, MLW, MZFW | Structural limits in lb. |
+| Fuel arm | Arm of the fuel load. |
+| Load stations | Seats, baggage and cargo compartments: name, kind (Pax, Baggage, Cargo), arm, maximum weight, seats. |
+| CG envelope | Forward and aft limits at several gross weights; limits between rows are interpolated. |
+
+**Use Weights from Aircraft File** fills in the weights when there is an [aircraft file](Aircraft-Files.md) for the type. Enter arms, stations and the envelope from your aircraft's documentation to enable the CG check.
+
+Checks when saving: BOW below MTOW, MLW not above MTOW, max ramp not below MTOW, MZFW above BOW.
+
+Aircraft without weights still work; the weight checks are then skipped and the briefing says so.
+
+## How the load is computed
+
+- **Passengers**: each passenger's body weight plus baggage (kg on screen, converted per passenger to lb).
+- **Baggage and cargo**: the mission payload.
+- **Fuel**: the required fuel from the fuel plan.
+- Passengers fill the Pax stations front to back; baggage and cargo go to their compartments. Compartment limits are checked.
+
+## The four checks
+
+| Condition | Weight | Limit |
+|---|---|---|
+| Zero fuel | BOW + passengers + baggage + cargo | MZFW |
+| Ramp | Zero fuel + total fuel | Max ramp |
+| Takeoff | Ramp − taxi fuel | MTOW |
+| Landing | Takeoff − trip fuel | **MLW** |
+
+For each condition the briefing shows the weight, the limit, the margin and (with an envelope) the CG and its limits. Over a limit, or CG outside the envelope, is a **danger** alert. A mission that is fine at takeoff can still be too heavy to land after a short flight: that is the landing check.

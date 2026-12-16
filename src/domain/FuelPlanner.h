@@ -1,0 +1,52 @@
+#pragma once
+
+#include "Models.h"
+#include "PerformanceTables.h"
+
+#include <QString>
+#include <optional>
+
+namespace apron {
+
+struct FuelPlan {
+    bool available = false;
+    bool isCategoryEstimate = false; // true without performance tables or an LNM profile
+    QString sourceLabel;             // "Perf. Tables", "LNM Profile", "Category Est."
+    int taxiFuelLbs = 0;
+    int tripFuelLbs = 0;
+    int contingencyFuelLbs = 0;
+    double contingencyPercent = 0.0;
+    int alternateFuelLbs = 0;
+    int reserveFuelLbs = 0;
+    int extraFuelLbs = 0;
+    int totalRequiredLbs = 0;
+    int totalRequiredKg = 0;
+    int totalRequiredGal = 0;        // Jet-A1 ~6.7 lb/gal
+    int usableFuelLbs = 0;
+    int usableFuelKg = 0;
+    int marginLbs = 0;
+    int estimatedBowLbs = 0;         // from the aircraft's weight & balance data (0 if unknown)
+    int estimatedTowLbs = 0;         // BOW + PAX/Bag/Cargo + Required Fuel (minus taxi)
+    int mtowLbs = 0;                 // 0 if unknown
+};
+
+struct AlternateLeg {
+    int minutes = 0;
+    int fuelLbs = 0;
+};
+
+// Diversion ARR -> ALT including a 9 min missed-approach allowance.
+AlternateLeg planAlternateLeg(const Aircraft& ac, const PerformanceTables* tables, int alternateDistanceNm,
+                              double fallbackBurnLph);
+
+// Fuel plan from the best source available: the flight profile from performance tables, the aircraft's
+// Little Navmap fuel profile, or a category-based burn estimate.
+FuelPlan planFuel(
+    const Aircraft& ac,
+    const PerformanceTables* tables,
+    int estimatedMinutes,
+    int alternateDistanceNm,
+    const std::optional<FlightProfile>& profile
+);
+
+} // namespace apron

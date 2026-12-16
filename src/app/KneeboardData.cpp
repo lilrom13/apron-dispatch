@@ -1,0 +1,146 @@
+#include "KneeboardData.h"
+#include "domain/MissionStatus.h"
+
+#include <QJsonArray>
+
+namespace apron {
+namespace {
+
+QString pounds(int lbs) { return QString("%1 lb").arg(lbs); }
+QString feet(int ft) { return QString("%1 ft").arg(ft); }
+
+class Card {
+public:
+    explicit Card(const QString& title) { m_json["title"] = title; }
+    void row(const QString& name, const QString& value) { m_rows.append(QJsonArray{name, value}); }
+    void note(const QString& text) { m_json["note"] = text; }
+    QJsonObject json() const {
+        QJsonObject o = m_json;
+        o["rows"] = m_rows;
+        return o;
+    }
+
+private:
+    QJsonObject m_json;
+    QJsonArray m_rows;
+};
+
+QString runwayText(const RunwayPlan& runway, bool landing) {
+    if (!runway.end) return "not known";
+    return runway.end->ident + ", " + feet(landing ? runway.end->landingDistanceFt : runway.end->lengthFt);
+}
+
+QString surfaceText(const RunwayState& state, const RunwaySurfaceChoice& surface) {
+    return runwayStateLabel(state, surface).toLower().replace("metar", "METAR").replace(" | ", ", ");
+}
+
+QString airTemperature(const TakeoffConditions& c) {
+    return QString("%1 °C, pressure altitude %2 (%3)").arg(c.oatC).arg(feet(c.pressureAltFt), c.sourceLabel());
+}
+
+QString notCountedText(const QStringList& what) {
+    return what.isEmpty() ? QString() : "Not counted, the aircraft file has no figures: " + what.join(", ") + ".";
+}
+
+Card flightCard(const Mission& m, const MissionInputs& in, const MissionMetrics& met) {
+    Card c("Flight");
+    if (in.ac) c.row("Aircraft", in.ac->tailNumber + ", " + in.ac->model);
+    c.row("Departure", formatUtcDateTime(m.departureDateTimeUtc));
+    c.row("Time", formatDuration(met.estimatedMinutes) + (met.etaUtc.isValid() ? ", arrival " + formatUtcTimeOnly(met.etaUtc) : QString()));
+    c.row("Distance", QString("%1 NM").arg(met.distanceNm));
+    if (met.flightProfile) {
+        const FlightProfile& p = *met.flightProfile;
+        c.row("Cruise", QString("FL%1, %2 kt, %3 lb/h").arg(p.cruiseAltitudeFt / 100, 3, 10, QChar('0')).arg(p.cruiseKtas).arg(p.cruiseFuelFlowLph));
+    }
+    if (in.alt) c.row("Alternate", QString("%1, %2 NM, %3").arg(in.alt->icao).arg(met.alternateDistanceNm).arg(formatDuration(met.alternateMinutes)));
+    return c;
+}
+
+Card fuelCard(const MissionMetrics& met) {
+    Card c("Fuel");
+    const FuelPlan& f = met.fuel;
+    c.row("To load", pounds(f.totalRequiredLbs));
+    c.row("Taxi", pounds(f.taxiFuelLbs));
+    c.row("Trip", pounds(f.tripFuelLbs));
+    c.row("Contingency", pounds(f.contingencyFuelLbs));
+    if (f.alternateFuelLbs > 0) c.row("Alternate", pounds(f.alternateFuelLbs));
+    c.row("Reserve", pounds(f.reserveFuelLbs));
+    if (f.extraFuelLbs > 0) c.row("Extra", pounds(f.extraFuelLbs));
+    if (f.usableFuelLbs > 0) c.row("Tanks", pounds(f.usableFuelLbs));
+    if (f.isCategoryEstimate) c.note("An estimate for the aircraft category.");
+    return c;
+}
+
+Card weightCard(const WeightBalanceResult& wb) {
+    Card c("Weights");
+    for (const auto& [name, w] : {std::pair("Zero fuel", &wb.zeroFuel), {"Takeoff", &wb.takeoff}, {"Landing", &wb.landing}}) {
+        c.row(name, pounds(w->weightLbs) + (w->limitLbs > 0 ? QString(" of %1").arg(w->limitLbs) : QString()));
+    }
+    if (wb.cgComputed && wb.takeoff.cgArmIn) c.row("Takeoff CG", QString("%1 in").arg(*wb.takeoff.cgArmIn, 0, 'f', 1));
+    return c;
+}
+
+Card takeoffCard(const Airport& dep, const MissionMetrics& met) {
+    const TakeoffResult& to = *met.takeoff;
+    Card c("Takeoff " + dep.icao);
+    c.row("Runway", runwayText(met.depRunway, false));
+    c.row("Air", airTemperature(met.takeoffConditions));
+    if (to.exceedsLimit) {
+        c.row("No figures", to.limitReason);
+    } else {
+        c.row("Flaps", to.flaps);
+        c.row("V1 / VR / V2", QString("%1 / %2 / %3 kt").arg(to.v1Kias).arg(to.vrKias).arg(to.v2Kias));
+        if (to.enrouteClimbKias > 0) c.row("Enroute climb", QString("%1 kt").arg(to.enrouteClimbKias));
+        c.row("Field length", feet(to.fieldLengthFt));
+        if (to.returnVrefKias > 0) c.row("Return VREF", QString("%1 kt").arg(to.returnVrefKias));
+    }
+    if (const QString state = surfaceText(to.runway, met.depSurface); !state.isEmpty()) c.row("Surface", state);
+    if (!met.takeoffLimits.isEmpty()) {
+        c.row("Highest weight", pounds(met.takeoffLimits.first().lbs) + " (" + met.takeoffLimits.first().reason.toLower() + ")");
+    }
+    if (met.climbOutPercent) c.row("One engine climb", QString("%1 %").arg(*met.climbOutPercent, 0, 'f', 1));
+    c.note(notCountedText(to.notCounted));
+    return c;
+}
+
+Card landingCard(const Airport& arr, const MissionMetrics& met) {
+    const LandingResult& l = *met.landing;
+    Card c("Landing " + arr.icao);
+    c.row("Runway", runwayText(met.arrRunway, true));
+    c.row("Air", airTemperature(met.landingConditions));
+    if (!l.hasFigures()) {
+        c.row("No figures", l.limitReason);
+    } else {
+        c.row("Flaps", l.flaps);
+        c.row("VAPP / VREF", QString("%1 / %2 kt").arg(l.vappKias).arg(l.vrefKias));
+        c.row("Landing distance", feet(l.distanceFt));
+        c.row("Plan with", feet(l.planningDistanceFt));
+    }
+    if (const QString state = surfaceText(l.runway, met.arrSurface); !state.isEmpty()) c.row("Surface", state);
+    if (l.weightLimitLbs) c.row("Highest weight", pounds(*l.weightLimitLbs));
+    if (met.missedApproachPercent) c.row("One engine go-around", QString("%1 %").arg(*met.missedApproachPercent, 0, 'f', 1));
+    c.note(notCountedText(l.notCounted));
+    return c;
+}
+
+} // namespace
+
+QJsonObject kneeboardJson(const Mission& mission, const MissionInputs& in, const MissionMetrics& met, bool withSheet) {
+    QJsonArray cards;
+    cards.append(flightCard(mission, in, met).json());
+    if (in.dep && met.takeoff && met.takeoff->valid) cards.append(takeoffCard(*in.dep, met).json());
+    if (in.arr && met.landing && met.landing->valid) cards.append(landingCard(*in.arr, met).json());
+    if (met.fuel.available) cards.append(fuelCard(met).json());
+    if (met.wb.available) cards.append(weightCard(met.wb).json());
+
+    QJsonArray alerts;
+    for (const MissionAlert& a : met.alerts) {
+        const char* level = a.level == AlertLevel::Danger ? "danger" : a.level == AlertLevel::Warning ? "warning" : "info";
+        alerts.append(QJsonArray{level, a.title, a.detail});
+    }
+    QJsonObject root{{"cards", cards}, {"alerts", alerts}};
+    if (withSheet) root["sheet"] = buildPlainTextBriefing(mission, in, met);
+    return root;
+}
+
+} // namespace apron

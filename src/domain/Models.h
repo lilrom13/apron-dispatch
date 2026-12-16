@@ -1,0 +1,417 @@
+#pragma once
+
+#include "MissionStatus.h"
+
+#include <QDateTime>
+#include <QList>
+#include <QString>
+#include <QStringList>
+#include <algorithm>
+#include <optional>
+
+namespace apron {
+
+// Kept for callers that still work with status strings (filters, legacy data).
+inline bool isSignedMissionStatus(const QString& status) {
+    const auto s = missionStatusFromString(status);
+    return s.has_value() && isSignedStatus(*s);
+}
+
+inline QStringList flightTypeList() {
+    return {"Charter", "Owner Flight", "Cargo / Payload", "Ferry / Positioning", "Medical / Evac"};
+}
+
+inline QStringList aircraftCategoryList() {
+    return {"Very Light Jet", "Light Jet", "Midsize Jet", "Super-Midsize Jet", "Heavy Jet", "Ultra-Long-Range", "Turboprop"};
+}
+
+inline QStringList passengerRoleList() {
+    return {"VIP", "Guest", "Security", "Medical", "Crew"};
+}
+
+inline QStringList airportTypeList() {
+    return {"large_airport", "medium_airport", "small_airport", "heliport", "seaplane_base", "balloonport", "closed"};
+}
+
+// "medium_airport" (as OurAirports writes it) -> "Medium airport"
+inline QString airportTypeLabel(const QString& type) {
+    QString label = type;
+    label.replace('_', ' ');
+    if (!label.isEmpty()) label[0] = label[0].toUpper();
+    return label;
+}
+
+inline QStringList continentCodeList() {
+    return {"EU", "NA", "AS", "AF", "SA", "OC", "AN"};
+}
+
+inline QStringList loadStationKindList() {
+    return {"Pax", "Baggage", "Cargo"};
+}
+
+constexpr int kStandardPaxWeightKg = 84;
+
+struct CountryInfo {
+    QString id;
+    QString code;      // ISO 3166-1 alpha-2 (CountryResource.attributes.code)
+    QString name;      // CountryResource.attributes.name
+    QString continent; // Continent enum: AF, AN, AS, EU, NA, OC, SA
+};
+
+// One physical runway with both ends (OurAirports runways.csv layout).
+struct Runway {
+    QString leIdent;               // low end, e.g. "09"
+    QString heIdent;               // high end, e.g. "27"
+    int lengthFt = 0;
+    int widthFt = 0;
+    QString surface;
+    bool lighted = false;
+    bool closed = false;
+    double leHeadingTrue = -1.0;   // < 0 = unknown (estimated from ident)
+    double heHeadingTrue = -1.0;
+    int leDisplacedThresholdFt = 0;
+    int heDisplacedThresholdFt = 0;
+    std::optional<int> leElevationFt;
+    std::optional<int> heElevationFt;
+};
+
+struct Airport {
+    QString id;
+    QString icao;
+    QString iata;
+    QString name;
+    QString city;
+    QString country;
+    QString countryCode;
+    QString continent;
+    QString regionName;
+    QString airportType;
+    double latitude = 0.0;
+    double longitude = 0.0;
+    std::optional<int> elevationFt;
+    std::optional<int> longestRunwayFt; // Manual value; derived from runways when they are known
+    QString fboName;
+    QString notes;
+    QString createdAt;
+    QString updatedAt;
+    QList<Runway> runways;
+};
+
+struct AircraftPerfProfile {
+    bool hasFuelProfile = false;
+    bool jetFuel = true;
+    QString runwayType = "HARD";
+    double usableFuelLbs = 0.0;
+    double taxiFuelLbs = 0.0;
+    double reserveFuelLbs = 0.0;
+    double extraFuelLbs = 0.0;
+    double contingencyPercent = 5.0;
+    double climbSpeedKts = 0.0;
+    double climbVertSpeedFpm = 0.0;
+    double climbFuelFlowLph = 0.0;
+    double cruiseFuelFlowLph = 0.0;
+    double descentSpeedKts = 0.0;
+    double descentVertSpeedFpm = 0.0;
+    double descentFuelFlowLph = 0.0;
+    double alternateSpeedKts = 0.0;
+    double alternateFuelFlowLph = 0.0;
+};
+
+// A loading position (seat row, baggage compartment, cargo hold) with its arm.
+struct LoadStation {
+    QString name;
+    QString kind = "Pax";  // "Pax", "Baggage" or "Cargo"
+    double armIn = 0.0;    // inches aft of datum
+    int maxLbs = 0;        // 0 = no structural limit entered
+    int seats = 0;         // Pax stations only
+};
+
+// CG envelope sample: forward/aft limits at a given gross weight.
+struct CgLimitPoint {
+    int weightLbs = 0;
+    double fwdArmIn = 0.0;
+    double aftArmIn = 0.0;
+};
+
+struct WeightBalanceSpec {
+    int bowLbs = 0;          // Basic Operating Weight (incl. crew)
+    double bowArmIn = 0.0;
+    int maxRampLbs = 0;
+    int mtowLbs = 0;
+    int mlwLbs = 0;
+    int mzfwLbs = 0;
+    double fuelArmIn = 0.0;
+    QList<LoadStation> stations;
+    QList<CgLimitPoint> envelope;
+
+    bool hasWeights() const { return bowLbs > 0 && mtowLbs > 0; }
+    bool hasCg() const { return !envelope.isEmpty() && bowArmIn > 0.0; }
+};
+
+struct OperatingLimits {
+    int maxCrosswindKts = 0; // 0 = not set
+    int maxTailwindKts = 0;  // 0 = not set
+};
+
+struct MaintenanceItem {
+    QString id;
+    QString name;
+    double intervalHours = 0.0; // 0 = not hour-limited
+    int intervalCycles = 0;     // 0 = not cycle-limited
+    int intervalDays = 0;       // 0 = not calendar-limited
+    double lastDoneHours = 0.0; // airframe hours when last done
+    int lastDoneCycles = 0;
+    QString lastDoneDate;       // yyyy-MM-dd
+    QString notes;
+};
+
+struct Aircraft {
+    QString id;
+    QString tailNumber;
+    QString icaoType;
+    QString model;
+    QString category = "Super-Midsize Jet";
+    int maxPassengers = 8;
+    int maxPayloadKg = 1000;
+    int cruiseSpeedKts = 450;
+    int maxRangeNm = 3000;
+    int minRunwayFt = 4500;
+    QString homeBaseIcao;
+    QString notes;
+    AircraftPerfProfile perf;
+    QString createdAt;
+    QString updatedAt;
+    WeightBalanceSpec wb;
+    OperatingLimits limits;
+    double baseAirframeHours = 0.0; // hours/cycles before tracking in this app
+    int baseCycles = 0;
+    QList<MaintenanceItem> maintenance;
+};
+
+struct Passenger {
+    QString id;
+    QString fullName;
+    QString role = "VIP";
+    QString documentRef;
+    bool hasCarryOn = true;
+    int baggageKg = 8;
+    QString notes;
+    int weightKg = kStandardPaxWeightKg;
+};
+
+struct PayloadInfo {
+    bool hasPayload = false;
+    QString description;
+    int weightKg = 0;
+    int baggageWeightKg = 0;
+    QString specialHandling;
+};
+
+struct RouteWaypoint {
+    QString ident;
+    QString name;
+    QString type;   // AIRPORT, WAYPOINT, VOR, NDB, USER
+    QString airway; // Airway leading into this waypoint (empty = DCT)
+    double latitude = 0.0;
+    double longitude = 0.0;
+    int altitudeFt = 0;
+};
+
+struct ProposedRoute {
+    bool hasRoute = false;
+    QString sourceFilePath;
+    QString flightRules = "IFR";
+    int cruisingAltFt = 0;
+    QString departureIdent;
+    QString departureRunway;
+    QString destinationIdent;
+    QString destinationRunway;
+    QString alternateIdent;
+    QString sid;
+    QString star;
+    QString approach;
+    QString routeString;
+    int routeDistanceNm = 0;
+    QList<RouteWaypoint> waypoints;
+};
+
+// Observed / forecast weather for one aerodrome (METAR & TAF, from X-Plane or aviationweather.gov).
+struct StationWeather {
+    QString icao;
+    QString metarRaw;
+    QString tafRaw;
+    QString observedUtc;      // yyyy-MM-ddTHH:mmZ
+    QString flightCategory;   // VFR, MVFR, IFR, LIFR
+    std::optional<double> tempC;
+    std::optional<double> dewpointC;
+    std::optional<double> qnhHpa;
+    std::optional<int> windDirDegTrue; // empty when variable or calm
+    bool windVariable = false;
+    int windSpeedKts = 0;
+    std::optional<int> windGustKts;
+    QString visibility;
+    std::optional<int> ceilingFt;
+};
+
+// Average over the route at one altitude.
+struct RouteWind {
+    int altitudeFt = 0;
+    int headwindKts = 0; // negative = tailwind
+    std::optional<int> tempC;
+};
+
+// A stretch of the route with thunderstorms, or with turbulence at one altitude.
+struct RouteHazard {
+    static constexpr auto kStorm = "storm";
+    static constexpr auto kTurbulence = "turbulence";
+    QString kind;
+    int fromNm = 0;
+    int toNm = 0;
+    int baseFt = 0;
+    int topFt = 0;
+    double value = 0.0;  // storms: percent of the area; turbulence: EDR
+    bool severe = false;
+};
+
+// The altitude along a route: a straight climb, the cruise, a straight descent.
+struct FlightPath {
+    int cruiseFt = 0;
+    double totalNm = 0.0;
+    double climbNm = 0.0;
+    double descentNm = 0.0;
+    double altitudeAt(double nm) const {
+        const double up = climbNm > 0.0 ? nm / climbNm : 1.0;
+        const double down = descentNm > 0.0 ? (totalNm - nm) / descentNm : 1.0;
+        return cruiseFt * std::clamp(std::min(up, down), 0.0, 1.0);
+    }
+};
+
+// X-Plane's forecast along the route of a mission, as short as the planning needs it.
+struct RouteForecast {
+    QString validUtc;    // the moment it is for
+    QString routeKey;    // the route it was made for, see routeKeyOf()
+    QList<RouteWind> winds; // by altitude, ascending
+    QList<RouteHazard> hazards;
+
+    bool isValid() const { return !winds.isEmpty(); }
+};
+
+struct WeatherBriefing {
+    QString fetchedAtUtc;
+    QString source;           // what X-Plane's weather was for; empty when it came from aviationweather.gov
+    QList<StationWeather> stations;
+    RouteForecast route;      // empty without X-Plane's forecast files
+
+    const StationWeather* find(const QString& icao) const {
+        for (const auto& s : stations) {
+            if (s.icao.compare(icao, Qt::CaseInsensitive) == 0) return &s;
+        }
+        return nullptr;
+    }
+};
+
+// Actuals recorded after the flight.
+struct PostFlightRecord {
+    bool recorded = false;
+    QString offBlockUtc;  // yyyy-MM-ddTHH:mm
+    QString takeoffUtc;
+    QString landingUtc;
+    QString onBlockUtc;
+    int fuelOutLbs = 0;   // fuel on board at off-block
+    int fuelInLbs = 0;    // fuel remaining at on-block
+    int landings = 1;
+    QString actualPic;
+    QString actualSic;
+    QString remarks;
+};
+
+struct Mission {
+    QString id;
+    QString missionCode;
+    QString title;
+    MissionStatus status = MissionStatus::Draft;
+    QString flightType = "Charter";
+    QString departureAirportId;
+    QString arrivalAirportId;
+    QString alternateAirportId; // Optional IFR diversion alternate
+    QString aircraftId;
+    QString departureDateTimeUtc; // Format: yyyy-MM-ddTHH:mm
+    std::optional<int> estimatedFlightMinutes;
+    QList<Passenger> passengers;
+    QString passengerNotes;
+    PayloadInfo payload;
+    QString captainName;
+    QString firstOfficerName;
+    QString departureFbo;
+    QString arrivalFbo;
+    QString cateringNotes;
+    QString groundTransportNotes;
+    QString operationalNotes;
+    ProposedRoute proposedRoute;
+    // Dispatch sign-off (populated automatically once mission is Briefed)
+    QString briefedAtUtc;
+    QString dispatcherName;
+    QString dispatcherLicense;
+    QString picSignature;
+    QString dispatchReleaseCode;
+    QString createdAt;
+    QString updatedAt;
+    // Schema v2
+    QString departureRunway;   // planned runway end ident ("27"); empty = automatic
+    QString arrivalRunway;
+    QString departureSurface;  // "dry", "wet" or a condition of the aircraft file; empty = from the METAR
+    QString arrivalSurface;
+    QString signedFingerprint; // dispatchFingerprint() at sign-off
+    QString signedAircraftFile; // identity() of the aircraft file at sign-off, "none" without one; empty = not known
+    WeatherBriefing weather;
+    PostFlightRecord postFlight;
+};
+
+// Someone flying or working for the airline. Missions keep the name only, so they stay as flown.
+struct CrewMember {
+    QString name;
+    QString position = "Captain"; // one of crewPositions()
+    QString licence;
+    QString licenceExpiry; // yyyy-MM-dd, optional, as the next one
+    QString medicalExpiry;
+    QString baseIcao;
+    QString simbriefId;
+    QString notes;
+};
+
+inline QStringList crewPositions() { return {"Captain", "First Officer", "Cabin Crew"}; }
+
+struct DispatchSettings {
+    // The airline, on every screen and printed briefing
+    QString airlineLogo; // PNG picture as Base64, empty = none
+    QString airlineName = "Sample Virtual Airline";
+    QString airlineCode = "VA"; // starts the mission codes
+    QString airlineCallsign;
+    // Dispatch office
+    QString dispatcherName;
+    QString dispatcherLicense;
+    QString stationId = "LFPB-OPS-01";
+    double landingFactor = 1.67; // runway needed at the planning stage = landing distance x this
+    QString xplaneHost = "127.0.0.1";
+    int xplaneUdpPort = 49000;
+    QString xplaneFolder; // Optional X-Plane 12 root folder (auto-detected when empty)
+    // Web view for a tablet
+    int webServerPort = 8770;
+    QString webServerCode; // created on the first start
+    bool webServerAutoStart = false;
+    bool webServerBriefing = false; // the whole briefing, with the names of crew and passengers
+};
+
+struct AppData {
+    static constexpr int kCurrentSchemaVersion = 2;
+
+    int schemaVersion = kCurrentSchemaVersion;
+    QString defaultCaptain; // Default PIC (e.g. SimBrief Pilot ID)
+    DispatchSettings settings;
+    QList<Airport> airports;
+    QList<Aircraft> aircraft;
+    QList<Mission> missions;
+    QList<CrewMember> crew;
+};
+
+} // namespace apron

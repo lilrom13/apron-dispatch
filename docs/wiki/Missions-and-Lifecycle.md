@@ -1,0 +1,96 @@
+# Missions and lifecycle
+
+![Missions](../images/02-missions.png)
+
+## Creating a mission
+
+**New Mission** (or `Ctrl+N`) opens the mission dialog:
+
+![Mission dialog](../images/dialog-mission.png)
+
+- **Code**: generated as `VA-YYMM-NNN`, starting with the code of [your airline](Airline-and-Crew.md), and unique; you can change it, but two missions can never share a code.
+- **Type**: Charter, Cargo / Payload, Owner Flight and others.
+- **Route**: departure, arrival and optional alternate from your airport directory, ETD in UTC.
+- **Runways**: *Auto* or a specific runway end for departure and arrival. The list comes from the runway database (see [Runways](Runways.md)). A runway from a flight plan that the database does not know is kept and marked *(not in runway data)*.
+- **Aircraft and crew**: aircraft, PIC and SIC (picked from your crew list or typed), FBOs, catering, ground transport, notes.
+- **Passengers**: name, role, baggage and body weight (kg). Rows without a name are ignored in totals. Names from earlier missions are offered while you type, and fill in the rest of the row. **Import CSV...** adds a list saved from a spreadsheet, with a first line of column names (`name` or `first name` and `last name`, `role`, `document`, `baggage`, `weight`, `notes`, in any order).
+- **Payload**: cargo weight and description.
+
+The dialog shows a live summary: distance, flight time, fuel and the weight and balance result. Problems appear as alerts on the briefing (see [Alerts reference](Alerts-Reference.md)).
+
+New missions start as **Draft** or **Scheduled**; they can never be created already signed.
+
+## Starting from a Little Navmap plan
+
+**Open Flight Plan** (`Ctrl+O`) reads a `.lnmpln` file: departure, destination, alternate, cruise altitude, route string, SID/STAR and the planned runways.
+
+- Airports from the plan that are not in your directory are proposed as **[NEW]** airports. They are saved only if you save the mission and only if the mission still uses them.
+- The plan's runways become the mission's planned runways.
+- The great-circle distance is replaced by the route distance of the plan.
+
+You can also load a plan into an existing mission from the briefing tab (under **More**).
+
+## Starting from a SimBrief plan
+
+**Mission → Import from SimBrief...** asks for a SimBrief Pilot ID or user name, and starts a mission from the latest flight plan of that pilot: airports, alternate, runways, route, cruise level and departure time. The pilot ID of the default captain is filled in when it is in the [crew list](Airline-and-Crew.md).
+
+- The aircraft with the same registration is chosen, else the first one of the same type.
+- Flight time, trip and block fuel, zero-fuel and takeoff weight of the SimBrief plan are written in the mission's notes. The briefing has both, so you can compare. The program still makes its own fuel plan.
+- Passengers and cargo are not taken over.
+- Only the ID goes to `www.simbrief.com`, and only when you ask for the import.
+
+## Statuses
+
+| Status | Meaning | Next |
+|---|---|---|
+| Draft | Being planned | Scheduled, Briefed, Cancelled |
+| Scheduled | Planned, not yet checked | Briefed, Draft, Cancelled |
+| Briefed | Checked and signed by the dispatcher | Released, Scheduled, Cancelled |
+| Released | Dispatch release issued (release code) | In Flight, Briefed, Cancelled |
+| In Flight | Airborne | Completed (through post-flight), Released |
+| Completed | Actuals recorded | (final) |
+| Cancelled | Cancelled | Draft |
+
+Change the status from the **Status** button on the Mission Briefing tab. Only the moves in the table are offered.
+
+Rules enforced by the app:
+
+- **Briefed** and **Released** need a dispatcher name in **File → Settings...**.
+- Moving to Briefed or Released with **danger** alerts asks for confirmation.
+- Releasing also asks when the weather is missing or older than 90 minutes, or when an airport has no runway data.
+- **Completed** is only reachable by recording the post-flight data (see [Post-flight and logbook](Post-Flight-and-Logbook.md)).
+- Releasing generates a release code and stamps the sign-off with the dispatcher, PIC and time.
+
+## Editing a signed mission
+
+The app keeps a fingerprint of everything that affects the plan: code, type, airports, aircraft, ETD, crew, passengers, payload, planned runways and the flight plan (route, cruise level, distance). If you edit a **Briefed** or **Released** mission and the fingerprint changes, the mission goes back to **Scheduled** and the sign-off is cleared, so a printed release can never disagree with the data. Editing notes, FBO, catering or ground transport, or fetching weather, does not withdraw it. If the edit was a mistake, **Edit → Undo** brings back the mission with its sign-off.
+
+## The briefing sheet
+
+![Mission briefing](../images/03-mission-briefing.png)
+
+Sections:
+
+1. Flight routing and schedule.
+2. Runways and weather.
+3. Aircraft, crew and handling.
+4. Passengers and payload.
+5. Weight and balance.
+6. Fuel plan.
+7. Takeoff data and flight profile, for aircraft with an [aircraft file](Aircraft-Files.md).
+8. Alerts.
+9. Post-flight actuals (when recorded).
+10. Sign-off.
+
+**Print...** and **Export PDF...** do what they say; every page has the mission code and its number. **More** has the rest: copy as text, text size, and a raw teletype (ACARS style) printout.
+
+![First page of the printed release](../images/briefing-print.png)
+
+## More than one flight
+
+- **Week View** on the Operations Board shows a week of the fleet, a row for each aircraft, with times in UTC. A red frame marks a mission with a danger alert. Click a mission for its summary, double-click it for its briefing.
+
+![Week view](../images/operations-week.png)
+
+- **Add Next Leg...** (under **More**, or with a right-click) starts a mission from where this one ends, with the same aircraft and crew, 45 minutes after the arrival.
+- Missions are checked against each other: an aircraft or a pilot in two places at once, and an aircraft that is not where the mission starts. See the [alerts](Alerts-Reference.md).

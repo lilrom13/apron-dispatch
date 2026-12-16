@@ -1,0 +1,45 @@
+#pragma once
+
+#include "domain/Models.h"
+#include <QDialog>
+
+class QCheckBox;
+class QDateTimeEdit;
+class QLabel;
+class QLineEdit;
+class QPlainTextEdit;
+class QSpinBox;
+
+namespace apron {
+
+// Records actual block/flight times, fuel and crew after a flight; completes the mission.
+class PostFlightDialog : public QDialog {
+    Q_OBJECT
+public:
+    PostFlightDialog(const Mission& mission, int plannedRampFuelLbs, int plannedTripFuelLbs,
+                     QWidget* parent = nullptr);
+
+    PostFlightRecord record() const;
+
+private:
+    void updateSummary();
+    void onAccept();
+
+    Mission m_mission;
+    int m_plannedTripFuelLbs = 0;
+
+    QDateTimeEdit* m_offBlock = nullptr;
+    QDateTimeEdit* m_takeoff = nullptr;
+    QDateTimeEdit* m_landing = nullptr;
+    QDateTimeEdit* m_onBlock = nullptr;
+    QCheckBox* m_hasAirborne = nullptr;
+    QSpinBox* m_fuelOut = nullptr;
+    QSpinBox* m_fuelIn = nullptr;
+    QSpinBox* m_landings = nullptr;
+    QLineEdit* m_pic = nullptr;
+    QLineEdit* m_sic = nullptr;
+    QPlainTextEdit* m_remarks = nullptr;
+    QLabel* m_summary = nullptr;
+};
+
+} // namespace apron

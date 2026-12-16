@@ -1,0 +1,53 @@
+# Runways
+
+![Airports](../images/05-airports-directory.png)
+
+## The runway database
+
+The online airport lookup returns no runways, so Apron Dispatch uses the public-domain [OurAirports](https://ourairports.com/data/) runway list.
+
+**This is automatic.** When an airport has no runways, Apron Dispatch downloads the list (about 4 MB) in the background and fills them in. It checks at startup, when you add, save or import an airport, when a Little Navmap plan brings a new one, and after restoring a backup. The status bar shows the progress. Airports that already have runways are never changed automatically, so your edits are safe. Without internet it tries again later. An airport the list does not know (a private strip) stays empty; the list is downloaded again for it at most every 30 days.
+
+To refresh every airport, use the **Airports** menu (or **Runways** on the Airports Directory tab). This replaces runways you edited by hand:
+
+- **Download Runways for Every Airport...**: downloads `runways.csv` (about 4 MB) and keeps a copy next to your data file (`ourairports-runways.csv`) for later.
+- **Load Runways from File...**: uses a file you downloaded yourself.
+
+Closed runways are kept but never used.
+
+The **Runway** column of the directory shows the longest runway and the number of runways (`9843 (2)`). A value with an asterisk (`6500 *`) is a manually typed length because the airport has no runway data.
+
+## Editing runways
+
+**Edit...** on an airport shows its runways: both ends, length, width, surface, headings and closed flag. Add a runway by hand for a private strip that OurAirports does not have.
+
+![Airport dialog](../images/dialog-airport.png)
+
+## How the planned runway is chosen
+
+For departure and arrival, in this order:
+
+1. The runway you chose in the mission (**Planned**).
+2. The runway in the Little Navmap flight plan (**Flight plan**).
+3. With known wind, the runway end with the most headwind (**Best wind**). Ties go to the longer runway.
+4. Otherwise the longest runway (**Longest**).
+
+Automatic choices prefer runways at least as long as the aircraft's minimum runway length. For the arrival the *landing distance available* is used (length minus displaced threshold).
+
+The briefing shows where each runway came from, for example `RWY 25 (BEST WIND)`.
+
+## Wind components
+
+For the chosen runway the briefing shows headwind or tailwind and crosswind with its side: `HW 12 / XW 7R`. Without weather the components show `N/A`.
+
+## Limits and alerts
+
+Each aircraft has a maximum crosswind and tailwind (**Fleet Registry → Edit → Limits & Maintenance**). When not set, 25 kt crosswind and 10 kt tailwind are used.
+
+| Alert | When |
+|---|---|
+| SHORT DEP/ARR RUNWAY | The planned runway is shorter than the aircraft's minimum. |
+| UNKNOWN DEP/ARR RUNWAY | The planned runway does not exist or is closed; another one is used. |
+| NO RUNWAY DATA | The airport has no runway list; only the manual length is checked. |
+| CROSSWIND / TAILWIND LIMIT | The wind (gusts included) on the planned runway exceeds the aircraft limit. |
+| SHORT ALT RUNWAY | The alternate's longest runway is shorter than the aircraft's minimum. |

@@ -1,0 +1,478 @@
+#include "AviationCalc.h"
+#include "RouteWeather.h"
+
+#include <algorithm>
+#include <cmath>
+
+// The briefing as plain text: teletype view, "Copy as Text" and the text a document can be compared with.
+
+namespace apron {
+
+namespace {
+
+QString runwayLine(const RunwayPlan& rp, bool landing) {
+    if (!rp.end.has_value()) {
+        return rp.availableFt > 0
+            ? QString("LONGEST RWY %1 FT (NO RUNWAY LIST)").arg(rp.availableFt)
+            : "NO RUNWAY DATA";
+    }
+    const auto& e = *rp.end;
+    QString s = QString("%1 [%2] %3 %4 FT").arg(e.ident, toString(rp.source), landing ? "LDA" : "TORA").arg(rp.availableFt);
+    if (e.widthFt > 0) s += QString(" x %1 FT").arg(e.widthFt);
+    if (!e.surface.isEmpty()) s += " " + e.surface.toUpper();
+    s += QString(" | HDG %1T%2").arg(static_cast<int>(std::lround(e.headingTrue)), 3, 10, QChar('0'))
+             .arg(e.headingEstimated ? " (EST)" : "");
+    if (rp.windKnown || rp.windVariable) s += " | " + formatWindComponents(rp);
+    return s;
+}
+
+QString padRight(const QString& s, int width) { return s.leftJustified(width, ' '); }
+
+// One function per section of the text.
+class TextBriefing {
+public:
+    TextBriefing(const Mission& mission, const MissionInputs& in, const MissionMetrics& m) : mission(mission), in(in), m(m) {}
+
+    QString write() {
+        routing();
+        proposedRoute();
+        weather();
+        aircraftAndCrew();
+        passengers();
+        payload();
+        fuel();
+        weightAndBalance();
+        takeoff();
+        landing();
+        flightProfile();
+        remarks();
+        postFlight();
+        alerts();
+        signOff();
+        return lines.join("\n");
+    }
+
+private:
+    void routing();
+    void proposedRoute();
+    void weather();
+    void aircraftAndCrew();
+    void passengers();
+    void payload();
+    void fuel();
+    void weightAndBalance();
+    void takeoff();
+    void landing();
+    void flightProfile();
+    void remarks();
+    void postFlight();
+    void alerts();
+    void signOff();
+
+    const Mission& mission;
+    const MissionInputs& in;
+    const MissionMetrics& m;
+    const Airport* dep = in.dep;
+    const Airport* arr = in.arr;
+    const Aircraft* ac = in.ac;
+    const Airport* alt = in.alt;
+    const QString issued = QDateTime::currentDateTimeUtc().toString("yyyy-MM-dd HH:mm") + "Z";
+    QStringList lines;
+};
+
+void TextBriefing::routing() {
+    lines << "========================================================================"
+          << in.airlineName.toUpper() + " -- FLIGHT DISPATCH RELEASE & MISSION BRIEFING"
+          << "========================================================================"
+          << QString("MISSION CODE : %1%2")
+                 .arg(mission.missionCode,
+                      mission.title.isEmpty() ? "" : " -- " + mission.title)
+          << QString("STATUS / TYPE: %1  (%2)")
+                 .arg(toString(mission.status).toUpper(), mission.flightType.toUpper())
+          << QString("ISSUED (UTC) : %1").arg(issued)
+          << ""
+          << "--- 1. FLIGHT ROUTING & SCHEDULE ---------------------------------------"
+          << QString("DEPARTURE    : %1")
+                 .arg(dep ? QString("%1%2 -- %3 (%4, %5)")
+                                .arg(dep->icao,
+                                     dep->iata.isEmpty() ? "" : "/" + dep->iata,
+                                     dep->name, dep->city, dep->country)
+                          : "UNASSIGNED")
+          << QString("ARRIVAL      : %1")
+                 .arg(arr ? QString("%1%2 -- %3 (%4, %5)")
+                                .arg(arr->icao,
+                                     arr->iata.isEmpty() ? "" : "/" + arr->iata,
+                                     arr->name, arr->city, arr->country)
+                          : "UNASSIGNED")
+          << QString("ALTERNATE    : %1")
+                 .arg(alt ? QString("%1%2 -- %3 (%4 NM / %5 from %6)")
+                                .arg(alt->icao,
+                                     alt->iata.isEmpty() ? "" : "/" + alt->iata,
+                                     alt->name)
+                                .arg(m.alternateDistanceNm)
+                                .arg(formatDuration(m.alternateMinutes))
+                                .arg(arr ? arr->icao : "ARR")
+                          : "NONE")
+          << QString("ETD (UTC)    : %1").arg(formatUtcDateTime(mission.departureDateTimeUtc))
+          << QString("ETA (UTC)    : %1")
+                 .arg(m.etaUtc.isValid() ? m.etaUtc.toUTC().toString("yyyy-MM-dd HH:mm") + "Z" : "TBD")
+          << QString("%1: %2 NM (%3 KM)%4  |  INIT TRACK: %5 DEG TRUE")
+                 .arg(padRight(m.distanceFromRoute ? "ROUTE DIST" : "GC DISTANCE", 13))
+                 .arg(m.distanceNm).arg(m.distanceKm)
+                 .arg(m.distanceFromRoute ? QString(" [GC %1 NM]").arg(m.greatCircleNm) : "")
+                 .arg(m.initialBearing, 3, 10, QChar('0'))
+          << QString("EST. ETE     : %1").arg(formatDuration(m.estimatedMinutes));
+    if (dep) lines << "DEP RUNWAY   : " + runwayLine(m.depRunway, false);
+    if (arr) lines << "ARR RUNWAY   : " + runwayLine(m.arrRunway, true);
+}
+
+void TextBriefing::proposedRoute() {
+    if (mission.proposedRoute.hasRoute) {
+        const auto& pr = mission.proposedRoute;
+        const QString crzStr = pr.cruisingAltFt >= 10000
+            ? QString("FL%1 (%2 FT)").arg(pr.cruisingAltFt / 100).arg(pr.cruisingAltFt)
+            : (pr.cruisingAltFt > 0 ? QString("%1 FT").arg(pr.cruisingAltFt) : "TBD");
+        lines << ""
+              << QString("--- PROPOSED ROUTE (LITTLE NAVMAP | %1 | %2) -------------------")
+                     .arg(pr.flightRules, crzStr)
+              << "ATS ROUTE    : " + pr.routeString;
+        if (!pr.sid.isEmpty() || !pr.star.isEmpty() || !pr.approach.isEmpty()) {
+            lines << QString("PROCEDURES   : SID: %1 | STAR: %2 | APPR: %3")
+                         .arg(pr.sid.isEmpty() ? "---" : pr.sid,
+                              pr.star.isEmpty() ? "---" : pr.star,
+                              pr.approach.isEmpty() ? "---" : pr.approach);
+        }
+        if (!pr.waypoints.isEmpty()) {
+            QStringList wpIdents;
+            for (const auto& w : pr.waypoints) {
+                wpIdents << (w.airway.isEmpty() ? w.ident : QString("%1->%2").arg(w.airway, w.ident));
+            }
+            lines << QString("WAYPOINTS (%1): %2").arg(pr.waypoints.size()).arg(wpIdents.join(" "));
+        }
+    }
+}
+
+void TextBriefing::weather() {
+    lines << "";
+    if (mission.weather.stations.isEmpty()) {
+        lines << "--- WEATHER ------------------------------------------------------------"
+              << "WEATHER      : NOT FETCHED -- use Fetch Weather on the Mission Briefing tab.";
+    } else {
+        lines << QString("--- WEATHER (%1) ").arg(mission.weather.source.isEmpty() ? QString("AVIATIONWEATHER.GOV") : mission.weather.source.toUpper()).leftJustified(72, '-')
+              << QString("WX FETCH     : %1%2")
+                     .arg(weatherFetchStamp(mission.weather, QDateTime::currentDateTimeUtc()),
+                          isWeatherStale(mission.weather, QDateTime::currentDateTimeUtc())
+                              ? " -- STALE, FETCH AGAIN BEFORE RELEASE" : "");
+        for (const auto& s : mission.weather.stations) {
+            const QString obs = metarObservedLabel(s);
+            lines << QString("%1 METAR   : %2%3").arg(padRight(s.icao, 4),
+                                                       s.metarRaw.isEmpty() ? "NOT AVAILABLE" : s.metarRaw,
+                                                       obs.isEmpty() ? QString() : "  [OBS " + obs + "]");
+            if (!s.tafRaw.isEmpty()) lines << QString("%1 TAF     : %2").arg(padRight(s.icao, 4), s.tafRaw);
+        }
+        if (m.cruiseWind) {
+            lines << QString("ROUTE WIND   : %1  [X-PLANE FORECAST FOR %2%3]")
+                         .arg(routeWindText(mission.weather.route, m.cruiseAltitudeFt).toUpper(), mission.weather.route.validUtc.mid(11),
+                              mission.estimatedFlightMinutes ? QString() : QString(", COUNTED IN TIME AND FUEL"));
+        }
+    }
+}
+
+void TextBriefing::aircraftAndCrew() {
+    lines << ""
+          << "--- 2. AIRCRAFT, CREW & HANDLING ---------------------------------------"
+          << QString("AIRCRAFT     : %1")
+                 .arg(ac ? QString("%1 -- %2 (%3)").arg(ac->tailNumber, ac->model, ac->category)
+                         : "UNASSIGNED")
+          << QString("FLIGHT CREW  : PIC: %1  |  SIC: %2")
+                 .arg(crewNameWithLicence(mission.captainName, in.picLicence, "TBD"),
+                      crewNameWithLicence(mission.firstOfficerName, in.sicLicence, "N/A (SINGLE-PILOT)"))
+          << QString("DEP FBO      : %1")
+                 .arg(!mission.departureFbo.isEmpty() ? mission.departureFbo
+                      : (dep && !dep->fboName.isEmpty() ? dep->fboName : "TBD"))
+          << QString("ARR FBO      : %1")
+                 .arg(!mission.arrivalFbo.isEmpty() ? mission.arrivalFbo
+                      : (arr && !arr->fboName.isEmpty() ? arr->fboName : "TBD"))
+          << "";
+}
+
+void TextBriefing::passengers() {
+    lines << QString("--- 3. PASSENGER MANIFEST (%1 PAX) -------------------------------------").arg(m.paxCount);
+
+    if (mission.passengers.isEmpty()) {
+        lines << "NIL PAX -- FERRY / POSITIONING / CARGO-ONLY FLIGHT.";
+    } else {
+        for (int i = 0; i < mission.passengers.size(); ++i) {
+            const auto& p = mission.passengers[i];
+            QString row = QString("%1. %2 [%3] | WT: %4 KG | BAG: %5 KG%6")
+                              .arg(i + 1, 2, 10, QChar('0'))
+                              .arg(p.fullName, p.role.toUpper())
+                              .arg(p.weightKg)
+                              .arg(p.baggageKg)
+                              .arg(p.hasCarryOn ? " (CARRY-ON)" : "");
+            if (!p.documentRef.isEmpty()) row += " | DOC: " + p.documentRef;
+            if (!p.notes.isEmpty()) row += " | NOTE: " + p.notes;
+            lines << row;
+        }
+    }
+    if (!mission.passengerNotes.isEmpty()) {
+        lines << "PAX NOTES    : " + mission.passengerNotes;
+    }
+}
+
+void TextBriefing::payload() {
+    lines << ""
+          << "--- 4. PAYLOAD & WEIGHT SUMMARY ----------------------------------------";
+    if (mission.payload.hasPayload) {
+        lines << "CARGO        : " + (mission.payload.description.isEmpty() ? "DEDICATED CARGO" : mission.payload.description);
+        lines << QString("CARGO WEIGHT : %1 KG (%2 LBS)").arg(m.cargoWeightKg).arg(kgToLbs(m.cargoWeightKg));
+        lines << QString("BAGGAGE      : %1 KG (%2 LBS)").arg(m.baggageWeightKg).arg(kgToLbs(m.baggageWeightKg));
+        if (!mission.payload.specialHandling.isEmpty()) {
+            lines << "HANDLING     : " + mission.payload.specialHandling;
+        }
+    } else {
+        lines << "CARGO        : NONE (NO DEDICATED PAYLOAD)";
+        lines << QString("BAGGAGE      : %1 KG (%2 LBS)").arg(m.baggageWeightKg).arg(kgToLbs(m.baggageWeightKg));
+    }
+    lines << QString("PAX WEIGHT   : %1 KG (%2 PAX, STANDARD %3 KG UNLESS ENTERED)")
+                 .arg(m.estimatedPaxWeightKg).arg(m.paxCount).arg(kStandardPaxWeightKg);
+    lines << QString("TOTAL LOAD   : %1 KG (%2 LBS)%3")
+                 .arg(m.totalLoadKg)
+                 .arg(kgToLbs(m.totalLoadKg))
+                 .arg(ac ? QString("  [MAX: %1 KG]").arg(ac->maxPayloadKg) : "");
+}
+
+void TextBriefing::fuel() {
+    if (m.fuel.available) {
+        lines << ""
+              << QString("--- FUEL LOADING PLAN (%1) ---------------------------------------------").arg(m.fuel.sourceLabel.toUpper())
+              << QString("TAXI FUEL    : %1 LB  |  TRIP FUEL   : %2 LB")
+                     .arg(m.fuel.taxiFuelLbs).arg(m.fuel.tripFuelLbs)
+              << QString("CONTINGENCY  : %1 LB (%2%)  |  RESERVE : %3 LB")
+                     .arg(m.fuel.contingencyFuelLbs)
+                     .arg(m.fuel.contingencyPercent, 0, 'f', 1)
+                     .arg(m.fuel.reserveFuelLbs)
+              << QString("ALTERNATE    : %1 LB (%2 KG)%3")
+                     .arg(m.fuel.alternateFuelLbs)
+                     .arg(lbsToKg(m.fuel.alternateFuelLbs))
+                     .arg(alt ? QString("  [%1 -> %2, %3 NM / %4]")
+                                    .arg(arr ? arr->icao : "ARR", alt->icao)
+                                    .arg(m.alternateDistanceNm)
+                                    .arg(formatDuration(m.alternateMinutes))
+                              : "  [NO ALTERNATE]")
+              << QString("FUEL TO LOAD : %1 LB (%2 KG / ~%3 GAL)  |  USABLE: %4 LB  |  MARGIN: %5 LB")
+                     .arg(m.fuel.totalRequiredLbs).arg(m.fuel.totalRequiredKg).arg(m.fuel.totalRequiredGal)
+                     .arg(m.fuel.usableFuelLbs)
+                     .arg(m.fuel.marginLbs);
+    }
+}
+
+void TextBriefing::weightAndBalance() {
+    if (m.wb.available) {
+        const auto& wb = m.wb;
+        auto lim = [](const WbCondition& c) { return c.limitLbs > 0 ? QString::number(c.limitLbs) : QString("--"); };
+        auto flag = [](const WbCondition& c) { return c.overWeight() ? " **OVER**" : ""; };
+        lines << ""
+              << "--- WEIGHT & BALANCE (LB) ----------------------------------------------"
+              << QString("BOW %1  +  PAYLOAD %2 (PAX %3 / BAG %4 / CARGO %5)")
+                     .arg(wb.spec.bowLbs).arg(wb.payloadLbs).arg(wb.paxLbs).arg(wb.baggageLbs).arg(wb.cargoLbs)
+              << QString("ZERO FUEL WT : %1 / MZFW %2%3").arg(wb.zeroFuel.weightLbs).arg(lim(wb.zeroFuel)).arg(flag(wb.zeroFuel))
+              << QString("RAMP WEIGHT  : %1 / MAX RAMP %2%3").arg(wb.ramp.weightLbs).arg(lim(wb.ramp)).arg(flag(wb.ramp))
+              << QString("TAKEOFF WT   : %1 / MTOW %2%3").arg(wb.takeoff.weightLbs).arg(lim(wb.takeoff)).arg(flag(wb.takeoff))
+              << QString("LANDING WT   : %1 / MLW %2%3").arg(wb.landing.weightLbs).arg(lim(wb.landing)).arg(flag(wb.landing))
+              << QString("PAYLOAD ROOM : %1 LB AT THIS FUEL LOAD").arg(wb.maxPayloadLbs - wb.payloadLbs);
+        if (wb.cgComputed) {
+            auto cg = [](const WbCondition& c) {
+                if (!c.cgArmIn.has_value()) return QString("--");
+                QString s = QString::number(*c.cgArmIn, 'f', 1);
+                if (c.fwdLimitIn && c.aftLimitIn) {
+                    s += QString(" [%1-%2]").arg(*c.fwdLimitIn, 0, 'f', 1).arg(*c.aftLimitIn, 0, 'f', 1);
+                }
+                if (c.cgOutOfLimits()) s += " **OUT**";
+                return s;
+            };
+            lines << QString("CG (IN)      : ZFW %1 | TOW %2 | LDW %3").arg(cg(wb.zeroFuel), cg(wb.takeoff), cg(wb.landing));
+        } else {
+            lines << "CG (IN)      : NOT COMPUTED (NO ARMS / ENVELOPE ENTERED FOR THIS AIRCRAFT)";
+        }
+    }
+}
+
+void TextBriefing::takeoff() {
+    if (m.takeoff.has_value() && m.takeoff->valid) {
+        const auto& to = *m.takeoff;
+        const auto& tc = m.takeoffConditions;
+        lines << ""
+              << QString("--- TAKEOFF DATA (%1 | FLAPS %2 | PA %3 FT | OAT %4 C | %5) ---")
+                     .arg(to.tablesName.toUpper(), to.flaps.toUpper()).arg(tc.pressureAltFt).arg(tc.oatC).arg(tc.sourceLabel());
+        if (tc.qnhHpa.has_value()) {
+            lines << QString("CONDITIONS   : ELEV %1 FT | QNH %2 HPA | TOW %3 LB")
+                         .arg(tc.elevationFt).arg(*tc.qnhHpa, 0, 'f', 0).arg(to.inputWeightLbs);
+        }
+        if (to.exceedsLimit) {
+            lines << "TAKEOFF LIMIT: " + to.limitReason.toUpper();
+        } else {
+            lines << QString("V-SPEEDS     : V1 %1 | VR %2 | V2 %3%4 KIAS")
+                         .arg(to.v1Kias).arg(to.vrKias).arg(to.v2Kias)
+                         .arg(to.enrouteClimbKias > 0 ? QString(" | VENR %1").arg(to.enrouteClimbKias) : "")
+                  << QString("T/O FIELD LEN: %1 FT%2%3")
+                         .arg(to.fieldLengthFt)
+                         .arg(to.runwayAvailableFt > 0
+                                  ? QString(" (RWY %1 %2 FT, MARGIN %3%4 FT)")
+                                        .arg(m.depRunway.end ? m.depRunway.end->ident : QString("LONGEST"))
+                                        .arg(to.runwayAvailableFt)
+                                        .arg(to.runwayMarginFt >= 0 ? "+" : "")
+                                        .arg(to.runwayMarginFt)
+                                  : "")
+                         .arg(to.returnVrefKias > 0 ? QString("  |  RETURN VAPP/VREF: %1/%2 KIAS")
+                                                          .arg(to.returnVappKias).arg(to.returnVrefKias)
+                                                    : "");
+        }
+        const QString state = runwayStateLabel(to.runway, m.depSurface);
+        if (!state.isEmpty() && to.notCounted.isEmpty()) lines << "RUNWAY       : " + state;
+        if (!to.notCounted.isEmpty()) lines << "NOT COUNTED  : " + to.notCounted.join(", ").toUpper();
+        if (!m.takeoffLimits.isEmpty()) {
+            QStringList limits;
+            for (const WeightLimit& l : m.takeoffLimits) limits << QString("%1 %2").arg(l.reason).arg(l.lbs);
+            lines << QString("MAX TOW      : %1 LB (%2)").arg(m.takeoffLimits.first().lbs).arg(limits.join(" | "));
+        }
+        if (m.climbOutPercent) {
+            lines << QString("ONE ENGINE   : CLIMB-OUT %1 % (%2 FT/NM)%3")
+                         .arg(*m.climbOutPercent, 0, 'f', 1).arg(gradientFtPerNm(*m.climbOutPercent))
+                         .arg(m.oneEngineCeilingFt > 0 ? QString(" | CEILING %1 FT (ISA)").arg(m.oneEngineCeilingFt) : "");
+        }
+    }
+}
+
+void TextBriefing::landing() {
+    if (!m.landing || !m.landing->valid) return;
+    const LandingResult& ld = *m.landing;
+    const TakeoffConditions& lc = m.landingConditions;
+    lines << ""
+          << QString("--- LANDING DATA (%1 | FLAPS %2 | PA %3 FT | OAT %4 C | %5) ---")
+                 .arg(ld.tablesName.toUpper(), ld.flaps.toUpper()).arg(lc.pressureAltFt).arg(lc.oatC).arg(lc.sourceLabel());
+    if (!ld.hasFigures()) {
+        lines << "LANDING LIMIT: " + ld.limitReason.toUpper();
+    } else {
+        lines << QString("V-SPEEDS     : VAPP %1 | VREF %2 KIAS AT %3 LB").arg(ld.vappKias).arg(ld.vrefKias).arg(ld.inputWeightLbs)
+              << QString("LANDING DIST : %1 FT | PLAN WITH %2 FT%3").arg(ld.distanceFt).arg(ld.planningDistanceFt)
+                     .arg(ld.runwayAvailableFt > 0 ? QString(" (RWY %1 %2 FT)")
+                                                         .arg(m.arrRunway.end ? m.arrRunway.end->ident : QString("LONGEST"))
+                                                         .arg(ld.runwayAvailableFt)
+                                                   : "");
+    }
+    const QString state = runwayStateLabel(ld.runway, m.arrSurface);
+    if (!state.isEmpty() && ld.notCounted.isEmpty()) lines << "RUNWAY       : " + state;
+    if (!ld.notCounted.isEmpty()) lines << "NOT COUNTED  : " + ld.notCounted.join(", ").toUpper();
+    QStringList climb;
+    if (ld.weightLimitLbs) climb << QString("MAX LDW %1 LB").arg(*ld.weightLimitLbs);
+    if (m.missedApproachPercent) {
+        climb << QString("CLIMB WITH ONE ENGINE %1 % (%2 FT/NM)").arg(*m.missedApproachPercent, 0, 'f', 1).arg(gradientFtPerNm(*m.missedApproachPercent));
+    }
+    if (!climb.isEmpty()) lines << "GO-AROUND    : " + climb.join(" | ");
+}
+
+void TextBriefing::flightProfile() {
+    if (m.flightProfile.has_value() && m.flightProfile->valid) {
+        const auto& p = *m.flightProfile;
+        lines << ""
+              << QString("--- PERFORMANCE PROFILE (%1 | FL%2 | EST TOW %3 LB) --------")
+                     .arg(p.tablesName.toUpper()).arg(p.cruiseAltitudeFt / 100).arg(p.takeoffWeightLbs)
+              << QString("CLIMB        : %1 MIN | %2 NM | %3 LB | TOC %4 FPM%5")
+                     .arg(p.climbMin).arg(p.climbNm).arg(p.climbFuelLbs).arg(p.climbTopFpm)
+                     .arg(p.climbSchedule.isEmpty() ? QString() : " (" + p.climbSchedule + ")")
+              << QString("CRUISE       : %1 MIN | %2 NM | %3 LB | %4 KTAS / M%5 / %6 KIAS / %7% N1 / %8 LB/H")
+                     .arg(p.cruiseMin).arg(p.cruiseNm).arg(p.cruiseFuelLbs)
+                     .arg(p.cruiseKtas).arg(p.cruiseMach, 0, 'f', 2).arg(p.cruiseKias)
+                     .arg(p.cruiseN1, 0, 'f', 1).arg(p.cruiseFuelFlowLph)
+              << QString("DESCENT      : %1 MIN | %2 NM | %3 LB (@ %4 KIAS, %5)")
+                     .arg(p.descentMin, 0, 'f', 1).arg(p.descentNm).arg(p.descentFuelLbs).arg(p.descentStartKias)
+                     .arg(p.descentMode.toUpper())
+              << QString("HOLDING 5000 : %1 LB/HR (45 MIN = %2 LB)")
+                     .arg(p.holdingLph).arg(p.holdingReserveLbs);
+    }
+}
+
+void TextBriefing::remarks() {
+    lines << ""
+          << "--- 5. DISPATCH & AIRFIELD REMARKS -------------------------------------";
+    if (!mission.cateringNotes.isEmpty()) lines << "CATERING     : " + mission.cateringNotes;
+    if (!mission.groundTransportNotes.isEmpty()) lines << "GROUND TRANS : " + mission.groundTransportNotes;
+    lines << "OPERATIONS   : " + (mission.operationalNotes.isEmpty() ? "NIL SPECIAL REMARKS." : mission.operationalNotes);
+    if (dep && !dep->notes.isEmpty()) lines << QString("%1 NOTE    : %2").arg(dep->icao, dep->notes);
+    if (arr && !arr->notes.isEmpty()) lines << QString("%1 NOTE    : %2").arg(arr->icao, arr->notes);
+}
+
+void TextBriefing::postFlight() {
+    if (mission.postFlight.recorded) {
+        const auto& pf = mission.postFlight;
+        const auto block = blockMinutes(pf);
+        const auto air = airborneMinutes(pf);
+        lines << ""
+              << "--- POST-FLIGHT (ACTUALS) ----------------------------------------------"
+              << QString("OFF/T-O/LDG/ON: %1 / %2 / %3 / %4")
+                     .arg(formatUtcDateTime(pf.offBlockUtc), formatUtcTimeOnly(parseUtcDateTime(pf.takeoffUtc)),
+                          formatUtcTimeOnly(parseUtcDateTime(pf.landingUtc)),
+                          formatUtcTimeOnly(parseUtcDateTime(pf.onBlockUtc)))
+              << QString("BLOCK / FLT  : %1 / %2  (PLANNED ETE %3)")
+                     .arg(block ? formatDuration(*block) : QString("--"), air ? formatDuration(*air) : QString("--"))
+                     .arg(formatDuration(m.estimatedMinutes))
+              << QString("FUEL USED    : %1 LB (OUT %2 / IN %3)%4")
+                     .arg(fuelUsedLbs(pf)).arg(pf.fuelOutLbs).arg(pf.fuelInLbs)
+                     .arg(m.fuel.available ? QString("  [PLANNED TAXI+TRIP %1 LB]").arg(m.fuel.taxiFuelLbs + m.fuel.tripFuelLbs) : "")
+              << QString("CREW / LDGS  : PIC %1 | SIC %2 | %3 LANDING(S)")
+                     .arg(pf.actualPic.isEmpty() ? "--" : pf.actualPic, pf.actualSic.isEmpty() ? "--" : pf.actualSic)
+                     .arg(pf.landings);
+        if (!pf.remarks.isEmpty()) lines << "REMARKS      : " + pf.remarks;
+    }
+}
+
+void TextBriefing::alerts() {
+    if (!m.alerts.isEmpty()) {
+        lines << ""
+              << "--- OPERATIONAL ADVISORIES ---------------------------------------------";
+        for (const auto& a : m.alerts) {
+            const QString lvl = a.level == AlertLevel::Danger ? "DANGER"
+                              : a.level == AlertLevel::Warning ? "WARN" : "INFO";
+            lines << QString("[%1] %2: %3").arg(lvl, a.title, a.detail);
+        }
+    }
+}
+
+void TextBriefing::signOff() {
+    const SignOffBlock sign = signOffBlock(mission, issued);
+    lines << "";
+    if (in.tables) lines << "AIRCRAFT FILE  : " + in.tables->identity();
+    if (sign.isSigned) {
+        lines << QString("DISPATCHER SIGN: /s/ %1 (%2)").arg(sign.dispatcher, sign.license)
+              << QString("PIC ACCEPTANCE : /s/ %1 [ACCEPTED]").arg(sign.pic)
+              << QString("VERIFIED (UTC) : %1  |  RELEASE AUTH: %2").arg(sign.stampUtc, sign.releaseCode)
+              << "========================================================================";
+    } else {
+        lines << "DISPATCHER SIGN: ___________________   PIC ACCEPTANCE: ___________________"
+              << "========================================================================";
+    }
+}
+
+} // namespace
+
+QString buildPlainTextBriefing(const Mission& mission, const MissionInputs& in, const MissionMetrics& m) {
+    return TextBriefing(mission, in, m).write();
+}
+
+QString buildPlainTextBriefing(
+    const Mission& mission,
+    const Airport* dep,
+    const Airport* arr,
+    const Aircraft* ac,
+    const Airport* alt
+) {
+    MissionInputs in;
+    in.dep = dep;
+    in.arr = arr;
+    in.ac = ac;
+    in.alt = alt;
+    return buildPlainTextBriefing(mission, in, computeMissionMetrics(mission, in));
+}
+
+} // namespace apron

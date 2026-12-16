@@ -1,0 +1,80 @@
+#include "UiHelpers.h"
+
+#include <QAbstractItemView>
+#include <QAction>
+#include <QEvent>
+#include <QHeaderView>
+#include <QMenu>
+#include <QPushButton>
+#include <QTableWidget>
+
+namespace apron {
+
+QFont monoFont(qreal pointSize, bool bold) {
+    QFont f("Courier New");
+    f.setPointSizeF(pointSize);
+    f.setBold(bold);
+    f.setStyleStrategy(QFont::PreferAntialias);
+    return f;
+}
+
+void styleAsRecordList(QAbstractItemView* view) {
+    view->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    view->setSelectionBehavior(QAbstractItemView::SelectRows);
+    view->setSelectionMode(QAbstractItemView::SingleSelection);
+    view->setAlternatingRowColors(true);
+}
+
+QTableWidget* makeRecordTable(QWidget* parent, const QStringList& headers) {
+    auto* t = new QTableWidget(0, headers.size(), parent);
+    t->setHorizontalHeaderLabels(headers);
+    styleAsRecordList(t);
+    t->verticalHeader()->setVisible(false);
+    t->verticalHeader()->setDefaultSectionSize(24);
+    t->horizontalHeader()->setStretchLastSection(true);
+    return t;
+}
+
+QPushButton* makeButton(QAction* action, QWidget* parent, const char* styleSheet) {
+    auto* button = new QPushButton(parent);
+    if (styleSheet) button->setStyleSheet(styleSheet);
+    const auto follow = [button, action]() {
+        button->setText(action->text());
+        button->setToolTip(action->toolTip() == action->iconText() ? QString() : action->toolTip());
+        button->setEnabled(action->isEnabled());
+        button->setVisible(action->isVisible());
+    };
+    follow();
+    QObject::connect(action, &QAction::changed, button, follow);
+    QObject::connect(button, &QPushButton::clicked, action, &QAction::trigger);
+    return button;
+}
+
+QPushButton* makeMenuButton(const QString& text, QMenu* menu, QWidget* parent) {
+    auto* button = new QPushButton(text, parent);
+    button->setMenu(menu);
+    return button;
+}
+
+RefreshWhenShown::RefreshWhenShown(QWidget* widget, std::function<void()> refresh)
+    : QObject(widget), m_widget(widget), m_refresh(std::move(refresh)) {
+    widget->installEventFilter(this);
+}
+
+void RefreshWhenShown::request() {
+    m_waiting = true;
+    if (m_widget->isVisible()) flush();
+}
+
+void RefreshWhenShown::flush() {
+    if (!m_waiting) return;
+    m_waiting = false;
+    m_refresh();
+}
+
+bool RefreshWhenShown::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() == QEvent::Show) flush();
+    return QObject::eventFilter(watched, event);
+}
+
+} // namespace apron

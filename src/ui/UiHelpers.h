@@ -1,0 +1,48 @@
+#pragma once
+
+#include <QFont>
+#include <QObject>
+#include <QString>
+#include <functional>
+
+class QAbstractItemView;
+class QAction;
+class QMenu;
+class QPushButton;
+class QTableWidget;
+class QWidget;
+
+namespace apron {
+
+QFont monoFont(qreal pointSize, bool bold = false);
+
+// Read-only list of whole rows with striped background, one row selected at a time.
+void styleAsRecordList(QAbstractItemView* view);
+QTableWidget* makeRecordTable(QWidget* parent, const QStringList& headers);
+
+// Push button that runs the action and follows its text, tooltip, and enabled and visible state.
+QPushButton* makeButton(QAction* action, QWidget* parent, const char* styleSheet = nullptr);
+// Push button that opens the menu.
+QPushButton* makeMenuButton(const QString& text, QMenu* menu, QWidget* parent);
+
+/**
+ * Runs a refresh function now if the widget is on screen, otherwise once when it is next shown.
+ * Tabs use it so that only the one the user looks at is redrawn after a data change.
+ */
+class RefreshWhenShown : public QObject {
+public:
+    RefreshWhenShown(QWidget* widget, std::function<void()> refresh);
+
+    void request();
+    void flush(); // runs a refresh that is waiting
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
+private:
+    QWidget* m_widget;
+    std::function<void()> m_refresh;
+    bool m_waiting = false;
+};
+
+} // namespace apron

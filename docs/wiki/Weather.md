@@ -1,0 +1,72 @@
+# Weather
+
+## Fetching
+
+On the **Mission Briefing** tab, **Fetch Weather** gets the weather for the departure, arrival and alternate. Where from depends on X-Plane:
+
+| X-Plane | METAR | TAF |
+|---|---|---|
+| Not connected | Latest, from the [aviationweather.gov Data API](https://aviationweather.gov/data/api/) | Same |
+| Connected, real weather of now | X-Plane's own file | aviationweather.gov |
+| Connected, real weather of another time (the simulator's clock was changed) | X-Plane's file of that time | None: the ones online are for now |
+| Connected, preset or manual weather | None. The simulator's wind, visibility, cloud, temperature and QNH are shown instead, marked `[X-PLANE WEATHER SETTING]` | None |
+
+While X-Plane is connected, the METARs online are never used. After a change of the simulator's clock, X-Plane needs about a minute to download the reports of that time. Until then fetching reports that there are none yet, and the mission keeps its previous weather. Fetch again after changing the clock: the briefing does not change by itself.
+
+The weather is stored with the mission together with the time it was fetched. That fetch time and its age are shown everywhere the weather appears:
+
+| Where | Example |
+|---|---|
+| State line above the briefing (age refreshed every minute; hover for the full date) | `WX: 08:05Z, 12 MIN AGO` |
+| Briefing sheet, *Runways & Weather* header (age at the time the sheet is issued) | `WX FETCHED 2026-12-15 08:05Z (12 MIN AGO)` |
+| The same, with weather from X-Plane | `WX FETCHED 2026-12-15 20:32Z (JUST NOW) FROM X-PLANE REAL WEATHER, 15 DEC 2026 11:45Z` |
+| Raw teletype / copied text | `WX FETCH     : FETCHED 2026-12-15 08:05Z (12 MIN AGO)` |
+| Operations Board, selected mission | `fetched 2026-12-15 08:05Z, 12 min ago` |
+| Status bar after a fetch | `WEATHER UPDATED FOR VA-2612-001 AT 08:05Z (3 STATIONS).` |
+| *Fetch Weather* button tooltip | `Weather fetched 2026-12-15 08:05Z, 12 min ago.` |
+
+Each station also shows when its METAR was observed (`OBS 07:50Z` under the station on the sheet, `[OBS 07:50Z]` in the text version), which can be older than the fetch.
+
+Weather fetched more than **90 minutes** ago is marked **STALE** (state line, sheet header, Operations Board): fetch again before release.
+
+Fetching from aviationweather.gov needs an internet connection. If the service is unreachable the mission keeps its previous weather and a warning explains why. Fetching weather never withdraws a signed release.
+
+## What is shown
+
+The *Runways & Weather* section of the briefing shows, per airport:
+
+- the raw METAR and TAF,
+- wind (`250/12G22KT`, `VRB03KT`), visibility, ceiling, temperature, dew point and QNH,
+- the **flight category**, coloured on the sheet:
+
+| Category | Ceiling | Visibility |
+|---|---|---|
+| VFR | above 3000 ft | above 5 SM |
+| MVFR | 1000–3000 ft | 3–5 SM |
+| IFR | 500–999 ft | 1–3 SM |
+| LIFR | below 500 ft | below 1 SM |
+
+## What the weather changes
+
+- **Runway choice**: with *Auto* runways and known wind, the runway with the most headwind is chosen. See [Runways](Runways.md).
+- **Wind components**: head/tailwind and crosswind on the planned runways, checked against the aircraft's limits.
+- **Takeoff performance**: the calculation uses the METAR temperature and QNH instead of standard atmosphere. See [Fuel and performance](Fuel-and-Performance.md).
+- **Flight time and fuel**: the wind along the route, see below.
+- **Alerts**: storms and turbulence on the route, LIFR at departure or arrival, IMC at the arrival without an alternate, crosswind or tailwind over the limit, variable wind that could exceed the crosswind limit.
+
+Gusts are used for the crosswind check: a 15 kt wind gusting 25 is checked at 25 kt.
+
+## Along the route
+
+When X-Plane has downloaded its real weather, *Fetch Weather* also reads its forecast along the planned route and keeps a short summary with the mission: the average head- or tailwind and the temperature at each altitude, and the stretches with storms or turbulence. It does not need a connection to the simulator, only its folder. The files must be for a time within three hours of now, or of the simulator's clock when its weather follows it.
+
+- The wind at the cruise level is counted in the flight time and the trip fuel. A flight time that you enter yourself is left alone. Without an attached flight plan the program assumes a usual level for the distance and the aircraft.
+- The briefing has a line for it: `FL350: HEADWIND 42 KT, -54 °C (ISA +3)`.
+- **STORMS ON THE ROUTE** appears when storm clouds reach the flight path on 10 % of the area or more, **TURBULENCE ON THE ROUTE** for moderate or severe turbulence within 2,000 ft of it. The flight path is the climb, the cruise and the descent, from the aircraft file or with usual rates.
+- A change of the route makes the summary invalid until the weather is fetched again.
+
+**Weather Along the Route...** (under **More**, or with a right-click on a mission) draws the same forecast from the side:
+
+![Weather along the route](../images/dialog-route-weather.png)
+
+Grey is cloud, blue is cloud between 0 and -20 °C, where ice is likely. The dashed line is the freezing level, the numbers are head- (H) and tailwind (T) in knots, and the purple line is the planned flight. During a flight the aircraft is shown too. Hold the mouse over a place for its values. The iPad has the same picture under **Side view**.

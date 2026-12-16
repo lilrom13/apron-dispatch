@@ -1,0 +1,20 @@
+# Build output
+/build/
+/build-*/
+/out/
+/dist/
+CMakeUserPresets.json
+
+# IDEs and editors
+.vs/
+.vscode/
+.idea/
+*.user
+*.autosave
+
+# Local tool settings
+.claude/settings.local.json
+
+# Runtime data written by the app when run from the source tree
+*.corrupt-*.json
+/appdata/

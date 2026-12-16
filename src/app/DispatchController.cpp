@@ -1,0 +1,1382 @@
+#include "DispatchController.h"
+#include "services/TrackFile.h"
+#include "domain/AviationCalc.h"
+#include "domain/Geo.h"
+#include "domain/RunwayPlanning.h"
+#include "services/LnmPerfParser.h"
+#include "services/LnmPlanParser.h"
+#include "services/RunwayDatabase.h"
+#include "services/WeatherService.h"
+
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QRegularExpression>
+#include <QSaveFile>
+#include <QSet>
+#include <QUuid>
+#include <algorithm>
+
+namespace apron {
+
+namespace {
+
+void clearSignOff(Mission& m) {
+    m.briefedAtUtc.clear();
+    m.dispatcherName.clear();
+    m.dispatcherLicense.clear();
+    m.picSignature.clear();
+    m.dispatchReleaseCode.clear();
+    m.signedFingerprint.clear();
+    m.signedAircraftFile.clear();
+}
+
+QString nowStamp() {
+    return QDateTime::currentDateTimeUtc().toString("yyyy-MM-dd HH:mm") + "Z";
+}
+
+} // namespace
+
+DispatchController::DispatchController(std::unique_ptr<IDataStore> store, QObject* parent)
+    : QObject(parent), m_store(std::move(store)) {
+    m_missionModel = new MissionTableModel(this);
+    m_airportModel = new AirportTableModel(this);
+    m_fleetModel = new FleetTableModel(this);
+    m_weather = new WeatherApiClient(this);
+    m_simBrief = new SimBriefClient(this);
+    m_runwayClient = new RunwayDataClient(this);
+    m_xplane = new XPlaneClient(this);
+    const QString tileCacheDir = QFileInfo(m_store->storageLocation()).absolutePath() + "/osm-tiles";
+    m_osmTiles = new OsmTileProvider(tileCacheDir, this);
+
+    connect(m_xplane, &XPlaneClient::aircraftStateUpdated,
+            this, &DispatchController::onXPlaneStateUpdated);
+    connect(m_xplane, &XPlaneClient::linkStateChanged, this,
+            [this](XPlaneLinkState st, const QString& summary) {
+                emit statusMessage("X-PLANE LINK: " + summary);
+                Q_UNUSED(st);
+                emit xplaneTrackingUpdated();
+            });
+    connect(m_xplane, &XPlaneClient::radarCellsUpdated, this, [this](int) {
+        emit xplaneTrackingUpdated();
+    });
+
+    connect(m_weather, &WeatherApiClient::weatherReady, this, &DispatchController::applyWeather);
+    connect(m_weather, &WeatherApiClient::weatherFailed, this,
+            [this](const QString& missionId, const QString& error) {
+                emit statusMessage("WEATHER FETCH FAILED: " + error);
+                emit weatherFailed(missionId, error);
+            });
+    connect(m_runwayClient, &RunwayDataClient::progress, this, &DispatchController::runwayDownloadProgress);
+    connect(m_runwayClient, &RunwayDataClient::downloaded, this, [this](const QByteArray& csv) {
+        // Background downloads report in the status bar only; nobody asked for a result dialog.
+        if (m_runwayDownloadIsAutomatic) {
+            importRunwayDatabase(csv, true, true);
+            return;
+        }
+        emit runwayDownloadFinished(importRunwayDatabase(csv, true));
+    });
+    connect(m_runwayClient, &RunwayDataClient::failed, this, [this](const QString& error) {
+        if (m_runwayDownloadIsAutomatic) {
+            emit statusMessage("AUTOMATIC RUNWAY DOWNLOAD FAILED (WILL RETRY LATER): " + error);
+            return;
+        }
+        RunwayImportResult r;
+        r.error = "Download failed: " + error;
+        emit statusMessage("RUNWAY DATABASE DOWNLOAD FAILED: " + error);
+        emit runwayDownloadFinished(r);
+    });
+
+    m_aircraftFiles = loadAircraftTypes(aircraftFilesFolder());
+    syncModels();
+    m_trackedMissionId = chooseDefaultTrackedMissionId();
+    m_flightMilestones.missionId = m_trackedMissionId;
+}
+
+DispatchController::~DispatchController() {
+    for (const QString& id : std::as_const(m_deletedMissions)) {
+        if (const QString track = trackFilePath(id); !findMission(id) && !track.isEmpty()) QFile::remove(track);
+    }
+}
+
+QString DispatchController::backendName() const { return m_store->backendName(); }
+QString DispatchController::storageLocation() const { return m_store->storageLocation(); }
+QString DispatchController::loadWarning() const { return m_store->loadWarning(); }
+bool DispatchController::isReadOnly() const { return m_store->isReadOnly(); }
+const AppData& DispatchController::data() const { return m_store->data(); }
+
+QDate DispatchController::today() {
+    return QDateTime::currentDateTimeUtc().date();
+}
+
+bool DispatchController::checkStore(const StoreResult& res) {
+    if (!res.ok) {
+        emit statusMessage("NOT SAVED: " + res.error);
+        emit storageError(res.error);
+    }
+    return res.ok;
+}
+
+// ---- Caches & models ------------------------------------------------------------------------
+
+void DispatchController::rebuildMetricsCache() {
+    const AppData& snapshot = m_store->data();
+    const QDate day = today();
+    m_maintenance.clear();
+    for (const auto& ac : snapshot.aircraft) {
+        if (!ac.maintenance.isEmpty()) {
+            m_maintenance.insert(ac.id, maintenanceStatuses(ac, snapshot.missions, day));
+        }
+    }
+    m_metrics.clear();
+    m_metrics.reserve(snapshot.missions.size());
+    for (const auto& m : snapshot.missions) {
+        m_metrics.insert(m.id, computeMissionMetrics(m, inputsFor(m)));
+    }
+    QHash<QString, QDateTime> arrivals;
+    for (auto it = m_metrics.cbegin(); it != m_metrics.cend(); ++it) arrivals.insert(it.key(), it->etaUtc);
+    m_schedule = Schedule(snapshot, arrivals);
+    for (const auto& m : snapshot.missions) {
+        const QList<MissionAlert> alerts = m_schedule.alertsFor(m, arrivals.value(m.id));
+        if (!alerts.isEmpty()) m_metrics[m.id].alerts += alerts;
+    }
+}
+
+void DispatchController::syncModels() {
+    rebuildMetricsCache();
+    const AppData& snapshot = m_store->data();
+    if (!findMission(m_trackedMissionId)) setTrackedMissionId(chooseDefaultTrackedMissionId());
+    m_missionModel->setDataSnapshot(snapshot, m_metrics);
+    m_airportModel->setAirports(snapshot.airports);
+    m_fleetModel->setAircraft(snapshot.aircraft, m_aircraftFiles.types);
+    emit dataChanged();
+}
+
+std::optional<Mission> DispatchController::findMission(const QString& id) const {
+    for (const auto& m : m_store->data().missions) {
+        if (m.id == id) return m;
+    }
+    return std::nullopt;
+}
+
+const Airport* DispatchController::findAirport(const QString& id) const {
+    if (id.isEmpty()) return nullptr;
+    for (const auto& a : m_store->data().airports) {
+        if (a.id == id) return &a;
+    }
+    return nullptr;
+}
+
+const Airport* DispatchController::findAirportByIcao(const QString& icao) const {
+    const QString code = icao.trimmed();
+    if (code.isEmpty()) return nullptr;
+    for (const auto& a : m_store->data().airports) {
+        if (a.icao.compare(code, Qt::CaseInsensitive) == 0) return &a;
+    }
+    return nullptr;
+}
+
+const Aircraft* DispatchController::findAircraft(const QString& id) const {
+    if (id.isEmpty()) return nullptr;
+    for (const auto& ac : m_store->data().aircraft) {
+        if (ac.id == id) return &ac;
+    }
+    return nullptr;
+}
+
+MissionInputs DispatchController::inputsFor(const Mission& m) const {
+    MissionInputs in;
+    in.dep = findAirport(m.departureAirportId);
+    in.arr = findAirport(m.arrivalAirportId);
+    in.alt = findAirport(m.alternateAirportId);
+    in.ac = findAircraft(m.aircraftId);
+    in.tables = performanceTablesFor(in.ac);
+    in.airlineName = data().settings.airlineName;
+    in.airlineLogo = data().settings.airlineLogo;
+    in.landingFactor = data().settings.landingFactor;
+    for (const CrewMember& c : data().crew) {
+        if (c.name == m.captainName) in.picLicence = c.licence;
+        if (c.name == m.firstOfficerName) in.sicLicence = c.licence;
+    }
+    if (in.ac) {
+        const auto it = m_maintenance.constFind(in.ac->id);
+        if (it != m_maintenance.constEnd()) in.maintenance = *it;
+        else if (!in.ac->maintenance.isEmpty()) in.maintenance = maintenanceStatuses(*in.ac, data().missions, today());
+    }
+    return in;
+}
+
+MissionMetrics DispatchController::computeMetrics(const Mission& mission) const {
+    MissionMetrics m = computeMissionMetrics(mission, inputsFor(mission));
+    m.alerts += m_schedule.alertsFor(mission, m.etaUtc);
+    return m;
+}
+
+const MissionMetrics* DispatchController::metricsFor(const QString& missionId) const {
+    const auto it = m_metrics.constFind(missionId);
+    return it == m_metrics.constEnd() ? nullptr : &it.value();
+}
+
+// ---- Aircraft files -----------------------------------------------------------------------------
+
+QString DispatchController::aircraftFilesFolder() const {
+    return QFileInfo(m_store->storageLocation()).absolutePath() + "/aircraft-types";
+}
+
+const PerformanceTables* DispatchController::performanceTablesFor(const Aircraft* aircraft) const {
+    return findPerformanceTables(m_aircraftFiles.types, aircraft);
+}
+
+void DispatchController::reloadAircraftFiles() {
+    m_aircraftFiles = loadAircraftTypes(aircraftFilesFolder());
+    syncModels();
+}
+
+std::optional<PerformanceTables> DispatchController::importAircraftFile(const QString& filePath, QString* errorOut) {
+    const auto fail = [errorOut](const QString& why) -> std::optional<PerformanceTables> {
+        if (errorOut) *errorOut = why;
+        return std::nullopt;
+    };
+    QFile in(filePath);
+    if (!in.open(QIODevice::ReadOnly)) return fail(in.errorString());
+    const QByteArray json = in.readAll();
+    in.close();
+    auto type = readAircraftType(json, errorOut);
+    if (!type) return std::nullopt;
+
+    const QString folder = aircraftFilesFolder();
+    if (!QDir().mkpath(folder)) return fail("Could not create the folder " + QDir::toNativeSeparators(folder));
+    type->fileName = QFileInfo(filePath).completeBaseName() + ".json";
+    QSaveFile out(folder + "/" + type->fileName);
+    if (!out.open(QIODevice::WriteOnly) || out.write(json) != json.size() || !out.commit()) return fail(out.errorString());
+    reloadAircraftFiles();
+    emit statusMessage("AIRCRAFT FILE ADDED: " + type->name.toUpper());
+    return type;
+}
+
+OpsStats DispatchController::computeOpsStats() const {
+    OpsStats stats;
+    for (const auto& m : m_store->data().missions) {
+        if (!isActiveStatus(m.status)) continue;
+        ++stats.activeMissions;
+        stats.totalPax += m.passengers.size();
+        if (m.payload.hasPayload) {
+            ++stats.withPayload;
+            stats.activeCargoKg += m.payload.weightKg;
+        }
+        if (const MissionMetrics* met = metricsFor(m.id)) {
+            stats.dangerCount += met->countAlerts(AlertLevel::Danger);
+            stats.alertCount += met->countAlerts(AlertLevel::Danger) + met->countAlerts(AlertLevel::Warning);
+        }
+    }
+    for (const auto& list : m_maintenance) {
+        for (const auto& st : list) {
+            if (st.state == MaintenanceState::Overdue || st.state == MaintenanceState::DueSoon) ++stats.maintenanceDue;
+        }
+    }
+    return stats;
+}
+
+// ---- Lifecycle --------------------------------------------------------------------------------
+
+QString DispatchController::nextMissionCode() const {
+    const QString prefix = QString("%1-%2-").arg(data().settings.airlineCode, QDateTime::currentDateTimeUtc().toString("yyMM"));
+    const QRegularExpression re("^" + QRegularExpression::escape(prefix) + "(\\d+)");
+    int highest = 0;
+    for (const auto& m : m_store->data().missions) {
+        const auto match = re.match(m.missionCode);
+        if (match.hasMatch()) highest = std::max(highest, match.captured(1).toInt());
+    }
+    QString code;
+    int seq = highest + 1;
+    do {
+        code = prefix + QString("%1").arg(seq++, 3, 10, QChar('0'));
+    } while (isMissionCodeTaken(code));
+    return code;
+}
+
+bool DispatchController::isMissionCodeTaken(const QString& code, const QString& excludeMissionId) const {
+    const QString wanted = code.trimmed();
+    for (const auto& m : m_store->data().missions) {
+        if (m.id != excludeMissionId && m.missionCode.compare(wanted, Qt::CaseInsensitive) == 0) return true;
+    }
+    return false;
+}
+
+QList<MissionStatus> DispatchController::allowedTransitionsFor(const QString& missionId) const {
+    const auto m = findMission(missionId);
+    return m ? allowedTransitions(m->status) : QList<MissionStatus>{};
+}
+
+QString DispatchController::applySignOffRules(Mission& m, MissionStatus from) const {
+    const AppData& data = this->data();
+    const bool wasSigned = isSignedStatus(from);
+    if (isSignedStatus(m.status) && m.status != MissionStatus::Completed) {
+        if (!wasSigned || m.briefedAtUtc.isEmpty()) {
+            const QString dispatcher = data.settings.dispatcherName.trimmed();
+            if (dispatcher.isEmpty()) {
+                return "No dispatcher is set. Enter the dispatcher name and licence in "
+                       "File > Settings before signing a briefing.";
+            }
+            QString pic = m.captainName.trimmed();
+            if (pic.isEmpty()) pic = data.defaultCaptain.trimmed();
+            if (pic.isEmpty()) {
+                return "No pilot in command is assigned. Enter the captain on the mission "
+                       "(or a default captain in the airline profile) before signing.";
+            }
+            m.briefedAtUtc = nowStamp();
+            m.dispatcherName = dispatcher;
+            m.dispatcherLicense = data.settings.dispatcherLicense.trimmed();
+            m.picSignature = pic;
+        }
+        if (m.dispatchReleaseCode.isEmpty()) {
+            m.dispatchReleaseCode = "REL-" + data.settings.airlineCode + "-" + QUuid::createUuid().toString(QUuid::WithoutBraces).left(6).toUpper();
+        }
+        m.signedFingerprint = dispatchFingerprint(m);
+        if (m.status != from && m.status != MissionStatus::InFlight) { // signed or released with the figures of now
+            const PerformanceTables* tables = performanceTablesFor(findAircraft(m.aircraftId));
+            m.signedAircraftFile = tables ? tables->identity() : "none";
+        }
+    } else if (!isSignedStatus(m.status)) {
+        clearSignOff(m);
+    }
+    return {};
+}
+
+std::optional<Mission> DispatchController::persistMission(Mission mission, const QString& message) {
+    const auto before = findMission(mission.id);
+    const StoreResult res = m_store->saveMission(mission);
+    checkStore(res);
+    const QString what = !before ? "Add " : before->status != mission.status ? "Status of " : "Edit ";
+    m_history.add({what + mission.missionCode, RecordChange<Mission>{before, mission}});
+    syncModels();
+    emit missionSaved(mission.id);
+    if (!message.isEmpty()) emit statusMessage(message);
+    return mission;
+}
+
+std::optional<Mission> DispatchController::saveMission(Mission mission, QString* errorOut) {
+    auto fail = [errorOut](const QString& e) -> std::optional<Mission> {
+        if (errorOut) *errorOut = e;
+        return std::nullopt;
+    };
+
+    mission.missionCode = mission.missionCode.trimmed().toUpper();
+    if (mission.missionCode.isEmpty()) return fail("A mission code is required.");
+    if (isMissionCodeTaken(mission.missionCode, mission.id)) {
+        return fail(QString("Mission code %1 is already used by another mission.").arg(mission.missionCode));
+    }
+    if (!mission.departureAirportId.isEmpty() && !findAirport(mission.departureAirportId)) {
+        return fail("The departure airport is not in the directory.");
+    }
+    if (!mission.arrivalAirportId.isEmpty() && !findAirport(mission.arrivalAirportId)) {
+        return fail("The arrival airport is not in the directory.");
+    }
+    if (!mission.alternateAirportId.isEmpty() && !findAirport(mission.alternateAirportId)) {
+        return fail("The alternate airport is not in the directory.");
+    }
+    if (!mission.aircraftId.isEmpty() && !findAircraft(mission.aircraftId)) {
+        return fail("The assigned aircraft is not in the fleet registry.");
+    }
+
+    const auto existing = mission.id.isEmpty() ? std::nullopt : findMission(mission.id);
+    QString note;
+    if (!existing) {
+        if (mission.status != MissionStatus::Draft && mission.status != MissionStatus::Scheduled) {
+            return fail("A new mission starts as Draft or Scheduled. Brief and release it from the Briefing tab.");
+        }
+        clearSignOff(mission);
+        mission.postFlight = {};
+    } else {
+        // Sign-off, weather and post-flight data are owned by their own commands, not by edits.
+        mission.briefedAtUtc = existing->briefedAtUtc;
+        mission.dispatcherName = existing->dispatcherName;
+        mission.dispatcherLicense = existing->dispatcherLicense;
+        mission.picSignature = existing->picSignature;
+        mission.dispatchReleaseCode = existing->dispatchReleaseCode;
+        mission.signedFingerprint = existing->signedFingerprint;
+        mission.signedAircraftFile = existing->signedAircraftFile;
+        mission.weather = existing->weather;
+        mission.postFlight = existing->postFlight;
+        if (mission.status != existing->status && !canTransition(existing->status, mission.status)) {
+            return fail(QString("A mission cannot go from %1 to %2.")
+                            .arg(toString(existing->status), toString(mission.status)));
+        }
+        // A sign-off covers the plan as it was signed. Any planning change withdraws it.
+        if ((mission.status == MissionStatus::Briefed || mission.status == MissionStatus::Released) &&
+            mission.status == existing->status &&
+            dispatchFingerprint(mission) != existing->signedFingerprint) {
+            note = QString(" %1 WITHDRAWN: PLAN CHANGED AFTER SIGN-OFF -- STATUS BACK TO SCHEDULED, RE-BRIEF REQUIRED.")
+                       .arg(toString(existing->status).toUpper());
+            mission.status = MissionStatus::Scheduled;
+        }
+        const QString err = applySignOffRules(mission, existing->status);
+        if (!err.isEmpty()) return fail(err);
+        if (mission.status == MissionStatus::InFlight || mission.status == MissionStatus::Completed) {
+            mission.signedFingerprint = dispatchFingerprint(mission);
+        }
+    }
+
+    const QString message = QString("%1 MISSION %2.%3")
+                                .arg(existing ? "UPDATED" : "CREATED", mission.missionCode, note);
+    return persistMission(std::move(mission), message);
+}
+
+std::optional<Mission> DispatchController::saveMissionWithAirports(
+    Mission mission,
+    const QList<Airport>& pendingAirports,
+    QString* errorOut
+) {
+    // Save only the pending airports the mission still uses, reusing directory entries when an
+    // airport with the same ICAO now exists.
+    QHash<QString, QString> idMap;
+    QList<Airport> toSave;
+    for (const Airport& pending : pendingAirports) {
+        const bool used = pending.id == mission.departureAirportId || pending.id == mission.arrivalAirportId ||
+                          pending.id == mission.alternateAirportId;
+        if (!used) continue;
+        if (const Airport* existing = findAirportByIcao(pending.icao)) {
+            idMap.insert(pending.id, existing->id);
+        } else {
+            Airport a = pending;
+            a.id.clear();
+            toSave.append(a);
+            idMap.insert(pending.id, QString{}); // filled after saving
+        }
+    }
+    if (!toSave.isEmpty()) {
+        QList<Airport*> ptrs;
+        for (auto& a : toSave) ptrs << &a;
+        fillRunwaysFromCache(ptrs);
+        QList<QString> pendingIds;
+        for (const Airport& pending : pendingAirports) {
+            if (idMap.contains(pending.id) && idMap.value(pending.id).isEmpty()) pendingIds << pending.id;
+        }
+        checkStore(m_store->saveAirports(toSave));
+        for (int i = 0; i < toSave.size() && i < pendingIds.size(); ++i) {
+            idMap.insert(pendingIds[i], toSave[i].id);
+        }
+        downloadMissingRunways();
+    }
+    auto remap = [&idMap](QString& id) {
+        if (idMap.contains(id)) id = idMap.value(id);
+    };
+    remap(mission.departureAirportId);
+    remap(mission.arrivalAirportId);
+    remap(mission.alternateAirportId);
+    if (!toSave.isEmpty()) syncModels();
+    return saveMission(std::move(mission), errorOut);
+}
+
+std::optional<Mission> DispatchController::buildNextLeg(const QString& missionId) const {
+    const auto found = findMission(missionId);
+    if (!found) return std::nullopt;
+    const MissionMetrics* metrics = metricsFor(missionId);
+    return nextLegOf(*found, metrics ? metrics->etaUtc : QDateTime());
+}
+
+std::optional<Mission> DispatchController::duplicateMission(const QString& missionId) {
+    const auto found = findMission(missionId);
+    if (!found) return std::nullopt;
+
+    Mission copy = *found;
+    copy.id.clear();
+    copy.missionCode = nextMissionCode();
+    copy.title = found->title.isEmpty() ? QString{} : found->title + " (copy)";
+    copy.status = MissionStatus::Draft;
+    copy.weather = {};
+    copy.postFlight = {};
+    clearSignOff(copy);
+    for (auto& p : copy.passengers) p.id.clear();
+
+    QString err;
+    const auto saved = saveMission(std::move(copy), &err);
+    if (!saved) {
+        emit statusMessage("DUPLICATE FAILED: " + err);
+        return std::nullopt;
+    }
+    emit statusMessage(QString("DUPLICATED %1 AS %2.").arg(found->missionCode, saved->missionCode));
+    return saved;
+}
+
+bool DispatchController::deleteMission(const QString& missionId) {
+    const auto found = findMission(missionId);
+    if (!found) return false;
+    const QString code = found->missionCode;
+    checkStore(m_store->deleteMission(missionId));
+    m_deletedMissions << missionId;
+    m_history.add({"Delete " + code, RecordChange<Mission>{*found, std::nullopt}});
+    syncModels();
+    emit statusMessage("DELETED MISSION " + code + ".");
+    return true;
+}
+
+std::optional<Mission> DispatchController::transitionMissionStatus(
+    const QString& missionId,
+    MissionStatus to,
+    QString* errorOut
+) {
+    auto fail = [errorOut](const QString& e) -> std::optional<Mission> {
+        if (errorOut) *errorOut = e;
+        return std::nullopt;
+    };
+    const auto found = findMission(missionId);
+    if (!found) return fail("Mission not found.");
+    if (!canTransition(found->status, to)) {
+        return fail(QString("%1 cannot go from %2 to %3.")
+                        .arg(found->missionCode, toString(found->status), toString(to)));
+    }
+    if (to == MissionStatus::Completed) {
+        return fail("Record the post-flight actuals to complete a flight.");
+    }
+    if (isSignedStatus(to) && to != MissionStatus::InFlight &&
+        (found->departureAirportId.isEmpty() || found->arrivalAirportId.isEmpty() || found->aircraftId.isEmpty())) {
+        return fail("Departure, arrival and aircraft must be assigned before the mission can be signed.");
+    }
+
+    Mission updated = *found;
+    updated.status = to;
+    const QString err = applySignOffRules(updated, found->status);
+    if (!err.isEmpty()) return fail(err);
+
+    return persistMission(std::move(updated),
+                          QString("MISSION %1 STATUS %2 -> %3.")
+                              .arg(found->missionCode, toString(found->status).toUpper(), toString(to).toUpper()));
+}
+
+std::optional<Mission> DispatchController::recordPostFlight(
+    const QString& missionId,
+    const PostFlightRecord& record,
+    QString* errorOut
+) {
+    auto fail = [errorOut](const QString& e) -> std::optional<Mission> {
+        if (errorOut) *errorOut = e;
+        return std::nullopt;
+    };
+    const auto found = findMission(missionId);
+    if (!found) return fail("Mission not found.");
+    if (found->status != MissionStatus::Released && found->status != MissionStatus::InFlight &&
+        found->status != MissionStatus::Completed) {
+        return fail("Only a released, in-flight or completed mission can have post-flight records.");
+    }
+    const QStringList problems = validatePostFlight(record);
+    if (!problems.isEmpty()) return fail(problems.join("\n"));
+
+    Mission updated = *found;
+    updated.postFlight = record;
+    updated.postFlight.recorded = true;
+    updated.status = MissionStatus::Completed;
+    updated.signedFingerprint = dispatchFingerprint(updated);
+
+    if (found->status != MissionStatus::Completed) saveTrackOf(missionId); // not when an old record is corrected
+    const auto block = blockMinutes(record);
+    return persistMission(std::move(updated),
+                          QString("FLIGHT %1 COMPLETED: BLOCK %2, FUEL USED %3 LB.")
+                              .arg(found->missionCode, block ? formatDuration(*block) : QString("--"))
+                              .arg(fuelUsedLbs(record)));
+}
+
+// ---- Weather ----------------------------------------------------------------------------------
+
+void DispatchController::fetchWeather(const QString& missionId) {
+    const auto m = findMission(missionId);
+    if (!m) return;
+    QStringList icaos;
+    for (const QString& id : {m->departureAirportId, m->arrivalAirportId, m->alternateAirportId}) {
+        if (const Airport* a = findAirport(id)) icaos << a->icao;
+    }
+    if (icaos.isEmpty()) {
+        emit weatherFailed(missionId, "The mission has no airports to fetch weather for.");
+        return;
+    }
+    if (isXPlaneConnected()) return fetchWeatherFromXPlane(*m, icaos);
+    emit statusMessage("FETCHING METAR/TAF FOR " + icaos.join(", ") + " ...");
+    m_weather->fetch(missionId, icaos);
+}
+
+void DispatchController::fetchWeatherFromXPlane(const Mission& mission, const QStringList& icaos) {
+    m_weather->cancel(mission.id);
+    const XPlaneRouteWeatherReport report = resolveXPlaneRouteWeather(mission.id);
+    QList<StationWeather> metars;
+    for (const RouteWeatherStation& s : report.stations) {
+        if (s.fromXPlaneRealWeather && icaos.contains(s.icao, Qt::CaseInsensitive)) metars << s.weather;
+    }
+    if (metars.isEmpty()) {
+        const QString error = report.sourceDescription +
+            ". After a change of time X-Plane needs a minute to download the reports; then fetch again.";
+        emit statusMessage("WEATHER FETCH FAILED: " + error);
+        emit weatherFailed(mission.id, error);
+        return;
+    }
+
+    // X-Plane has no TAFs, and the ones online are for the real time
+    constexpr qint64 kTafWindowSec = 3600;
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    if (!report.simulatorOwnWeather && std::abs(xplaneWeatherTimeUtc().secsTo(now)) <= kTafWindowSec) {
+        emit statusMessage("FETCHING TAF FOR " + icaos.join(", ") + " ...");
+        m_weather->fetchTafs(mission.id, icaos, metars, report.sourceDescription);
+        return;
+    }
+    WeatherBriefing briefing = buildWeatherBriefing(icaos, metars, {}, now);
+    briefing.source = report.sourceDescription;
+    const QString missing = stationsWithoutReport(briefing);
+    applyWeather(mission.id, briefing,
+                 "No TAF: the simulator does not use the current weather" +
+                     (missing.isEmpty() ? QString() : "; no report in X-Plane for " + missing));
+}
+
+void DispatchController::applyWeather(const QString& missionId, const WeatherBriefing& briefing, const QString& note) {
+    const auto found = findMission(missionId);
+    if (!found) return;
+    Mission m = *found;
+    m.weather = briefing;
+    m.weather.route = summarizeRoute(routeCrossSection(m), routeKeyOf(m));
+    const StoreResult res = m_store->saveMission(m);
+    checkStore(res);
+    syncModels();
+    emit missionSaved(m.id);
+    emit statusMessage(QString("WEATHER UPDATED FOR %1 AT %2 (%3 STATION%4%5).%6")
+                           .arg(m.missionCode, formatUtcTimeOnly(parseUtcDateTime(briefing.fetchedAtUtc)))
+                           .arg(briefing.stations.size())
+                           .arg(briefing.stations.size() == 1 ? "" : "S")
+                           .arg(briefing.source.isEmpty() ? QString() : ", " + briefing.source.toUpper())
+                           .arg(note.isEmpty() ? QString() : " " + note.toUpper()));
+    emit weatherUpdated(missionId, note);
+}
+
+// ---- Little Navmap ----------------------------------------------------------------------------
+
+Airport DispatchController::airportFromLnmWaypoint(const RouteWaypoint& wp, const QString& importedFrom) {
+    Airport created;
+    created.icao = wp.ident.trimmed().toUpper();
+    created.name = wp.name.isEmpty() ? (created.icao + " Airport") : wp.name;
+    created.city = created.icao;
+    created.country = QString("Imported (%1)").arg(importedFrom == "Little Navmap" ? "LNM" : importedFrom);
+    created.latitude = wp.latitude;
+    created.longitude = wp.longitude;
+    // For airport waypoints LNM stores the field elevation; 0 ft is a valid elevation.
+    created.elevationFt = wp.altitudeFt;
+    created.notes = QString("Auto-created from a %1 flight plan.").arg(importedFrom);
+    return created;
+}
+
+QString DispatchController::ensureAirportFromWaypoint(const std::optional<RouteWaypoint>& wp) {
+    if (!wp.has_value() || wp->ident.isEmpty()) return {};
+    if (const Airport* existing = findAirportByIcao(wp->ident)) return existing->id;
+
+    Airport created = airportFromLnmWaypoint(*wp);
+    fillRunwaysFromCache({&created});
+    checkStore(m_store->saveAirport(created));
+    downloadMissingRunways();
+    return created.id;
+}
+
+std::optional<PlanDraft> DispatchController::buildDraftMissionFromLnmPlan(
+    const QString& filePath,
+    QString* errorOut
+) {
+    const auto parsed = loadLnmPlanFile(filePath, errorOut);
+    if (!parsed) return std::nullopt;
+    return draftFromPlan(*parsed, "Little Navmap");
+}
+
+void DispatchController::fetchSimBriefPlan(const QString& pilot) {
+    emit statusMessage("FETCHING THE SIMBRIEF FLIGHT PLAN...");
+    m_simBrief->fetch(pilot, [this](const std::optional<SimBriefPlan>& plan, const QString& error) {
+        if (plan) {
+            emit statusMessage("SIMBRIEF FLIGHT PLAN RECEIVED.");
+            emit simBriefReady(*plan);
+        } else {
+            emit statusMessage("SIMBRIEF IMPORT FAILED.");
+            emit simBriefFailed(error);
+        }
+    });
+}
+
+PlanDraft DispatchController::buildDraftMissionFromSimBrief(const SimBriefPlan& plan) {
+    PlanDraft draft = draftFromPlan(plan.plan, "SimBrief");
+    Mission& m = draft.mission;
+    if (!plan.departureTimeUtc.isEmpty()) m.departureDateTimeUtc = plan.departureTimeUtc;
+    m.operationalNotes = plan.summary(); // to compare with the plan of this program
+
+    const auto& fleet = data().aircraft;
+    const auto use = [&](auto matches) {
+        const auto it = std::find_if(fleet.begin(), fleet.end(), matches);
+        if (it != fleet.end()) m.aircraftId = it->id;
+        return it != fleet.end();
+    };
+    const auto plain = [](QString reg) { return reg.remove('-').toUpper(); };
+    if (plan.aircraftReg.isEmpty() || !use([&](const Aircraft& a) { return plain(a.tailNumber) == plain(plan.aircraftReg); })) {
+        if (!plan.aircraftIcaoType.isEmpty()) use([&](const Aircraft& a) { return a.icaoType.compare(plan.aircraftIcaoType, Qt::CaseInsensitive) == 0; });
+    }
+    return draft;
+}
+
+PlanDraft DispatchController::draftFromPlan(const LnmPlanParseResult& plan, const QString& importedFrom) {
+    const LnmPlanParseResult* parsed = &plan;
+    PlanDraft draft;
+    auto resolve = [&](const std::optional<RouteWaypoint>& wp) -> QString {
+        if (!wp.has_value() || wp->ident.isEmpty()) return {};
+        if (const Airport* existing = findAirportByIcao(wp->ident)) return existing->id;
+        for (const auto& p : draft.pendingAirports) {
+            if (p.icao.compare(wp->ident, Qt::CaseInsensitive) == 0) return p.id;
+        }
+        Airport pending = airportFromLnmWaypoint(*wp, importedFrom);
+        pending.id = QString(kPendingAirportPrefix) + pending.icao;
+        draft.pendingAirports.append(pending);
+        return pending.id;
+    };
+
+    const AppData& snapshot = m_store->data();
+    Mission& m = draft.mission;
+    m.missionCode = nextMissionCode();
+    m.title = QString("%1 to %2 (%3)")
+                  .arg(parsed->route.departureIdent, parsed->route.destinationIdent, parsed->route.flightRules);
+    m.status = MissionStatus::Draft;
+    m.flightType = "Charter";
+    m.departureAirportId = resolve(parsed->departureAirport);
+    m.arrivalAirportId = resolve(parsed->destinationAirport);
+    m.alternateAirportId = resolve(parsed->alternateAirport);
+    m.departureDateTimeUtc = QDateTime::currentDateTimeUtc().addDays(1).toString("yyyy-MM-ddTHH:mm");
+    m.captainName = snapshot.defaultCaptain;
+    m.proposedRoute = parsed->route;
+
+    for (const auto& ac : snapshot.aircraft) {
+        if (performanceTablesFor(&ac)) { // the one that gets the best plan
+            m.aircraftId = ac.id;
+            break;
+        }
+    }
+    if (m.aircraftId.isEmpty() && !snapshot.aircraft.isEmpty()) {
+        m.aircraftId = snapshot.aircraft.first().id;
+    }
+    return draft;
+}
+
+std::optional<Mission> DispatchController::attachLnmPlanToMission(
+    const QString& missionId,
+    const QString& filePath,
+    QString* errorOut
+) {
+    const auto parsed = loadLnmPlanFile(filePath, errorOut);
+    if (!parsed) return std::nullopt;
+
+    auto found = findMission(missionId);
+    if (!found) {
+        if (errorOut) *errorOut = "Mission not found.";
+        return std::nullopt;
+    }
+
+    Mission target = *found;
+    target.proposedRoute = parsed->route;
+    const QString depId = ensureAirportFromWaypoint(parsed->departureAirport);
+    const QString arrId = ensureAirportFromWaypoint(parsed->destinationAirport);
+    const QString altId = ensureAirportFromWaypoint(parsed->alternateAirport);
+    if (!depId.isEmpty()) target.departureAirportId = depId;
+    if (!arrId.isEmpty()) target.arrivalAirportId = arrId;
+    if (!altId.isEmpty()) target.alternateAirportId = altId;
+
+    const auto saved = saveMission(std::move(target), errorOut);
+    if (saved) {
+        emit statusMessage(QString("ATTACHED LNM ROUTE (%1 NM) TO MISSION %2.")
+                               .arg(parsed->route.routeDistanceNm)
+                               .arg(saved->missionCode));
+    }
+    return saved;
+}
+
+std::optional<Aircraft> DispatchController::loadLnmPerfTemplate(
+    const QString& filePath,
+    QString* errorOut
+) const {
+    return loadLnmPerfFile(filePath, errorOut);
+}
+
+// ---- Airports & runways ----------------------------------------------------------------------
+
+QString DispatchController::runwayCachePath() const {
+    return QFileInfo(m_store->storageLocation()).absolutePath() + "/ourairports-runways.csv";
+}
+
+bool DispatchController::hasRunwayCache() const {
+    return QFile::exists(runwayCachePath());
+}
+
+void DispatchController::fillRunwaysFromCache(QList<Airport*> airports) const {
+    QSet<QString> idents;
+    for (const Airport* a : airports) {
+        if (a && a->runways.isEmpty() && !a->icao.isEmpty()) idents.insert(a->icao.toUpper());
+    }
+    if (idents.isEmpty() || !hasRunwayCache()) return;
+    QFile f(runwayCachePath());
+    if (!f.open(QIODevice::ReadOnly)) return;
+    const auto parsed = parseOurAirportsRunways(f.readAll(), idents);
+    for (Airport* a : airports) {
+        if (a && a->runways.isEmpty()) a->runways = parsed.value(a->icao.toUpper());
+    }
+}
+
+std::optional<Airport> DispatchController::saveAirport(Airport airport, QString* errorOut) {
+    airport.icao = airport.icao.trimmed().toUpper();
+    if (const Airport* clash = findAirportByIcao(airport.icao); clash && clash->id != airport.id) {
+        if (errorOut) *errorOut = QString("%1 is already in the directory (%2).").arg(airport.icao, clash->name);
+        return std::nullopt;
+    }
+    const bool isNew = airport.id.isEmpty();
+    fillRunwaysFromCache({&airport}); // no-op when the airport has runways
+    const Airport* old = findAirport(airport.id);
+    RecordChange<Airport> change{old ? std::optional(*old) : std::nullopt, std::nullopt};
+    checkStore(m_store->saveAirport(airport));
+    change.after = airport;
+    m_history.add({(isNew ? "Add " : "Edit ") + airport.icao, change});
+    syncModels();
+    emit statusMessage(QString("%1 AIRPORT %2%3%4.")
+                           .arg(isNew ? "ADDED" : "UPDATED", airport.icao,
+                                airport.city.isEmpty() ? QString{} : " (" + airport.city + ")",
+                                airport.runways.isEmpty() ? QString{}
+                                                          : QString(", %1 RUNWAY(S)").arg(airport.runways.size())));
+    downloadMissingRunways();
+    return airport;
+}
+
+DeleteResult DispatchController::deleteAirport(const QString& airportId) {
+    QString label;
+    RecordChange<Airport> change;
+    if (const Airport* a = findAirport(airportId)) {
+        label = a->icao + " (" + a->name + ")";
+        change.before = *a;
+    }
+    const DeleteResult res = m_store->deleteAirport(airportId);
+    if (!res.ok && res.error.startsWith("Cannot delete")) {
+        emit statusMessage("DELETE BLOCKED: " + res.error);
+        return res;
+    }
+    checkStore(res);
+    if (change.before) m_history.add({"Delete " + change.before->icao, change});
+    syncModels();
+    emit statusMessage("DELETED AIRPORT " + label + ".");
+    return {};
+}
+
+AirportImportResult DispatchController::importAirportsFromApi(const QList<Airport>& incomingList) {
+    AirportImportResult result;
+    QList<Airport> batch;
+    for (Airport incoming : incomingList) {
+        incoming.icao = incoming.icao.trimmed().toUpper();
+        if (incoming.icao.isEmpty()) continue;
+        bool duplicateInBatch = false;
+        for (const auto& b : batch) duplicateInBatch |= (b.icao == incoming.icao);
+        if (duplicateInBatch) continue;
+
+        if (const Airport* existing = findAirportByIcao(incoming.icao)) {
+            incoming.id = existing->id;
+            if (existing->longestRunwayFt.has_value()) incoming.longestRunwayFt = existing->longestRunwayFt;
+            if (!existing->runways.isEmpty()) incoming.runways = existing->runways;
+            if (!existing->fboName.isEmpty()) incoming.fboName = existing->fboName;
+            if (!existing->notes.isEmpty()) incoming.notes = existing->notes;
+            if (!existing->city.isEmpty()) incoming.city = existing->city;
+            if (!incoming.elevationFt.has_value()) incoming.elevationFt = existing->elevationFt;
+            ++result.updated;
+        } else {
+            incoming.id.clear();
+            ++result.added;
+        }
+        batch.append(incoming);
+    }
+    QList<Airport*> ptrs;
+    for (auto& a : batch) ptrs << &a;
+    fillRunwaysFromCache(ptrs);
+    for (const auto& a : batch) result.withRunways += a.runways.isEmpty() ? 0 : 1;
+
+    checkStore(m_store->saveAirports(batch));
+    syncModels();
+    emit statusMessage(QString("AIRPORTSAPI IMPORT COMPLETE: %1 ADDED, %2 UPDATED%3.")
+                           .arg(result.added)
+                           .arg(result.updated)
+                           .arg(hasRunwayCache() ? QString(", %1 WITH RUNWAY DATA").arg(result.withRunways)
+                                                 : QString(" (NO RUNWAY DATABASE YET)")));
+    downloadMissingRunways();
+    return result;
+}
+
+void DispatchController::downloadRunwayDatabase() {
+    emit statusMessage("DOWNLOADING OURAIRPORTS RUNWAY DATABASE ...");
+    m_runwayDownloadIsAutomatic = false;
+    m_runwayClient->download();
+}
+
+void DispatchController::enableAutomaticRunways(const QUrl& source) {
+    if (!source.isEmpty()) m_runwayClient->setSource(source);
+    m_autoRunways = true;
+    fillMissingRunways();
+}
+
+void DispatchController::fillMissingRunways() {
+    if (!m_autoRunways || isReadOnly()) return;
+    QList<Airport> missing;
+    for (const auto& a : m_store->data().airports) {
+        if (a.runways.isEmpty()) missing.append(a);
+    }
+    if (missing.isEmpty()) return;
+
+    QList<Airport*> ptrs;
+    for (auto& a : missing) ptrs << &a;
+    fillRunwaysFromCache(ptrs);
+    missing.removeIf([](const Airport& a) { return a.runways.isEmpty(); });
+    if (!missing.isEmpty()) {
+        checkStore(m_store->saveAirports(missing));
+        syncModels();
+        emit statusMessage(QString("RUNWAYS ADDED TO %1 AIRPORT(S).").arg(missing.size()));
+    }
+    downloadMissingRunways();
+}
+
+void DispatchController::downloadMissingRunways() {
+    // A download already running covers every airport in the directory when it completes.
+    if (!m_autoRunways || isReadOnly() || m_runwayClient->isBusy()) return;
+    const auto& airports = m_store->data().airports;
+    if (std::none_of(airports.begin(), airports.end(), [](const Airport& a) { return a.runways.isEmpty(); })) return;
+
+    // Private strips are never listed: ask again only once the cached list has aged.
+    constexpr int kRunwayCacheMaxAgeDays = 30;
+    const QFileInfo cache(runwayCachePath());
+    if (cache.exists() && cache.lastModified().daysTo(QDateTime::currentDateTime()) < kRunwayCacheMaxAgeDays) return;
+
+    emit statusMessage("DOWNLOADING RUNWAYS FROM OURAIRPORTS IN THE BACKGROUND ...");
+    m_runwayDownloadIsAutomatic = true;
+    m_runwayClient->download();
+}
+
+RunwayImportResult DispatchController::importRunwayDatabase(const QByteArray& csv, bool updateCache, bool onlyMissing) {
+    RunwayImportResult r;
+    QSet<QString> idents;
+    for (const auto& a : m_store->data().airports) {
+        if (!onlyMissing || a.runways.isEmpty()) idents.insert(a.icao.toUpper());
+    }
+
+    QString parseError;
+    const auto parsed = parseOurAirportsRunways(csv, idents, &parseError);
+    if (!parseError.isEmpty()) {
+        r.error = parseError;
+        emit statusMessage("RUNWAY IMPORT FAILED: " + parseError);
+        return r;
+    }
+    r.ok = true;
+
+    if (updateCache) {
+        QSaveFile cache(runwayCachePath());
+        if (cache.open(QIODevice::WriteOnly)) {
+            cache.write(csv);
+            cache.commit();
+        }
+    }
+
+    QList<Airport> changed;
+    for (const auto& a : m_store->data().airports) {
+        if (onlyMissing && !a.runways.isEmpty()) continue;
+        const auto it = parsed.constFind(a.icao.toUpper());
+        if (it == parsed.constEnd() || it->isEmpty()) {
+            r.notFound << a.icao;
+            continue;
+        }
+        Airport updated = a;
+        updated.runways = *it;
+        changed.append(updated);
+        ++r.airportsUpdated;
+        r.runways += it->size();
+    }
+    if (!changed.isEmpty()) checkStore(m_store->saveAirports(changed));
+    syncModels();
+    emit statusMessage(QString("RUNWAY DATABASE IMPORTED: %1 RUNWAYS AT %2 AIRPORTS%3.")
+                           .arg(r.runways)
+                           .arg(r.airportsUpdated)
+                           .arg(r.notFound.isEmpty() ? QString{}
+                                                     : QString(", NOT LISTED: %1").arg(r.notFound.join(" "))));
+    return r;
+}
+
+// ---- Fleet & maintenance ---------------------------------------------------------------------
+
+std::optional<Aircraft> DispatchController::saveAircraft(Aircraft aircraft, QString* errorOut) {
+    aircraft.tailNumber = aircraft.tailNumber.trimmed().toUpper();
+    if (aircraft.tailNumber.isEmpty()) {
+        if (errorOut) *errorOut = "A tail number is required.";
+        return std::nullopt;
+    }
+    for (const auto& other : data().aircraft) {
+        if (other.id != aircraft.id && other.tailNumber.compare(aircraft.tailNumber, Qt::CaseInsensitive) == 0) {
+            if (errorOut) *errorOut = QString("Tail number %1 is already registered (%2).").arg(aircraft.tailNumber, other.model);
+            return std::nullopt;
+        }
+    }
+    const bool isNew = aircraft.id.isEmpty();
+    const Aircraft* old = findAircraft(aircraft.id);
+    RecordChange<Aircraft> change{old ? std::optional(*old) : std::nullopt, std::nullopt};
+    checkStore(m_store->saveAircraft(aircraft));
+    change.after = aircraft;
+    m_history.add({(isNew ? "Add " : "Edit ") + aircraft.tailNumber, change});
+    syncModels();
+    emit statusMessage((isNew ? "ADDED AIRCRAFT " : "UPDATED AIRCRAFT ") + aircraft.tailNumber + ".");
+    return aircraft;
+}
+
+DeleteResult DispatchController::deleteAircraft(const QString& aircraftId) {
+    QString label;
+    RecordChange<Aircraft> change;
+    if (const Aircraft* ac = findAircraft(aircraftId)) {
+        label = ac->tailNumber + " (" + ac->model + ")";
+        change.before = *ac;
+    }
+    const DeleteResult res = m_store->deleteAircraft(aircraftId);
+    if (!res.ok && res.error.startsWith("Cannot delete")) {
+        emit statusMessage("DELETE BLOCKED: " + res.error);
+        return res;
+    }
+    checkStore(res);
+    if (change.before) m_history.add({"Delete " + change.before->tailNumber, change});
+    syncModels();
+    emit statusMessage("DELETED AIRCRAFT " + label + ".");
+    return {};
+}
+
+QList<MaintenanceStatus> DispatchController::maintenanceFor(const QString& aircraftId) const {
+    const Aircraft* ac = findAircraft(aircraftId);
+    return ac ? maintenanceStatuses(*ac, data().missions, today()) : QList<MaintenanceStatus>{};
+}
+
+AirframeTotals DispatchController::airframeTotalsFor(const QString& aircraftId) const {
+    const Aircraft* ac = findAircraft(aircraftId);
+    return ac ? airframeTotals(*ac, data().missions) : AirframeTotals{};
+}
+
+std::optional<Aircraft> DispatchController::markMaintenanceDone(
+    const QString& aircraftId,
+    const QString& itemId,
+    QString* errorOut
+) {
+    const Aircraft* found = findAircraft(aircraftId);
+    if (!found) {
+        if (errorOut) *errorOut = "Aircraft not found.";
+        return std::nullopt;
+    }
+    Aircraft ac = *found;
+    const AirframeTotals totals = airframeTotals(ac, data().missions);
+    for (auto& item : ac.maintenance) {
+        if (item.id != itemId) continue;
+        item.lastDoneHours = totals.hours;
+        item.lastDoneCycles = totals.cycles;
+        item.lastDoneDate = today().toString(Qt::ISODate);
+        const auto saved = saveAircraft(ac, errorOut);
+        if (saved) {
+            emit statusMessage(QString("%1: %2 SIGNED OFF AT %3 H / %4 CYC.")
+                                   .arg(ac.tailNumber, item.name.toUpper())
+                                   .arg(totals.hours, 0, 'f', 1)
+                                   .arg(totals.cycles));
+        }
+        return saved;
+    }
+    if (errorOut) *errorOut = "Maintenance item not found.";
+    return std::nullopt;
+}
+
+QList<LogbookEntry> DispatchController::logbook() const {
+    return buildLogbook(data());
+}
+
+// ---- Settings & backup ------------------------------------------------------------------------
+
+bool DispatchController::saveSettings(const QString& defaultCaptain, const DispatchSettings& settings, QString* errorOut) {
+    const StoreResult res = m_store->saveSettings(defaultCaptain, settings);
+    syncModels();
+    if (!res.ok) {
+        if (errorOut) *errorOut = res.error;
+        checkStore(res);
+        return false;
+    }
+    emit statusMessage("SETTINGS SAVED.");
+    return true;
+}
+
+bool DispatchController::saveAirline(const QString& defaultCaptain, const DispatchSettings& settings,
+                                     const QList<CrewMember>& crew, QString* errorOut) {
+    StoreResult res = m_store->saveSettings(defaultCaptain, settings);
+    if (res.ok) res = m_store->saveCrew(crew);
+    syncModels();
+    if (!res.ok) {
+        if (errorOut) *errorOut = res.error;
+        checkStore(res);
+        return false;
+    }
+    emit statusMessage("AIRLINE PROFILE SAVED.");
+    return true;
+}
+
+void DispatchController::setDefaultCaptain(const QString& captainPic) {
+    const QString trimmed = captainPic.trimmed();
+    checkStore(m_store->saveSettings(trimmed, data().settings));
+    syncModels();
+    emit statusMessage(trimmed.isEmpty()
+                           ? "DEFAULT CAPTAIN (PIC) CLEARED."
+                           : "DEFAULT CAPTAIN (PIC) SET TO: " + trimmed);
+}
+
+bool DispatchController::exportBackup(const QString& filePath, QString* errorOut) {
+    if (!m_store->exportBackupJson(filePath, errorOut)) return false;
+    emit statusMessage("BACKUP SAVED TO: " + filePath);
+    return true;
+}
+
+bool DispatchController::importBackup(const QString& filePath, QString* errorOut) {
+    if (!m_store->importBackupJson(filePath, errorOut)) return false;
+    m_history.clear();
+    syncModels();
+    emit statusMessage("RESTORED BACKUP FROM: " + filePath + " (PREVIOUS DATA SAVED IN BACKUPS FOLDER).");
+    fillMissingRunways();
+    return true;
+}
+
+// ---- Undo and redo ----------------------------------------------------------------------------
+
+QString DispatchController::restore(const RecordChange<Mission>& change, bool undo) {
+    const auto& wanted = undo ? change.before : change.after;
+    const QString id = (change.before ? change.before : change.after)->id;
+    if (!wanted) return m_store->deleteMission(id).error;
+    Mission m = *wanted;
+    m.id = id;
+    if (isMissionCodeTaken(m.missionCode, id)) return QString("another mission has the code %1 now.").arg(m.missionCode);
+    for (const QString& airport : {m.departureAirportId, m.arrivalAirportId, m.alternateAirportId}) {
+        if (!airport.isEmpty() && !findAirport(airport)) return "one of its airports was deleted.";
+    }
+    if (!m.aircraftId.isEmpty() && !findAircraft(m.aircraftId)) return "its aircraft was deleted.";
+    // Weather fetched since then is still good for the same route.
+    if (const auto now = findMission(id); now && routeKeyOf(*now) == routeKeyOf(m) && now->alternateAirportId == m.alternateAirportId) m.weather = now->weather;
+    const StoreResult res = m_store->saveMission(m);
+    if (res.ok) emit missionSaved(id);
+    return res.error;
+}
+
+QString DispatchController::restore(const RecordChange<Aircraft>& change, bool undo) {
+    const auto& wanted = undo ? change.before : change.after;
+    if (!wanted) return m_store->deleteAircraft((undo ? change.after : change.before)->id).error;
+    for (const Aircraft& other : data().aircraft) {
+        if (other.id != wanted->id && other.tailNumber.compare(wanted->tailNumber, Qt::CaseInsensitive) == 0) return "another aircraft has its tail number now.";
+    }
+    Aircraft a = *wanted;
+    return m_store->saveAircraft(a).error;
+}
+
+QString DispatchController::restore(const RecordChange<Airport>& change, bool undo) {
+    const auto& wanted = undo ? change.before : change.after;
+    if (!wanted) return m_store->deleteAirport((undo ? change.after : change.before)->id).error;
+    if (const Airport* other = findAirportByIcao(wanted->icao); other && other->id != wanted->id) return "another airport has its ICAO code now.";
+    Airport a = *wanted;
+    return m_store->saveAirport(a).error;
+}
+
+bool DispatchController::reverse(bool undo) {
+    auto change = m_history.take(undo);
+    if (!change) return false;
+    const QString text = change->text;
+    const QString error = std::visit([&](const auto& what) { return restore(what, undo); }, change->what);
+    if (error.isEmpty()) m_history.keep(std::move(*change), undo);
+    syncModels();
+    const QString label = undo ? "UNDO" : "REDO";
+    emit statusMessage(error.isEmpty() ? QString("%1: %2.").arg(label, text.toUpper()) : QString("%1 NOT POSSIBLE (%2): %3").arg(label, text.toUpper(), error));
+    return error.isEmpty();
+}
+
+// ---- X-Plane Live Flight Tracking & Simulator Weather -----------------------------------------
+
+QString DispatchController::chooseDefaultTrackedMissionId() const {
+    const auto& missions = m_store->data().missions;
+    for (MissionStatus preferred : {MissionStatus::InFlight, MissionStatus::Released,
+                                    MissionStatus::Briefed, MissionStatus::Scheduled, MissionStatus::Draft}) {
+        for (const auto& m : missions) {
+            if (m.status == preferred) return m.id;
+        }
+    }
+    return missions.isEmpty() ? QString{} : missions.first().id;
+}
+
+void DispatchController::connectXPlane() {
+    if (m_trackedMissionId.isEmpty() || !findMission(m_trackedMissionId).has_value()) {
+        m_trackedMissionId = chooseDefaultTrackedMissionId();
+        m_flightMilestones.missionId = m_trackedMissionId;
+    }
+    const DispatchSettings& st = m_store->data().settings;
+    const QString host = st.xplaneHost.trimmed().isEmpty() ? QStringLiteral("127.0.0.1") : st.xplaneHost.trimmed();
+    const quint16 port = (st.xplaneUdpPort > 0 && st.xplaneUdpPort <= 65535)
+        ? static_cast<quint16>(st.xplaneUdpPort)
+        : static_cast<quint16>(49000);
+    m_xplane->connectToSim(host, port);
+}
+
+void DispatchController::disconnectXPlane() {
+    m_xplane->disconnectFromSim();
+}
+
+void DispatchController::setTrackedMissionId(const QString& missionId) {
+    if (m_trackedMissionId == missionId) return;
+    m_trackedMissionId = missionId;
+    m_flightMilestones = LiveFlightMilestones{};
+    m_flightMilestones.missionId = missionId;
+    m_prevXPlaneState.reset();
+    emit xplaneTrackingUpdated();
+}
+
+void DispatchController::clearFlightTrackAndMilestones() {
+    m_flightTrack.clear();
+    m_flightMilestones = LiveFlightMilestones{};
+    m_flightMilestones.missionId = m_trackedMissionId;
+    m_prevXPlaneState.reset();
+    m_xplane->clearRadarCells();
+    emit xplaneTrackingUpdated();
+}
+
+QString DispatchController::trackFilePath(const QString& missionId) const {
+    static const QRegularExpression kPlainName("^[A-Za-z0-9_-]{1,80}$"); // ids can come from an imported file
+    if (!kPlainName.match(missionId).hasMatch()) return {};
+    return QFileInfo(m_store->storageLocation()).absolutePath() + "/tracks/" + missionId + ".json";
+}
+
+bool DispatchController::hasSavedTrack(const QString& missionId) const {
+    const QString path = trackFilePath(missionId);
+    return !path.isEmpty() && QFile::exists(path);
+}
+
+QList<TrackPoint> DispatchController::savedTrack(const QString& missionId) const { return loadTrackFile(trackFilePath(missionId)); }
+
+void DispatchController::saveTrackOf(const QString& missionId) {
+    const QString path = trackFilePath(missionId);
+    if (path.isEmpty() || isReadOnly() || missionId != m_trackedMissionId || !m_flightMilestones.airborneSeen) return;
+    // The map keeps the whole session; this flight starts when the aircraft leaves its stand.
+    const QDateTime offBlock = parseUtcDateTime(m_flightMilestones.offBlockUtc);
+    const qint64 start = offBlock.isValid() ? offBlock.toSecsSinceEpoch() - 60 : 0;
+    QList<TrackPoint> flight;
+    for (const TrackPoint& p : std::as_const(m_flightTrack)) {
+        if (p.epochSec >= start) flight << p;
+    }
+    QString error;
+    if (flight.size() >= 2 && !saveTrackFile(path, flight, &error)) emit statusMessage("FLOWN TRACK NOT SAVED: " + error);
+}
+
+RouteProgress DispatchController::currentRouteProgress() const {
+    const auto m = findMission(m_trackedMissionId);
+    const Airport* dep = m ? findAirport(m->departureAirportId) : nullptr;
+    const Airport* arr = m ? findAirport(m->arrivalAirportId) : nullptr;
+    const Aircraft* ac = m ? findAircraft(m->aircraftId) : nullptr;
+    return computeRouteProgress(m_xplane->aircraftState(), m ? &(*m) : nullptr, dep, arr, ac);
+}
+
+XPlaneRouteWeatherReport DispatchController::resolveXPlaneRouteWeather(const QString& missionId) const {
+    const auto m = findMission(missionId);
+    const XPlaneAircraftState& st = m_xplane->aircraftState();
+    return m_xplaneWxReader.resolveRouteAndVicinityWeather(
+        m_store->data().settings.xplaneFolder,
+        m ? &(*m) : nullptr,
+        m_store->data().airports,
+        st.valid ? &st : nullptr,
+        isXPlaneConnected(),
+        xplaneWeatherTimeUtc());
+}
+
+bool DispatchController::isXPlaneConnected() const {
+    return m_xplane->linkState() == XPlaneLinkState::Live && m_xplane->aircraftState().valid;
+}
+
+QDateTime DispatchController::xplaneWeatherTimeUtc() const {
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    return isXPlaneConnected() ? simWeatherTimeUtc(m_xplane->aircraftState(), now) : now;
+}
+
+WeatherFieldPtr DispatchController::xplaneWeatherField(WeatherLayer layer, int level) const {
+    return m_xplaneForecastReader.loadField(
+        XPlaneWeatherReader::detectXPlaneFolder(m_store->data().settings.xplaneFolder), xplaneWeatherTimeUtc(), layer, level);
+}
+
+RouteCrossSection DispatchController::routeCrossSection(const Mission& mission) const {
+    const QList<RouteNode> nodes = buildRouteNodes(&mission, findAirport(mission.departureAirportId), findAirport(mission.arrivalAirportId));
+    const WeatherForecastPtr forecast = xplaneForecast();
+    if (!forecast || nodes.size() < 2) return {};
+    // Some 50 fields are read for it, so the last one is kept.
+    const QString key = routeKeyOf(mission) + forecast->validUtc.toString(Qt::ISODate);
+    if (key != m_sectionKey) {
+        m_section = buildRouteCrossSection(nodes, [this](WeatherLayer layer, int level) { return xplaneWeatherField(layer, level); });
+        if (!m_section.validUtc.isValid()) m_section.validUtc = forecast->validUtc;
+        m_sectionKey = m_section.isValid() ? key : QString(); // X-Plane may still be writing the files
+    }
+    return m_section;
+}
+
+RouteProfileView DispatchController::routeProfileView(const Mission& mission, const MissionMetrics& metrics) const {
+    RouteProfileView v;
+    const Airport* dep = findAirport(mission.departureAirportId);
+    const Airport* arr = findAirport(mission.arrivalAirportId);
+    if (dep) v.departure = dep->icao;
+    if (arr) v.arrival = arr->icao;
+    v.cruiseAltitudeFt = metrics.cruiseAltitudeFt;
+    v.climbNm = metrics.path.climbNm;
+    v.descentNm = metrics.path.descentNm;
+    const XPlaneAircraftState& aircraft = m_xplane->aircraftState();
+    if (mission.id == m_trackedMissionId && aircraft.valid) {
+        const RouteProgress progress = currentRouteProgress();
+        if (progress.hasRoute) v.aircraftNm = progress.totalRouteNm - progress.distanceRemainingNm;
+        v.aircraftFt = aircraft.altitudeMslFt;
+    }
+    return v;
+}
+
+WeatherForecastPtr DispatchController::xplaneForecast(QString* note) const {
+    const XPlaneAircraftState& st = m_xplane->aircraftState();
+    constexpr int kRealWeather = 1;
+    const bool ownWeather = isXPlaneConnected() && st.weatherSource >= 0 && st.weatherSource != kRealWeather;
+    WeatherForecastPtr forecast = m_xplaneForecastReader.load(
+        XPlaneWeatherReader::detectXPlaneFolder(m_store->data().settings.xplaneFolder), xplaneWeatherTimeUtc());
+    if (note) *note = !forecast ? "NO X-PLANE FILE FOR THIS TIME" : ownWeather ? "NOT USED BY THE SIM: REAL WEATHER IS OFF" : "";
+    return forecast;
+}
+
+void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) {
+    if (!state.valid) return;
+
+    const QDateTime nowUtc = state.receivedAtUtc.isValid() ? state.receivedAtUtc : QDateTime::currentDateTimeUtc();
+    const bool prevAirborne = m_flightMilestones.airborneSeen;
+    updateFlightMilestones(m_flightMilestones, m_prevXPlaneState, state, nowUtc);
+    m_prevXPlaneState = state;
+
+    // Record breadcrumb trail when moved >= 0.15 NM or every 15s while moving
+    bool shouldSample = m_flightTrack.isEmpty();
+    if (!shouldSample) {
+        const TrackPoint& last = m_flightTrack.last();
+        const double movedNm = geo::greatCircleNm(last.latitude, last.longitude, state.latitude, state.longitude);
+        const qint64 elapsedSec = nowUtc.toSecsSinceEpoch() - last.epochSec;
+        shouldSample = (movedNm >= 0.15) || (state.groundSpeedKts >= 5.0 && elapsedSec >= 15);
+    }
+    if (shouldSample) {
+        TrackPoint tp;
+        tp.latitude = state.latitude;
+        tp.longitude = state.longitude;
+        tp.altitudeMslFt = state.altitudeMslFt;
+        tp.groundSpeedKts = state.groundSpeedKts;
+        tp.windDirDeg = state.windDirTrueDeg;
+        tp.windSpeedKts = state.windSpeedKts;
+        tp.precipRatio = std::max(state.precipOnAircraftRatio, state.regionRainRatio);
+        tp.epochSec = nowUtc.toSecsSinceEpoch();
+        m_flightTrack.append(tp);
+        constexpr int kMaxTrackPoints = 3500;
+        thinTrack(m_flightTrack, kMaxTrackPoints);
+    }
+
+    // Auto-transition a Released mission to In Flight once airborne in X-Plane
+    if (m_autoTransitionFromSim && !prevAirborne && m_flightMilestones.airborneSeen && !m_trackedMissionId.isEmpty()) {
+        if (const auto tracked = findMission(m_trackedMissionId);
+            tracked.has_value() && tracked->status == MissionStatus::Released) {
+            transitionMissionStatus(m_trackedMissionId, MissionStatus::InFlight);
+        }
+    }
+
+    emit xplaneTrackingUpdated();
+}
+
+} // namespace apron

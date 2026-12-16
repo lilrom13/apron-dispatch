@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Apron Weather</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Apron WX">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="flight">
+    <strong id="mission">Apron Weather</strong>
+    <span id="route-label"></span>
+  </div>
+  <nav aria-label="Pages">
+    <button data-page="map" aria-pressed="true">Map</button>
+    <button data-page="side" aria-pressed="false">Side view</button>
+    <button data-page="plan" aria-pressed="false">Flight plan</button>
+    <button data-page="notes" aria-pressed="false">Notes</button>
+  </nav>
+  <span id="link" class="badge">Connecting</span>
+  <time id="clock"></time>
+</header>
+
+<main id="page-map">
+  <section id="map" aria-label="Weather map">
+    <canvas id="tiles"></canvas>
+    <canvas id="wx"></canvas>
+    <canvas id="top"></canvas>
+
+    <p id="notice" role="status" hidden></p>
+
+    <div class="buttons">
+      <button id="zoom-in" aria-label="Zoom in">+</button>
+      <button id="zoom-out" aria-label="Zoom out">&minus;</button>
+      <button id="follow" aria-pressed="false">Follow</button>
+      <button id="fit">Route</button>
+      <button id="layers" aria-expanded="false" aria-controls="layer-menu">Layers</button>
+      <button id="panel-toggle" aria-expanded="true" aria-controls="panel">Panel</button>
+    </div>
+
+    <div id="layer-menu" hidden>
+      <label class="pick">Weather <select id="layer"></select></label>
+      <label class="pick" id="level-row">Level <select id="level"></select></label>
+      <label><input type="checkbox" id="show-radar" checked> Live radar</label>
+      <label><input type="checkbox" id="show-stations" checked> Airports</label>
+      <label><input type="checkbox" id="dark-map"> Dark map</label>
+    </div>
+
+    <div id="probe" hidden></div>
+
+    <footer>
+      <div class="legend" id="rain-legend">
+        <span><i class="sw r1"></i>Light</span>
+        <span><i class="sw r2"></i>Moderate</span>
+        <span><i class="sw r3"></i>Heavy</span>
+        <span><i class="sw r4"></i>Extreme</span>
+        <span><i class="sw fc"></i>Forecast</span>
+      </div>
+      <div class="legend" id="field-legend" hidden></div>
+      <span id="forecast-time"></span>
+      <span class="credit">&copy; OpenStreetMap contributors</span>
+    </footer>
+  </section>
+
+  <aside id="panel">
+    <section id="flight-box" hidden>
+      <h2 id="phase">Flight</h2>
+      <dl id="flight-values"></dl>
+    </section>
+    <section id="here-box" hidden>
+      <h2>Weather at the aircraft</h2>
+      <dl id="here-values"></dl>
+    </section>
+    <section>
+      <h2>Airports</h2>
+      <ul id="stations"></ul>
+      <p id="no-stations" class="muted">No airport weather yet. Select a mission in Apron Dispatch.</p>
+      <p id="station-source" class="muted"></p>
+    </section>
+  </aside>
+</main>
+
+<main id="page-side" class="page" hidden>
+  <p id="side-note" class="muted">Loading</p>
+  <img id="side-picture" alt="Clouds, icing, storms, turbulence and headwind along the route, by altitude" hidden>
+</main>
+
+<main id="page-plan" class="page" hidden>
+  <p id="plan-empty" class="muted">No mission yet. Select one in Apron Dispatch, on the live map.</p>
+  <ul id="plan-alerts"></ul>
+  <div id="plan-cards"></div>
+  <section id="plan-sheet-box" hidden>
+    <h2>Briefing sheet</h2>
+    <pre id="plan-sheet"></pre>
+  </section>
+</main>
+
+<main id="page-notes" class="page" hidden>
+  <div class="tools">
+    <strong id="notes-title">Notes</strong>
+    <button id="undo-ink">Undo</button>
+    <button id="clear-ink">Clear drawing</button>
+  </div>
+  <label for="note-text">Typed notes</label>
+  <textarea id="note-text" rows="5" autocapitalize="characters" autocomplete="off" spellcheck="false"></textarea>
+  <span>Write here with a finger or a pencil</span>
+  <canvas id="ink" aria-label="Handwritten notes"></canvas>
+  <p class="muted">Notes stay on this device, one page for each mission.</p>
+</main>
+
+<form id="code-form" hidden>
+  <div>
+    <h1>Access code</h1>
+    <p>Enter the 6-digit code shown in Apron Dispatch on your PC.</p>
+    <input id="code" inputmode="numeric" autocomplete="off" maxlength="12" aria-label="Access code">
+    <p id="code-error" role="alert"></p>
+    <button>Open the map</button>
+  </div>
+</form>
+
+<script src="app.js"></script>
+</body>
+</html>

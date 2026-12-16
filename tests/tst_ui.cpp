@@ -1,0 +1,540 @@
+// Offscreen smoke tests for the widgets layer: every dialog opens with real data and
+// returns what it was given, so opening and saving a mission never changes its plan.
+#include "app/DispatchController.h"
+#include "app/PassengerTableModel.h"
+#include "services/JsonDataStore.h"
+#include "ui/AircraftDialog.h"
+#include "ui/AirlineDialog.h"
+#include "ui/AirportDialog.h"
+#include "ui/FleetScheduleWidget.h"
+#include "ui/FlightTrackerTab.h"
+#include "ui/FlightWeatherMapWidget.h"
+#include "ui/MainWindow.h"
+#include "ui/MissionDialog.h"
+#include "ui/PerformanceTablesDialog.h"
+#include "ui/PostFlightDialog.h"
+#include "app/WeatherWebServer.h"
+#include "ui/SettingsDialog.h"
+#include "ui/UiHelpers.h"
+#include "ui/WebViewDialog.h"
+#include "printing/BriefingDocument.h"
+
+#include <QApplication>
+#include <QBuffer>
+#include <QComboBox>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QImage>
+#include <QLabel>
+#include <QCheckBox>
+#include <QSpinBox>
+#include <QTabWidget>
+#include <QTableWidget>
+#include <QTemporaryDir>
+#include <QAbstractTextDocumentLayout>
+#include <QPrinter>
+#include <QTextBlock>
+#include <QTextTable>
+#include <QTextDocument>
+#include <QtTest>
+#include <memory>
+
+using namespace apron;
+
+namespace {
+const QByteArray kRunwaysCsv =
+    "\"id\",\"airport_ref\",\"airport_ident\",\"length_ft\",\"width_ft\",\"surface\",\"lighted\",\"closed\","
+    "\"le_ident\",\"le_latitude_deg\",\"le_longitude_deg\",\"le_elevation_ft\",\"le_heading_degT\",\"le_displaced_threshold_ft\","
+    "\"he_ident\",\"he_latitude_deg\",\"he_longitude_deg\",\"he_elevation_ft\",\"he_heading_degT\",\"he_displaced_threshold_ft\"\n"
+    "235906,4183,\"LFPB\",9843,148,\"PEM\",1,0,\"07\",48.963799,2.42029,148,69,985,\"25\",48.973999,2.45825,186,249,2953\n";
+} // namespace
+
+class UiTest : public QObject {
+    Q_OBJECT
+
+private:
+    std::unique_ptr<QTemporaryDir> m_dir;
+    std::unique_ptr<DispatchController> m_ctl;
+
+    // An aircraft of the type of the example aircraft file, with the file added.
+    const Aircraft* exampleJet() {
+        if (!m_ctl->importAircraftFile(QStringLiteral(APRON_SOURCE_DIR) + "/aircraft-types/example-light-jet.json")) return nullptr;
+        Aircraft jet;
+        jet.tailNumber = "F-TEST";
+        jet.icaoType = "EXLJ";
+        jet.model = "Example Light Jet";
+        const auto saved = m_ctl->saveAircraft(jet);
+        return saved ? m_ctl->findAircraft(saved->id) : nullptr;
+    }
+
+private slots:
+    void init() {
+        m_dir = std::make_unique<QTemporaryDir>();
+        m_ctl = std::make_unique<DispatchController>(
+            std::make_unique<JsonDataStore>(m_dir->filePath("data.json")));
+    }
+
+    void cleanup() {
+        m_ctl.reset();
+        m_dir.reset();
+    }
+
+    void mainWindowHasAllTabs() {
+        MainWindow w(m_ctl.get());
+        auto* tabs = w.findChild<QTabWidget*>();
+        QVERIFY(tabs);
+        QCOMPARE(tabs->count(), 8);
+    }
+
+    void missionDialogRoundTripKeepsThePlan() {
+        for (const Mission& m : m_ctl->data().missions) {
+            MissionDialog dlg(m, m_ctl.get());
+            const Mission out = dlg.resultMission();
+            QCOMPARE(out.id, m.id);
+            QVERIFY(out.status == m.status);
+            QCOMPARE(out.dispatchReleaseCode, m.dispatchReleaseCode);
+            QCOMPARE(dispatchFingerprint(out), dispatchFingerprint(m));
+        }
+    }
+
+    void newMissionDialogOffersOnlyUnsignedStatuses() {
+        MissionDialog dlg(std::nullopt, m_ctl.get());
+        const Mission out = dlg.resultMission();
+        QVERIFY(out.status == MissionStatus::Draft);
+        QCOMPARE(out.missionCode, m_ctl->nextMissionCode());
+        bool statusComboOk = false;
+        for (auto* c : dlg.findChildren<QComboBox*>()) {
+            if (c->count() == 2 && c->itemText(0) == "Draft" && c->itemText(1) == "Scheduled") statusComboOk = true;
+        }
+        QVERIFY(statusComboOk);
+    }
+
+    void knownPassengerFillsTheRow() {
+        PassengerTableModel model;
+        Passenger ann;
+        ann.fullName = "Ann Berg";
+        ann.weightKg = 66;
+        ann.notes = "Window seat";
+        model.setKnownPassengers({ann});
+        model.addPassenger();
+        QVERIFY(model.setData(model.index(0, PassengerTableModel::ColName), "ann berg"));
+        QCOMPARE(model.passengers().first().weightKg, 66);
+        QCOMPARE(model.passengers().first().notes, QString("Window seat"));
+        Passenger filled;
+        filled.notes = "Keep this";
+        model.addPassenger(filled);
+        QVERIFY(model.setData(model.index(1, PassengerTableModel::ColName), "Ann Berg"));
+        QCOMPARE(model.passengers().last().notes, QString("Keep this"));
+    }
+
+    void missionDialogListsRunwaysOfTheDeparture() {
+        QVERIFY(m_ctl->importRunwayDatabase(kRunwaysCsv, false).ok);
+        const Airport* lfpb = m_ctl->findAirportByIcao("LFPB");
+        QVERIFY(lfpb);
+        Mission m = m_ctl->data().missions.first();
+        m.departureAirportId = lfpb->id;
+        m.departureRunway = "25";
+        MissionDialog dlg(m, m_ctl.get());
+        QCOMPARE(dlg.resultMission().departureRunway, QString("25"));
+        bool found = false;
+        for (auto* c : dlg.findChildren<QComboBox*>()) {
+            if (c->findData(QString("07")) >= 0 && c->findData(QString("25")) >= 0) found = true;
+        }
+        QVERIFY(found);
+    }
+
+    void aircraftDialogTakesWeightsFromTheAircraftFile() {
+        const Aircraft* ac = exampleJet();
+        QVERIFY(ac);
+        QCOMPARE(AircraftDialog(*ac).resultAircraft().wb.mtowLbs, 0);
+        QCOMPARE(AircraftDialog(*ac, m_ctl->aircraftFiles().types).resultAircraft().wb.mtowLbs, 12500);
+    }
+
+    void aircraftDialogRoundTrip() {
+        const Aircraft* ac = m_ctl->findAircraft("ac-fhvld"); // has weights, limits and maintenance items
+        QVERIFY(ac);
+        AircraftDialog dlg(*ac);
+        const Aircraft out = dlg.resultAircraft();
+        QCOMPARE(out.tailNumber, ac->tailNumber);
+        QCOMPARE(out.wb.mtowLbs, ac->wb.mtowLbs);
+        QCOMPARE(out.wb.mlwLbs, ac->wb.mlwLbs);
+        QCOMPARE(out.limits.maxCrosswindKts, ac->limits.maxCrosswindKts);
+        QCOMPARE(out.maintenance.size(), ac->maintenance.size());
+        for (int i = 0; i < out.maintenance.size(); ++i) {
+            QCOMPARE(out.maintenance[i].id, ac->maintenance[i].id);
+            QCOMPARE(out.maintenance[i].lastDoneDate, ac->maintenance[i].lastDoneDate);
+        }
+    }
+
+    void airportDialogRoundTripKeepsRunways() {
+        QVERIFY(m_ctl->importRunwayDatabase(kRunwaysCsv, false).ok);
+        const Airport* lfpb = m_ctl->findAirportByIcao("LFPB");
+        AirportDialog dlg(*lfpb);
+        const Airport out = dlg.resultAirport();
+        QCOMPARE(out.runways.size(), 1);
+        QCOMPARE(out.runways.first().lengthFt, 9843);
+        QCOMPARE(out.runways.first().heDisplacedThresholdFt, 2953); // hidden field preserved
+    }
+
+    void postFlightDialogDefaultsAreValid() {
+        const Mission m = m_ctl->data().missions.first();
+        PostFlightDialog dlg(m, 2500, 1500);
+        const PostFlightRecord rec = dlg.record();
+        QVERIFY(rec.recorded);
+        QCOMPARE(rec.fuelOutLbs, 2500);
+        QCOMPARE(rec.fuelInLbs, 1000);
+    }
+
+    void performanceTablesFollowTheConditions() {
+        const Aircraft* ac = exampleJet();
+        QVERIFY(ac);
+        Mission m = m_ctl->data().missions.first();
+        m.aircraftId = ac->id;
+        PerformanceTablesDialog dlg(m, m_ctl->inputsFor(m), m_ctl->computeMetrics(m));
+        QVERIFY(dlg.windowTitle().contains("Example Light Jet"));
+        const auto tables = dlg.findChildren<QTableWidget*>();
+        QCOMPARE(tables.size(), 9);
+        for (const QTableWidget* t : tables) QVERIFY(t->rowCount() > 0);
+
+        const auto shows = [&dlg](const QString& part) {
+            const auto labels = dlg.findChildren<QLabel*>();
+            return std::any_of(labels.begin(), labels.end(), [&](const QLabel* l) { return l->text().contains(part); });
+        };
+        QVERIFY(!shows("OUTSIDE THE TAKEOFF CHART"));
+        for (QSpinBox* spin : dlg.findChildren<QSpinBox*>()) {
+            if (spin->suffix() == " C") spin->setValue(50);
+        }
+        QVERIFY(shows("OUTSIDE THE TAKEOFF CHART"));
+    }
+
+    void briefingShowsWeatherFetchTime() {
+        Mission m = m_ctl->data().missions.first();
+        const QDateTime fetched = QDateTime::currentDateTimeUtc().addSecs(-12 * 60);
+        StationWeather st;
+        st.icao = "LFPB";
+        st.metarRaw = "LFPB 150730Z 25012KT 9999 BKN035 06/02 Q1018";
+        st.observedUtc = "2026-12-15T07:30:00Z";
+        st.flightCategory = "VFR";
+        m.weather.fetchedAtUtc = fetched.toString(Qt::ISODate);
+        m.weather.stations = {st};
+
+        Airport departure = *m_ctl->findAirport(m.departureAirportId);
+        Runway runway;
+        runway.leIdent = "07";
+        runway.heIdent = "25";
+        runway.lengthFt = 9800;
+        departure.runways = {runway};
+        QVERIFY(m_ctl->saveAirport(departure));
+
+        const MissionInputs inputs = m_ctl->inputsFor(m);
+        const MissionMetrics metrics = m_ctl->computeMetrics(m);
+        const QString stamp = "FETCHED " + fetched.toString("yyyy-MM-dd HH:mm") + "Z (12 MIN AGO)";
+
+        const auto doc = createBriefingDocument(m, inputs, metrics, false);
+        const QString text = doc->toPlainText();
+        QVERIFY2(text.contains("WX " + stamp), qPrintable(text.left(2000)));
+        QVERIFY(text.contains("OBS 07:30Z"));
+
+        QVERIFY(!doc->resource(QTextDocument::ImageResource, QUrl("runways.png")).isNull());
+
+        // Headings stay with their section, whatever the page size
+        for (int height = 700; height < 1300; height += 45) {
+            const auto paged = createBriefingDocument(m, inputs, metrics, false);
+            paginateBriefing(*paged, QSizeF(718, height));
+            const auto top = [&](const QTextBlock& b) { return paged->documentLayout()->blockBoundingRect(b).top(); };
+            for (const QTextFrame* f : paged->rootFrame()->childFrames()) {
+                const auto* heading = qobject_cast<const QTextTable*>(f);
+                if (!heading || !heading->format().boolProperty(kSectionHeading)) continue;
+                QTextBlock next = paged->findBlock(heading->lastPosition() + 1);
+                while (next.next().isValid() && next.text().isEmpty()) next = next.next();
+                QCOMPARE(static_cast<int>(top(heading->firstCursorPosition().block()) / height), static_cast<int>(top(next) / height));
+            }
+        }
+        QPrinter printer;
+        printer.setOutputFormat(QPrinter::PdfFormat);
+        printer.setOutputFileName(m_dir->filePath("briefing.pdf"));
+        printBriefing(*doc, m.missionCode, printer);
+        QVERIFY(QFileInfo(m_dir->filePath("briefing.pdf")).size() > 5000);
+
+        const QString plain = buildPlainTextBriefing(m, inputs, metrics);
+        QVERIFY(plain.contains("WX FETCH     : " + stamp));
+        QVERIFY(plain.contains("[OBS 07:30Z]"));
+    }
+
+    void settingsDialogReturnsValues() {
+        DispatchSettings s;
+        s.dispatcherName = "A. Dispatcher";
+        s.stationId = "lfpb-ops-02";
+        s.xplaneHost = "192.168.1.10";
+        s.xplaneUdpPort = 49001;
+        SettingsDialog dlg(s);
+        QCOMPARE(dlg.settings().dispatcherName, QString("A. Dispatcher"));
+        QCOMPARE(dlg.settings().stationId, QString("LFPB-OPS-02"));
+        QCOMPARE(dlg.settings().xplaneHost, QString("192.168.1.10"));
+        QCOMPARE(dlg.settings().xplaneUdpPort, 49001);
+    }
+
+    void airlineProfileNamesTheAirlineAndItsCrew() {
+        AppData data = m_ctl->data();
+        data.crew = {{"Capt. A. Pilot", "Captain", "ATPL-77", "2027-06-30", "2027-01-31", "LFPB", "", ""}, {"C. Cabin", "Cabin Crew", "", "", "", "", "", ""}};
+        data.settings.airlineCode = "nva";
+        {
+            AirlineDialog dlg(data);
+            QCOMPARE(dlg.settings().airlineCode, QString("NVA"));
+            QCOMPARE(dlg.crew().size(), 2);
+            QCOMPARE(dlg.crew()[0].licence, QString("ATPL-77"));
+            QCOMPARE(dlg.crew()[0].licenceExpiry, QString("2027-06-30"));
+            QCOMPARE(dlg.crew()[0].medicalExpiry, QString("2027-01-31"));
+            QCOMPARE(dlg.crew()[0].baseIcao, QString("LFPB"));
+            QCOMPARE(dlg.crew()[1].position, QString("Cabin Crew"));
+            DispatchSettings s = dlg.settings();
+            s.airlineName = "Nova Air";
+            QVERIFY(m_ctl->saveAirline("Capt. A. Pilot", s, dlg.crew()));
+        }
+        QVERIFY(m_ctl->nextMissionCode().startsWith("NVA-"));
+
+        MissionDialog mission(std::nullopt, m_ctl.get());
+        QCOMPARE(mission.resultMission().captainName, QString("Capt. A. Pilot"));
+        bool offered = false;
+        for (auto* box : mission.findChildren<QComboBox*>()) offered |= box->isEditable() && box->findText("Capt. A. Pilot") >= 0;
+        QVERIFY(offered);
+
+        Mission m = m_ctl->data().missions.first();
+        m.captainName = "Capt. A. Pilot";
+        const QString text = buildPlainTextBriefing(m, m_ctl->inputsFor(m), m_ctl->computeMetrics(m));
+        QVERIFY(text.contains("NOVA AIR -- FLIGHT DISPATCH"));
+        QVERIFY(text.contains("Capt. A. Pilot (LIC ATPL-77)"));
+        MainWindow w(m_ctl.get());
+        QVERIFY(w.windowTitle().startsWith("Nova Air"));
+    }
+
+    void airlineLogoIsKeptAndPrinted() {
+        QImage picture(2000, 500, QImage::Format_RGB32);
+        picture.fill(QColor("#0a246a"));
+        AirlineDialog dlg(m_ctl->data());
+        QVERIFY(dlg.settings().airlineLogo.isEmpty());
+        QVERIFY(AirlineDialog::logoFromPicture(QImage()).isEmpty());
+        dlg.setLogo(AirlineDialog::logoFromPicture(picture));
+        QVERIFY(m_ctl->saveAirline(dlg.defaultCaptain(), dlg.settings(), dlg.crew()));
+        const Mission m = m_ctl->data().missions.first();
+        const auto doc = createBriefingDocument(m, m_ctl->inputsFor(m), m_ctl->computeMetrics(m));
+        const QImage printed = doc->resource(QTextDocument::ImageResource, QUrl("logo.png")).value<QImage>();
+        QCOMPARE(printed.size(), QSize(640, 160));
+        AirlineDialog again(m_ctl->data());
+        again.setLogo({});
+        QVERIFY(again.settings().airlineLogo.isEmpty());
+    }
+
+    void tabsRefreshOnceWhenShown() {
+        QWidget tab;
+        int runs = 0;
+        RefreshWhenShown refresh(&tab, [&runs]() { ++runs; });
+        refresh.request();
+        refresh.request();
+        QCOMPARE(runs, 0); // hidden: waits
+        tab.show();
+        QCOMPARE(runs, 1);
+        refresh.request();
+        QCOMPARE(runs, 2);
+    }
+
+    void weekViewShowsMissionsOfTheWeek() {
+        const Mission m = m_ctl->data().missions.first();
+        FleetScheduleWidget week(m_ctl.get());
+        week.resize(1000, 400);
+        const QDate day = parseUtcDateTime(m.departureDateTimeUtc).date();
+        week.setFirstDay(day.addDays(-2));
+        const QRectF bar = week.barOf(m.id);
+        QVERIFY(bar.width() > 3 && bar.left() > 190);
+        QSignalSpy selected(&week, &FleetScheduleWidget::missionSelected);
+        QTest::mouseClick(&week, Qt::LeftButton, {}, bar.center().toPoint());
+        QCOMPARE(selected.size(), 1);
+        QCOMPARE(selected.first().first().toString(), m.id);
+        week.grab();
+        week.setFirstDay(day.addDays(30));
+        QVERIFY(week.barOf(m.id).isNull());
+    }
+
+    void webViewDialogStartsSwitchedOff() {
+        WeatherWebServer server(m_ctl.get());
+        WebViewDialog dlg(m_ctl.get(), &server);
+        QVERIFY(!server.isRunning());
+        QVERIFY(dlg.findChild<QSpinBox*>()->isEnabled());
+        dlg.findChild<QSpinBox*>()->setValue(8999);
+        dlg.findChild<QCheckBox*>()->setChecked(true);
+        QCOMPARE(m_ctl->data().settings.webServerPort, 8999);
+        QVERIFY(m_ctl->data().settings.webServerAutoStart);
+    }
+
+    void mapFitsRouteAcrossTheDateLine() {
+        FlightWeatherMapWidget map(nullptr);
+        map.resize(900, 600);
+        RouteNode tokyo, sanFrancisco;
+        tokyo.latitude = 35.55;
+        tokyo.longitude = 139.78;
+        sanFrancisco.latitude = 37.62;
+        sanFrancisco.longitude = -122.38;
+        map.setMissionRoute("T", "", {tokyo, sanFrancisco}, nullptr, {});
+        map.fitToRoute();
+        const QPointF a = map.latLonToScreen(tokyo.latitude, tokyo.longitude);
+        const QPointF b = map.latLonToScreen(sanFrancisco.latitude, sanFrancisco.longitude);
+        QVERIFY(a.x() > 0 && a.x() < b.x() && b.x() < 900); // Tokyo left, San Francisco right
+        QVERIFY(b.x() - a.x() > 500);                       // and zoomed in on the Pacific
+    }
+
+    void forecastIsDrawnOutsideTheLiveRadarOnly() {
+        auto forecast = QSharedPointer<WeatherForecast>::create();
+        forecast->validUtc = QDateTime::currentDateTimeUtc();
+        ForecastGrid& rain = forecast->rainMmPerHour;
+        rain.columns = 4;
+        rain.rows = 3;
+        rain.stepDeg = 90.0;
+        rain.values = QList<float>(12, 5.0f); // 5 mm/h everywhere
+        forecast->cloudLowPct = forecast->cloudMidPct = forecast->cloudHighPct = forecast->cloudMaxPct = rain;
+
+        FlightWeatherMapWidget map(nullptr);
+        map.resize(900, 600);
+        map.setBasemapStyle(MapBasemapStyle::OsmStandard);
+        XPlaneAircraftState st;
+        st.valid = true;
+        st.latitude = 43.66;
+        st.longitude = 7.21;
+        map.setLinkStatus(XPlaneLinkState::Live, "TEST");
+        map.setAircraftState(st);
+        map.centerOnLatLon(43.66, 7.21);
+        const QPoint inside = map.latLonToScreen(44.5, 8.0).toPoint();
+        const QPoint outside = map.latLonToScreen(46.3, 8.0).toPoint();
+        QVERIFY(map.rect().contains(outside));
+        const QImage before = map.grab().toImage();
+        map.setForecast(forecast);
+        const QImage after = map.grab().toImage();
+        QCOMPARE(after.pixel(inside), before.pixel(inside));
+        QVERIFY(after.pixel(outside) != before.pixel(outside));
+        map.setShowForecast(false);
+        QCOMPARE(map.grab().toImage().pixel(outside), before.pixel(outside));
+
+        // Other layers cover the live radar's area too
+        auto cover = QSharedPointer<WeatherField>::create();
+        cover->values = rain;
+        cover->values.values.fill(100.0f);
+        map.setShowForecast(true);
+        map.setWeatherLayer(WeatherLayer::CloudCover, 0, cover);
+        const QImage covered = map.grab().toImage();
+        QVERIFY(covered.pixel(inside) != before.pixel(inside));
+        QVERIFY(covered.pixel(outside) != before.pixel(outside));
+        map.setWeatherLayer(WeatherLayer::CloudTops, 0); // no file: nothing is drawn
+        QCOMPARE(map.grab().toImage().pixel(inside), before.pixel(inside));
+    }
+
+    void weatherLayerPickerOffersTheLevels() {
+        FlightTrackerTab tab(m_ctl.get());
+        tab.show();
+        QComboBox* layers = nullptr;
+        for (auto* box : tab.findChildren<QComboBox*>()) if (box->findText("Cloud tops") >= 0) layers = box;
+        QVERIFY(layers);
+        const auto levels = [&tab]() -> QComboBox* {
+            for (auto* box : tab.findChildren<QComboBox*>()) if (box->findText("FL340") >= 0) return box;
+            return nullptr;
+        };
+        QVERIFY(!levels());
+        for (int i = 0; i < layers->count(); ++i) layers->setCurrentIndex(i);
+        layers->setCurrentText("Wind");
+        QVERIFY(levels());
+        QCOMPARE(levels()->currentText(), QString("FL340"));
+    }
+
+    void weatherTableSelectionSurvivesRefresh() {
+        Mission m;
+        m.missionCode = "VA-WX-1";
+        m.status = MissionStatus::Scheduled;
+        m.departureAirportId = m_ctl->data().airports.at(0).id;
+        m.arrivalAirportId = m_ctl->data().airports.at(1).id;
+        m.aircraftId = m_ctl->data().aircraft.at(0).id;
+        m.captainName = "Capt. Test";
+        m.departureDateTimeUtc = "2026-12-20T09:00";
+        const auto saved = m_ctl->saveMission(m);
+        QVERIFY(saved);
+        m_ctl->setTrackedMissionId(saved->id);
+        FlightTrackerTab tab(m_ctl.get());
+        tab.show();
+        auto* table = tab.findChild<QTableWidget*>();
+        QVERIFY(table && table->rowCount() >= 2);
+        table->selectRow(1);
+        const QString picked = table->item(1, 0)->text();
+        emit m_ctl->dataChanged(); // any data change refreshes the table
+        const auto rows = table->selectionModel()->selectedRows();
+        QCOMPARE(rows.size(), 1);
+        QCOMPARE(table->item(rows.first().row(), 0)->text(), picked);
+        QCOMPARE(table->currentRow(), rows.first().row());
+    }
+
+    void flightTrackerTabRendersMapAndWeather() {
+        FlightTrackerTab tab(m_ctl.get());
+        tab.show();
+        tab.resize(1100, 720);
+        auto* map = tab.findChild<FlightWeatherMapWidget*>();
+        QVERIFY(map);
+
+        XPlaneAircraftState ac;
+        ac.valid = true;
+        ac.latitude = 49.5;
+        ac.longitude = 5.0;
+        ac.altitudeMslFt = 28000;
+        ac.groundSpeedKts = 320;
+        ac.headingTrueDeg = 75;
+        ac.trackTrueDeg = 73;
+        ac.windDirTrueDeg = 260;
+        ac.windSpeedKts = 35;
+        map->setAircraftState(ac);
+
+        XPlaneRadarCell cell;
+        cell.latitude = 49.6;
+        cell.longitude = 5.2;
+        cell.cloudRatio = 0.8;
+        cell.precipRatio = 0.6;
+        cell.cloudBaseFt = 3000;
+        cell.cloudTopFt = 18000;
+        map->setRadarCells({cell});
+
+        // Pre-seed a 256x256 PNG tile into the local OSM cache and exercise all 3 basemap styles
+        QImage tileImg(256, 256, QImage::Format_RGB32);
+        tileImg.fill(QColor("#e8eef4"));
+        QByteArray pngBytes;
+        {
+            QBuffer buf(&pngBytes);
+            buf.open(QIODevice::WriteOnly);
+            QVERIFY(tileImg.save(&buf, "PNG"));
+        }
+        const int tx = mercator::lonToTileX(5.0, 7);
+        const int ty = mercator::latToTileY(49.5, 7);
+        const QString cachedTile = m_ctl->osmTileProvider()->tileCacheFilePath(7, tx, ty);
+        QVERIFY(QDir().mkpath(QFileInfo(cachedTile).absolutePath()));
+        {
+            QFile f(cachedTile);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            QCOMPARE(f.write(pngBytes), pngBytes.size());
+        }
+
+        map->centerOnLatLon(49.5, 5.0);
+        for (const auto style : {MapBasemapStyle::OsmStandard,
+                                 MapBasemapStyle::OsmDarkRadar,
+                                 MapBasemapStyle::TacticalOffline}) {
+            map->setBasemapStyle(style);
+            QVERIFY(map->basemapStyle() == style);
+            const QPixmap shot = tab.grab();
+            QVERIFY(!shot.isNull());
+            QCOMPARE(shot.width(), 1100);
+        }
+    }
+};
+
+int main(int argc, char* argv[]) {
+    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) qputenv("QT_QPA_PLATFORM", "offscreen");
+    QApplication app(argc, argv);
+    app.setOrganizationName("ApronDispatchTests");
+    UiTest t;
+    return QTest::qExec(&t, argc, argv);
+}
+
+#include "tst_ui.moc"

@@ -1,0 +1,118 @@
+#include "PassengerList.h"
+#include "RunwayDatabase.h"
+
+#include <QHash>
+#include <QStringDecoder>
+#include <algorithm>
+
+namespace apron {
+
+namespace {
+
+constexpr int kMaxPassengers = 500;
+constexpr qsizetype kMaxBytes = 1024 * 1024;
+
+enum Field { Name, FirstName, LastName, RoleName, Document, Baggage, Weight, Notes, Unknown };
+
+Field fieldOf(const QString& header) {
+    const QString h = header.trimmed().toLower().remove('"');
+    if (h.startsWith("first") || h == "given name" || h == "forename") return FirstName;
+    if (h.startsWith("last") || h == "surname" || h == "family name") return LastName;
+    if (h == "name" || h == "full name" || h == "fullname" || h == "passenger" || h == "passenger name") return Name;
+    if (h == "role" || h == "type") return RoleName;
+    if (h.startsWith("doc") || h.startsWith("passport") || h == "id") return Document;
+    if (h.startsWith("bag") || h.startsWith("luggage")) return Baggage;
+    if (h.startsWith("weight") || h.startsWith("body")) return Weight;
+    if (h.startsWith("note") || h.startsWith("remark") || h.startsWith("comment")) return Notes;
+    return Unknown;
+}
+
+// The one that splits the first line into the most columns.
+QChar separatorOf(const QString& line) {
+    QChar best = ',';
+    qsizetype most = 0;
+    for (const QChar c : {QChar(','), QChar(';'), QChar('\t')}) {
+        const qsizetype columns = splitCsvLine(line, c).size();
+        if (columns > most) {
+            most = columns;
+            best = c;
+        }
+    }
+    return best;
+}
+
+int kilograms(QString text, int lowest, int highest, int otherwise) {
+    text = text.remove("kg", Qt::CaseInsensitive).trimmed().replace(',', '.');
+    bool ok = false;
+    const double v = text.toDouble(&ok);
+    return ok && v >= lowest && v <= highest ? qRound(v) : otherwise;
+}
+
+// Spreadsheets save as UTF-8 or in the Windows character set.
+QString decode(const QByteArray& bytes) {
+    QStringDecoder utf8(QStringDecoder::Utf8);
+    const QString text = utf8(bytes);
+    return utf8.hasError() ? QString::fromLatin1(bytes) : text;
+}
+
+} // namespace
+
+QList<Passenger> knownPassengers(const QList<Mission>& missions) {
+    QHash<QString, QPair<QString, Passenger>> newest; // by lower-case name: departure time and details
+    for (const Mission& m : missions) {
+        for (const Passenger& p : m.passengers) {
+            const QString key = p.fullName.trimmed().toLower();
+            if (key.isEmpty()) continue;
+            auto& entry = newest[key];
+            if (entry.second.fullName.isEmpty() || m.departureDateTimeUtc > entry.first) entry = {m.departureDateTimeUtc, p};
+        }
+    }
+    QList<Passenger> out;
+    for (const auto& entry : std::as_const(newest)) {
+        out << entry.second;
+        out.last().id.clear();
+    }
+    std::sort(out.begin(), out.end(), [](const Passenger& a, const Passenger& b) { return a.fullName.localeAwareCompare(b.fullName) < 0; });
+    return out;
+}
+
+QList<Passenger> parsePassengerCsv(const QByteArray& csv, QString* error) {
+    const auto fail = [error](const QString& why) {
+        if (error) *error = why;
+        return QList<Passenger>{};
+    };
+    if (csv.size() > kMaxBytes) return fail("The file is too large for a passenger list.");
+    QStringList lines = decode(csv).split('\n');
+    for (QString& line : lines) line = line.trimmed();
+    lines.removeAll(QString());
+    if (lines.isEmpty()) return fail("The file is empty.");
+
+    const QChar separator = separatorOf(lines.first());
+    QList<Field> columns;
+    for (const QString& header : splitCsvLine(lines.first(), separator)) columns << fieldOf(header);
+    if (columns.contains(Name) || columns.contains(LastName)) lines.removeFirst();
+    else columns = {Name, RoleName, Document, Baggage, Weight, Notes};
+
+    QList<Passenger> out;
+    const QStringList roles = passengerRoleList();
+    for (const QString& line : std::as_const(lines)) {
+        const QStringList values = splitCsvLine(line, separator);
+        const auto value = [&](Field f) { return values.value(columns.indexOf(f)).trimmed(); };
+        Passenger p;
+        p.fullName = columns.contains(Name) ? value(Name) : QString("%1 %2").arg(value(FirstName), value(LastName)).trimmed();
+        if (p.fullName.isEmpty()) continue;
+        const auto role = std::find_if(roles.begin(), roles.end(), [&](const QString& r) { return r.compare(value(RoleName), Qt::CaseInsensitive) == 0; });
+        p.role = role != roles.end() ? *role : QString("Guest");
+        p.documentRef = value(Document);
+        p.baggageKg = kilograms(value(Baggage), 0, 150, p.baggageKg);
+        p.hasCarryOn = p.baggageKg > 0;
+        p.weightKg = kilograms(value(Weight), 1, 250, p.weightKg);
+        p.notes = value(Notes);
+        if (out.size() >= kMaxPassengers) return fail(QString("The file has more than %1 passengers.").arg(kMaxPassengers));
+        out << p;
+    }
+    if (out.isEmpty()) return fail("No passenger was found in the file.");
+    return out;
+}
+
+} // namespace apron

@@ -1,0 +1,213 @@
+#include "AirlineDialog.h"
+
+#include <QBuffer>
+#include <QComboBox>
+#include <QDate>
+#include <QDialogButtonBox>
+#include <QFileDialog>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QImage>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QRegularExpressionValidator>
+#include <QTableWidget>
+#include <QVBoxLayout>
+
+namespace apron {
+
+namespace {
+enum CrewColumn { ColName, ColPosition, ColLicence, ColLicenceExpiry, ColMedicalExpiry, ColBase, ColSimbrief, ColNotes, ColCount };
+constexpr QSize kLogoPreview(160, 36);
+}
+
+AirlineDialog::AirlineDialog(const AppData& data, QWidget* parent) : QDialog(parent), m_initial(data.settings) {
+    setWindowTitle("Airline Profile and Crew");
+    resize(980, 560);
+    auto* root = new QVBoxLayout(this);
+
+    auto* airlineBox = new QGroupBox("Airline", this);
+    auto* form = new QFormLayout(airlineBox);
+    m_name = new QLineEdit(m_initial.airlineName, airlineBox);
+    m_name->setPlaceholderText("Shown in the window and at the top of every briefing");
+    m_code = new QLineEdit(m_initial.airlineCode, airlineBox);
+    m_code->setPlaceholderText("1 to 4 letters or digits");
+    m_code->setValidator(new QRegularExpressionValidator(QRegularExpression("[A-Za-z0-9]{1,4}"), m_code));
+    m_code->setToolTip("Starts the codes of new missions, for example VA-2612-001");
+    m_callsign = new QLineEdit(m_initial.airlineCallsign, airlineBox);
+    m_callsign->setPlaceholderText("Radio callsign, e.g. APRON");
+    form->addRow("Name *:", m_name);
+    form->addRow("Code *:", m_code);
+    form->addRow("Callsign:", m_callsign);
+    auto* logoRow = new QHBoxLayout();
+    m_logoPicture = new QLabel(airlineBox);
+    m_logoPicture->setMinimumHeight(kLogoPreview.height());
+    auto* chooseLogo = new QPushButton("Choose...", airlineBox);
+    chooseLogo->setToolTip("A PNG or JPEG picture, printed at the top of every briefing");
+    m_removeLogo = new QPushButton("Remove", airlineBox);
+    logoRow->addWidget(m_logoPicture);
+    logoRow->addWidget(chooseLogo);
+    logoRow->addWidget(m_removeLogo);
+    logoRow->addStretch();
+    form->addRow("Logo:", logoRow);
+    setLogo(m_initial.airlineLogo);
+    connect(chooseLogo, &QPushButton::clicked, this, &AirlineDialog::chooseLogo);
+    connect(m_removeLogo, &QPushButton::clicked, this, [this]() { setLogo({}); });
+    root->addWidget(airlineBox);
+
+    auto* crewBox = new QGroupBox("Crew", this);
+    auto* crewLay = new QVBoxLayout(crewBox);
+    m_crew = new QTableWidget(0, ColCount, crewBox);
+    m_crew->setHorizontalHeaderLabels({"Name", "Position", "Licence No.", "Licence Until", "Medical Until", "Base (ICAO)", "SimBrief ID", "Notes"});
+    m_crew->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_crew->verticalHeader()->setVisible(false);
+    m_crew->setColumnWidth(ColName, 190);
+    m_crew->setColumnWidth(ColPosition, 120);
+    m_crew->setColumnWidth(ColLicence, 130);
+    for (int column : {ColLicenceExpiry, ColMedicalExpiry}) {
+        m_crew->horizontalHeaderItem(column)->setToolTip("Optional, as yyyy-MM-dd. Flights after this date get an alert.");
+    }
+    m_crew->horizontalHeader()->setStretchLastSection(true);
+    crewLay->addWidget(m_crew);
+
+    auto* bar = new QHBoxLayout();
+    auto* btnAdd = new QPushButton("Add Crew Member", crewBox);
+    auto* btnRemove = new QPushButton("Remove", crewBox);
+    m_defaultCaptain = new QComboBox(crewBox);
+    m_defaultCaptain->setEditable(true);
+    m_defaultCaptain->setInsertPolicy(QComboBox::NoInsert);
+    m_defaultCaptain->setMinimumWidth(220);
+    m_defaultCaptain->setToolTip("Put on new missions, and used when a mission has no captain");
+    bar->addWidget(btnAdd);
+    bar->addWidget(btnRemove);
+    bar->addStretch();
+    bar->addWidget(new QLabel("Default captain:", crewBox));
+    bar->addWidget(m_defaultCaptain);
+    crewLay->addLayout(bar);
+    root->addWidget(crewBox, 1);
+
+    for (const CrewMember& member : data.crew) addCrewRow(member);
+    fillCaptains();
+    m_defaultCaptain->setEditText(data.defaultCaptain);
+
+    connect(btnAdd, &QPushButton::clicked, this, [this]() {
+        addCrewRow({});
+        m_crew->setCurrentCell(m_crew->rowCount() - 1, ColName);
+        m_crew->editItem(m_crew->currentItem());
+    });
+    connect(btnRemove, &QPushButton::clicked, this, [this]() {
+        if (m_crew->currentRow() >= 0) m_crew->removeRow(m_crew->currentRow());
+        fillCaptains();
+    });
+    connect(m_crew, &QTableWidget::cellChanged, this, &AirlineDialog::fillCaptains);
+
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, this);
+    for (auto* button : buttons->buttons()) static_cast<QPushButton*>(button)->setAutoDefault(false); // Enter ends a cell edit
+    connect(buttons, &QDialogButtonBox::accepted, this, &AirlineDialog::onAccept);
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    root->addWidget(buttons);
+}
+
+void AirlineDialog::addCrewRow(const CrewMember& member) {
+    const int row = m_crew->rowCount();
+    m_crew->insertRow(row);
+    auto* position = new QComboBox(m_crew);
+    position->addItems(crewPositions());
+    position->setCurrentText(member.position);
+    connect(position, &QComboBox::currentIndexChanged, this, &AirlineDialog::fillCaptains);
+    m_crew->setCellWidget(row, ColPosition, position);
+    m_crew->setItem(row, ColName, new QTableWidgetItem(member.name));
+    m_crew->setItem(row, ColLicence, new QTableWidgetItem(member.licence));
+    m_crew->setItem(row, ColLicenceExpiry, new QTableWidgetItem(member.licenceExpiry));
+    m_crew->setItem(row, ColMedicalExpiry, new QTableWidgetItem(member.medicalExpiry));
+    m_crew->setItem(row, ColBase, new QTableWidgetItem(member.baseIcao));
+    m_crew->setItem(row, ColSimbrief, new QTableWidgetItem(member.simbriefId));
+    m_crew->setItem(row, ColNotes, new QTableWidgetItem(member.notes));
+}
+
+void AirlineDialog::fillCaptains() {
+    const QString chosen = m_defaultCaptain->currentText();
+    m_defaultCaptain->clear();
+    for (const CrewMember& member : crew()) {
+        if (member.position == "Captain") m_defaultCaptain->addItem(member.name);
+    }
+    m_defaultCaptain->setEditText(chosen);
+}
+
+void AirlineDialog::setLogo(const QString& base64) {
+    m_initial.airlineLogo = base64;
+    const QImage logo = QImage::fromData(QByteArray::fromBase64(base64.toLatin1()), "PNG");
+    m_logoPicture->setPixmap(logo.isNull() ? QPixmap() : QPixmap::fromImage(logo.scaled(kLogoPreview, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+    m_logoPicture->setVisible(!logo.isNull());
+    m_removeLogo->setEnabled(!base64.isEmpty());
+}
+
+void AirlineDialog::chooseLogo() {
+    const QString path = QFileDialog::getOpenFileName(this, "Choose Airline Logo", QString{}, "Pictures (*.png *.jpg *.jpeg *.bmp)");
+    if (path.isEmpty()) return;
+    const QString logo = logoFromPicture(QImage(path));
+    if (logo.isEmpty()) QMessageBox::warning(this, "Logo Not Read", "This file is not a picture the program can read.");
+    else setLogo(logo);
+}
+
+QString AirlineDialog::logoFromPicture(const QImage& picture) {
+    if (picture.isNull()) return {};
+    // Sharp in print and still small: it is kept in the data file, so a backup has it too.
+    constexpr QSize kStored(800, 160);
+    const bool large = picture.width() > kStored.width() || picture.height() > kStored.height();
+    QByteArray png;
+    QBuffer buffer(&png);
+    buffer.open(QIODevice::WriteOnly);
+    (large ? picture.scaled(kStored, Qt::KeepAspectRatio, Qt::SmoothTransformation) : picture).save(&buffer, "PNG");
+    return QString::fromLatin1(png.toBase64());
+}
+
+void AirlineDialog::onAccept() {
+    setFocus(); // ends an open cell edit, so its text counts
+    if (m_name->text().trimmed().isEmpty() || m_code->text().trimmed().isEmpty()) {
+        QMessageBox::warning(this, "Airline Not Complete", "Enter a name and a code for the airline.");
+        return;
+    }
+    for (const CrewMember& member : crew()) {
+        for (const QString& date : {member.licenceExpiry, member.medicalExpiry}) {
+            if (date.isEmpty() || QDate::fromString(date, Qt::ISODate).isValid()) continue;
+            QMessageBox::warning(this, "Date Not Understood",
+                                 QString("\"%1\" of %2 is not a date. Write it as year-month-day, for example 2027-06-30.").arg(date, member.name));
+            return;
+        }
+    }
+    accept();
+}
+
+DispatchSettings AirlineDialog::settings() const {
+    DispatchSettings s = m_initial;
+    s.airlineName = m_name->text().trimmed();
+    s.airlineCode = m_code->text().trimmed().toUpper();
+    s.airlineCallsign = m_callsign->text().trimmed().toUpper();
+    return s;
+}
+
+QString AirlineDialog::defaultCaptain() const {
+    return m_defaultCaptain->currentText().trimmed();
+}
+
+QList<CrewMember> AirlineDialog::crew() const {
+    QList<CrewMember> members;
+    for (int row = 0; row < m_crew->rowCount(); ++row) {
+        const auto text = [this, row](int column) {
+            const QTableWidgetItem* item = m_crew->item(row, column);
+            return item ? item->text().trimmed() : QString();
+        };
+        if (text(ColName).isEmpty()) continue;
+        const auto* position = qobject_cast<QComboBox*>(m_crew->cellWidget(row, ColPosition));
+        members.append({text(ColName), position ? position->currentText() : QString(), text(ColLicence),
+                        text(ColLicenceExpiry), text(ColMedicalExpiry), text(ColBase).toUpper(), text(ColSimbrief), text(ColNotes)});
+    }
+    return members;
+}
+
+} // namespace apron

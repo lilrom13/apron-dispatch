@@ -1,0 +1,240 @@
+#pragma once
+
+#include "Models.h"
+#include "RunwayPlanning.h"
+
+#include <QDateTime>
+#include <QList>
+#include <QString>
+#include <optional>
+
+namespace apron {
+
+enum class FlightPhase {
+    Parked,
+    TaxiOut,
+    Takeoff,
+    Climb,
+    Cruise,
+    Descent,
+    Approach,
+    Landed,
+    Arrived
+};
+
+QString toString(FlightPhase phase);
+
+// Instantaneous aircraft flight state + local/regional weather streamed from X-Plane.
+struct XPlaneAircraftState {
+    bool valid = false;
+    QDateTime receivedAtUtc;
+
+    // Position & attitude
+    double latitude = 0.0;
+    double longitude = 0.0;
+    double altitudeMslFt = 0.0;
+    double altitudeAglFt = 0.0;
+    double headingTrueDeg = 0.0;
+    double trackTrueDeg = 0.0;
+    double pitchDeg = 0.0;
+    double rollDeg = 0.0;
+
+    // Speeds & vertical rate
+    double groundSpeedKts = 0.0;
+    double iasKts = 0.0;
+    double tasKts = 0.0;
+    double verticalSpeedFpm = 0.0;
+
+    // Weight, fuel & configuration
+    double fuelTotalLbs = 0.0;
+    double grossWeightLbs = 0.0;
+    bool onGround = true;
+    bool parkingBrakeSet = true;
+    bool engineRunning = false;
+    bool simPaused = false;
+
+    // Live X-Plane weather at the aircraft & surrounding region
+    double ambientTempC = 15.0;
+    double windDirTrueDeg = 0.0;
+    double windSpeedKts = 0.0;
+    double turbulenceRatio = 0.0;        // 0..1
+    double precipOnAircraftRatio = 0.0;  // 0..1
+    double icingRatio = 0.0;             // 0..1
+    double qnhHpa = 1013.25;
+    double visibilitySm = 10.0;
+    double regionRainRatio = 0.0;        // 0..1
+
+    double cloudBaseMslFt[3] = {0.0, 0.0, 0.0};
+    double cloudTopMslFt[3] = {0.0, 0.0, 0.0};
+    double cloudCoverageRatio[3] = {0.0, 0.0, 0.0};
+
+    // X-Plane 12 only: wind of the lowest layers around the aircraft, lowest first
+    static constexpr int kLowWindLayers = 4;
+    bool lowWindsKnown = false;
+    double lowWindAltitudeMslFt[kLowWindLayers] = {};
+    double lowWindDirTrueDeg[kLowWindLayers] = {};
+    double lowWindSpeedKts[kLowWindLayers] = {};
+    std::optional<double> seaLevelTempC;
+
+    // Where the simulator's weather comes from, and its clock
+    int weatherSource = -1;              // -1 unknown, 0 preset, 1 real weather, 2 controlpad, 3 plugin
+    bool weatherFollowsSimTime = false;  // real weather of the simulator's date instead of right now
+    double simZuluSec = -1.0;            // seconds since midnight, -1 unknown
+    double simLocalSec = -1.0;
+    int simLocalDayOfYear = -1;          // 0 = 1 January
+};
+
+// The moment X-Plane's real weather is for: the real time, or the simulator's clock when the weather
+// follows it. X-Plane does not report the year; a date still ahead of us means last year's weather.
+QDateTime simWeatherTimeUtc(const XPlaneAircraftState& state, const QDateTime& nowUtc);
+
+// One volumetric weather radar / cloud cell streamed by X-Plane's UDP RADR protocol.
+struct XPlaneRadarCell {
+    double latitude = 0.0;
+    double longitude = 0.0;
+    double cloudBaseFt = 0.0;
+    double cloudTopFt = 0.0;
+    double cloudRatio = 0.0;   // 0..1
+    double precipRatio = 0.0;  // 0..1
+    qint64 updatedEpochSec = 0;
+};
+
+// Flown breadcrumb sample recorded while tracking an active flight.
+struct TrackPoint {
+    double latitude = 0.0;
+    double longitude = 0.0;
+    double altitudeMslFt = 0.0;
+    double groundSpeedKts = 0.0;
+    double windDirDeg = 0.0;
+    double windSpeedKts = 0.0;
+    double precipRatio = 0.0;
+    qint64 epochSec = 0;
+};
+
+// Keeps the whole flight in at most maxPoints: every second point of the older half is dropped, so the
+// oldest part of the line gets coarser instead of disappearing.
+void thinTrack(QList<TrackPoint>& track, int maxPoints);
+// The aircraft at one moment of a recorded track, between its two nearest points.
+XPlaneAircraftState stateOnTrack(const QList<TrackPoint>& track, qint64 epochSec);
+
+// Ordered waypoint node of the planned route polyline.
+struct RouteNode {
+    QString ident;
+    QString name;
+    QString type; // DEP, ARR, WAYPOINT, VOR, NDB, AIRPORT
+    double latitude = 0.0;
+    double longitude = 0.0;
+    int plannedAltFt = 0;
+    double cumulativeNm = 0.0;
+};
+
+// Weather observation at an airport along the route or in the vicinity of the aircraft.
+struct RouteWeatherStation {
+    QString icao;
+    QString name;
+    QString role; // "DEP", "ARR", "ALT", "ROUTE", "NEAR ACFT"
+    double latitude = 0.0;
+    double longitude = 0.0;
+    double distanceAlongRouteNm = 0.0;
+    double crossTrackNm = 0.0;
+    double distanceFromAircraftNm = 0.0;
+    bool fromXPlaneRealWeather = false;
+    StationWeather weather;
+};
+
+// Live navigation & progress metrics against the planned mission route.
+struct RouteProgress {
+    bool hasRoute = false;
+    bool hasAircraft = false;
+    FlightPhase phase = FlightPhase::Parked;
+
+    int activeLegIndex = 0; // segment [activeLegIndex -> activeLegIndex + 1]
+    QString fromIdent;
+    QString toIdent;
+    double distToNextNm = 0.0;
+    double bearingToNextDeg = 0.0;
+    double crossTrackErrorNm = 0.0; // >0 right of course, <0 left of course
+
+    double totalRouteNm = 0.0;
+    double distanceFlownNm = 0.0;
+    double distanceRemainingNm = 0.0;
+    double directToDestNm = 0.0;
+    double directFromDepNm = 0.0;
+    double progressFraction = 0.0; // 0..1
+
+    int eteRemainingMin = 0;
+    QDateTime etaUtc;
+    WindComponents aloftWind;
+};
+
+// Automatic OOOI (Out / Off / On / In) block & fuel milestones captured from X-Plane.
+struct LiveFlightMilestones {
+    QString missionId;
+    bool airborneSeen = false;
+    QString offBlockUtc; // yyyy-MM-ddTHH:mm
+    QString takeoffUtc;
+    QString landingUtc;
+    QString onBlockUtc;
+    int fuelOutLbs = 0;
+    int fuelInLbs = 0;
+    int landings = 0;
+
+    bool hasAnyMilestone() const {
+        return !offBlockUtc.isEmpty() || !takeoffUtc.isEmpty() ||
+               !landingUtc.isEmpty() || !onBlockUtc.isEmpty();
+    }
+
+    PostFlightRecord toPostFlightRecord(const Mission& mission, const QString& defaultCaptain) const;
+};
+
+struct CorridorMatch {
+    bool matched = false;
+    bool nearRoute = false;
+    bool nearAircraft = false;
+    double distanceAlongRouteNm = 0.0;
+    double crossTrackAbsNm = 0.0;
+    double distanceFromAircraftNm = 0.0;
+};
+
+QList<RouteNode> buildRouteNodes(
+    const Mission* mission,
+    const Airport* dep,
+    const Airport* arr
+);
+
+FlightPhase detectFlightPhase(
+    const XPlaneAircraftState& state,
+    double distFromDepNm,
+    double distToArrNm,
+    int plannedCruiseAltFt,
+    bool hasBeenAirborne = false
+);
+
+RouteProgress computeRouteProgress(
+    const XPlaneAircraftState& state,
+    const Mission* mission,
+    const Airport* dep,
+    const Airport* arr,
+    const Aircraft* aircraft = nullptr
+);
+
+CorridorMatch matchPointToRouteAndAircraft(
+    double latDeg,
+    double lonDeg,
+    const QList<RouteNode>& routeNodes,
+    const XPlaneAircraftState* aircraftState,
+    double maxRouteCorridorNm = 85.0,
+    double maxAircraftRadiusNm = 140.0
+);
+
+void updateFlightMilestones(
+    LiveFlightMilestones& milestones,
+    const std::optional<XPlaneAircraftState>& previous,
+    const XPlaneAircraftState& current,
+    const QDateTime& nowUtc
+);
+
+// Formats X-Plane's lowest significant cloud layer at the aircraft ("BKN 3200-8400 FT", "CLR").
+QString formatAircraftCloudSummary(const XPlaneAircraftState& state);
+
+} // namespace apron

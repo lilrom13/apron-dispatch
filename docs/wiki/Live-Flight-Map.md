@@ -1,0 +1,133 @@
+# Live flight and weather map
+
+The **Live Flight & WX Map** tab follows your flight in X-Plane on an OpenStreetMap map, with X-Plane's own weather around the aircraft and along the route. No X-Plane plugin is needed.
+
+![Live flight and weather map](../images/04-live-flight-wx-map.png)
+
+## Connecting
+
+1. Start X-Plane 12 and load a flight.
+2. Pick the mission under **Tracked Mission**.
+3. Click **Connect X-Plane**. The badge turns to *LIVE* when data arrives.
+
+The address (default `127.0.0.1`, port `49000`) and the X-Plane folder are in **Live Flight → X-Plane Settings...**. The folder is found automatically for a normal installation.
+
+X-Plane sends its radar to one program at a time. If another program asks for it too, the two take turns and the picture fills in more slowly.
+
+## Weather on the map
+
+| Layer | Source | Reach | Detail |
+|---|---|---|---|
+| **Live Radar** | X-Plane's live weather radar data | 120 NM around the aircraft (dashed *LIVE RADAR* box). This is X-Plane's limit. | 1 NM |
+| **Weather** | The forecast files (GRIB) X-Plane downloads for its real weather | World-wide, so the whole route | 15 NM; rain, wind and temperature 60 NM |
+| **WX Stations** | X-Plane's METAR file for the time of its weather, or the simulator's own weather when real weather is off | Departure, arrival, alternate, and airports of your directory near the route or the aircraft | Per airport |
+
+### Choosing the weather layer
+
+Pick a layer under **Weather**, and a level next to it where there is a choice:
+
+| Layer | Levels | Shows |
+|---|---|---|
+| **Rain and clouds** | | Forecast rain and cloud around the live radar picture |
+| **Rain** | | The same without clouds |
+| **Cloud cover** | All, low, middle, high | Few, scattered, broken, overcast |
+| **Cloud tops** | Highest, low, middle, high | Altitude of the tops in feet |
+| **Cloud base** | Lowest, low, middle, high | Altitude of the base in feet above **sea level**, not above the ground |
+| **Storm clouds (CB)** | | Altitude of the storm tops as colour; point at one for its base and how much of the area it covers |
+| **Turbulence** | FL100 to FL450, every 1,000 ft | Light, moderate, severe (EDR, the eddy dissipation rate) |
+| **Visibility** | | Only where it is below 5 SM, in the colours of the flight categories |
+| **Wind** | Surface, 2,000 ft to FL530 | Speed as colour, direction and speed as wind barbs |
+| **Temperature** | Surface, 2,000 ft to FL530 | Degrees Celsius; blue is below freezing |
+
+The live radar is shown with the two rain layers only. The altitudes are standard pressure levels, so over high ground the lowest ones lie below the surface. Cloud tops and bases are averages of the hours before the forecast time, shown where the forecast has at least 10 % cloud.
+
+X-Plane's datarefs only describe the weather around the aircraft. Everything beyond comes from these files, the same ones X-Plane's own weather map draws as GRIB layers. The turbulence colours start at EDR 0.15, 0.20 and 0.45, the usual limits for a medium-weight airliner. A light jet feels the same air more strongly.
+
+| Cloud cover | Cloud tops |
+|---|---|
+| ![Cloud cover](../images/live-cloud-cover.png) | ![Cloud tops](../images/live-cloud-tops.png) |
+| **Cloud base** | **Rain** |
+| ![Cloud base](../images/live-cloud-base.png) | ![Rain](../images/live-rain.png) |
+| **Turbulence at FL190** | **Wind at FL340** |
+| ![Turbulence at FL190](../images/live-turbulence.png) | ![Wind at FL340](../images/live-wind.png) |
+| **Temperature on the surface** | **Visibility** |
+| ![Temperature](../images/live-temperature.png) | ![Visibility](../images/live-visibility.png) |
+
+*The pictures use weather files that X-Plane saved, played back by a test program in place of the simulator. The live radar in them is made up from the rain forecast.*
+
+### Reading the rain layers
+
+Solid colours are the live radar; **diagonal stripes are forecast rain**. Grey (light blue on the dark map) is cloud. Point at the map to read the values.
+
+| Colour | Forecast rain |
+|---|---|
+| Green | 0.2 to 2 mm/h |
+| Amber | 2 to 8 mm/h |
+| Red | 8 to 25 mm/h |
+| Magenta | 25 mm/h and more |
+
+About the forecast:
+
+- There is one file every three hours. The map uses the closest one and shows its time at the top left.
+- Rain is averaged over 60 NM. It shows wet areas to expect, not single showers.
+- It is for **one moment**, not for the time you will reach each point of the route.
+- X-Plane only flies in it when its real weather is on. With preset or manual weather the forecast stays on the map, marked *NOT USED BY THE SIM*. X-Plane may then not download new files.
+- When real weather follows the simulator's date and time, the forecast and the airport reports of that moment are used, also for past days. X-Plane downloads them about a minute after you change the clock; until then the map says that there are none yet. A date still ahead means that day last year.
+- Airports without a METAR show the weather around the aircraft when they are within 50 NM of it, marked `[X-PLANE AROUND AIRCRAFT]`.
+
+## Map controls
+
+- Drag to move, mouse wheel to zoom. **Follow Aircraft** keeps the aircraft centred; **Fit Route** shows the whole route.
+- **Show on Map** turns the live radar, the weather stations, the wind barbs and the waypoints on and off, and clears the flown track.
+- The route is drawn as a great circle; the alternate leg is dashed.
+- The map styles are there too: OpenStreetMap, a dark version, and a grid that needs no internet.
+
+Map tiles are kept in the `osm-tiles` folder next to the data file, so places you have already seen also work offline.
+
+## On an iPad, tablet or phone
+
+The app can show this map, its weather and the flight plan in the browser of another device on the same Wi-Fi network.
+
+![The map on an iPad](../images/ipad-layers.png)
+
+1. Click **iPad View...** on this tab (or in the *Live Flight* menu), then **Start**.
+2. If Windows asks about network access, tick **private networks** and allow it.
+3. Point the iPad's camera at the **QR code** in the window and tap the link. That is all: the code is part of it.
+
+Without a camera, open Safari, type the address shown, for example `http://192.168.1.20:8770` (with `http://`), and enter the 6-digit access code. The iPad remembers it.
+
+![iPad view window](../images/dialog-ipad.png)
+
+To open it like an app, use Safari's Share button and **Add to Home Screen**.
+
+The page shows the mission chosen under **Tracked Mission**:
+
+- **Map**: the route and track, live radar, forecast, the weather at the aircraft, and METARs and TAFs. Tap an airport for its reports, or the map for the values there. **Layers** has the same choice of weather and level, and the dark map.
+- **Side view**: clouds, icing, storms, turbulence and wind along the route by altitude, see [Weather](Weather.md#along-the-route).
+- **Flight plan**: alerts, times, takeoff and landing data, fuel and weights. They follow every change on the PC.
+- **Notes**: one page for each mission, to type or to write on with a finger or a pencil, for example a clearance. Notes stay on the device.
+
+| Side view | Flight plan | Notes |
+|---|---|---|
+| ![Side view](../images/ipad-side.png) | ![Flight plan](../images/ipad-plan.png) | ![Notes](../images/ipad-notes.png) |
+
+Things to know:
+
+- The app must stay open on the PC, with X-Plane connected for the live data.
+- The page cannot change anything on the PC. Names of crew and passengers are not sent, unless you tick **Also show the briefing sheet**: then the whole briefing is at the bottom of the flight plan.
+- **New Code** locks out every device until it gets the new code.
+- Only devices on the local network are answered. The connection is not encrypted, so use it on your own Wi-Fi, not a public one.
+- Tick **Start the web view together with the application** to have it on every time.
+- A web page cannot keep the iPad awake. For a long flight, set *Settings > Display & Brightness > Auto-Lock* on the iPad.
+
+If the page does not open:
+
+- Check that both devices are on the same network, and not on a guest Wi-Fi.
+- Check that Windows treats the PC's network as *private*, and that its firewall allows ApronDispatch.
+- If the window shows a second address, try that one. If the port is in use, choose another.
+
+## During the flight
+
+- The right side shows position, speeds, fuel, distance off course, time remaining and the weather at the aircraft.
+- With **Live Flight → Set Released Missions In Flight at Takeoff** ticked, a Released mission moves to In Flight at takeoff.
+- Off-block, takeoff, landing and on-block times are recorded. **Record Post-Flight...** opens the post-flight form with them filled in.

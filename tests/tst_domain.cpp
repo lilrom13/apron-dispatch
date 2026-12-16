@@ -1,0 +1,1083 @@
+// Unit tests for the domain layer: lifecycle, runways & wind, weight & balance,
+// post-flight records, logbook and maintenance.
+#include "domain/AviationCalc.h"
+#include "domain/FlightTracking.h"
+#include "domain/Geo.h"
+#include "domain/MissionStatus.h"
+#include "domain/PostFlight.h"
+#include "domain/QrCode.h"
+#include "domain/RouteWeather.h"
+#include "domain/RunwayPlanning.h"
+#include "domain/Scheduling.h"
+#include "domain/WeatherForecast.h"
+#include "domain/WeatherLayers.h"
+#include "domain/WeightBalance.h"
+
+#include <QPoint>
+#include <QTimeZone>
+#include <QtTest>
+
+using namespace apron;
+
+namespace {
+
+Airport makeAirport(const QString& icao, double lat, double lon, int elev = 0) {
+    Airport a;
+    a.id = "apt-" + icao.toLower();
+    a.icao = icao;
+    a.name = icao + " Test Field";
+    a.city = "Test";
+    a.country = "Testland";
+    a.latitude = lat;
+    a.longitude = lon;
+    a.elevationFt = elev;
+    return a;
+}
+
+Runway makeRunway(const QString& le, const QString& he, int lengthFt, double leHdg, double heHdg) {
+    Runway r;
+    r.leIdent = le;
+    r.heIdent = he;
+    r.lengthFt = lengthFt;
+    r.widthFt = 148;
+    r.surface = "ASP";
+    r.leHeadingTrue = leHdg;
+    r.heHeadingTrue = heHdg;
+    return r;
+}
+
+Airport lfpb() {
+    Airport a = makeAirport("LFPB", 48.9694, 2.4414, 218);
+    a.runways = {makeRunway("03", "21", 7858, 26, 206), makeRunway("07", "25", 9843, 69, 249),
+                 makeRunway("09", "27", 6060, 86, 266)};
+    return a;
+}
+
+StationWeather wind(const QString& icao, int dir, int speed, std::optional<int> gust = std::nullopt) {
+    StationWeather w;
+    w.icao = icao;
+    w.windDirDegTrue = dir;
+    w.windSpeedKts = speed;
+    w.windGustKts = gust;
+    w.flightCategory = "VFR";
+    return w;
+}
+
+Aircraft lightJet() {
+    Aircraft ac;
+    ac.id = "ac-jet";
+    ac.tailNumber = "F-TEST";
+    ac.icaoType = "EXLJ";
+    ac.model = "Example Light Jet";
+    ac.maxPassengers = 4;
+    ac.maxPayloadKg = 590;
+    ac.cruiseSpeedKts = 340;
+    ac.maxRangeNm = 1150;
+    ac.minRunwayFt = 3100;
+    ac.wb.bowLbs = 5400;
+    ac.wb.mtowLbs = 8700;
+    ac.wb.mlwLbs = 8000;
+    ac.wb.mzfwLbs = 6800;
+    return ac;
+}
+
+PostFlightRecord flightRecord(const QString& off, const QString& to, const QString& ldg, const QString& on) {
+    PostFlightRecord r;
+    r.recorded = true;
+    r.offBlockUtc = off;
+    r.takeoffUtc = to;
+    r.landingUtc = ldg;
+    r.onBlockUtc = on;
+    r.fuelOutLbs = 2000;
+    r.fuelInLbs = 900;
+    r.landings = 1;
+    r.actualPic = "Capt. Test";
+    return r;
+}
+
+} // namespace
+
+class DomainTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    // ---- Mission lifecycle ------------------------------------------------------------
+    void statusStringsRoundTrip() {
+        for (MissionStatus s : allMissionStatuses()) {
+            QVERIFY((missionStatusFromString(toString(s))) == (std::optional<MissionStatus>(s)));
+        }
+        QVERIFY((missionStatusFromString("in flight")) == (std::optional<MissionStatus>(MissionStatus::InFlight)));
+        QVERIFY((missionStatusFromString("InFlight")) == (std::optional<MissionStatus>(MissionStatus::InFlight)));
+        QVERIFY(!missionStatusFromString("Teleported").has_value());
+    }
+
+    void transitionsFollowLifecycle() {
+        QVERIFY(canTransition(MissionStatus::Draft, MissionStatus::Scheduled));
+        QVERIFY(canTransition(MissionStatus::Scheduled, MissionStatus::Briefed));
+        QVERIFY(canTransition(MissionStatus::Briefed, MissionStatus::Released));
+        QVERIFY(canTransition(MissionStatus::Released, MissionStatus::InFlight));
+        QVERIFY(canTransition(MissionStatus::InFlight, MissionStatus::Completed));
+        // No skipping the briefing, no leaving Completed, Cancelled only goes back to Draft.
+        QVERIFY(!canTransition(MissionStatus::Draft, MissionStatus::Released));
+        QVERIFY(!canTransition(MissionStatus::Scheduled, MissionStatus::InFlight));
+        QVERIFY(allowedTransitions(MissionStatus::Completed).isEmpty());
+        QVERIFY((allowedTransitions(MissionStatus::Cancelled)) == (QList<MissionStatus>{MissionStatus::Draft}));
+        QVERIFY(isSignedStatus(MissionStatus::Released));
+        QVERIFY(!isSignedStatus(MissionStatus::Scheduled));
+    }
+
+    // ---- Formatting & time ------------------------------------------------------------
+    void coordinateRoundsToWholeMinutes() {
+        QCOMPARE(formatCoordinate(45.99999, true), QString("46°00'N"));
+        QCOMPARE(formatCoordinate(-2.5, false), QString("002°30'W"));
+    }
+
+    void utcParsingConvertsOffsets() {
+        const QDateTime z = parseUtcDateTime("2026-12-15T10:00Z");
+        const QDateTime offset = parseUtcDateTime("2026-12-15T12:00+02:00");
+        const QDateTime naive = parseUtcDateTime("2026-12-15T10:00");
+        QVERIFY(z.isValid() && offset.isValid() && naive.isValid());
+        QCOMPARE(offset, z);
+        QCOMPARE(naive, z);
+        QCOMPARE(naive.toUTC().time().hour(), 10);
+        QVERIFY(!parseUtcDateTime("not a date").isValid());
+    }
+
+    void pressureAltitudeAndIsa() {
+        QCOMPARE(qRound(geo::pressureAltitudeFt(0, 1013.25)), 0);
+        const double pa = geo::pressureAltitudeFt(1000, 1003.25); // 10 hPa below standard
+        QVERIFY(pa > 1250 && pa < 1300);
+        QCOMPARE(qRound(geo::isaTempC(0)), 15);
+        QCOMPARE(qRound(geo::isaTempC(5000)), 5);
+    }
+
+    // ---- Runways & wind -----------------------------------------------------------------
+    void runwayIdentNormalization() {
+        QCOMPARE(normalizeRunwayIdent("RW27"), QString("27"));
+        QCOMPARE(normalizeRunwayIdent("rwy 9l"), QString("09L"));
+        QCOMPARE(normalizeRunwayIdent(" 27R "), QString("27R"));
+    }
+
+    void windComponentsHeadAndCross() {
+        const WindComponents head = windComponents(270, 270, 20);
+        QCOMPARE(head.headwindKts, 20);
+        QCOMPARE(head.crosswindKts, 0);
+
+        const WindComponents cross = windComponents(270, 360, 20);
+        QCOMPARE(cross.headwindKts, 0);
+        QCOMPARE(cross.crosswindKts, 20);
+        QVERIFY(cross.fromRight);
+
+        const WindComponents tail = windComponents(270, 90, 10);
+        QCOMPARE(tail.tailwindKts(), 10);
+    }
+
+    void runwayEndsUseHeadingsAndSkipClosed() {
+        Airport a = lfpb();
+        a.runways[2].closed = true;
+        const QList<RunwayEnd> ends = runwayEnds(a);
+        QCOMPARE(ends.size(), 4);
+        const auto rw25 = findRunwayEnd(a, "RW25");
+        QVERIFY(rw25.has_value());
+        QCOMPARE(qRound(rw25->headingTrue), 249);
+        QCOMPARE(rw25->lengthFt, 9843);
+        QVERIFY(!findRunwayEnd(a, "27").has_value()); // closed
+        QCOMPARE(longestRunwayFt(a), std::optional<int>(9843));
+    }
+
+    void runwayHeadingEstimatedFromIdentWhenMissing() {
+        Airport a = makeAirport("XTST", 0, 0);
+        a.runways = {makeRunway("09", "27", 5000, -1, -1)};
+        const auto e = findRunwayEnd(a, "27");
+        QVERIFY(e.has_value());
+        QVERIFY(e->headingEstimated);
+        QCOMPARE(qRound(e->headingTrue), 270);
+    }
+
+    void runwaySelectionTieGoesToLongerRunway() {
+        // 260/15: both 25 and 27 give 15 kt of headwind after rounding; the longer 25 wins.
+        const StationWeather w = wind("LFPB", 260, 15);
+        const RunwaySelection s = selectRunway(lfpb(), "", "", &w);
+        QCOMPARE(s.end->ident, QString("25"));
+    }
+
+    void runwaySelectionPriority() {
+        const Airport a = lfpb();
+        const StationWeather w = wind("LFPB", 270, 20);
+
+        // Planned runway beats everything.
+        RunwaySelection s = selectRunway(a, "03", "25", &w);
+        QVERIFY((s.source) == (RunwaySource::Planned));
+        QCOMPARE(s.end->ident, QString("03"));
+
+        // The Little Navmap plan's runway beats wind.
+        s = selectRunway(a, "", "RW07", &w);
+        QVERIFY((s.source) == (RunwaySource::FlightPlan));
+        QCOMPARE(s.end->ident, QString("07"));
+
+        // Best headwind: wind 270/20 -> runway 27 (266°, 20 kt) beats 25 (249°, 19 kt);
+        // 25 is chosen instead when 27 is shorter than the required length.
+        s = selectRunway(a, "", "", &w);
+        QVERIFY((s.source) == (RunwaySource::BestWind));
+        QCOMPARE(s.end->ident, QString("27"));
+        s = selectRunway(a, "", "", &w, 7000);
+        QCOMPARE(s.end->ident, QString("25"));
+
+        // No wind: longest runway.
+        s = selectRunway(a, "", "", nullptr);
+        QVERIFY((s.source) == (RunwaySource::Longest));
+        QCOMPARE(s.end->lengthFt, 9843);
+    }
+
+    // ---- Weight & balance ---------------------------------------------------------------------
+    void weightBalanceConditionsAndLanding() {
+        const WeightBalanceSpec spec = lightJet().wb;
+        WeightBalanceInput in;
+        Passenger p;
+        p.fullName = "A";
+        p.weightKg = 100;
+        in.passengers = {p, p, p, p};
+        in.baggageKg = 50;
+        in.rampFuelLbs = 2400;
+        in.taxiFuelLbs = 100;
+        in.tripFuelLbs = 300; // short hop: landing weight stays high
+        const WeightBalanceResult r = computeWeightBalance(spec, in);
+        QVERIFY(r.available);
+        QCOMPARE(r.paxLbs, 4 * kgToLbs(100)); // converted per passenger
+        QCOMPARE(r.zeroFuel.weightLbs, spec.bowLbs + r.payloadLbs);
+        QCOMPARE(r.ramp.weightLbs, r.zeroFuel.weightLbs + 2400);
+        QCOMPARE(r.takeoff.weightLbs, r.ramp.weightLbs - 100);
+        QCOMPARE(r.landing.weightLbs, r.takeoff.weightLbs - 300);
+        // ZFW 5400 + 880 + 110 = 6390 (MZFW 6800), TOW 8690 (MTOW 8700), LDW 8390 (MLW 8000).
+        QVERIFY(!r.zeroFuel.overWeight());
+        QVERIFY(!r.takeoff.overWeight());
+        QVERIFY(r.landing.overWeight());
+        QCOMPARE(r.landing.marginLbs(), 8000 - r.landing.weightLbs);
+        QVERIFY(!r.cgComputed);            // no envelope entered
+    }
+
+    void weightBalanceCgEnvelope() {
+        WeightBalanceSpec spec;
+        spec.bowLbs = 2000;
+        spec.bowArmIn = 100.0;
+        spec.mtowLbs = 3000;
+        spec.mlwLbs = 3000;
+        spec.fuelArmIn = 100.0;
+        LoadStation front{"Front Seats", "Pax", 90.0, 400, 2};
+        LoadStation rear{"Rear Seats", "Pax", 140.0, 400, 2};
+        LoadStation bags{"Baggage", "Baggage", 160.0, 100, 0};
+        spec.stations = {front, rear, bags};
+        spec.envelope = {{2000, 95.0, 110.0}, {3000, 98.0, 110.0}};
+
+        WeightBalanceInput in;
+        Passenger p;
+        p.fullName = "X";
+        p.weightKg = 80;
+        in.passengers = {p, p};
+        in.rampFuelLbs = 300;
+        WeightBalanceResult r = computeWeightBalance(spec, in);
+        QVERIFY(r.cgComputed);
+        QVERIFY(r.takeoff.cgArmIn.has_value());
+        QVERIFY(!r.takeoff.cgOutOfLimits());
+
+        // Four heavy passengers and full baggage push the CG aft of the limit.
+        p.weightKg = 120;
+        in.passengers = {p, p, p, p};
+        in.baggageKg = 45;
+        r = computeWeightBalance(spec, in);
+        QVERIFY(r.cgComputed);
+        QVERIFY(r.takeoff.cgOutOfLimits());
+
+        // More baggage than the compartment holds: flagged on the station.
+        in.baggageKg = 80;
+        r = computeWeightBalance(spec, in);
+        bool overloaded = false;
+        for (const auto& l : r.loads) overloaded = overloaded || l.overloaded();
+        QVERIFY(overloaded || !r.cgComputed);
+    }
+
+    // ---- Mission metrics --------------------------------------------------------------------
+    void metricsUseRunwayDataWeatherAndWeights() {
+        Airport dep = lfpb();
+        Airport arr = makeAirport("LSZS", 46.5341, 9.8841, 5600);
+        arr.runways = {makeRunway("03", "21", 5905, 29, 209)};
+        Aircraft ac = lightJet();
+
+        Mission m;
+        m.id = "msn-1";
+        m.missionCode = "VA-TEST-001";
+        m.departureAirportId = dep.id;
+        m.arrivalAirportId = arr.id;
+        m.aircraftId = ac.id;
+        m.departureDateTimeUtc = "2026-12-20T09:00";
+        m.status = MissionStatus::Scheduled;
+        m.arrivalRunway = "21";
+        m.weather.fetchedAtUtc = "2026-12-20T08:00Z";
+        StationWeather depWx = wind("LFPB", 250, 12);
+        depWx.tempC = 30;
+        depWx.qnhHpa = 1000;
+        StationWeather arrWx = wind("LSZS", 30, 30); // straight tailwind on 21
+        m.weather.stations = {depWx, arrWx};
+
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        in.ac = &ac;
+        const MissionMetrics met = computeMissionMetrics(m, in);
+
+        QVERIFY(met.depRunway.end.has_value());
+        QVERIFY((met.depRunway.source) == (RunwaySource::BestWind));
+        QCOMPARE(met.arrRunway.end->ident, QString("21"));
+        QVERIFY((met.arrRunway.source) == (RunwaySource::Planned));
+        QVERIFY(met.arrRunway.wind.has_value());
+        QVERIFY(met.arrRunway.wind->tailwindKts() >= 29);
+
+        // METAR temperature and QNH give the takeoff conditions.
+        QVERIFY(met.takeoffConditions.tempFromMetar);
+        QCOMPARE(met.takeoffConditions.oatC, 30);
+        QVERIFY(met.takeoffConditions.pressureAltFt > 218 + 300);
+
+        bool tailwindAlert = false;
+        for (const auto& a : met.alerts) tailwindAlert = tailwindAlert || a.title.contains("TAILWIND");
+        QVERIFY(tailwindAlert);
+        QVERIFY(met.wb.available);
+    }
+
+    void unknownPlannedRunwayWarns() {
+        Airport dep = lfpb();
+        Airport arr = makeAirport("EDDP", 51.43, 12.24, 465);
+        Aircraft ac = lightJet();
+        Mission m;
+        m.id = "msn-2";
+        m.departureAirportId = dep.id;
+        m.arrivalAirportId = arr.id;
+        m.aircraftId = ac.id;
+        m.departureRunway = "18";
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        in.ac = &ac;
+        const MissionMetrics met = computeMissionMetrics(m, in);
+        bool warned = false;
+        for (const auto& a : met.alerts) {
+            warned = warned || (a.level == AlertLevel::Warning && a.detail.contains("18"));
+        }
+        QVERIFY(warned);
+    }
+
+    void fingerprintTracksPlanningFieldsOnly() {
+        Mission m;
+        m.missionCode = "VA-1";
+        m.departureAirportId = "a";
+        m.arrivalAirportId = "b";
+        const QString base = dispatchFingerprint(m);
+
+        Mission weatherOnly = m;
+        weatherOnly.weather.fetchedAtUtc = "2026-01-01T00:00Z";
+        weatherOnly.postFlight.recorded = true;
+        weatherOnly.dispatcherName = "Someone";
+        QCOMPARE(dispatchFingerprint(weatherOnly), base);
+
+        Mission changed = m;
+        changed.arrivalAirportId = "c";
+        QVERIFY(dispatchFingerprint(changed) != base);
+        Mission paxChanged = m;
+        Passenger p;
+        p.fullName = "New Pax";
+        paxChanged.passengers = {p};
+        QVERIFY(dispatchFingerprint(paxChanged) != base);
+    }
+
+    void signOffBlockHasNoInventedNames() {
+        Mission m;
+        m.status = MissionStatus::Briefed;
+        const SignOffBlock b = signOffBlock(m, "2026-12-15 10:00Z");
+        QVERIFY(b.isSigned);
+        QCOMPARE(b.dispatcher, QString("NOT RECORDED"));
+        QCOMPARE(b.releaseCode, QString("NOT ISSUED"));
+    }
+
+    // ---- Post-flight, logbook, maintenance ------------------------------------------------------
+    void postFlightDurationsAndValidation() {
+        PostFlightRecord r = flightRecord("2026-12-15T10:00", "2026-12-15T10:12", "2026-12-15T11:30", "2026-12-15T11:38");
+        QCOMPARE(blockMinutes(r), std::optional<int>(98));
+        QCOMPARE(airborneMinutes(r), std::optional<int>(78));
+        QCOMPARE(fuelUsedLbs(r), 1100);
+        QVERIFY(validatePostFlight(r).isEmpty());
+
+        PostFlightRecord bad = r;
+        bad.onBlockUtc = "2026-12-15T09:00";
+        bad.fuelInLbs = 3000;
+        bad.actualPic.clear();
+        QVERIFY(validatePostFlight(bad).size() >= 3);
+        QVERIFY(!blockMinutes(bad).has_value());
+
+        PostFlightRecord overnight = flightRecord("2026-12-15T23:30", "", "", "2026-12-16T01:00");
+        QCOMPARE(blockMinutes(overnight), std::optional<int>(90));
+        QVERIFY(!airborneMinutes(overnight).has_value());
+    }
+
+    void logbookAndAirframeTotals() {
+        AppData data;
+        Airport a = makeAirport("LFPB", 48.97, 2.44);
+        Airport b = makeAirport("EGLF", 51.27, -0.77);
+        data.airports = {a, b};
+        Aircraft ac = lightJet();
+        ac.baseAirframeHours = 1000.0;
+        ac.baseCycles = 800;
+        data.aircraft = {ac};
+
+        Mission done;
+        done.id = "m-done";
+        done.missionCode = "VA-DONE";
+        done.status = MissionStatus::Completed;
+        done.departureAirportId = a.id;
+        done.arrivalAirportId = b.id;
+        done.aircraftId = ac.id;
+        done.postFlight = flightRecord("2026-12-10T08:00", "2026-12-10T08:10", "2026-12-10T09:10", "2026-12-10T09:15");
+        done.postFlight.actualSic = "F/O Test";
+        done.postFlight.landings = 2;
+
+        Mission notDone = done;
+        notDone.id = "m-open";
+        notDone.status = MissionStatus::Released;
+        data.missions = {done, notDone};
+
+        const QList<LogbookEntry> log = buildLogbook(data);
+        QCOMPARE(log.size(), 2); // PIC + SIC of the completed flight only
+        QCOMPARE(log[0].departureIcao, QString("LFPB"));
+        const QList<PilotTotals> totals = pilotTotals(log);
+        QCOMPARE(totals.size(), 2);
+        for (const auto& t : totals) {
+            QCOMPARE(t.flights, 1);
+            QCOMPARE(t.blockMinutes, 75);
+        }
+
+        const AirframeTotals af = airframeTotals(ac, data.missions);
+        QCOMPARE(af.trackedFlights, 1);
+        QCOMPARE(af.cycles, 802);
+        QVERIFY(qAbs(af.hours - 1001.0) < 0.01);
+    }
+
+    void weatherFetchTimestamps() {
+        QCOMPARE(formatAgeMinutes(0), QString("JUST NOW"));
+        QCOMPARE(formatAgeMinutes(12), QString("12 MIN"));
+        QCOMPARE(formatAgeMinutes(125), QString("2 H 05 MIN"));
+        QCOMPARE(formatAgeMinutes(3 * 24 * 60 + 5), QString("3 DAYS"));
+        QCOMPARE(formatAgeAgo(0), QString("JUST NOW"));
+        QCOMPARE(formatAgeAgo(12), QString("12 MIN AGO"));
+
+        const QDateTime now(QDate(2026, 12, 15), QTime(10, 0), QTimeZone::utc());
+        WeatherBriefing wx;
+        QCOMPARE(weatherFetchStamp(wx, now), QString("NOT FETCHED"));
+        QVERIFY(!weatherAgeMinutes(wx, now).has_value());
+
+        StationWeather st;
+        st.icao = "LFPB";
+        st.observedUtc = "2026-12-15T07:30:00Z";
+        wx.stations << st;
+        wx.fetchedAtUtc = "2026-12-15T09:48:00Z";
+        QCOMPARE(*weatherAgeMinutes(wx, now), 12);
+        QCOMPARE(weatherFetchStamp(wx, now), QString("FETCHED 2026-12-15 09:48Z (12 MIN AGO)"));
+        QVERIFY(!isWeatherStale(wx, now));
+        QCOMPARE(metarObservedLabel(st), QString("07:30Z"));
+        QCOMPARE(weatherFetchShort(wx, now), QString("09:48Z, 12 MIN AGO"));
+        wx.source = "X-Plane real weather, 15 Dec 2026 04:45Z";
+        QCOMPARE(weatherFetchShort(wx, now), QString("09:48Z, 12 MIN AGO (X-PLANE)"));
+        QVERIFY(weatherFetchStamp(wx, now).endsWith("FROM X-PLANE REAL WEATHER, 15 DEC 2026 04:45Z"));
+        wx.source.clear();
+        const QDateTime nextDay = now.addDays(1);
+        QCOMPARE(weatherFetchShort(wx, nextDay), QString("2026-12-15 09:48Z, 24 H 12 MIN AGO"));
+
+        wx.fetchedAtUtc = "2026-12-15T08:00:00Z"; // 120 min old
+        QVERIFY(isWeatherStale(wx, now));
+        QCOMPARE(weatherFetchStamp(wx, now), QString("FETCHED 2026-12-15 08:00Z (2 H 00 MIN AGO)"));
+
+        wx.fetchedAtUtc = "2026-12-15T10:00:30Z"; // clock skew: never negative
+        QCOMPARE(*weatherAgeMinutes(wx, now), 0);
+        QCOMPARE(weatherFetchStamp(wx, now), QString("FETCHED 2026-12-15 10:00Z (JUST NOW)"));
+    }
+
+    // Reads the code back the way a phone does: format, mask, zigzag, error check, text.
+    static QByteArray readQrCode(const QrCode& qr) {
+        const int n = qr.size;
+        const int version = (n - 17) / 4;
+        int format = 0;
+        const QList<QPoint> places = {{8, 0}, {8, 1}, {8, 2}, {8, 3}, {8, 4}, {8, 5}, {8, 7}, {8, 8},
+                                      {7, 8}, {5, 8}, {4, 8}, {3, 8}, {2, 8}, {1, 8}, {0, 8}};
+        for (int i = 0; i < 15; ++i) format |= qr.dark(places[i].x(), places[i].y()) << i;
+        // The eight strings of the standard for level L, masks 0 to 7
+        const QList<int> known = {0x77C4, 0x72F3, 0x7DAA, 0x789D, 0x662F, 0x6318, 0x6C41, 0x6976};
+        const int mask = static_cast<int>(known.indexOf(format));
+        if (mask < 0) return "format";
+        const auto flipped = [mask](int x, int y) {
+            switch (mask) {
+                case 0: return (x + y) % 2 == 0;
+                case 1: return y % 2 == 0;
+                case 2: return x % 3 == 0;
+                case 3: return (x + y) % 3 == 0;
+                case 4: return (y / 2 + x / 3) % 2 == 0;
+                case 5: return (x * y) % 2 + (x * y) % 3 == 0;
+                case 6: return ((x * y) % 2 + (x * y) % 3) % 2 == 0;
+                default: return ((x + y) % 2 + (x * y) % 3) % 2 == 0;
+            }
+        };
+        const auto isPattern = [n, version](int x, int y) {
+            if (x == 6 || y == 6) return true;
+            if ((x < 9 && y < 9) || (x >= n - 8 && y < 9) || (x < 9 && y >= n - 8)) return true;
+            const int a = n - 7;
+            return version > 1 && std::abs(x - a) <= 2 && std::abs(y - a) <= 2;
+        };
+        QByteArray bytes;
+        int bits = 0, count = 0;
+        bool up = true;
+        for (int right = n - 1; right > 0; right -= 2, up = !up) {
+            if (right == 6) --right;
+            for (int i = 0; i < n; ++i) {
+                const int y = up ? n - 1 - i : i;
+                for (int x = right; x > right - 2; --x) {
+                    if (isPattern(x, y)) continue;
+                    bits = bits << 1 | (qr.dark(x, y) != flipped(x, y));
+                    if (++count % 8 == 0) bytes += static_cast<char>(bits & 0xFF);
+                }
+            }
+        }
+        // Without an error the polynomial is zero at each power of two of the field
+        const int check = QList<int>{7, 10, 15, 20, 26}[version - 1];
+        QList<int> power = {1};
+        for (int i = 1; i < 255; ++i) power << ((power.last() << 1) ^ (power.last() & 0x80 ? 0x11D : 0));
+        const auto times = [&power](int a, int b) { return a && b ? power[(power.indexOf(a) + power.indexOf(b)) % 255] : 0; };
+        for (int i = 0; i < check; ++i) {
+            int sum = 0;
+            for (const char b : bytes) sum = times(sum, power[i]) ^ static_cast<quint8>(b);
+            if (sum) return "error check";
+        }
+        const auto nibble = [&bytes](int i) { return static_cast<quint8>(bytes[i / 2]) >> (i % 2 ? 0 : 4) & 15; };
+        if (nibble(0) != 4) return "mode";
+        QByteArray text;
+        for (int i = 0, length = nibble(1) << 4 | nibble(2); i < length; ++i) text += static_cast<char>(nibble(3 + 2 * i) << 4 | nibble(4 + 2 * i));
+        return text;
+    }
+
+    void qrCodesCanBeRead() {
+        for (const QByteArray& text : {QByteArray("http://192.168.1.20:8770/?code=123456"), QByteArray("a"), QByteArray(17, 'x'), QByteArray(18, 'x'),
+                                       QByteArray("http://192.168.100.200:65535/?code=000000"), QByteArray(78, 'q'), QByteArray(106, '\xFF')}) {
+            const auto qr = encodeQrCode(text);
+            QVERIFY(qr);
+            QCOMPARE(readQrCode(*qr), text);
+        }
+        QCOMPARE(encodeQrCode(QByteArray(17, 'x'))->size, 21);
+        QCOMPARE(encodeQrCode(QByteArray(18, 'x'))->size, 25);
+        QVERIFY(!encodeQrCode(QByteArray(107, 'x')));
+    }
+
+    void trackKeepsTheWholeFlight() {
+        QList<TrackPoint> track;
+        for (int i = 0; i < 1000; ++i) {
+            TrackPoint p;
+            p.epochSec = i;
+            track << p;
+            thinTrack(track, 100);
+            QVERIFY(track.size() <= 100);
+        }
+        QCOMPARE(track.first().epochSec, 0);
+        QCOMPARE(track.last().epochSec, 999);
+        QVERIFY(std::is_sorted(track.begin(), track.end(), [](const TrackPoint& a, const TrackPoint& b) { return a.epochSec < b.epochSec; }));
+    }
+
+    void maintenanceFallingDueOnTheFlightIsAnAlert() {
+        const Airport dep = makeAirport("LFPB", 48.97, 2.44, 218), arr = makeAirport("LFMN", 43.67, 7.21, 12);
+        Aircraft ac;
+        ac.id = "ac";
+        ac.tailNumber = "F-TEST";
+        ac.cruiseSpeedKts = 400;
+        Mission m;
+        m.departureDateTimeUtc = "2026-12-20T23:30";
+        m.status = MissionStatus::Scheduled;
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        in.ac = &ac;
+        const auto alertFor = [&](MaintenanceStatus st) {
+            in.maintenance = {st};
+            for (const MissionAlert& a : computeMissionMetrics(m, in).alerts) {
+                if (a.title.startsWith("MAINTENANCE")) return a.title;
+            }
+            return QString();
+        };
+        MaintenanceStatus st;
+        st.state = MaintenanceState::DueSoon;
+        st.hoursRemaining = 0.5; // the flight takes more than an hour
+        QCOMPARE(alertFor(st), QString("MAINTENANCE DUE BEFORE ARRIVAL (F-TEST)"));
+        st.hoursRemaining = 5.0;
+        QCOMPARE(alertFor(st), QString("MAINTENANCE DUE SOON (F-TEST)"));
+        st.cyclesRemaining = 0;
+        QVERIFY(alertFor(st).startsWith("MAINTENANCE DUE BEFORE"));
+        st.cyclesRemaining = 1;
+        st.dueDate = QDate(2026, 12, 20); // arrival is after midnight
+        QVERIFY(alertFor(st).startsWith("MAINTENANCE DUE BEFORE"));
+        st.dueDate = QDate(2026, 12, 21);
+        QVERIFY(alertFor(st).startsWith("MAINTENANCE DUE SOON"));
+        m.status = MissionStatus::Completed;
+        st.dueDate = QDate(2026, 12, 1);
+        QVERIFY(alertFor(st).isEmpty());
+    }
+
+    void maintenanceDueStates() {
+        AirframeTotals totals;
+        totals.hours = 1095.0;
+        totals.cycles = 500;
+        const QDate today(2026, 12, 15);
+
+        MaintenanceItem byHours;
+        byHours.id = "h";
+        byHours.name = "100 h inspection";
+        byHours.intervalHours = 100;
+        byHours.lastDoneHours = 1000;
+        QVERIFY((maintenanceStatus(byHours, totals, today).state) == (MaintenanceState::DueSoon));
+
+        byHours.lastDoneHours = 990;
+        QVERIFY((maintenanceStatus(byHours, totals, today).state) == (MaintenanceState::Overdue));
+
+        MaintenanceItem byDate;
+        byDate.id = "d";
+        byDate.name = "Annual";
+        byDate.intervalDays = 365;
+        byDate.lastDoneDate = "2026-06-01";
+        QVERIFY((maintenanceStatus(byDate, totals, today).state) == (MaintenanceState::Ok));
+
+        MaintenanceItem none;
+        none.id = "n";
+        none.name = "Untracked";
+        QVERIFY((maintenanceStatus(none, totals, today).state) == (MaintenanceState::NotTracked));
+    }
+
+    // ---- X-Plane live flight tracking & route progress ------------------------------------------
+    void flightTrackingProgressAndCrossTrack() {
+        const Airport dep = makeAirport("LFPB", 48.9694, 2.4414, 218);
+        const Airport arr = makeAirport("EDDP", 51.4239, 12.2364, 465);
+        const Aircraft ac = lightJet();
+
+        Mission m;
+        m.id = "msn-trk";
+        m.departureAirportId = dep.id;
+        m.arrivalAirportId = arr.id;
+        m.aircraftId = ac.id;
+        m.proposedRoute.hasRoute = true;
+        m.proposedRoute.cruisingAltFt = 35000;
+        m.proposedRoute.waypoints = {
+            RouteWaypoint{"LFPB", "Paris", "AIRPORT", "", 48.9694, 2.4414, 218},
+            RouteWaypoint{"DIK", "Diekirch", "VOR", "", 49.8614, 6.1297, 35000},
+            RouteWaypoint{"EDDP", "Leipzig", "AIRPORT", "", 51.4239, 12.2364, 465}
+        };
+
+        XPlaneAircraftState st;
+        st.valid = true;
+        st.receivedAtUtc = QDateTime(QDate(2026, 12, 15), QTime(18, 0), QTimeZone::utc());
+        // Halfway between DIK and EDDP, slightly south (right of eastbound course)
+        st.latitude = 50.55;
+        st.longitude = 9.20;
+        st.altitudeMslFt = 35000;
+        st.altitudeAglFt = 34000;
+        st.groundSpeedKts = 330;
+        st.headingTrueDeg = 72;
+        st.trackTrueDeg = 68;
+        st.verticalSpeedFpm = 0;
+        st.onGround = false;
+        st.windDirTrueDeg = 250; // tailwind component on 068 deg track
+        st.windSpeedKts = 30;
+        st.cloudBaseMslFt[0] = 4000;
+        st.cloudTopMslFt[0] = 8500;
+        st.cloudCoverageRatio[0] = 0.65;
+
+        const RouteProgress prog = computeRouteProgress(st, &m, &dep, &arr, &ac);
+        QVERIFY(prog.hasRoute && prog.hasAircraft);
+        QCOMPARE(prog.activeLegIndex, 1);
+        QCOMPARE(prog.fromIdent, QString("DIK"));
+        QCOMPARE(prog.toIdent, QString("EDDP"));
+        QVERIFY(prog.crossTrackErrorNm > 1.0); // south = right of eastbound leg
+        QVERIFY(prog.distanceFlownNm > 180.0);
+        QVERIFY(prog.distanceRemainingNm > 100.0 && prog.distanceRemainingNm < 200.0);
+        QVERIFY(prog.eteRemainingMin > 15 && prog.eteRemainingMin < 45);
+        QVERIFY((prog.phase) == (FlightPhase::Cruise));
+        QVERIFY(prog.aloftWind.isTailwind());
+        QVERIFY(formatAircraftCloudSummary(st).contains("BKN"));
+    }
+
+    void simWeatherTimeFollowsTheSimulatorClock() {
+        const QDateTime now(QDate(2026, 12, 15), QTime(19, 0), QTimeZone::utc());
+        XPlaneAircraftState st;
+        st.longitude = 7.2;
+        st.simLocalDayOfYear = 348; // 15 December
+        st.simZuluSec = 6 * 3600;
+        st.simLocalSec = 7 * 3600;
+        QCOMPARE(simWeatherTimeUtc(st, now), now); // real-time weather ignores the simulator's clock
+        st.weatherFollowsSimTime = true;
+        QCOMPARE(simWeatherTimeUtc(st, now), QDateTime(QDate(2026, 12, 15), QTime(6, 0), QTimeZone::utc()));
+        QCOMPARE(simWeatherTimeUtc(st, now.addDays(-1)), QDateTime(QDate(2025, 12, 15), QTime(6, 0), QTimeZone::utc()));
+        st.longitude = -118.4; // Los Angeles, 14 December 22:00 local = 15 December 06:00 UTC
+        st.simLocalDayOfYear = 347;
+        st.simLocalSec = 22 * 3600;
+        QCOMPARE(simWeatherTimeUtc(st, now), QDateTime(QDate(2026, 12, 15), QTime(6, 0), QTimeZone::utc()));
+    }
+
+    void weatherLayerBandsAndPressureAltitudes() {
+        for (const WeatherLayerInfo& info : weatherLayers()) {
+            QCOMPARE(weatherLayerInfo(info.layer).id, info.id);
+            QVERIFY(info.levels.isEmpty() || info.defaultLevel < info.levels.size());
+            for (int i = 1; i < info.bands.size(); ++i) QVERIFY(info.bands[i].from > info.bands[i - 1].from);
+            QVERIFY(!info.band(std::nanf("")));
+        }
+        const WeatherLayerInfo& vis = weatherLayerInfo(WeatherLayer::Visibility);
+        QCOMPARE(vis.band(0.5f)->label, QString("under 1"));
+        QCOMPARE(vis.band(3.0f)->label, QString("3 to 5"));
+        QVERIFY(!vis.band(6.0f)); // good visibility is not coloured
+        QVERIFY(!weatherLayerInfo(WeatherLayer::CloudCover).band(5.0f));
+
+        QVERIFY(std::abs(isaPressureAltitudeFt(101325.0)) < 1.0);
+        QVERIFY(std::abs(isaPressureAltitudeFt(50000.0) - 18289.0) < 5.0);
+        QVERIFY(std::abs(isaPressureAltitudeFt(20000.0) - 38662.0) < 10.0);
+        QVERIFY(std::abs(isaPressurePa(18289.0) - 50000.0) < 10.0);
+        QVERIFY(std::abs(isaPressurePa(isaPressureAltitudeFt(15000.0)) - 15000.0) < 0.1);
+        QCOMPARE(weatherLayerInfo(WeatherLayer::Turbulence).levels.last(), QString("FL450"));
+        QVERIFY(std::abs(turbulenceLevelPa(35) - 14750.0) < 10.0); // as in X-Plane's file
+        QVERIFY(std::abs(turbulenceLevelPa(0) - 69680.0) < 10.0);
+        QCOMPARE(altitudeLevelPa(0), 0);
+        QCOMPARE(altitudeLevelPa(9), 25000);
+        QCOMPARE(altitudeLevelPa(99), 0);
+    }
+
+    void forecastGridInterpolatesAndWrapsAround() {
+        ForecastGrid g;
+        g.columns = 4;
+        g.rows = 3;
+        g.stepDeg = 90.0;
+        g.values = {0, 0, 0, 0, 10, 20, 30, 40, 0, 0, 0, 0};
+        QVERIFY(g.isValid());
+        QCOMPARE(g.sample(0.0, 90.0), 20.0f);
+        QCOMPARE(g.sample(0.0, 45.0), 15.0f);
+        QCOMPARE(g.sample(0.0, -45.0), 25.0f); // between 270 E and 0 E
+        QCOMPARE(g.sample(45.0, 90.0), 10.0f);
+        QCOMPARE(g.sample(90.0, 10.0), 0.0f);
+    }
+
+    void crossTrackFollowsTheGreatCircleOnLongLegs() {
+        const Airport dep = makeAirport("LFPB", 48.9694, 2.4414, 218);
+        const Airport arr = makeAirport("OMDW", 24.8967, 55.1614, 114);
+        XPlaneAircraftState st;
+        st.valid = true;
+        st.onGround = false;
+        st.altitudeMslFt = 41000;
+        st.groundSpeedKts = 450;
+        geo::greatCirclePoint(dep.latitude, dep.longitude, arr.latitude, arr.longitude, 0.5, st.latitude, st.longitude);
+        Mission m;
+        const RouteProgress prog = computeRouteProgress(st, &m, &dep, &arr, nullptr);
+        QVERIFY(prog.hasRoute);
+        QVERIFY(std::abs(prog.crossTrackErrorNm) < 0.5); // on course halfway through a 2,800 NM leg
+        QVERIFY(std::abs(prog.progressFraction - 0.5) < 0.001);
+        st.latitude -= 1.0; // south of a south-east bound course: right
+        QVERIFY(computeRouteProgress(st, &m, &dep, &arr, nullptr).crossTrackErrorNm > 20.0);
+
+        double lat = 0.0, lon = 0.0; // Tokyo -> San Francisco crosses the 180 degree meridian
+        geo::greatCirclePoint(35.5494, 139.7798, 37.6189, -122.3750, 0.5, lat, lon);
+        QVERIFY(lat > 45.0 && std::abs(lon) > 165.0);
+    }
+
+    void flightMilestonesCaptureOooi() {
+        LiveFlightMilestones ms;
+        const QDateTime t0(QDate(2026, 12, 15), QTime(14, 0), QTimeZone::utc());
+
+        XPlaneAircraftState s;
+        s.valid = true;
+        s.onGround = true;
+        s.parkingBrakeSet = true;
+        s.engineRunning = true;
+        s.fuelTotalLbs = 2100;
+        updateFlightMilestones(ms, std::nullopt, s, t0);
+        QVERIFY(ms.offBlockUtc.isEmpty());
+
+        // Release parking brake -> Off-Block
+        XPlaneAircraftState prev = s;
+        s.parkingBrakeSet = false;
+        s.groundSpeedKts = 8;
+        updateFlightMilestones(ms, prev, s, t0.addSecs(5 * 60));
+        QCOMPARE(ms.offBlockUtc, QString("2026-12-15T14:05"));
+        QCOMPARE(ms.fuelOutLbs, 2100);
+
+        // Liftoff -> Takeoff
+        prev = s;
+        s.onGround = false;
+        s.groundSpeedKts = 120;
+        s.fuelTotalLbs = 2040;
+        updateFlightMilestones(ms, prev, s, t0.addSecs(15 * 60));
+        QCOMPARE(ms.takeoffUtc, QString("2026-12-15T14:15"));
+        QVERIFY(ms.airborneSeen);
+
+        // Touchdown -> Landing
+        prev = s;
+        s.onGround = true;
+        s.groundSpeedKts = 88;
+        s.fuelTotalLbs = 1220;
+        updateFlightMilestones(ms, prev, s, t0.addSecs(75 * 60));
+        QCOMPARE(ms.landingUtc, QString("2026-12-15T15:15"));
+        QCOMPARE(ms.landings, 1);
+
+        // Park at FBO -> On-Block
+        prev = s;
+        s.groundSpeedKts = 0.0;
+        s.parkingBrakeSet = true;
+        s.fuelTotalLbs = 1190;
+        updateFlightMilestones(ms, prev, s, t0.addSecs(82 * 60));
+        QCOMPARE(ms.onBlockUtc, QString("2026-12-15T15:22"));
+        QCOMPARE(ms.fuelInLbs, 1190);
+
+        Mission m;
+        m.captainName = "SB-999999";
+        const PostFlightRecord rec = ms.toPostFlightRecord(m, "");
+        QVERIFY(rec.recorded);
+        QCOMPARE(rec.actualPic, QString("SB-999999"));
+        QCOMPARE(blockMinutes(rec), std::optional<int>(77));
+        QCOMPARE(airborneMinutes(rec), std::optional<int>(60));
+    }
+
+    // ---- Weather along the route ------------------------------------------------------------------
+    static ForecastGrid worldGrid(const std::function<float(double lat, double lon)>& value) {
+        ForecastGrid g;
+        g.columns = 360;
+        g.rows = 181;
+        for (int r = 0; r < g.rows; ++r) {
+            for (int c = 0; c < g.columns; ++c) g.values << value(90.0 - r, c > 180 ? c - 360.0 : c);
+        }
+        return g;
+    }
+
+    // 40 kt from the west at each altitude, storms between 5 and 7 degrees east, turbulence in the cold air.
+    static WeatherFieldPtr sampleField(WeatherLayer layer, int level) {
+        WeatherField f;
+        f.layer = layer;
+        f.level = level;
+        f.validUtc = QDateTime(QDate(2026, 12, 15), QTime(21, 0), QTimeZone::utc());
+        constexpr float none = std::numeric_limits<float>::quiet_NaN();
+        const auto same = [](float v) { return worldGrid([v](double, double) { return v; }); };
+        switch (layer) {
+            case WeatherLayer::Wind:
+                f.windEast = same(40.0f);
+                f.windNorth = same(0.0f);
+                f.values = same(40.0f);
+                break;
+            case WeatherLayer::Temperature: f.values = same(10.0f - 5.0f * level); break;
+            case WeatherLayer::Storms: {
+                const auto inCell = [](double lon) { return lon >= 5.0 && lon <= 7.0; };
+                f.values = worldGrid([&](double, double lon) { return inCell(lon) ? 38000.0f : none; });
+                f.stormBaseFt = worldGrid([&](double, double lon) { return inCell(lon) ? 3000.0f : none; });
+                f.stormCoverPct = worldGrid([&](double, double lon) { return inCell(lon) ? 35.0f : none; });
+                break;
+            }
+            case WeatherLayer::Turbulence: f.values = same(level > 23 ? 0.5f : 0.05f); break;
+            case WeatherLayer::CloudCover: f.values = same(level == 1 ? 80.0f : 0.0f); break;
+            case WeatherLayer::CloudBase: f.values = same(2000.0f); break;
+            case WeatherLayer::CloudTops: f.values = same(6000.0f); break;
+            default: f.values = same(0.0f); break;
+        }
+        return WeatherFieldPtr::create(f);
+    }
+
+    static RouteCrossSection sampleSection(double fromLon, double toLon) {
+        RouteNode a, b;
+        a.latitude = b.latitude = 48.0;
+        a.longitude = fromLon;
+        b.longitude = toLon;
+        b.cumulativeNm = geo::greatCircleNm(48.0, fromLon, 48.0, toLon);
+        return buildRouteCrossSection({a, b}, sampleField);
+    }
+
+    void routeWeatherFindsWindAndHazards() {
+        const RouteCrossSection east = sampleSection(2.0, 10.0), west = sampleSection(10.0, 2.0);
+        QVERIFY(east.isValid());
+        QCOMPARE(east.lowCloud.size(), east.points.size());
+        QVERIFY(east.lowCloud.first().present() && !east.midCloud.first().present());
+
+        const RouteForecast f = summarizeRoute(east, "key");
+        QCOMPARE(f.validUtc, QString("2026-12-15T21:00Z"));
+        QVERIFY(routeWindAt(f, 35000)->headwindKts <= -39); // from the west: a tailwind going east
+        QVERIFY(routeWindAt(summarizeRoute(west, "key"), 35000)->headwindKts >= 39);
+        QVERIFY(!routeWindAt(RouteForecast{}, 35000));
+
+        const auto level = [&](int ft) { return FlightPath{ft, east.totalNm(), 0.0, 0.0}; };
+        const QList<RouteHazard> high = hazardsAlong(f, level(37000));
+        QCOMPARE(std::count_if(high.begin(), high.end(), [](const RouteHazard& h) { return h.kind == RouteHazard::kStorm; }), 1);
+        QVERIFY(std::any_of(high.begin(), high.end(), [](const RouteHazard& h) { return h.kind == RouteHazard::kTurbulence && h.severe; }));
+        const RouteHazard storm = *std::find_if(high.begin(), high.end(), [](const RouteHazard& h) { return h.kind == RouteHazard::kStorm; });
+        QVERIFY(storm.fromNm > 90 && storm.toNm < 230);
+        QCOMPARE(storm.topFt, 38000);
+        QVERIFY(hazardText(storm).startsWith("Storms from ") && hazardText(storm).contains("tops FL380"));
+        for (const RouteHazard& h : hazardsAlong(f, level(43000))) QVERIFY(h.kind != RouteHazard::kStorm); // above them
+        QVERIFY(std::none_of(f.hazards.begin(), f.hazards.end(), [](const RouteHazard& h) { return h.kind == RouteHazard::kTurbulence && h.topFt < 30000; }));
+    }
+
+    void hazardsOfClimbAndDescentAreFound() {
+        const FlightPath path{39000, 800.0, 100.0, 130.0};
+        QCOMPARE(qRound(path.altitudeAt(50)), 19500);
+        QCOMPARE(qRound(path.altitudeAt(400)), 39000);
+        QCOMPARE(qRound(path.altitudeAt(735)), 19500);
+        RouteForecast f;
+        const auto turbulence = [](int fromNm, int toNm, int ft) {
+            RouteHazard h;
+            h.kind = RouteHazard::kTurbulence;
+            h.fromNm = fromNm;
+            h.toNm = toNm;
+            h.baseFt = h.topFt = ft;
+            h.value = 0.25;
+            return h;
+        };
+        f.hazards = {turbulence(300, 500, 19000), turbulence(600, 800, 19000)};
+        const auto found = hazardsAlong(f, path); // far below the cruise, then in the descent
+        QCOMPARE(found.size(), 1);
+        QVERIFY(found.first().fromNm >= 728 && found.first().toNm <= 745);
+        RouteHazard storm = turbulence(700, 800, 0); // low tops: only close to the arrival
+        storm.kind = RouteHazard::kStorm;
+        storm.topFt = 15000;
+        f.hazards = {storm};
+        QCOMPARE(hazardsAlong(f, path).size(), 1);
+        QVERIFY(hazardsAlong(f, path).first().fromNm > 740);
+        QVERIFY(hazardsAlong(f, FlightPath{39000, 800.0, 0.0, 0.0}).isEmpty());
+    }
+
+    void routeForecastCountsForItsRouteOnly() {
+        const Airport dep = makeAirport("LFAA", 48.0, 2.0), arr = makeAirport("LFBB", 48.0, 10.0), other = makeAirport("LFCC", 45.0, 8.0);
+        Aircraft ac;
+        ac.id = "ac";
+        ac.cruiseSpeedKts = 400;
+        Mission m;
+        m.status = MissionStatus::Scheduled;
+        m.departureAirportId = dep.id;
+        m.arrivalAirportId = arr.id;
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        in.ac = &ac;
+        const MissionMetrics calm = computeMissionMetrics(m, in);
+        QVERIFY(!calm.cruiseWind);
+        QCOMPARE(calm.cruiseAltitudeFt, 35000);
+
+        m.weather.route = summarizeRoute(sampleSection(2.0, 10.0), routeKeyOf(m));
+        const MissionMetrics windy = computeMissionMetrics(m, in);
+        QVERIFY(windy.cruiseWind && windy.cruiseWind->headwindKts < 0);
+        QVERIFY(windy.estimatedMinutes < calm.estimatedMinutes);
+        const auto has = [](const MissionMetrics& x, const QString& title) {
+            return std::any_of(x.alerts.begin(), x.alerts.end(), [&](const MissionAlert& a) { return a.title == title; });
+        };
+        QVERIFY(has(windy, "STORMS ON THE ROUTE") && has(windy, "TURBULENCE ON THE ROUTE"));
+
+        m.arrivalAirportId = other.id; // another route: the forecast says nothing about it
+        in.arr = &other;
+        const MissionMetrics moved = computeMissionMetrics(m, in);
+        QVERIFY(!moved.cruiseWind && !has(moved, "STORMS ON THE ROUTE"));
+    }
+
+    // ---- Schedule and crew --------------------------------------------------------------------------
+    static Mission flight(const QString& code, const QString& from, const QString& to, const QString& departure, const QString& aircraft,
+                          const QString& captain, MissionStatus status = MissionStatus::Scheduled) {
+        Mission m;
+        m.id = m.missionCode = code;
+        m.status = status;
+        m.departureAirportId = from;
+        m.arrivalAirportId = to;
+        m.departureDateTimeUtc = departure;
+        m.aircraftId = aircraft;
+        m.captainName = captain;
+        return m;
+    }
+    static QDateTime at(const QString& utc) { return parseUtcDateTime(utc); }
+    static QStringList titles(const QList<MissionAlert>& alerts) {
+        QStringList out;
+        for (const MissionAlert& a : alerts) out << a.title;
+        return out;
+    }
+
+    void scheduleFindsConflicts() {
+        AppData d;
+        d.airports = {makeAirport("LFAA", 48, 2), makeAirport("LFBB", 48, 5)};
+        const QString a = d.airports[0].id, b = d.airports[1].id;
+        d.missions = {flight("M1", a, b, "2026-12-20T08:00", "jet", "Ann"), flight("M2", b, a, "2026-12-20T12:00", "jet", "Ann"),
+                      flight("D1", a, b, "2026-12-20T12:10", "jet", "Ann", MissionStatus::Draft),
+                      flight("C1", a, b, "2026-12-20T12:10", "jet", "Ann", MissionStatus::Cancelled)};
+        const QHash<QString, QDateTime> arrivals{{"M1", at("2026-12-20T09:30")}, {"M2", at("2026-12-20T13:30")}, {"D1", at("2026-12-20T13:40")}, {"C1", at("2026-12-20T13:40")}};
+        const Schedule s(d, arrivals);
+        QCOMPARE(s.flights().size(), 3); // without the cancelled one
+        QVERIFY(s.alertsFor(d.missions[0], arrivals["M1"]).isEmpty());
+        QVERIFY(s.alertsFor(d.missions[1], arrivals["M2"]).isEmpty()); // a draft does not block it
+
+        QCOMPARE(titles(s.alertsFor(flight("X", b, a, "2026-12-20T09:00", "jet", "ann "), at("2026-12-20T10:00"))),
+                 QStringList({"AIRCRAFT DOUBLE BOOKED", "CREW DOUBLE BOOKED"}));
+        QCOMPARE(titles(s.alertsFor(flight("X", b, a, "2026-12-20T09:00", "other", "Bob"), at("2026-12-20T10:00"))), QStringList());
+        QCOMPARE(titles(s.alertsFor(flight("X", a, b, "2026-12-20T10:00", "jet", "Bob"), at("2026-12-20T11:00"))),
+                 QStringList({"AIRCRAFT NOT AT DEPARTURE"})); // it is at LFBB after M1
+        QVERIFY(s.alertsFor(flight("X", a, b, "2026-12-20T10:00", "jet", "Bob"), at("2026-12-20T11:00")).first().detail.contains("at LFBB, not at LFAA"));
+        QVERIFY(s.alertsFor(flight("X", b, a, "2026-12-20T09:30", "jet", "Ann"), at("2026-12-20T12:00")).isEmpty()); // one after the other
+        QVERIFY(s.alertsFor(flight("X", b, a, "2026-12-20T09:00", "jet", "Ann", MissionStatus::Completed), at("2026-12-20T10:00")).isEmpty());
+    }
+
+    void crewPapersAndLandingsAreChecked() {
+        AppData d;
+        CrewMember ann;
+        ann.name = "Ann";
+        ann.licenceExpiry = "2027-01-10";
+        ann.medicalExpiry = "2026-12-19";
+        d.crew = {ann};
+        Mission flown = flight("F1", "a", "b", "2026-12-01T08:00", "jet", "Ann", MissionStatus::Completed);
+        flown.postFlight.recorded = true;
+        flown.postFlight.offBlockUtc = "2026-12-01T08:00";
+        flown.postFlight.actualPic = "Ann";
+        flown.postFlight.landings = 2;
+        d.missions = {flown};
+        Mission next = flight("N", "a", "b", "2026-12-20T08:00", "other", "Ann");
+        QCOMPARE(titles(Schedule(d, {}).alertsFor(next, {})), QStringList({"LICENCE EXPIRES SOON", "MEDICAL EXPIRED"}));
+        next.passengers.append(Passenger{});
+        QVERIFY(titles(Schedule(d, {}).alertsFor(next, {})).contains("LANDING CURRENCY"));
+        d.missions.first().postFlight.landings = 3;
+        QVERIFY(!titles(Schedule(d, {}).alertsFor(next, {})).contains("LANDING CURRENCY"));
+        next.departureDateTimeUtc = "2026-12-19T08:00"; // valid on the last day
+        QCOMPARE(titles(Schedule(d, {}).alertsFor(next, {})), QStringList({"LICENCE EXPIRES SOON", "MEDICAL EXPIRES SOON"}));
+        next.captainName = "Bob"; // not in the list and no flights: nothing is known
+        QVERIFY(Schedule(d, {}).alertsFor(next, {}).isEmpty());
+    }
+
+    void releaseNeedsFreshWeatherAndRunways() {
+        Airport dep = makeAirport("LFAA", 48, 2), arr = makeAirport("LFBB", 48, 5);
+        dep.runways = {makeRunway("07", "25", 8000, 70, 250)};
+        Mission m = flight("M", dep.id, arr.id, "2026-12-20T08:00", "", "Ann");
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        const QDateTime now = at("2026-12-20T07:00");
+        QStringList c = releaseConcerns(m, in, computeMissionMetrics(m, in), now);
+        QCOMPARE(c.size(), 2);
+        QVERIFY(c[0].contains("not been fetched") && c[1].startsWith("LFBB has no runway data"));
+        m.weather.fetchedAtUtc = "2026-12-20T02:00Z";
+        StationWeather wx;
+        wx.icao = "LFAA";
+        wx.metarRaw = "LFAA 200200Z 24010KT";
+        m.weather.stations = {wx};
+        QVERIFY(releaseConcerns(m, in, computeMissionMetrics(m, in), now).first().startsWith("The weather is old"));
+        m.weather.fetchedAtUtc = "2026-12-20T06:50Z";
+        QCOMPARE(releaseConcerns(m, in, computeMissionMetrics(m, in), now).first(), QString("There is no weather report for LFBB."));
+    }
+
+    void nextLegStartsWhereTheAircraftIs() {
+        Mission m = flight("M", "a", "b", "2026-12-20T22:00", "jet", "Ann", MissionStatus::Released);
+        m.arrivalFbo = "Jet Centre";
+        m.passengers.append(Passenger{});
+        const Mission next = nextLegOf(m, at("2026-12-20T23:32"));
+        QCOMPARE(next.departureAirportId, QString("b"));
+        QCOMPARE(next.departureFbo, QString("Jet Centre"));
+        QCOMPARE(next.aircraftId, QString("jet"));
+        QCOMPARE(next.captainName, QString("Ann"));
+        QCOMPARE(next.departureDateTimeUtc, QString("2026-12-21T00:20"));
+        QVERIFY(next.id.isEmpty() && next.missionCode.isEmpty() && next.arrivalAirportId.isEmpty() && next.passengers.isEmpty());
+        QVERIFY(!isSignedStatus(next.status));
+    }
+};
+
+QTEST_GUILESS_MAIN(DomainTest)
+#include "tst_domain.moc"

@@ -1,0 +1,64 @@
+#pragma once
+
+#include "AviationCalc.h"
+#include "Models.h"
+
+#include <QDateTime>
+#include <QHash>
+#include <QList>
+
+namespace apron {
+
+struct ScheduledFlight {
+    QString missionId;
+    QString missionCode;
+    QString aircraftId;
+    QString departureAirportId;
+    QString arrivalAirportId;
+    QString captain;
+    QString firstOfficer;
+    MissionStatus status = MissionStatus::Draft;
+    QDateTime from;
+    QDateTime to;
+};
+
+// What depends on the other missions and on the crew list: two flights at once for an aircraft or a pilot, an aircraft
+// that is somewhere else, expired papers and landing currency.
+class Schedule {
+public:
+    Schedule() = default;
+    // Arrival time of every mission, by mission id. Missions without both times are left out.
+    Schedule(const AppData& data, const QHash<QString, QDateTime>& arrivals);
+
+    const QList<ScheduledFlight>& flights() const { return m_flights; } // by departure time, without cancelled ones
+
+    // Alerts for one planned mission. Drafts are checked, but they do not block other missions.
+    QList<MissionAlert> alertsFor(const Mission& mission, const QDateTime& arrival) const;
+
+private:
+    struct Papers {
+        QDate licence;
+        QDate medical;
+    };
+    struct Landings {
+        QDate day;
+        int count = 0;
+    };
+    void checkOtherFlights(const Mission& mission, const QDateTime& from, const QDateTime& to, QList<MissionAlert>& out) const;
+    void checkCrew(const Mission& mission, const QDate& day, QList<MissionAlert>& out) const;
+
+    QList<ScheduledFlight> m_flights;
+    QHash<QString, QString> m_icao;             // by airport id
+    QHash<QString, Papers> m_papers;            // by pilot name in lower case
+    QHash<QString, QList<Landings>> m_landings; // the same; only pilots with flights in the logbook
+};
+
+// Reasons to think again before a release that are not alerts of the plan itself: old or missing weather and missing
+// runways.
+QStringList releaseConcerns(const Mission& mission, const MissionInputs& inputs, const MissionMetrics& metrics,
+                            const QDateTime& nowUtc);
+
+// A mission from where this one ends, with the same aircraft and crew, as soon as the aircraft is ready again.
+Mission nextLegOf(const Mission& mission, const QDateTime& arrival);
+
+} // namespace apron
