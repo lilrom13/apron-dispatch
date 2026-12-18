@@ -1386,9 +1386,11 @@ void DispatchController::restoreLiveFlight() {
     const LiveFlightMilestones& ms = recording->milestones;
     const qint64 age = recording->savedUtc.secsTo(QDateTime::currentDateTimeUtc());
     if (ms.landingUtc.isEmpty() && age > (ms.airborneSeen ? kFlightSec : kTaxiSec)) return;
+    const Airport* dep = findAirport(mission->departureAirportId);
     m_trackedMissionId = ms.missionId;
     m_flightMilestones = m_savedMilestones = ms;
-    m_flightTrack = recording->track;
+    // Never restore a ground/pre-takeoff path across restarts; sanitize any teleport jumps on airborne tracks.
+    m_flightTrack = ms.airborneSeen ? sanitizeFlightTrack(recording->track, dep, true) : QList<TrackPoint>{};
     m_liveSavedUtc = recording->savedUtc;
     const QString text = QString("FLIGHT RECORDING OF %1 RESTORED (OFF BLOCK %2).")
                              .arg(mission->missionCode, formatUtcDateTime(ms.offBlockUtc));
@@ -1486,46 +1488,72 @@ void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) 
 
     const QDateTime nowUtc = state.receivedAtUtc.isValid() ? state.receivedAtUtc : QDateTime::currentDateTimeUtc();
     const bool prevAirborne = m_flightMilestones.airborneSeen;
-    updateFlightMilestones(m_flightMilestones, m_prevXPlaneState, state, nowUtc);
-    m_prevXPlaneState = state;
 
-    // Record breadcrumb trail when moved >= 0.15 NM or every 15s while moving
-    bool shouldSample = m_flightTrack.isEmpty();
-    if (!shouldSample) {
-        const TrackPoint& last = m_flightTrack.last();
-        const double movedNm = geo::greatCircleNm(last.latitude, last.longitude, state.latitude, state.longitude);
-        const qint64 elapsedSec = nowUtc.toSecsSinceEpoch() - last.epochSec;
-        shouldSample = (movedNm >= 0.15) || (state.groundSpeedKts >= 5.0 && elapsedSec >= 15);
-    }
-    if (shouldSample) {
-        TrackPoint tp;
-        tp.latitude = state.latitude;
-        tp.longitude = state.longitude;
-        tp.altitudeMslFt = state.altitudeMslFt;
-        tp.groundSpeedKts = state.groundSpeedKts;
-        tp.windDirDeg = state.windDirTrueDeg;
-        tp.windSpeedKts = state.windSpeedKts;
-        tp.precipRatio = std::max(state.precipOnAircraftRatio, state.regionRainRatio);
-        tp.epochSec = nowUtc.toSecsSinceEpoch();
-        m_flightTrack.append(tp);
-        constexpr int kMaxTrackPoints = 3500;
-        thinTrack(m_flightTrack, kMaxTrackPoints);
+    const auto trackedMission = findMission(m_trackedMissionId);
+    const Airport* dep = trackedMission ? findAirport(trackedMission->departureAirportId) : nullptr;
+    const bool depHasCoords = dep && (std::abs(dep->latitude) > 1e-5 || std::abs(dep->longitude) > 1e-5);
+
+    // If the simulator teleports across airports/locations, discard the stale pre-teleport track & milestones.
+    if (!m_flightTrack.isEmpty() &&
+        isTrackTeleportJump(m_flightTrack.last(), state.latitude, state.longitude, nowUtc.toSecsSinceEpoch())) {
+        m_flightTrack.clear();
+        m_flightMilestones = LiveFlightMilestones{};
+        m_flightMilestones.missionId = m_trackedMissionId;
+        m_prevXPlaneState.reset();
+        saveLiveFlight();
     }
 
-    // At once for a new time, else now and then for the track and the fuel
-    LiveFlightMilestones lastSaved = m_savedMilestones;
-    lastSaved.missionId = m_flightMilestones.missionId;
-    lastSaved.fuelInLbs = m_flightMilestones.fuelInLbs;
-    constexpr qint64 kSaveEverySec = 30;
-    const bool due = !m_liveSavedUtc.isValid() || std::abs(m_liveSavedUtc.secsTo(QDateTime::currentDateTimeUtc())) >= kSaveEverySec;
-    const bool changed = shouldSample || m_savedMilestones.fuelInLbs != m_flightMilestones.fuelInLbs;
-    if (m_flightMilestones.hasAnyMilestone() && (lastSaved != m_flightMilestones || (due && changed))) saveLiveFlight();
+    // Do not record any path or departure milestones until the aircraft is actually at the departure airport.
+    const bool atWrongAirportBeforeStart = depHasCoords &&
+                                           m_flightTrack.isEmpty() &&
+                                           !m_flightMilestones.airborneSeen &&
+                                           (geo::greatCircleNm(state.latitude, state.longitude, dep->latitude, dep->longitude) >
+                                            kDepartureTrackRadiusNm);
 
-    // Auto-transition a Released mission to In Flight once airborne in X-Plane
-    if (m_autoTransitionFromSim && !prevAirborne && m_flightMilestones.airborneSeen && !m_trackedMissionId.isEmpty()) {
-        if (const auto tracked = findMission(m_trackedMissionId);
-            tracked.has_value() && tracked->status == MissionStatus::Released) {
-            transitionMissionStatus(m_trackedMissionId, MissionStatus::InFlight);
+    if (atWrongAirportBeforeStart) {
+        m_prevXPlaneState = state;
+    } else {
+        updateFlightMilestones(m_flightMilestones, m_prevXPlaneState, state, nowUtc);
+        m_prevXPlaneState = state;
+
+        // Record breadcrumb trail when moved >= 0.15 NM or every 15s while moving
+        bool shouldSample = m_flightTrack.isEmpty();
+        if (!shouldSample) {
+            const TrackPoint& last = m_flightTrack.last();
+            const double movedNm = geo::greatCircleNm(last.latitude, last.longitude, state.latitude, state.longitude);
+            const qint64 elapsedSec = nowUtc.toSecsSinceEpoch() - last.epochSec;
+            shouldSample = (movedNm >= 0.15) || (state.groundSpeedKts >= 5.0 && elapsedSec >= 15);
+        }
+        if (shouldSample) {
+            TrackPoint tp;
+            tp.latitude = state.latitude;
+            tp.longitude = state.longitude;
+            tp.altitudeMslFt = state.altitudeMslFt;
+            tp.groundSpeedKts = state.groundSpeedKts;
+            tp.windDirDeg = state.windDirTrueDeg;
+            tp.windSpeedKts = state.windSpeedKts;
+            tp.precipRatio = std::max(state.precipOnAircraftRatio, state.regionRainRatio);
+            tp.epochSec = nowUtc.toSecsSinceEpoch();
+            m_flightTrack.append(tp);
+            constexpr int kMaxTrackPoints = 3500;
+            thinTrack(m_flightTrack, kMaxTrackPoints);
+        }
+
+        // At once for a new time, else now and then for the track and the fuel
+        LiveFlightMilestones lastSaved = m_savedMilestones;
+        lastSaved.missionId = m_flightMilestones.missionId;
+        lastSaved.fuelInLbs = m_flightMilestones.fuelInLbs;
+        constexpr qint64 kSaveEverySec = 30;
+        const bool due = !m_liveSavedUtc.isValid() || std::abs(m_liveSavedUtc.secsTo(QDateTime::currentDateTimeUtc())) >= kSaveEverySec;
+        const bool changed = shouldSample || m_savedMilestones.fuelInLbs != m_flightMilestones.fuelInLbs;
+        if (m_flightMilestones.hasAnyMilestone() && (lastSaved != m_flightMilestones || (due && changed))) saveLiveFlight();
+
+        // Auto-transition a Released mission to In Flight once airborne in X-Plane
+        if (m_autoTransitionFromSim && !prevAirborne && m_flightMilestones.airborneSeen && !m_trackedMissionId.isEmpty()) {
+            if (const auto tracked = findMission(m_trackedMissionId);
+                tracked.has_value() && tracked->status == MissionStatus::Released) {
+                transitionMissionStatus(m_trackedMissionId, MissionStatus::InFlight);
+            }
         }
     }
 

@@ -450,9 +450,22 @@ function drawTop(ctx) {
     drawLine(ctx, greatCircle(route[i], route[i + 1]), [[casing, 6], [active ? '#e0129a' : '#8b30d6', active ? 3.5 : 2.5]]);
   }
   if (state.track.length > 1) {
-    const track = state.track.map(([lat, lon]) => ({ lat, lon }));
-    if (state.aircraft) track.push(state.aircraft);
-    drawLine(ctx, track, [[casing, 5], ['#f59e0b', 2.5]]);
+    const pts = state.track.map(([lat, lon]) => ({ lat, lon }));
+    if (state.aircraft) {
+      const last = pts[pts.length - 1];
+      if (Math.hypot(state.aircraft.lat - last.lat, state.aircraft.lon - last.lon) < 0.25) {
+        pts.push(state.aircraft);
+      }
+    }
+    let seg = [];
+    for (const pt of pts) {
+      if (seg.length && Math.hypot(pt.lat - seg[seg.length - 1].lat, pt.lon - seg[seg.length - 1].lon) > 0.5) {
+        if (seg.length > 1) drawLine(ctx, seg, [[casing, 5], ['#f59e0b', 2.5]]);
+        seg = [];
+      }
+      seg.push(pt);
+    }
+    if (seg.length > 1) drawLine(ctx, seg, [[casing, 5], ['#f59e0b', 2.5]]);
   }
 
   const taken = [];

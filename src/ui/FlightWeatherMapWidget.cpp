@@ -1052,19 +1052,27 @@ void FlightWeatherMapWidget::drawFlownTrack(QPainter& p) const {
     const bool lightBg = isLightMapBackground();
 
     const double worldSize = 256.0 * std::pow(2.0, m_zoom);
+    QList<QPolygonF> segments;
     QPolygonF path;
-    path.reserve(m_track.size());
-    for (const auto& t : m_track) {
+    for (qsizetype i = 0; i < m_track.size(); ++i) {
+        const auto& t = m_track[i];
+        if (i > 0 && isTrackTeleportJump(m_track[i - 1], t.latitude, t.longitude, t.epochSec)) {
+            if (path.size() >= 2) segments << path;
+            path.clear();
+        }
         QPointF pt = latLonToScreen(t.latitude, t.longitude);
         if (!path.isEmpty()) pt.rx() -= std::round((pt.x() - path.last().x()) / worldSize) * worldSize;
         path << pt;
     }
-    p.setPen(QPen(lightBg ? QColor(255, 255, 255, 210) : QColor(0, 0, 0, 150), 4.2, Qt::SolidLine, Qt::RoundCap));
-    p.setBrush(Qt::NoBrush);
-    p.drawPolyline(path);
+    if (path.size() >= 2) segments << path;
 
-    p.setPen(QPen(lightBg ? QColor("#059669") : QColor("#33ff66"), 2.4, Qt::SolidLine, Qt::RoundCap));
-    p.drawPolyline(path);
+    p.setBrush(Qt::NoBrush);
+    for (const QPolygonF& seg : std::as_const(segments)) {
+        p.setPen(QPen(lightBg ? QColor(255, 255, 255, 210) : QColor(0, 0, 0, 150), 4.2, Qt::SolidLine, Qt::RoundCap));
+        p.drawPolyline(seg);
+        p.setPen(QPen(lightBg ? QColor("#059669") : QColor("#33ff66"), 2.4, Qt::SolidLine, Qt::RoundCap));
+        p.drawPolyline(seg);
+    }
     p.restore();
 }
 

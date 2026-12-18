@@ -131,6 +131,11 @@ struct TrackPoint {
 // Keeps the whole flight in at most maxPoints: every second point of the older half is dropped, so the
 // oldest part of the line gets coarser instead of disappearing.
 void thinTrack(QList<TrackPoint>& track, int maxPoints);
+inline constexpr double kDepartureTrackRadiusNm = 5.0;
+// True when moving from prev to (nextLat, nextLon) is a simulator teleport / reposition jump.
+bool isTrackTeleportJump(const TrackPoint& prev, double nextLat, double nextLon, qint64 nextEpochSec);
+// Drops any track segment preceding a teleport jump and rejects ground tracks not starting near departure.
+QList<TrackPoint> sanitizeFlightTrack(const QList<TrackPoint>& track, const Airport* departureAirport, bool airborneSeen);
 // The aircraft at one moment of a recorded track, between its two nearest points.
 XPlaneAircraftState stateOnTrack(const QList<TrackPoint>& track, qint64 epochSec);
 

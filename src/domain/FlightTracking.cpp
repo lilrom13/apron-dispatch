@@ -127,6 +127,34 @@ void thinTrack(QList<TrackPoint>& track, int maxPoints) {
     track = kept;
 }
 
+bool isTrackTeleportJump(const TrackPoint& prev, double nextLat, double nextLon, qint64 nextEpochSec) {
+    const double movedNm = geo::greatCircleNm(prev.latitude, prev.longitude, nextLat, nextLon);
+    if (movedNm <= 25.0) return false;
+    const qint64 dtSec = (nextEpochSec > prev.epochSec) ? (nextEpochSec - prev.epochSec) : 1;
+    const double impliedKts = movedNm * 3600.0 / static_cast<double>(dtSec);
+    return (dtSec < 30) || (impliedKts > 1200.0);
+}
+
+QList<TrackPoint> sanitizeFlightTrack(const QList<TrackPoint>& track, const Airport* departureAirport, bool airborneSeen) {
+    if (track.isEmpty()) return {};
+    qsizetype startIdx = 0;
+    for (qsizetype i = 1; i < track.size(); ++i) {
+        if (isTrackTeleportJump(track[i - 1], track[i].latitude, track[i].longitude, track[i].epochSec)) {
+            startIdx = i;
+        }
+    }
+    QList<TrackPoint> cleaned = (startIdx == 0) ? track : track.mid(startIdx);
+    if (!airborneSeen && departureAirport && !cleaned.isEmpty()) {
+        const bool depHasCoords = std::abs(departureAirport->latitude) > 1e-5 || std::abs(departureAirport->longitude) > 1e-5;
+        if (depHasCoords) {
+            const double distNm = geo::greatCircleNm(cleaned.first().latitude, cleaned.first().longitude,
+                                                     departureAirport->latitude, departureAirport->longitude);
+            if (distNm > 10.0) return {};
+        }
+    }
+    return cleaned;
+}
+
 XPlaneAircraftState stateOnTrack(const QList<TrackPoint>& track, qint64 epochSec) {
     XPlaneAircraftState s;
     if (track.isEmpty()) return s;

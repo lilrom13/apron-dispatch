@@ -2,6 +2,7 @@
 // release invalidation, post-flight completion, directory integrity and runway import.
 #include "app/DispatchController.h"
 #include "app/WeatherWebServer.h"
+#include "domain/Geo.h"
 #include "services/JsonDataStore.h"
 #include "services/TrackFile.h"
 
@@ -717,8 +718,12 @@ private slots:
         QVERIFY(saved);
         QVERIFY(m_ctl->transitionMissionStatus(saved->id, MissionStatus::Briefed));
         QVERIFY(m_ctl->transitionMissionStatus(saved->id, MissionStatus::Released));
+        const Airport* dep = m_ctl->findAirport(saved->departureAirportId);
+        QVERIFY(dep);
+        const float depLat = static_cast<float>(dep->latitude);
+        const float depLon = static_cast<float>(dep->longitude);
         FakeSimulator sim;
-        sim.values = {{"sim/flightmodel/position/latitude", 45.0f}, {"sim/flightmodel/position/longitude", 5.0f},
+        sim.values = {{"sim/flightmodel/position/latitude", depLat}, {"sim/flightmodel/position/longitude", depLon},
                       {"sim/flightmodel/position/elevation", 100.0f}, {"sim/flightmodel/position/y_agl", 0.0f},
                       {"sim/flightmodel/position/groundspeed", 0.0f}, {"sim/flightmodel/failures/onground_any", 1.0f}};
         DispatchSettings s = m_ctl->data().settings;
@@ -733,9 +738,9 @@ private slots:
         sim.values["sim/flightmodel/position/y_agl"] = 900.0f;
         sim.values["sim/flightmodel/position/elevation"] = 1000.0f;
         sim.values["sim/flightmodel/position/groundspeed"] = 120.0f;
-        sim.values["sim/flightmodel/position/latitude"] = 45.1f;
+        sim.values["sim/flightmodel/position/latitude"] = depLat + 0.1f;
         QTRY_VERIFY(m_ctl->flightMilestones().airborneSeen);
-        sim.values["sim/flightmodel/position/latitude"] = 45.2f;
+        sim.values["sim/flightmodel/position/latitude"] = depLat + 0.2f;
         QTRY_VERIFY(m_ctl->flightTrack().size() >= 3);
         QVERIFY(!m_ctl->hasSavedTrack(saved->id));
 
@@ -753,7 +758,7 @@ private slots:
         QVERIFY(m_ctl->hasSavedTrack(saved->id));
         const auto track = m_ctl->savedTrack(saved->id);
         QCOMPARE(track.size(), m_ctl->flightTrack().size());
-        QVERIFY(std::abs(track.last().latitude - 45.2) < 1e-4);
+        QVERIFY(std::abs(track.last().latitude - (dep->latitude + 0.2)) < 1e-4);
         QVERIFY(!m_ctl->hasSavedTrack("../apron-dispatch-data")); // an id is never a path
         m_ctl->disconnectXPlane();
         // The track goes with its mission, but only when the program closes: the deletion can be undone
@@ -773,8 +778,12 @@ private slots:
         QVERIFY(saved);
         QVERIFY(m_ctl->transitionMissionStatus(saved->id, MissionStatus::Briefed));
         QVERIFY(m_ctl->transitionMissionStatus(saved->id, MissionStatus::Released));
+        const Airport* dep = m_ctl->findAirport(saved->departureAirportId);
+        QVERIFY(dep);
+        const float depLat = static_cast<float>(dep->latitude);
+        const float depLon = static_cast<float>(dep->longitude);
         FakeSimulator sim;
-        sim.values = {{"sim/flightmodel/position/latitude", 45.0f}, {"sim/flightmodel/position/longitude", 5.0f},
+        sim.values = {{"sim/flightmodel/position/latitude", depLat}, {"sim/flightmodel/position/longitude", depLon},
                       {"sim/flightmodel/position/elevation", 100.0f}, {"sim/flightmodel/position/y_agl", 0.0f},
                       {"sim/flightmodel/position/groundspeed", 10.0f}, {"sim/flightmodel/failures/onground_any", 1.0f}};
         DispatchSettings s = m_ctl->data().settings;
@@ -786,7 +795,7 @@ private slots:
         QTRY_VERIFY(!m_ctl->flightMilestones().offBlockUtc.isEmpty());
         sim.values["sim/flightmodel/failures/onground_any"] = 0.0f;
         sim.values["sim/flightmodel/position/y_agl"] = 900.0f;
-        sim.values["sim/flightmodel/position/latitude"] = 45.1f;
+        sim.values["sim/flightmodel/position/latitude"] = depLat + 0.1f;
         QTRY_VERIFY(m_ctl->flightMilestones().airborneSeen && m_ctl->flightTrack().size() >= 2);
         const LiveFlightMilestones before = m_ctl->flightMilestones();
         const qsizetype points = m_ctl->flightTrack().size();
@@ -808,8 +817,8 @@ private slots:
         // It goes on where it stopped
         m_ctl->connectXPlane();
         QTRY_VERIFY(m_ctl->isXPlaneConnected());
-        sim.values["sim/flightmodel/position/latitude"] = 45.3f;
-        QTRY_VERIFY(m_ctl->flightTrack().last().latitude > 45.25);
+        sim.values["sim/flightmodel/position/latitude"] = depLat + 0.3f;
+        QTRY_VERIFY(m_ctl->flightTrack().last().latitude > dep->latitude + 0.25);
         sim.values["sim/flightmodel/failures/onground_any"] = 1.0f;
         QTRY_VERIFY(!m_ctl->flightMilestones().landingUtc.isEmpty());
         QCOMPARE(m_ctl->flightMilestones().landings, 1);
@@ -861,6 +870,76 @@ private slots:
         QVERIFY(restored(2, true, {}));
         QVERIFY(!restored(30, true, {}));
         QVERIFY(restored(30, true, "2026-12-20T10:00")); // only its post-flight record is missing
+    }
+
+    void pathIsNotRecordedBeforeDepartureAirportOrAcrossTeleport() {
+        setDispatcher("D. Spatcher");
+        const auto saved = m_ctl->saveMission(newMission("VA-GATE-1"));
+        QVERIFY(saved);
+        QVERIFY(m_ctl->transitionMissionStatus(saved->id, MissionStatus::Briefed));
+        QVERIFY(m_ctl->transitionMissionStatus(saved->id, MissionStatus::Released));
+
+        const Airport* dep = m_ctl->findAirport(saved->departureAirportId);
+        const Airport* arr = m_ctl->findAirport(saved->arrivalAirportId);
+        QVERIFY(dep && arr);
+        const QString data = m_dir->filePath("data.json");
+        const QString live = m_dir->filePath("live-flight.json");
+
+        // 1. Simulator starts parked at an unrelated airport far from departure, even with engine running & rolling:
+        //    must NOT record any path or off-block milestone.
+        FakeSimulator sim;
+        sim.values = {{"sim/flightmodel/position/latitude", 40.47f}, {"sim/flightmodel/position/longitude", -3.56f},
+                      {"sim/flightmodel/position/elevation", 200.0f}, {"sim/flightmodel/position/y_agl", 0.0f},
+                      {"sim/flightmodel/position/groundspeed", 12.0f}, {"sim/flightmodel/failures/onground_any", 1.0f},
+                      {"sim/flightmodel/engine/ENGN_running[0]", 1.0f}};
+        DispatchSettings s = m_ctl->data().settings;
+        s.xplaneHost = "127.0.0.1";
+        s.xplaneUdpPort = sim.port();
+        QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, s));
+        m_ctl->setTrackedMissionId(saved->id);
+        m_ctl->connectXPlane();
+        QTRY_VERIFY(m_ctl->isXPlaneConnected());
+        QTest::qWait(150);
+        QVERIFY(m_ctl->flightTrack().isEmpty());
+        QVERIFY(!m_ctl->flightMilestones().hasAnyMilestone());
+        QVERIFY(!QFile::exists(live));
+
+        // 2. Teleport to the destination airport -> still not at departure, so still no path recorded!
+        sim.values["sim/flightmodel/position/latitude"] = static_cast<float>(arr->latitude);
+        sim.values["sim/flightmodel/position/longitude"] = static_cast<float>(arr->longitude);
+        QTest::qWait(150);
+        QVERIFY(m_ctl->flightTrack().isEmpty());
+        QVERIFY(!m_ctl->flightMilestones().hasAnyMilestone());
+
+        // 3. Teleport onto the briefed departure airport -> path starts cleanly at departure with no jump line!
+        sim.values["sim/flightmodel/position/latitude"] = static_cast<float>(dep->latitude);
+        sim.values["sim/flightmodel/position/longitude"] = static_cast<float>(dep->longitude);
+        QTRY_COMPARE(m_ctl->flightTrack().size(), 1);
+        QVERIFY(geo::greatCircleNm(m_ctl->flightTrack().first().latitude, m_ctl->flightTrack().first().longitude,
+                                   dep->latitude, dep->longitude) < 1.0);
+        QTRY_VERIFY(!m_ctl->flightMilestones().offBlockUtc.isEmpty());
+
+        // Roll slightly on departure ramp, then teleport back to the unrelated airport -> pre-teleport track is cleared!
+        sim.values["sim/flightmodel/position/latitude"] = static_cast<float>(dep->latitude + 0.01);
+        QTRY_COMPARE(m_ctl->flightTrack().size(), 2);
+
+        sim.values["sim/flightmodel/position/latitude"] = 40.47f;
+        sim.values["sim/flightmodel/position/longitude"] = -3.56f;
+        QTRY_VERIFY(m_ctl->flightTrack().isEmpty());
+        QVERIFY(!m_ctl->flightMilestones().hasAnyMilestone());
+        QVERIFY(!QFile::exists(live));
+
+        // 4. Move to departure, taxi slightly (!airborneSeen), then restart app -> path is NOT restored on the map.
+        sim.values["sim/flightmodel/position/latitude"] = static_cast<float>(dep->latitude);
+        sim.values["sim/flightmodel/position/longitude"] = static_cast<float>(dep->longitude);
+        QTRY_COMPARE(m_ctl->flightTrack().size(), 1);
+        sim.values["sim/flightmodel/position/latitude"] = static_cast<float>(dep->latitude + 0.01);
+        QTRY_COMPARE(m_ctl->flightTrack().size(), 2);
+        m_ctl->disconnectXPlane();
+
+        m_ctl.reset();
+        m_ctl = std::make_unique<DispatchController>(std::make_unique<JsonDataStore>(data));
+        QVERIFY(m_ctl->flightTrack().isEmpty());
     }
 
     void plannedFlightsUseUpTheHoursBeforeAnInspection() {
