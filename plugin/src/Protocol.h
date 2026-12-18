@@ -120,6 +120,7 @@ struct MissionTimeline {
     double distToDestNm = 0.0;
     double progress01 = 0.0; // 0.0 (Departure/START) .. 1.0 (Destination/END)
     TimelineStage stage = TimelineStage::PreTakeoff;
+    bool awaitingAppCompletion = false;
     bool completed = false;
     std::string completedSummary;
 };
@@ -156,6 +157,7 @@ struct CockpitAlert {
     std::string reachedUtc;
     int64_t reachedEpochSec = 0;
     bool sound = false;
+    bool voiceAllowed = true;
     bool acknowledged = false;
     bool heldBelowAgl = false;
 };
@@ -218,6 +220,8 @@ std::string encodeSelectMission(const std::string& missionId);
 std::string encodeStartMission(const std::string& missionId, bool aircraftConfigured,
                                const std::string& airportIcao, const std::string& simUtcIso);
 std::string encodeEndMission(const std::string& missionId);
+std::string encodeAbortMission(const std::string& missionId);
+std::string encodeCompleteMission(const std::string& missionId);
 std::string encodePing();
 
 // Format elapsed seconds as "T+HH:MM:SS".
