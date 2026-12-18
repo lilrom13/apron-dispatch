@@ -177,6 +177,10 @@ private slots:
         QVERIFY(wx.find(dep)->tafRaw.isEmpty());
         QCOMPARE(m_ctl->resolveXPlaneRouteWeather(saved->id).stations.first().weather.windSpeedKts, 7);
 
+        sim.values["sim/flightmodel/position/elevation"] = 6000.0f;
+        QTRY_VERIFY(m_ctl->xplaneClient()->aircraftState().altitudeMslFt > 19000.0);
+        QVERIFY(!m_ctl->forecastTurbulenceAtAircraft()); // no forecast file
+
         // Preset weather: the real reports no longer apply
         sim.values["sim/weather/region/weather_source"] = 0.0f;
         sim.values["sim/weather/region/wind_speed_msc[0]"] = 10.0f;

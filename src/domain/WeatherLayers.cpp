@@ -103,6 +103,16 @@ int altitudeLevelPa(int level) {
     return level > 0 && level < static_cast<int>(std::size(kAltitudes)) ? kAltitudes[level].pressurePa : 0;
 }
 
+int nearestTurbulenceLevel(double altitudeFt) {
+    const int ft = static_cast<int>(std::lround(altitudeFt / 1000.0)) * 1000;
+    return ft < kTurbulenceLowestFt || ft > kTurbulenceHighestFt ? -1 : (ft - kTurbulenceLowestFt) / 1000;
+}
+
+QString describeTurbulence(double edr) {
+    const QString name = edr >= 0.45 ? "severe, " : edr >= 0.20 ? "moderate, " : edr >= 0.15 ? "light, " : "";
+    return name + QString("EDR %1").arg(edr, 0, 'f', 2);
+}
+
 double turbulenceLevelPa(int level) { return isaPressurePa(kTurbulenceLowestFt + level * 1000.0); }
 
 double isaPressureAltitudeFt(double pressurePa) {
@@ -137,10 +147,8 @@ QString describeFieldValue(const WeatherField& field, double latDeg, double lonD
             if (!std::isnan(cover)) text += QString(", %1% of the area").arg(static_cast<int>(std::lround(cover)));
             return text;
         }
-        case WeatherLayer::Turbulence: {
-            const QString name = v >= 0.45f ? "severe, " : v >= 0.20f ? "moderate, " : v >= 0.15f ? "light, " : "";
-            return name + QString("EDR %1").arg(v, 0, 'f', 2);
-        }
+        case WeatherLayer::Turbulence:
+            return describeTurbulence(v);
         case WeatherLayer::CloudCover:
             return QString("%1%").arg(static_cast<int>(std::lround(v)));
         case WeatherLayer::Visibility:

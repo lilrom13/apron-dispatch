@@ -57,7 +57,6 @@ struct XPlaneAircraftState {
     double ambientTempC = 15.0;
     double windDirTrueDeg = 0.0;
     double windSpeedKts = 0.0;
-    double turbulenceRatio = 0.0;        // 0..1
     double precipOnAircraftRatio = 0.0;  // 0..1
     double icingRatio = 0.0;             // 0..1
     double qnhHpa = 1013.25;
@@ -75,6 +74,7 @@ struct XPlaneAircraftState {
     double lowWindDirTrueDeg[kLowWindLayers] = {};
     double lowWindSpeedKts[kLowWindLayers] = {};
     std::optional<double> seaLevelTempC;
+    std::optional<double> bumpG;
 
     // Where the simulator's weather comes from, and its clock
     int weatherSource = -1;              // -1 unknown, 0 preset, 1 real weather, 2 controlpad, 3 plugin
@@ -84,8 +84,25 @@ struct XPlaneAircraftState {
     int simLocalDayOfYear = -1;          // 0 = 1 January
 };
 
+/**
+ * Turbulence as the aircraft feels it: how far the load factor departs from its average over the last seconds.
+ * X-Plane's own turbulence datarefs stay close to zero while it shakes the aircraft from 0.2 to 2.0 g.
+ */
+class BumpMeter {
+public:
+    static constexpr qint64 kWindowMs = 15000;
+    void add(qint64 timeMs, double loadFactorG);
+    void clear() { m_samples.clear(); }
+    std::optional<double> peakG() const; // none before half a window
+private:
+    QList<QPair<qint64, double>> m_samples;
+};
+// "moderate, 0.7 g"; the limits are those of airliner weather reports (AMDAR): 0.15, 0.5 and 1.0 g.
+QString describeBumps(double peakG);
+
 // The moment X-Plane's real weather is for: the real time, or the simulator's clock when the weather
-// follows it. X-Plane does not report the year; a date still ahead of us means last year's weather.
+// follows it. X-Plane does not report the year; a date up to a day ahead means the
+// day before, as X-Plane does it, and one further ahead last year's weather.
 QDateTime simWeatherTimeUtc(const XPlaneAircraftState& state, const QDateTime& nowUtc);
 
 // One volumetric weather radar / cloud cell streamed by X-Plane's UDP RADR protocol.

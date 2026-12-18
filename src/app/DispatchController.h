@@ -201,6 +201,8 @@ public:
     WeatherForecastPtr xplaneForecast(QString* note = nullptr) const;
     // One map layer of the same forecast, see XPlaneForecastReader::loadField.
     WeatherFieldPtr xplaneWeatherField(WeatherLayer layer, int level) const;
+    // Forecast turbulence (EDR) at the aircraft; none below FL100, above FL450 or without real weather.
+    std::optional<double> forecastTurbulenceAtAircraft() const;
     // The same forecast along the route of a mission, from the side.
     RouteCrossSection routeCrossSection(const Mission& mission) const;
     RouteProfileView routeProfileView(const Mission& mission, const MissionMetrics& metrics) const;

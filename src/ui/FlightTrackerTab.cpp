@@ -243,6 +243,7 @@ QWidget* FlightTrackerTab::buildAircraftWeatherPanel(QWidget* parent) {
     m_valAloftWind = addReadout(wf, "Wind Aloft:");
     m_valQnhVis = addReadout(wf, "QNH / Vis:");
     m_valClouds = addReadout(wf, "XP Clouds:");
+    m_valTurbulence = addReadout(wf, "Turbulence:");
     m_valHazards = addReadout(wf, "Radar / Ice:");
     return acWxBox;
 }
@@ -511,6 +512,7 @@ void FlightTrackerTab::updateTelemetryPanels() {
         m_valAloftWind->setText("---");
         m_valQnhVis->setText("---");
         m_valClouds->setText("---");
+        m_valTurbulence->setText("---");
         m_valHazards->setText(QString("Radar cells: %1").arg(xp->radarCells().size()));
         return;
     }
@@ -591,9 +593,13 @@ void FlightTrackerTab::updateTelemetryPanels() {
                              .arg(st.qnhHpa / 33.8638866667, 0, 'f', 2)
                              .arg(st.visibilitySm, 0, 'f', 1));
     m_valClouds->setText(formatAircraftCloudSummary(st));
-    m_valHazards->setText(QString("Precip %1% | Turb %2% | Ice %3% | Cells %4")
+    QString turbulence = "Felt " + (st.bumpG ? describeBumps(*st.bumpG) : QString("---"));
+    if (const auto edr = m_controller->forecastTurbulenceAtAircraft()) turbulence += " | Forecast " + describeTurbulence(*edr);
+    m_valTurbulence->setText(turbulence);
+    m_valTurbulence->setToolTip("Felt: the largest bump of the last 15 seconds, measured from the load factor of your aircraft in X-Plane.\n"
+                                "Forecast: the real-world forecast file X-Plane downloaded, FL100 to FL450. The turbulence on the map is this one.");
+    m_valHazards->setText(QString("Precip %1% | Ice %2% | Cells %3")
                               .arg(static_cast<int>(std::lround(std::max(st.precipOnAircraftRatio, st.regionRainRatio) * 100.0)))
-                              .arg(static_cast<int>(std::lround(st.turbulenceRatio * 100.0)))
                               .arg(static_cast<int>(std::lround(st.icingRatio * 100.0)))
                               .arg(xp->radarCells().size()));
 }

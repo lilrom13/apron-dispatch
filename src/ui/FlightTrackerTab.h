@@ -99,6 +99,7 @@ private:
     QLabel* m_valAloftWind = nullptr;
     QLabel* m_valQnhVis = nullptr;
     QLabel* m_valClouds = nullptr;
+    QLabel* m_valTurbulence = nullptr;
     QLabel* m_valHazards = nullptr;
 
     // Route & vicinity weather table

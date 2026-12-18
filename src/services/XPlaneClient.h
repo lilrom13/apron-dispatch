@@ -100,6 +100,7 @@ private:
     XPlaneLinkState m_linkState = XPlaneLinkState::Disconnected;
 
     XPlaneAircraftState m_state;
+    BumpMeter m_bumps;
     bool m_hasXp12Temp = false;
     bool m_hasXp12Wind = false;
     bool m_hasXp12Qnh = false;

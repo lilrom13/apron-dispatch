@@ -736,6 +736,36 @@ private slots:
         QVERIFY(formatAircraftCloudSummary(st).contains("BKN"));
     }
 
+    void turbulenceIsMeasuredFromTheLoadFactor() {
+        BumpMeter meter;
+        const auto fly = [&meter](qint64 fromMs, double mean, double swing) {
+            for (int i = 0; i < 400; ++i) meter.add(fromMs + i * 50, mean + (i % 2 ? swing : -swing)); // 20 s
+        };
+        QVERIFY(!meter.peakG());
+        for (int i = 0; i < 100; ++i) meter.add(i * 50, 1.0);
+        QVERIFY(!meter.peakG()); // 5 s are not enough
+        fly(10000, 1.0, 0.02);
+        QCOMPARE(describeBumps(*meter.peakG()), QString("smooth, 0.0 g"));
+        fly(40000, 1.5, 0.02); // a steady turn
+        QCOMPARE(describeBumps(*meter.peakG()), QString("smooth, 0.0 g"));
+        fly(70000, 1.0, 0.3);
+        QCOMPARE(describeBumps(*meter.peakG()), QString("light, 0.3 g"));
+        fly(90000, 1.0, 0.7);
+        QCOMPARE(describeBumps(*meter.peakG()), QString("moderate, 0.7 g"));
+        fly(110000, 1.0, 1.1);
+        QCOMPARE(describeBumps(*meter.peakG()), QString("severe, 1.1 g"));
+        fly(130000, 1.0, 0.02); // smooth again: the bumps are forgotten
+        QCOMPARE(describeBumps(*meter.peakG()), QString("smooth, 0.0 g"));
+        meter.add(200000, 1.0); // after a pause
+        QVERIFY(!meter.peakG());
+        QCOMPARE(nearestTurbulenceLevel(9400.0), -1);
+        QCOMPARE(nearestTurbulenceLevel(21098.0), 11);
+        QCOMPARE(nearestTurbulenceLevel(45400.0), 35);
+        QCOMPARE(nearestTurbulenceLevel(46000.0), -1);
+        QCOMPARE(describeTurbulence(0.175), QString("light, EDR 0.17"));
+        QCOMPARE(describeTurbulence(0.05), QString("EDR 0.05"));
+    }
+
     void simWeatherTimeFollowsTheSimulatorClock() {
         const QDateTime now(QDate(2026, 12, 15), QTime(19, 0), QTimeZone::utc());
         XPlaneAircraftState st;
@@ -746,7 +776,15 @@ private slots:
         QCOMPARE(simWeatherTimeUtc(st, now), now); // real-time weather ignores the simulator's clock
         st.weatherFollowsSimTime = true;
         QCOMPARE(simWeatherTimeUtc(st, now), QDateTime(QDate(2026, 12, 15), QTime(6, 0), QTimeZone::utc()));
-        QCOMPARE(simWeatherTimeUtc(st, now.addDays(-1)), QDateTime(QDate(2025, 12, 15), QTime(6, 0), QTimeZone::utc()));
+        // Up to a day ahead X-Plane takes the day before; further ahead it is last year
+        QCOMPARE(simWeatherTimeUtc(st, now.addDays(-1)), QDateTime(QDate(2026, 12, 14), QTime(6, 0), QTimeZone::utc()));
+        QCOMPARE(simWeatherTimeUtc(st, now.addDays(-2)), QDateTime(QDate(2025, 12, 15), QTime(6, 0), QTimeZone::utc()));
+        XPlaneAircraftState ahead = st; // as X-Plane asked for it: clock on 18 December 20:15 UTC, 17 December 19:41 UTC in reality
+        ahead.simLocalDayOfYear = 351;
+        ahead.simZuluSec = 20 * 3600 + 15 * 60;
+        ahead.simLocalSec = ahead.simZuluSec + 3600;
+        QCOMPARE(simWeatherTimeUtc(ahead, QDateTime(QDate(2026, 12, 17), QTime(19, 41), QTimeZone::utc())),
+                 QDateTime(QDate(2026, 12, 17), QTime(20, 15), QTimeZone::utc()));
         st.longitude = -118.4; // Los Angeles, 14 December 22:00 local = 15 December 06:00 UTC
         st.simLocalDayOfYear = 347;
         st.simLocalSec = 22 * 3600;

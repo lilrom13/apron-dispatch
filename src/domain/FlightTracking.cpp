@@ -54,6 +54,28 @@ QString utcMinuteStamp(const QDateTime& dt) {
 
 } // namespace
 
+void BumpMeter::add(qint64 timeMs, double loadFactorG) {
+    if (!std::isfinite(loadFactorG)) return;
+    // After a pause or a lost signal the earlier samples no longer belong to the same stretch.
+    if (!m_samples.isEmpty() && (timeMs < m_samples.last().first || timeMs - m_samples.last().first > 2000)) clear();
+    m_samples.append({timeMs, loadFactorG});
+    while (timeMs - m_samples.first().first > kWindowMs) m_samples.removeFirst();
+}
+
+std::optional<double> BumpMeter::peakG() const {
+    if (m_samples.size() < 10 || m_samples.last().first - m_samples.first().first < kWindowMs / 2) return {};
+    double mean = 0.0; // and not 1 g: a steady turn is no bump
+    for (const auto& s : m_samples) mean += s.second / m_samples.size();
+    double peak = 0.0;
+    for (const auto& s : m_samples) peak = std::max(peak, std::abs(s.second - mean));
+    return peak;
+}
+
+QString describeBumps(double peakG) {
+    const char* name = peakG >= 1.0 ? "severe" : peakG >= 0.5 ? "moderate" : peakG >= 0.15 ? "light" : "smooth";
+    return QString("%1, %2 g").arg(name).arg(peakG, 0, 'f', 1);
+}
+
 QDateTime simWeatherTimeUtc(const XPlaneAircraftState& st, const QDateTime& nowUtc) {
     if (!st.weatherFollowsSimTime || st.simLocalDayOfYear < 0 || st.simZuluSec < 0.0 || st.simLocalSec < 0.0) {
         return nowUtc;
@@ -70,6 +92,11 @@ QDateTime simWeatherTimeUtc(const XPlaneAircraftState& st, const QDateTime& nowU
     // The latest one that is not in the future. It can be 1 January in the simulator and 31 December in UTC.
     const QDateTime latest = nowUtc.addSecs(kForecastStepSec);
     int year = nowUtc.date().year() + 1;
+    // With its date up to a day ahead, X-Plane takes the weather of the day before at the same time of day.
+    for (int y = year; y >= year - 1; --y) {
+        const QDateTime t = forYear(y);
+        if (t > latest && t <= latest.addDays(1)) return t.addDays(-1);
+    }
     while (year > nowUtc.date().year() - 1 && forYear(year) > latest) --year;
     return forYear(year);
 }

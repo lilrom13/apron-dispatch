@@ -47,12 +47,12 @@ enum DatarefId : qint32 {
     DrefZuluSec,
     DrefLocalSec,
     DrefLocalDay,
+    DrefLoadFactor,
 
     // X-Plane 12 aircraft & regional weather
     DrefXp12TempC = 100,
     DrefXp12WindDir,
     DrefXp12WindMps,
-    DrefXp12Turb0,
     DrefXp12PrecipAcft,
     DrefFrameIce,
     DrefXp12QnhPa,
@@ -112,12 +112,12 @@ constexpr SubscriptionSpec kSubscriptions[] = {
     {DrefZuluSec,     1, "sim/time/zulu_time_sec"},
     {DrefLocalSec,    1, "sim/time/local_time_sec"},
     {DrefLocalDay,    1, "sim/time/local_date_days"},
+    {DrefLoadFactor, 20, "sim/flightmodel/forces/g_nrml"},
 
     // X-Plane 12 weather datarefs
     {DrefXp12TempC,      1, "sim/weather/aircraft/temperature_ambient_deg_c"},
     {DrefXp12WindDir,    2, "sim/weather/aircraft/wind_now_direction_degt"},
     {DrefXp12WindMps,    2, "sim/weather/aircraft/wind_now_speed_msc"},
-    {DrefXp12Turb0,      1, "sim/weather/aircraft/turbulence[0]"},
     {DrefXp12PrecipAcft, 1, "sim/weather/aircraft/precipitation_on_aircraft_ratio"},
     {DrefFrameIce,       1, "sim/flightmodel/failures/frm_ice"},
     {DrefXp12QnhPa,      1, "sim/weather/region/sealevel_pressure_pas"},
@@ -417,6 +417,8 @@ void XPlaneClient::connectToSim(const QString& host, quint16 port) {
             m_beaconSocket->joinMulticastGroup(QHostAddress("239.255.1.1"));
         }
     }
+    m_bumps.clear();
+    m_state.bumpG.reset();
     m_hasXp12Temp = false;
     m_hasXp12Wind = false;
     m_hasXp12Qnh = false;
@@ -573,6 +575,11 @@ void XPlaneClient::applyDatarefValue(qint32 id, float v) {
         case DrefZuluSec:     m_state.simZuluSec = v; break;
         case DrefLocalSec:    m_state.simLocalSec = v; break;
         case DrefLocalDay:    m_state.simLocalDayOfYear = static_cast<int>(std::lround(v)); break;
+        case DrefLoadFactor:
+            if (m_state.onGround) m_bumps.clear();
+            else if (!m_state.simPaused) m_bumps.add(QDateTime::currentMSecsSinceEpoch(), v);
+            m_state.bumpG = m_bumps.peakG();
+            break;
         case DrefXp12WxSource:     m_state.weatherSource = static_cast<int>(std::lround(v)); break;
         case DrefXp12WxTimeSource: m_state.weatherFollowsSimTime = (v > 0.5f); break;
         case DrefSeaLevelTempC: m_state.seaLevelTempC = v; break;
@@ -599,9 +606,6 @@ void XPlaneClient::applyDatarefValue(qint32 id, float v) {
         case DrefXp12WindMps:
             m_hasXp12Wind = true;
             m_state.windSpeedKts = std::max(0.0, v * kMpsToKnots);
-            break;
-        case DrefXp12Turb0:
-            m_state.turbulenceRatio = std::clamp<double>(v > 1.0f ? v / 10.0f : v, 0.0, 1.0);
             break;
         case DrefXp12PrecipAcft:
             m_state.precipOnAircraftRatio = std::clamp<double>(v, 0.0, 1.0);

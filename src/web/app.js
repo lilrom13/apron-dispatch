@@ -574,7 +574,8 @@ function updatePanel() {
       ['Visibility', `${w.visibilitySm} SM`],
       ['Clouds', clouds.length ? clouds.join(', ') : 'none'],
       ['Precipitation', percent(w.precipitation)],
-      ['Turbulence', percent(w.turbulence)],
+      ['Turbulence', `felt ${w.turbulence || 'not measured'}` +
+        (w.turbulenceForecast ? `, forecast ${w.turbulenceForecast}` : '')],
       ['Icing', percent(w.icing)],
     ]);
   }
@@ -589,7 +590,7 @@ function updateLayer() {
   if (l && state.forecast) {
     text = l.field && fieldMissing === fieldKey() ? `No file from X-Plane for ${l.name.toLowerCase()}`
       : l.field && !fieldReady() ? `Loading ${l.name.toLowerCase()}`
-      : `${layerName(l)}: forecast for ${timeZ(state.forecast.valid)}`;
+      : `${layerName(l)}: real-world forecast from X-Plane for ${timeZ(state.forecast.valid)}`;
     if (state.forecastNote) text += '. Not used by the simulator, its real weather is off.';
   } else if (l) {
     text = 'No forecast file from X-Plane for this time';

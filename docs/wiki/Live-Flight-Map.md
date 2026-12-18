@@ -72,8 +72,15 @@ About the forecast:
 - Rain is averaged over 60 NM. It shows wet areas to expect, not single showers.
 - It is for **one moment**, not for the time you will reach each point of the route.
 - X-Plane only flies in it when its real weather is on. With preset or manual weather the forecast stays on the map, marked *NOT USED BY THE SIM*. X-Plane may then not download new files.
-- When real weather follows the simulator's date and time, the forecast and the airport reports of that moment are used, also for past days. X-Plane downloads them about a minute after you change the clock; until then the map says that there are none yet. A date still ahead means that day last year.
+- When real weather follows the simulator's date and time, the forecast and the airport reports of that moment are used, also for past days. X-Plane downloads them about a minute after you change the clock; until then the map says that there are none yet. A date up to a day ahead means the day before at the same time, as in X-Plane; one further ahead means that day last year.
 - Airports without a METAR show the weather around the aircraft when they are within 50 NM of it, marked `[X-PLANE AROUND AIRCRAFT]`.
+
+Turbulence has two values, both at the aircraft:
+
+- **Felt** is the largest bump of the last 15 seconds, measured from the load factor of your aircraft: light from 0.15 g, moderate from 0.5 g, severe from 1.0 g. It is there only while connected and in the air. A hard pull on the controls counts too.
+- **Forecast** is the EDR from the real-world forecast file X-Plane downloaded, from FL100 to FL450 and with real weather on. The map layer shows the same file, connected or not, at the level picked above the map. The program downloads no turbulence itself.
+
+The two can differ: the forecast is an average over a wide area. X-Plane's own turbulence datarefs are not used, they stay close to zero even in severe turbulence.
 
 ## Map controls
 

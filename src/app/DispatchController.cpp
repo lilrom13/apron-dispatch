@@ -1429,6 +1429,16 @@ WeatherFieldPtr DispatchController::xplaneWeatherField(WeatherLayer layer, int l
         XPlaneWeatherReader::detectXPlaneFolder(m_store->data().settings.xplaneFolder), xplaneWeatherTimeUtc(), layer, level);
 }
 
+std::optional<double> DispatchController::forecastTurbulenceAtAircraft() const {
+    constexpr int kRealWeather = 1;
+    const XPlaneAircraftState& st = m_xplane->aircraftState();
+    const int level = nearestTurbulenceLevel(st.altitudeMslFt);
+    if (!isXPlaneConnected() || st.weatherSource != kRealWeather || level < 0) return {};
+    const WeatherFieldPtr field = xplaneWeatherField(WeatherLayer::Turbulence, level);
+    const double edr = field ? field->values.sample(st.latitude, st.longitude) : std::numeric_limits<double>::quiet_NaN();
+    return std::isfinite(edr) ? std::optional<double>(edr) : std::nullopt;
+}
+
 RouteCrossSection DispatchController::routeCrossSection(const Mission& mission) const {
     const QList<RouteNode> nodes = buildRouteNodes(&mission, findAirport(mission.departureAirportId), findAirport(mission.arrivalAirportId));
     const WeatherForecastPtr forecast = xplaneForecast();

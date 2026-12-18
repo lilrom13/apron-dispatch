@@ -58,6 +58,11 @@ double turbulenceLevelPa(int level); // FL100 to FL450 in steps of 1,000 ft
 double isaPressureAltitudeFt(double pressurePa);
 double isaPressurePa(double altitudeFt);
 
+// The turbulence level closest to an altitude, or -1 below and above the forecast.
+int nearestTurbulenceLevel(double altitudeFt);
+// "moderate, EDR 0.24"; no word below light.
+QString describeTurbulence(double edr);
+
 // Value at a coordinate as text: "35,000 ft", "270 deg / 85 kt", "none".
 QString describeFieldValue(const WeatherField& field, double latDeg, double lonDeg);
 
