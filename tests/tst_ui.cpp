@@ -16,6 +16,7 @@
 #include "ui/MissionDialog.h"
 #include "ui/PerformanceTablesDialog.h"
 #include "ui/PostFlightDialog.h"
+#include "app/RouteProfilePainter.h"
 #include "app/WeatherChartPainter.h"
 #include "app/WorldMapData.h"
 #include "app/WeatherWebServer.h"
@@ -876,6 +877,45 @@ private slots:
             if (b->text() == "Weather Charts...") b->click();
         }
         QCOMPARE(asked.size(), 1);
+    }
+
+    void routeProfilePainterHandlesNarrowRects() {
+        RouteCrossSection s;
+        RouteNode dep; dep.ident = "LFPB"; dep.latitude = 48.97; dep.longitude = 2.44;
+        RouteNode arr; arr.ident = "EDDP"; arr.latitude = 51.42; arr.longitude = 12.24;
+        arr.cumulativeNm = geo::greatCircleNm(dep.latitude, dep.longitude, arr.latitude, arr.longitude);
+        s.points = sampleRoute({dep, arr}, 20.0, 20);
+        s.altitudesFt = {10000, 18000, 34000};
+        const qsizetype nCells = s.altitudesFt.size() * s.points.size();
+        s.headwindKts = QList<float>(nCells, -15.0f);
+        s.tempC = QList<float>(nCells, -30.0f);
+        s.turbulenceEdr = QList<float>(nCells, 0.05f);
+        s.lowCloud = s.midCloud = s.highCloud = s.storms = QList<CloudSpan>(s.points.size());
+        s.rainMmPerHour = QList<float>(s.points.size(), 0.0f);
+        QVERIFY(s.isValid());
+
+        RouteProfileView v;
+        v.departure = "LFPB";
+        v.arrival = "EDDP";
+        v.cruiseAltitudeFt = 34000;
+
+        QImage img(400, 300, QImage::Format_RGB32);
+        {
+            QPainter p(&img);
+            paintRouteProfile(p, QRectF(0, 0, 60, 200), s, v);
+            paintRouteProfile(p, QRectF(0, 0, 0, 0), s, v);
+            paintRouteProfile(p, QRectF(0, 0, 300, 40), s, v);
+            paintRouteProfile(p, QRectF(0, 0, 400, 300), s, v);
+        }
+        QVERIFY(describeRouteProfile(QPointF(10, 10), QRectF(0, 0, 60, 200), s).isEmpty());
+        QVERIFY(describeRouteProfile(QPointF(0, 0), QRectF(0, 0, 0, 0), s).isEmpty());
+        QVERIFY(describeRouteProfile(QPointF(100, 20), QRectF(0, 0, 300, 40), s).isEmpty());
+        QVERIFY(!describeRouteProfile(QPointF(200, 150), QRectF(0, 0, 400, 300), s).isEmpty());
+
+        // Malformed vector size is rejected by isValid()
+        RouteCrossSection bad = s;
+        bad.storms = {CloudSpan{}};
+        QVERIFY(!bad.isValid());
     }
 };
 

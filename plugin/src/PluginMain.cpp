@@ -1824,6 +1824,7 @@ PLUGIN_API void XPluginStop(void) {
         g_ctx->window = nullptr;
     }
     if (g_ctx->tcp) g_ctx->tcp->stop();
+    if (g_ctx->chime) g_ctx->chime->stopAll();
     if (g_ctx->voice) g_ctx->voice->shutdown();
     delete g_ctx;
     g_ctx = nullptr;
@@ -1841,6 +1842,7 @@ PLUGIN_API void XPluginDisable(void) {
     saveSettings(*g_ctx);
     if (g_ctx->flightLoop) XPLMScheduleFlightLoop(g_ctx->flightLoop, 0.0f, 1);
     if (g_ctx->tcp) g_ctx->tcp->stop();
+    if (g_ctx->chime) g_ctx->chime->stopAll();
     g_ctx->linkState.connected = false;
 }
 
