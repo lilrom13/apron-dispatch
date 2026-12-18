@@ -818,7 +818,7 @@ private slots:
         m_ctl->connectXPlane();
         QTRY_VERIFY(m_ctl->isXPlaneConnected());
         sim.values["sim/flightmodel/position/latitude"] = depLat + 0.3f;
-        QTRY_VERIFY(m_ctl->flightTrack().last().latitude > dep->latitude + 0.25);
+        QTRY_VERIFY(m_ctl->flightTrack().last().latitude > depLat + 0.25);
         sim.values["sim/flightmodel/failures/onground_any"] = 1.0f;
         QTRY_VERIFY(!m_ctl->flightMilestones().landingUtc.isEmpty());
         QCOMPARE(m_ctl->flightMilestones().landings, 1);
