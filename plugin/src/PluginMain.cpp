@@ -22,6 +22,7 @@
 #include "XPLMPlanes.h"
 #include "XPLMPlugin.h"
 #include "XPLMProcessing.h"
+#include "XPLMScenery.h"
 #include "XPLMUtilities.h"
 
 #include <algorithm>
@@ -88,6 +89,19 @@ struct PluginContext {
     XPLMDataRef drVrEnabled = nullptr;
     XPLMDataRef drWxSource = nullptr;
     XPLMDataRef drWxChangeMode = nullptr;
+    XPLMDataRef drLocalX = nullptr;
+    XPLMDataRef drLocalY = nullptr;
+    XPLMDataRef drLocalZ = nullptr;
+    XPLMDataRef drLocalVx = nullptr;
+    XPLMDataRef drLocalVy = nullptr;
+    XPLMDataRef drLocalVz = nullptr;
+    XPLMDataRef drPsi = nullptr;
+    XPLMDataRef drTheta = nullptr;
+    XPLMDataRef drPhi = nullptr;
+    XPLMDataRef drQuat = nullptr;
+    XPLMDataRef drP = nullptr;
+    XPLMDataRef drQ = nullptr;
+    XPLMDataRef drR = nullptr;
     XPLMDataRef drParkingBrake = nullptr;
     XPLMDataRef drEngRunning = nullptr;
     XPLMDataRef drGroundSpeed = nullptr;
@@ -129,6 +143,8 @@ struct PluginContext {
     std::string savedVoiceId;
     bool draggingVolume = false;
     bool prevLowAgl = true;
+    bool pendingStandSnap = false;
+    double pendingStandSnapAtSec = 0.0;
     int savedLeft = 60;
     int savedTop = 580;
     int savedRight = 60 + kDefaultWinW;
@@ -401,6 +417,55 @@ void showWindow(PluginContext& ctx, bool visible) {
     if (visible) XPLMBringWindowToFront(ctx.window);
 }
 
+bool placeAtParkingSpotNow(PluginContext& ctx) {
+    const AircraftConfig& cfg = ctx.linkState.aircraftConfig;
+    if (!cfg.hasDepartureParkingPos || !ctx.drLocalX || !ctx.drLocalY || !ctx.drLocalZ) return false;
+
+    double lx = 0.0, ly = 0.0, lz = 0.0;
+    XPLMWorldToLocal(cfg.departureParkingLat, cfg.departureParkingLon, 0.0, &lx, &ly, &lz);
+
+    // Probe terrain elevation directly beneath the stand so wheels rest gently on the tarmac.
+    float groundY = static_cast<float>(ly);
+    XPLMProbeRef probe = XPLMCreateProbe(xplm_ProbeY);
+    if (probe) {
+        XPLMProbeInfo_t info{};
+        info.structSize = sizeof(info);
+        if (XPLMProbeTerrainXYZ(probe, static_cast<float>(lx), static_cast<float>(ly), static_cast<float>(lz), &info) == xplm_ProbeHitTerrain) {
+            groundY = info.locationY;
+        }
+        XPLMDestroyProbe(probe);
+    }
+
+    // Preserve aircraft's current gear-height AGL (clamped to realistic ground contact range 0.5..6.0 m).
+    const float agl = ctx.drAglMeters ? std::clamp(XPLMGetDataf(ctx.drAglMeters), 0.5f, 6.0f) : 1.5f;
+    const double targetY = static_cast<double>(groundY) + static_cast<double>(agl);
+
+    if (ctx.drLocalVx) XPLMSetDataf(ctx.drLocalVx, 0.0f);
+    if (ctx.drLocalVy) XPLMSetDataf(ctx.drLocalVy, 0.0f);
+    if (ctx.drLocalVz) XPLMSetDataf(ctx.drLocalVz, 0.0f);
+    if (ctx.drP) XPLMSetDataf(ctx.drP, 0.0f);
+    if (ctx.drQ) XPLMSetDataf(ctx.drQ, 0.0f);
+    if (ctx.drR) XPLMSetDataf(ctx.drR, 0.0f);
+
+    XPLMSetDatad(ctx.drLocalX, lx);
+    XPLMSetDatad(ctx.drLocalY, targetY);
+    XPLMSetDatad(ctx.drLocalZ, lz);
+
+    const float hdg = static_cast<float>(cfg.departureParkingHdg);
+    if (ctx.drPsi) XPLMSetDataf(ctx.drPsi, hdg);
+    if (ctx.drTheta) XPLMSetDataf(ctx.drTheta, 0.0f);
+    if (ctx.drPhi) XPLMSetDataf(ctx.drPhi, 0.0f);
+    if (ctx.drQuat) {
+        // X-Plane physics quaternion for level yaw psi (degrees true)
+        constexpr double kDegToHalfRad = 3.14159265358979323846 / 360.0;
+        const double halfPsi = cfg.departureParkingHdg * kDegToHalfRad;
+        float q[4] = {static_cast<float>(std::cos(halfPsi)), 0.0f, 0.0f, static_cast<float>(std::sin(halfPsi))};
+        XPLMSetDatavf(ctx.drQuat, q, 0, 4);
+    }
+    if (ctx.drParkingBrake) XPLMSetDataf(ctx.drParkingBrake, 1.0f);
+    return true;
+}
+
 void moveToBriefedDeparture(PluginContext& ctx) {
     const AircraftConfig& cfg = ctx.linkState.aircraftConfig;
     if (!cfg.available || cfg.departureIcao.empty()) {
@@ -409,8 +474,27 @@ void moveToBriefedDeparture(PluginContext& ctx) {
         return;
     }
 
+    const PreflightReadiness rd = currentReadiness(ctx);
+    // If already at the departure airport and a parking stand is briefed, move directly onto the stand
+    // without reloading scenery or forcing engines running!
+    if (cfg.hasDepartureParkingPos && rd.airportKnown && rd.distanceToDepNm <= kDepartureMaxDistanceNm) {
+        if (placeAtParkingSpotNow(ctx)) {
+            ctx.setupFeedback = "Moved onto " + cfg.departureIcao + " stand " + cfg.departureParking + ".";
+            ctx.setupFeedbackOk = true;
+            return;
+        }
+    }
+
+    // Coming from another airport: load airport scenery first, then snap onto the briefed parking stand!
     XPLMPlaceUserAtAirport(cfg.departureIcao.c_str());
-    ctx.setupFeedback = "Placed aircraft at " + cfg.departureIcao + ".";
+    if (cfg.hasDepartureParkingPos && !cfg.departureParking.empty()) {
+        ctx.pendingStandSnap = true;
+        ctx.pendingStandSnapAtSec = XPLMGetElapsedTime() + 1.0;
+        ctx.setupFeedback = "Moved to " + cfg.departureIcao + ", aligning onto stand " + cfg.departureParking + "...";
+    } else {
+        ctx.pendingStandSnap = false;
+        ctx.setupFeedback = "Placed aircraft at " + cfg.departureIcao + ".";
+    }
     ctx.setupFeedbackOk = true;
 }
 
@@ -776,9 +860,9 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
         const int actionBtnW = 114;
         const int rowTextW = std::max(120, contentW - actionBtnW - 8);
 
-        // Row 1: Departure Airport position
+        // Row 1: Position & Parking Stand
         {
-            const bool posOk = rd.airportOk;
+            const bool posOk = rd.airportOk && rd.parkingOk;
             char buf[160];
             if (!rd.airportKnown) {
                 std::snprintf(buf, sizeof(buf), "[!!] Position: no departure coordinates in briefing");
@@ -786,8 +870,19 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
                 std::snprintf(buf, sizeof(buf), "[!!] Position: airborne (%.0f NM from %s)",
                               rd.distanceToDepNm, cfg.departureIcao.c_str());
             } else if (!rd.airportOk) {
-                std::snprintf(buf, sizeof(buf), "[!!] Position: %.0f NM from %s",
-                              rd.distanceToDepNm, cfg.departureIcao.c_str());
+                if (rd.parkingRequired) {
+                    std::snprintf(buf, sizeof(buf), "[!!] Position: %.0f NM from %s Stand %s",
+                                  rd.distanceToDepNm, cfg.departureIcao.c_str(), cfg.departureParking.c_str());
+                } else {
+                    std::snprintf(buf, sizeof(buf), "[!!] Position: %.0f NM from %s",
+                                  rd.distanceToDepNm, cfg.departureIcao.c_str());
+                }
+            } else if (rd.parkingRequired && !rd.parkingOk) {
+                std::snprintf(buf, sizeof(buf), "[!!] Position: %.0f m from %s Stand %s (max 50 m)",
+                              rd.distanceToParkingM, cfg.departureIcao.c_str(), cfg.departureParking.c_str());
+            } else if (rd.parkingRequired) {
+                std::snprintf(buf, sizeof(buf), "[OK] Position: At %s Stand %s (%.0f m)",
+                              cfg.departureIcao.c_str(), cfg.departureParking.c_str(), rd.distanceToParkingM);
             } else {
                 std::snprintf(buf, sizeof(buf), "[OK] Position: On ground at %s",
                               cfg.departureIcao.c_str());
@@ -798,7 +893,7 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
             if (!cfg.departureIcao.empty()) {
                 ctx->btnMoveDep = {r - pad - actionBtnW, y + 8, r - pad, y - 13};
                 ctx->showBtnMoveDep = true;
-                const std::string lbl = "MOVE TO " + cfg.departureIcao;
+                const std::string lbl = rd.parkingRequired ? "MOVE TO STAND" : ("MOVE TO " + cfg.departureIcao);
                 drawButton(ctx->btnMoveDep, lbl.c_str(), posOk ? ButtonStyle::Neutral : ButtonStyle::Accent);
             }
             y -= 28;
@@ -1059,8 +1154,10 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
         drawRect(l + pad, boxTop, r - pad, boxBot, 0.11f, 0.12f, 0.15f, 0.92f);
         drawBorder(l + pad, boxTop, r - pad, boxBot, 0.28f, 0.32f, 0.38f, 0.85f);
 
-        const std::string depTag = cfg.departureIcao;
-        const std::string arrTag = cfg.arrivalIcao;
+        const std::string depTag = cfg.departureIcao +
+            (cfg.departureParking.empty() ? "" : (" (" + cfg.departureParking + ")"));
+        const std::string arrTag = cfg.arrivalIcao +
+            (cfg.arrivalParking.empty() ? "" : (" (" + cfg.arrivalParking + ")"));
         const std::string depFit = fitText(depTag, contentW / 2 - 12);
         const std::string arrFit = fitText(arrTag, contentW / 2 - 12);
         const int arrW = static_cast<int>(XPLMMeasureString(xplmFont_Proportional, arrFit.c_str(), static_cast<int>(arrFit.size())));
@@ -1211,11 +1308,21 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
     } else if (tl.landingUtcSec > 0) {
         const ArrivalReadiness arr = currentArrivalReadiness(*ctx);
         char line1[160];
-        std::snprintf(line1, sizeof(line1), "%s Arrival: %s",
-                      arr.airportOk ? "[OK]" : "[!!]",
-                      cfg.arrivalIcao.empty() ? "Destination" : cfg.arrivalIcao.c_str());
+        if (arr.parkingRequired) {
+            if (arr.parkingOk) {
+                std::snprintf(line1, sizeof(line1), "[OK] Arrival Stand: At %s Stand %s (%.0f m)",
+                              cfg.arrivalIcao.c_str(), cfg.arrivalParking.c_str(), arr.distanceToParkingM);
+            } else {
+                std::snprintf(line1, sizeof(line1), "[!!] Arrival Stand: %.0f m from %s Stand %s (max 50 m)",
+                              arr.distanceToParkingM, cfg.arrivalIcao.c_str(), cfg.arrivalParking.c_str());
+            }
+        } else {
+            std::snprintf(line1, sizeof(line1), "%s Arrival: %s",
+                          arr.airportOk ? "[OK]" : "[!!]",
+                          cfg.arrivalIcao.empty() ? "Destination" : cfg.arrivalIcao.c_str());
+        }
         const std::string fit1 = fitText(line1, contentW);
-        XPLMDrawString(arr.airportOk ? green : amber, l + pad, y - 10,
+        XPLMDrawString((arr.airportOk && arr.parkingOk) ? green : amber, l + pad, y - 10,
                        const_cast<char*>(fit1.c_str()), nullptr, xplmFont_Proportional);
 
         char line2[160];
@@ -1443,6 +1550,21 @@ float onFlightLoop(float, float, int, void* inRefcon) {
     const double simSec = XPLMGetElapsedTime();
     const int64_t wallSec = static_cast<int64_t>(std::time(nullptr));
 
+    // Complete deferred snap onto exact briefed parking stand after XPLMPlaceUserAtAirport loads scenery
+    if (ctx->pendingStandSnap && simSec >= ctx->pendingStandSnapAtSec) {
+        const PreflightReadiness rd = currentReadiness(*ctx);
+        if (rd.airportKnown && rd.distanceToDepNm <= kDepartureMaxDistanceNm) {
+            ctx->pendingStandSnap = false;
+            if (placeAtParkingSpotNow(*ctx)) {
+                ctx->setupFeedback = "Moved onto " + ctx->linkState.aircraftConfig.departureIcao +
+                                     " stand " + ctx->linkState.aircraftConfig.departureParking + ".";
+                ctx->setupFeedbackOk = true;
+            }
+        } else if (simSec >= ctx->pendingStandSnapAtSec + 10.0) {
+            ctx->pendingStandSnap = false;
+        }
+    }
+
     const float aglMeters = ctx->drAglMeters ? XPLMGetDataf(ctx->drAglMeters) : 1000.0f;
     const bool lowAgl = aglMeters < kQuietAglMeters;
 
@@ -1597,6 +1719,19 @@ PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc) {
     g_ctx->drVrEnabled = XPLMFindDataRef("sim/graphics/VR/enabled");
     g_ctx->drWxSource = XPLMFindDataRef("sim/weather/region/weather_source");
     g_ctx->drWxChangeMode = XPLMFindDataRef("sim/weather/region/change_mode");
+    g_ctx->drLocalX = XPLMFindDataRef("sim/flightmodel/position/local_x");
+    g_ctx->drLocalY = XPLMFindDataRef("sim/flightmodel/position/local_y");
+    g_ctx->drLocalZ = XPLMFindDataRef("sim/flightmodel/position/local_z");
+    g_ctx->drLocalVx = XPLMFindDataRef("sim/flightmodel/position/local_vx");
+    g_ctx->drLocalVy = XPLMFindDataRef("sim/flightmodel/position/local_vy");
+    g_ctx->drLocalVz = XPLMFindDataRef("sim/flightmodel/position/local_vz");
+    g_ctx->drPsi = XPLMFindDataRef("sim/flightmodel/position/psi");
+    g_ctx->drTheta = XPLMFindDataRef("sim/flightmodel/position/theta");
+    g_ctx->drPhi = XPLMFindDataRef("sim/flightmodel/position/phi");
+    g_ctx->drQuat = XPLMFindDataRef("sim/flightmodel/position/q");
+    g_ctx->drP = XPLMFindDataRef("sim/flightmodel/position/P");
+    g_ctx->drQ = XPLMFindDataRef("sim/flightmodel/position/Q");
+    g_ctx->drR = XPLMFindDataRef("sim/flightmodel/position/R");
     g_ctx->drParkingBrake = XPLMFindDataRef("sim/cockpit2/controls/parking_brake_ratio");
     g_ctx->drEngRunning = XPLMFindDataRef("sim/flightmodel/engine/ENGN_running");
     g_ctx->drGroundSpeed = XPLMFindDataRef("sim/flightmodel/position/groundspeed");

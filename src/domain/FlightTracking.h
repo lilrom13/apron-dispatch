@@ -258,9 +258,10 @@ void updateFlightMilestones(
 );
 
 // Automatic end-of-mission evaluation after landing: engines shut down, parking brake set,
-// and stopped at the arrival airport.
+// at arrival airport, and within 50 m of the briefed arrival parking stand (when specified).
 struct MissionEndCheck {
     static constexpr double kArrivalAirportMaxDistanceNm = 5.0;
+    static constexpr double kArrivalParkingMaxDistanceM = 50.0;
 
     bool eligible = false;               // Mission is Released/InFlight and has landed after being airborne
     bool onGroundStopped = false;        // On ground with groundspeed < 1.5 kt
@@ -271,8 +272,14 @@ struct MissionEndCheck {
     double distanceToAirportNm = 0.0;
     QString arrivalIcao;
 
+    bool arrivalParkingRequired = false; // Briefed arrival stand exists with coordinates on arrival airport
+    bool arrivalParkingOk = true;
+    double distanceToParkingM = 0.0;
+    QString arrivalStandName;
+
     bool shouldComplete() const {
-        return eligible && onGroundStopped && enginesOff && parkingBrakeSet && arrivalAirportOk;
+        return eligible && onGroundStopped && enginesOff && parkingBrakeSet &&
+               arrivalAirportOk && arrivalParkingOk;
     }
 
     QString statusSummary() const;

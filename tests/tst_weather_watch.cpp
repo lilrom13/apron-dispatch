@@ -1,9 +1,11 @@
 #include "domain/WeatherWatch.h"
 #include "services/PluginLinkServer.h"
 #include "services/TrackFile.h"
+#include "services/XPlaneAirportParser.h"
 #include "services/XPlaneForecastReader.h"
 #include "../plugin/src/Protocol.h"
 
+#include <QBuffer>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -791,6 +793,10 @@ private slots:
         cfg.hasArrivalPos = true;
         cfg.arrivalLat = 46.2381;
         cfg.arrivalLon = 6.1089;
+        cfg.arrivalParking = "48A";
+        cfg.hasArrivalParkingPos = true;
+        cfg.arrivalParkingLat = 46.245375;
+        cfg.arrivalParkingLon = 6.124862;
 
         apron_plugin::PluginLinkState pState;
         pState.selectedMissionId = "m-end";
@@ -818,6 +824,159 @@ private slots:
         QVERIFY(pState.isSelectedMissionCompleted());
     }
 
+    void aptDatParkingParserAndPluginStandGate() {
+        const QByteArray sampleApt =
+            "I\n1200 Generated\n"
+            "1    220 0 0 LFPB Paris Le Bourget\n"
+            "1300 48.948320 2.431311 114.8 tie_down jets|turboprops G1_1\n"
+            "1301 B general_aviation\n"
+            "1300 48.962198 2.445167 206.1 tie_down jets|turboprops D Falcon 1\n"
+            "1301 C general_aviation\n"
+            "1   1411 0 0 LSGG Geneva\n"
+            "1300 46.238000 6.109000 45.0 gate jets Gate 10\n"
+            "1301 D airline\n";
+        QBuffer buf;
+        buf.setData(sampleApt);
+        QVERIFY(buf.open(QIODevice::ReadOnly));
+
+        const auto parsed = parseAptDatParkingSpots(buf, {"LFPB"});
+        QCOMPARE(parsed.size(), 1);
+        const QList<ParkingSpot> spots = parsed.value("LFPB");
+        QCOMPARE(spots.size(), 2);
+        // Sorted alphabetically: "D Falcon 1" then "G1_1"
+        QCOMPARE(spots[0].name, QString("D Falcon 1"));
+        QCOMPARE(spots[0].sizeCode, QString("C"));
+        QVERIFY(std::abs(spots[0].headingTrueDeg - 206.1) < 0.01);
+        QCOMPARE(spots[1].name, QString("G1_1"));
+        QCOMPARE(spots[1].sizeCode, QString("B"));
+
+        // Verify plugin pre-flight gate enforces exact departure stand (<= 50 m) when briefed
+        PluginAircraftConfig cfg;
+        cfg.available = true;
+        cfg.missionId = "m-stand";
+        cfg.missionCode = "VA-2612-008";
+        cfg.departureIcao = "LFPB";
+        cfg.hasDeparturePos = true;
+        cfg.departureLat = 48.9694;
+        cfg.departureLon = 2.4414;
+        cfg.departureParking = "D Falcon 1";
+        cfg.hasDepartureParkingPos = true;
+        cfg.departureParkingLat = 48.962198;
+        cfg.departureParkingLon = 2.445167;
+        cfg.departureParkingHdg = 206.1;
+        cfg.departureUtc = "2026-12-17T14:00:00Z";
+
+        const QByteArray line = PluginLinkServer::encodeAircraftConfig(cfg).trimmed();
+        apron_plugin::PluginLinkState pState;
+        apron_plugin::applyServerMessage(pState, line.toStdString(), 1797516000, false);
+        QVERIFY(pState.aircraftConfig.hasDepartureParkingPos);
+        QCOMPARE(QString::fromStdString(pState.aircraftConfig.departureParking), QString("D Falcon 1"));
+
+        const int64_t depEpoch = pState.aircraftConfig.departureEpochSec;
+        int dDays = 0;
+        float zSec = 0.0f;
+        apron_plugin::computeSetTimeDatarefs(depEpoch - 900, 2.445167, dDays, zSec);
+
+        // Parked at LFPB (G1_1), ~1.8 km away from D Falcon 1 -> airport OK, parking NOT OK -> cannot start!
+        const auto rdWrongStand = apron_plugin::evaluatePreflightReadiness(
+            pState.aircraftConfig, true, 48.948320, 2.431311, dDays, zSec, zSec + 2.431311 * 240.0, depEpoch);
+        QVERIFY(rdWrongStand.airportOk);
+        QVERIFY(rdWrongStand.parkingRequired);
+        QVERIFY(!rdWrongStand.parkingOk);
+        QVERIFY(rdWrongStand.distanceToParkingM > 500.0);
+        QVERIFY(!rdWrongStand.canStart());
+
+        // Moved onto D Falcon 1 (~5 m away) -> parking OK -> canStart() == true!
+        const auto rdRightStand = apron_plugin::evaluatePreflightReadiness(
+            pState.aircraftConfig, true, 48.962220, 2.445180, dDays, zSec, zSec + 2.445180 * 240.0, depEpoch);
+        QVERIFY(rdRightStand.airportOk);
+        QVERIFY(rdRightStand.parkingOk);
+        QVERIFY(rdRightStand.distanceToParkingM < 50.0);
+        QVERIFY(rdRightStand.canStart());
+    }
+
+    void automaticEndOfMissionDetectionChecksStandEnginesAndBrake() {
+        Airport lsgg;
+        lsgg.id = "apt-lsgg";
+        lsgg.icao = "LSGG";
+        lsgg.latitude = 46.2381;
+        lsgg.longitude = 6.1089;
+        ParkingSpot stand48A;
+        stand48A.name = "48A";
+        stand48A.latitude = 46.245375;
+        stand48A.longitude = 6.124862;
+        stand48A.headingTrueDeg = 135.7;
+        stand48A.type = "tie_down";
+        ParkingSpot stand69;
+        stand69.name = "69";
+        stand69.latitude = 46.237305;
+        stand69.longitude = 6.113204;
+        stand69.headingTrueDeg = 135.0;
+        stand69.type = "gate";
+        lsgg.parkingSpots = {stand48A, stand69};
+
+        Mission m;
+        m.id = "m-end";
+        m.missionCode = "VA-2612-009";
+        m.status = MissionStatus::InFlight;
+        m.arrivalAirportId = lsgg.id;
+        m.arrivalParking = "48A";
+
+        LiveFlightMilestones ms;
+        ms.missionId = m.id;
+        ms.airborneSeen = true;
+        ms.offBlockUtc = "2026-12-17T10:00";
+        ms.takeoffUtc = "2026-12-17T10:10";
+        ms.landingUtc = "2026-12-17T11:05";
+        ms.landings = 1;
+
+        XPlaneAircraftState st;
+        st.valid = true;
+        st.onGround = true;
+        st.groundSpeedKts = 0.0;
+        st.latitude = 46.245390; // ~2 m from stand 48A
+        st.longitude = 6.124880;
+
+        // 1. Engine still running -> NOT complete
+        st.engineRunning = true;
+        st.parkingBrakeSet = true;
+        MissionEndCheck chk = evaluateMissionEnd(m, &lsgg, ms, st);
+        QVERIFY(chk.eligible);
+        QVERIFY(!chk.enginesOff);
+        QVERIFY(!chk.shouldComplete());
+
+        // 2. Engines off, parking brake NOT set -> NOT complete
+        st.engineRunning = false;
+        st.parkingBrakeSet = false;
+        chk = evaluateMissionEnd(m, &lsgg, ms, st);
+        QVERIFY(chk.enginesOff);
+        QVERIFY(!chk.parkingBrakeSet);
+        QVERIFY(!chk.shouldComplete());
+        QVERIFY(chk.statusSummary().contains("set parking brake"));
+
+        // 3. Engines off + brake set, but parked at stand 69 (~1.2 km from 48A) -> NOT complete
+        st.parkingBrakeSet = true;
+        st.latitude = stand69.latitude;
+        st.longitude = stand69.longitude;
+        chk = evaluateMissionEnd(m, &lsgg, ms, st);
+        QVERIFY(chk.arrivalAirportOk);
+        QVERIFY(chk.arrivalParkingRequired);
+        QVERIFY(!chk.arrivalParkingOk);
+        QVERIFY(chk.distanceToParkingM > 500.0);
+        QVERIFY(!chk.shouldComplete());
+        QVERIFY(chk.statusSummary().contains("48A"));
+
+        // 4. Engines off + brake set + on briefed stand 48A -> COMPLETE!
+        st.latitude = 46.245390;
+        st.longitude = 6.124880;
+        chk = evaluateMissionEnd(m, &lsgg, ms, st);
+        QVERIFY(chk.arrivalAirportOk);
+        QVERIFY(chk.arrivalParkingOk);
+        QVERIFY(chk.enginesOff);
+        QVERIFY(chk.parkingBrakeSet);
+        QVERIFY(chk.shouldComplete());
+    }
+
     void missionTimelineAndWeatherCheckEndToEnd() {
         PluginAircraftConfig cfg;
         cfg.available = true;
@@ -832,6 +991,10 @@ private slots:
         cfg.hasArrivalPos = true;
         cfg.arrivalLat = 46.2381;
         cfg.arrivalLon = 6.1089;
+        cfg.arrivalParking = "48A";
+        cfg.hasArrivalParkingPos = true;
+        cfg.arrivalParkingLat = 46.245375;
+        cfg.arrivalParkingLon = 6.124862;
         cfg.payloadKg = 320.0;
         cfg.fuelKg = 800.0;
         cfg.fuelLbs = 1764;
@@ -902,7 +1065,12 @@ private slots:
         QVERIFY(tl.stage == apron_plugin::TimelineStage::Landing);
         QVERIFY(!tl.completed);
 
-        // Stopped at LSGG with engines OFF & parking brake SET -> PARK + END!
+        // Stopped at wrong stand (far from 48A) -> still not completed
+        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, 3800.0, tStart + 3700,
+                                            true, 46.237305, 6.113204, 1411.0, 0.0, 0.0, 0.0, false, true);
+        QVERIFY(!tl.completed);
+
+        // Stopped on stand 48A with engines OFF & parking brake SET -> PARK + END!
         apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, 3825.0, tStart + 3725,
                                             true, 46.245390, 6.124880, 1411.0, 0.0, 0.0, 0.0, false, true);
         QVERIFY(tl.completed);

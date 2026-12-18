@@ -28,11 +28,21 @@ struct PluginAircraftConfig {
     bool hasDeparturePos = false;
     double departureLat = 0.0;
     double departureLon = 0.0;
+    QString departureParking;    // planned departure parking stand name (optional)
+    bool hasDepartureParkingPos = false;
+    double departureParkingLat = 0.0;
+    double departureParkingLon = 0.0;
+    double departureParkingHdg = 0.0;
     QString departureUtc;        // ISO-8601 UTC from briefing (empty if unset)
     QString arrivalIcao;         // e.g. "LSGG"
     bool hasArrivalPos = false;
     double arrivalLat = 0.0;
     double arrivalLon = 0.0;
+    QString arrivalParking;      // planned arrival parking stand name (optional)
+    bool hasArrivalParkingPos = false;
+    double arrivalParkingLat = 0.0;
+    double arrivalParkingLon = 0.0;
+    double arrivalParkingHdg = 0.0;
     bool missionStarted = false;   // true once started via plugin & confirmed by app
     bool missionCompleted = false; // true once mission is completed (auto or manual)
     double payloadKg = 0.0;

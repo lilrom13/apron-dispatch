@@ -318,11 +318,21 @@ struct FlatMessage {
     bool hasDeparturePos = false;
     double departureLat = 0.0;
     double departureLon = 0.0;
+    std::string departureParking;
+    bool hasDepartureParkingPos = false;
+    double departureParkingLat = 0.0;
+    double departureParkingLon = 0.0;
+    double departureParkingHdg = 0.0;
     std::string departureUtc;
     std::string arrivalIcao;
     bool hasArrivalPos = false;
     double arrivalLat = 0.0;
     double arrivalLon = 0.0;
+    std::string arrivalParking;
+    bool hasArrivalParkingPos = false;
+    double arrivalParkingLat = 0.0;
+    double arrivalParkingLon = 0.0;
+    double arrivalParkingHdg = 0.0;
     bool missionStarted = false;
     bool missionCompleted = false;
     double payloadKg = 0.0;
@@ -384,8 +394,10 @@ bool parseFlatJsonObject(const std::string& line, FlatMessage& out) {
             else if (key == "missionCode" || key == "mission_code") out.missionCode = std::move(val);
             else if (key == "aircraft") out.aircraft = std::move(val);
             else if (key == "departureIcao") out.departureIcao = std::move(val);
+            else if (key == "departureParking") out.departureParking = std::move(val);
             else if (key == "departureUtc") out.departureUtc = std::move(val);
             else if (key == "arrivalIcao") out.arrivalIcao = std::move(val);
+            else if (key == "arrivalParking") out.arrivalParking = std::move(val);
         } else if (i < line.size() && (line[i] == '{' || line[i] == '[')) {
             if (!skipJsonValue(line, i)) return false;
         } else {
@@ -400,9 +412,17 @@ bool parseFlatJsonObject(const std::string& line, FlatMessage& out) {
             else if (key == "hasDeparturePos") out.hasDeparturePos = (tok == "true");
             else if (key == "departureLat") out.departureLat = std::atof(tok.c_str());
             else if (key == "departureLon") out.departureLon = std::atof(tok.c_str());
+            else if (key == "hasDepartureParkingPos") out.hasDepartureParkingPos = (tok == "true");
+            else if (key == "departureParkingLat") out.departureParkingLat = std::atof(tok.c_str());
+            else if (key == "departureParkingLon") out.departureParkingLon = std::atof(tok.c_str());
+            else if (key == "departureParkingHdg") out.departureParkingHdg = std::atof(tok.c_str());
             else if (key == "hasArrivalPos") out.hasArrivalPos = (tok == "true");
             else if (key == "arrivalLat") out.arrivalLat = std::atof(tok.c_str());
             else if (key == "arrivalLon") out.arrivalLon = std::atof(tok.c_str());
+            else if (key == "hasArrivalParkingPos") out.hasArrivalParkingPos = (tok == "true");
+            else if (key == "arrivalParkingLat") out.arrivalParkingLat = std::atof(tok.c_str());
+            else if (key == "arrivalParkingLon") out.arrivalParkingLon = std::atof(tok.c_str());
+            else if (key == "arrivalParkingHdg") out.arrivalParkingHdg = std::atof(tok.c_str());
             else if (key == "missionStarted") out.missionStarted = (tok == "true");
             else if (key == "missionCompleted") out.missionCompleted = (tok == "true");
             else if (key == "payloadKg") out.payloadKg = std::atof(tok.c_str());
@@ -574,12 +594,22 @@ ApplyResult applyServerMessage(PluginLinkState& state, const std::string& line, 
         cfg.hasDeparturePos = msg.hasDeparturePos;
         cfg.departureLat = msg.departureLat;
         cfg.departureLon = msg.departureLon;
+        cfg.departureParking = std::move(msg.departureParking);
+        cfg.hasDepartureParkingPos = msg.hasDepartureParkingPos;
+        cfg.departureParkingLat = msg.departureParkingLat;
+        cfg.departureParkingLon = msg.departureParkingLon;
+        cfg.departureParkingHdg = msg.departureParkingHdg;
         cfg.departureUtc = std::move(msg.departureUtc);
         cfg.departureEpochSec = parseIsoUtcEpoch(cfg.departureUtc);
         cfg.arrivalIcao = std::move(msg.arrivalIcao);
         cfg.hasArrivalPos = msg.hasArrivalPos;
         cfg.arrivalLat = msg.arrivalLat;
         cfg.arrivalLon = msg.arrivalLon;
+        cfg.arrivalParking = std::move(msg.arrivalParking);
+        cfg.hasArrivalParkingPos = msg.hasArrivalParkingPos;
+        cfg.arrivalParkingLat = msg.arrivalParkingLat;
+        cfg.arrivalParkingLon = msg.arrivalParkingLon;
+        cfg.arrivalParkingHdg = msg.arrivalParkingHdg;
         cfg.missionStarted = msg.missionStarted;
         cfg.missionCompleted = msg.missionCompleted;
         cfg.payloadKg = msg.payloadKg;
@@ -858,6 +888,15 @@ PreflightReadiness evaluatePreflightReadiness(const AircraftConfig& cfg,
         r.airportOk = false;
     }
 
+    if (cfg.hasDepartureParkingPos && !cfg.departureParking.empty()) {
+        r.parkingRequired = true;
+        r.distanceToParkingM = greatCircleNm(acLat, acLon, cfg.departureParkingLat, cfg.departureParkingLon) * 1852.0;
+        r.parkingOk = onGround && (r.distanceToParkingM <= kParkingMaxDistanceM);
+    } else {
+        r.parkingRequired = false;
+        r.parkingOk = true;
+    }
+
     const int64_t refEpoch = (cfg.departureEpochSec > 0) ? cfg.departureEpochSec : wallEpochSec;
     r.simUtcEpochSec = simUtcEpochFromDatarefs(localDateDays, zuluSec, localSec, acLon, refEpoch);
     r.depUtcEpochSec = cfg.departureEpochSec;
@@ -904,6 +943,15 @@ ArrivalReadiness evaluateArrivalReadiness(const AircraftConfig& cfg,
     } else {
         r.airportKnown = false;
         r.airportOk = false;
+    }
+
+    if (cfg.hasArrivalParkingPos && !cfg.arrivalParking.empty()) {
+        r.parkingRequired = true;
+        r.distanceToParkingM = greatCircleNm(acLat, acLon, cfg.arrivalParkingLat, cfg.arrivalParkingLon) * 1852.0;
+        r.parkingOk = onGround && (r.distanceToParkingM <= kParkingMaxDistanceM);
+    } else {
+        r.parkingRequired = false;
+        r.parkingOk = true;
     }
     return r;
 }
@@ -1023,7 +1071,12 @@ void updateMissionTimeline(MissionTimeline& tl, const AircraftConfig& cfg,
         // Landed, taxiing toward parking stand
         const ArrivalReadiness arr = evaluateArrivalReadiness(
             cfg, onGround, acLat, acLon, groundSpeedKts, anyEngineRunning, parkingBrakeSet);
-        if (arr.airportOk && groundSpeedKts < 1.5) {
+        if (arr.parkingRequired && arr.parkingOk) {
+            tl.progress01 = 5.0 / 6.0;
+        } else if (arr.parkingRequired && arr.distanceToParkingM < 2000.0) {
+            const double closeFrac = std::clamp(1.0 - (arr.distanceToParkingM / 2000.0), 0.0, 1.0);
+            tl.progress01 = (4.0 / 6.0) + closeFrac * (1.0 / 6.0);
+        } else if (arr.airportOk && groundSpeedKts < 1.5) {
             tl.progress01 = 5.0 / 6.0;
         } else {
             tl.progress01 = 4.25 / 6.0;

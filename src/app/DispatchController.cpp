@@ -1767,45 +1767,51 @@ void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) 
                 tracked.has_value() && tracked->status == MissionStatus::Released) {
                 transitionMissionStatus(m_trackedMissionId, MissionStatus::InFlight);
             }
-        }
-    }
-
-    // Automatic end-of-mission detection: after landing, stopped at destination
-    // with all engines shut down AND parking brake set.
-    if (m_autoTransitionFromSim && !m_trackedMissionId.isEmpty()) {
-        if (const auto tracked = findMission(m_trackedMissionId);
-            tracked.has_value() &&
-            (tracked->status == MissionStatus::InFlight || tracked->status == MissionStatus::Released)) {
-            const Airport* arr = findAirport(tracked->arrivalAirportId);
-            const MissionEndCheck endChk = evaluateMissionEnd(*tracked, arr, m_flightMilestones, state);
-            if (endChk.shouldComplete()) {
-                const QString stamp = nowUtc.toUTC().toString("yyyy-MM-ddTHH:mm");
-                if (m_flightMilestones.onBlockUtc.isEmpty() ||
-                    parseUtcDateTime(m_flightMilestones.onBlockUtc) < parseUtcDateTime(m_flightMilestones.landingUtc)) {
-                    m_flightMilestones.onBlockUtc = stamp;
-                    if (parseUtcDateTime(m_flightMilestones.onBlockUtc) < parseUtcDateTime(m_flightMilestones.landingUtc)) {
-                        m_flightMilestones.onBlockUtc = m_flightMilestones.landingUtc;
+        // Automatic end-of-mission detection: after landing, stopped at destination (and briefed arrival
+        // parking stand when specified) with all engines shut down AND parking brake set.
+        if (m_autoTransitionFromSim && !m_trackedMissionId.isEmpty()) {
+            if (const auto tracked = findMission(m_trackedMissionId);
+                tracked.has_value() &&
+                (tracked->status == MissionStatus::InFlight || tracked->status == MissionStatus::Released)) {
+                const Airport* arr = findAirport(tracked->arrivalAirportId);
+                const MissionEndCheck endChk = evaluateMissionEnd(*tracked, arr, m_flightMilestones, state);
+                if (endChk.shouldComplete()) {
+                    const QString stamp = nowUtc.toUTC().toString("yyyy-MM-ddTHH:mm");
+                    if (m_flightMilestones.onBlockUtc.isEmpty() ||
+                        parseUtcDateTime(m_flightMilestones.onBlockUtc) < parseUtcDateTime(m_flightMilestones.landingUtc)) {
+                        m_flightMilestones.onBlockUtc = stamp;
+                        if (parseUtcDateTime(m_flightMilestones.onBlockUtc) < parseUtcDateTime(m_flightMilestones.landingUtc)) {
+                            m_flightMilestones.onBlockUtc = m_flightMilestones.landingUtc;
+                        }
                     }
-                }
-                m_flightMilestones.fuelInLbs = static_cast<int>(std::lround(std::max(0.0, state.fuelTotalLbs)));
+                    m_flightMilestones.fuelInLbs = static_cast<int>(std::lround(std::max(0.0, state.fuelTotalLbs)));
 
-                PostFlightRecord rec = m_flightMilestones.toPostFlightRecord(*tracked, m_store->data().defaultCaptain);
-                if (rec.actualPic.trimmed().isEmpty()) rec.actualPic = "PIC";
-                if (rec.fuelOutLbs <= 0) rec.fuelOutLbs = rec.fuelInLbs;
-                if (rec.fuelInLbs > rec.fuelOutLbs) rec.fuelInLbs = rec.fuelOutLbs;
-                rec.remarks = QString("Auto-completed on arrival at %1 (engines off, parking brake set).")
-                                  .arg(endChk.arrivalIcao.isEmpty() ? QStringLiteral("destination") : endChk.arrivalIcao);
+                    PostFlightRecord rec = m_flightMilestones.toPostFlightRecord(*tracked, m_store->data().defaultCaptain);
+                    if (rec.actualPic.trimmed().isEmpty()) rec.actualPic = "PIC";
+                    if (rec.fuelOutLbs <= 0) rec.fuelOutLbs = rec.fuelInLbs;
+                    if (rec.fuelInLbs > rec.fuelOutLbs) rec.fuelInLbs = rec.fuelOutLbs;
+                    if (endChk.arrivalParkingRequired && !endChk.arrivalStandName.isEmpty()) {
+                        rec.remarks = QString("Auto-completed on arrival at %1 stand %2 (engines off, parking brake set).")
+                                          .arg(endChk.arrivalIcao, endChk.arrivalStandName);
+                    } else {
+                        rec.remarks = QString("Auto-completed on arrival at %1 (engines off, parking brake set).")
+                                          .arg(endChk.arrivalIcao.isEmpty() ? QStringLiteral("destination") : endChk.arrivalIcao);
+                    }
 
-                QString err;
-                if (const auto done = recordPostFlight(m_trackedMissionId, rec, &err)) {
-                    const auto blk = blockMinutes(rec);
-                    const QString where = endChk.arrivalIcao.isEmpty() ? QStringLiteral("destination") : endChk.arrivalIcao;
-                    const QString summary = QString("Mission %1 completed at %2 (block %3, fuel %4 lb)")
-                                                .arg(done->missionCode,
-                                                     where,
-                                                     blk ? formatDuration(*blk) : QString("--"),
-                                                     QString::number(fuelUsedLbs(rec)));
-                    emit missionAutoCompleted(done->id, summary);
+                    QString err;
+                    if (const auto done = recordPostFlight(m_trackedMissionId, rec, &err)) {
+                        const auto blk = blockMinutes(rec);
+                        const QString where = (endChk.arrivalParkingRequired && !endChk.arrivalStandName.isEmpty())
+                            ? QString("%1 stand %2").arg(endChk.arrivalIcao, endChk.arrivalStandName)
+                            : (endChk.arrivalIcao.isEmpty() ? QStringLiteral("destination") : endChk.arrivalIcao);
+                        const QString summary = QString("Mission %1 completed at %2 (block %3, fuel %4 lb)")
+                                                    .arg(done->missionCode,
+                                                         where,
+                                                         blk ? formatDuration(*blk) : QString("--"),
+                                                         QString::number(fuelUsedLbs(rec)));
+                        if (m_pluginLink) m_pluginLink->sendMissionCompleted(done->id, summary);
+                        emit missionAutoCompleted(done->id, summary);
+                    }
                 }
             }
         }
@@ -2001,12 +2007,26 @@ void DispatchController::syncPluginMissionList() {
             cfg.departureLat = dep->latitude;
             cfg.departureLon = dep->longitude;
             cfg.hasDeparturePos = (std::abs(dep->latitude) > 1e-5 || std::abs(dep->longitude) > 1e-5);
+            cfg.departureParking = m->departureParking.trimmed();
+            if (const ParkingSpot* spot = dep->findParkingSpot(cfg.departureParking)) {
+                cfg.hasDepartureParkingPos = (std::abs(spot->latitude) > 1e-5 || std::abs(spot->longitude) > 1e-5);
+                cfg.departureParkingLat = spot->latitude;
+                cfg.departureParkingLon = spot->longitude;
+                cfg.departureParkingHdg = spot->headingTrueDeg;
+            }
         }
         if (const Airport* arr = findAirport(m->arrivalAirportId)) {
             cfg.arrivalIcao = arr->icao;
             cfg.arrivalLat = arr->latitude;
             cfg.arrivalLon = arr->longitude;
             cfg.hasArrivalPos = (std::abs(arr->latitude) > 1e-5 || std::abs(arr->longitude) > 1e-5);
+            cfg.arrivalParking = m->arrivalParking.trimmed();
+            if (const ParkingSpot* spot = arr->findParkingSpot(cfg.arrivalParking)) {
+                cfg.hasArrivalParkingPos = (std::abs(spot->latitude) > 1e-5 || std::abs(spot->longitude) > 1e-5);
+                cfg.arrivalParkingLat = spot->latitude;
+                cfg.arrivalParkingLon = spot->longitude;
+                cfg.arrivalParkingHdg = spot->headingTrueDeg;
+            }
         }
         const QDateTime depUtc = parseUtcDateTime(m->departureDateTimeUtc);
         if (depUtc.isValid()) {

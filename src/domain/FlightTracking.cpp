@@ -501,6 +501,11 @@ PostFlightRecord LiveFlightMilestones::toPostFlightRecord(
 QString MissionEndCheck::statusSummary() const {
     if (!eligible) return {};
     if (shouldComplete()) {
+        if (arrivalParkingRequired && !arrivalStandName.isEmpty()) {
+            return QString("Mission end detected at %1 stand %2 (%3 m).")
+                .arg(arrivalIcao, arrivalStandName)
+                .arg(static_cast<int>(std::lround(distanceToParkingM)));
+        }
         return QString("Mission end detected at %1.").arg(arrivalIcao.isEmpty() ? QStringLiteral("destination") : arrivalIcao);
     }
     if (!onGroundStopped) return {};
@@ -509,11 +514,19 @@ QString MissionEndCheck::statusSummary() const {
             .arg(distanceToAirportNm, 0, 'f', 1)
             .arg(arrivalIcao);
     }
+    if (arrivalParkingRequired && !arrivalParkingOk) {
+        return QString("Stopped %1 m from arrival stand %2 (max %3 m) -- move to stand %2 to complete.")
+            .arg(static_cast<int>(std::lround(distanceToParkingM)))
+            .arg(arrivalStandName)
+            .arg(static_cast<int>(kArrivalParkingMaxDistanceM));
+    }
     QStringList pending;
     if (!enginesOff) pending << "shut down engines";
     if (!parkingBrakeSet) pending << "set parking brake";
     if (pending.isEmpty()) return {};
-    const QString where = arrivalIcao.isEmpty() ? QStringLiteral("At destination") : QString("At %1").arg(arrivalIcao);
+    const QString where = (arrivalParkingRequired && !arrivalStandName.isEmpty())
+        ? QString("At %1 stand %2").arg(arrivalIcao, arrivalStandName)
+        : (arrivalIcao.isEmpty() ? QStringLiteral("At destination") : QString("At %1").arg(arrivalIcao));
     return QString("%1 -- %2 to end mission.").arg(where, pending.join(" and "));
 }
 
@@ -541,6 +554,15 @@ MissionEndCheck evaluateMissionEnd(
             chk.distanceToAirportNm = geo::greatCircleNm(state.latitude, state.longitude,
                                                          arrivalAirport->latitude, arrivalAirport->longitude);
             chk.arrivalAirportOk = chk.distanceToAirportNm <= MissionEndCheck::kArrivalAirportMaxDistanceNm;
+        }
+        if (!mission.arrivalParking.trimmed().isEmpty()) {
+            chk.arrivalStandName = mission.arrivalParking.trimmed();
+            if (const ParkingSpot* sp = arrivalAirport->findParkingSpot(chk.arrivalStandName)) {
+                chk.arrivalParkingRequired = true;
+                chk.distanceToParkingM = geo::greatCircleNm(state.latitude, state.longitude,
+                                                            sp->latitude, sp->longitude) * 1852.0;
+                chk.arrivalParkingOk = chk.distanceToParkingM <= MissionEndCheck::kArrivalParkingMaxDistanceM;
+            }
         }
     }
     return chk;

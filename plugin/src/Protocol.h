@@ -10,6 +10,7 @@ inline constexpr int kProtocolVersion = 1;
 inline constexpr uint16_t kDefaultPort = 8771;
 inline constexpr size_t kMaxLineBytes = 16 * 1024;
 inline constexpr double kDepartureMaxDistanceNm = 5.0;
+inline constexpr double kParkingMaxDistanceM = 50.0;   // within 50 m of briefed parking stand
 inline constexpr int64_t kMaxEarlyBeforeDepSec = 3600; // max 1 hour before briefed departure UTC
 inline constexpr int64_t kMaxLateAfterDepSec = 3600;   // up to 1 hour after briefed departure UTC
 inline constexpr int64_t kDefaultPreDepOffsetSec = 15 * 60; // Set Time places sim 15 min before departure
@@ -28,12 +29,22 @@ struct AircraftConfig {
     bool hasDeparturePos = false;
     double departureLat = 0.0;
     double departureLon = 0.0;
+    std::string departureParking;
+    bool hasDepartureParkingPos = false;
+    double departureParkingLat = 0.0;
+    double departureParkingLon = 0.0;
+    double departureParkingHdg = 0.0;
     std::string departureUtc;
     int64_t departureEpochSec = 0;
     std::string arrivalIcao;
     bool hasArrivalPos = false;
     double arrivalLat = 0.0;
     double arrivalLon = 0.0;
+    std::string arrivalParking;
+    bool hasArrivalParkingPos = false;
+    double arrivalParkingLat = 0.0;
+    double arrivalParkingLon = 0.0;
+    double arrivalParkingHdg = 0.0;
     bool missionStarted = false;
     bool missionCompleted = false;
     double payloadKg = 0.0;
@@ -56,6 +67,10 @@ struct PreflightReadiness {
     bool airportOk = false;
     double distanceToDepNm = 0.0;
 
+    bool parkingRequired = false;
+    bool parkingOk = true;
+    double distanceToParkingM = 0.0;
+
     bool timeKnown = false;
     bool timeOk = false;
     int64_t simUtcEpochSec = 0;
@@ -70,7 +85,7 @@ struct PreflightReadiness {
     bool loadOk = true;
 
     bool canStart() const {
-        return onGround && airportOk && timeOk && weatherOk && loadOk;
+        return onGround && airportOk && parkingOk && timeOk && weatherOk && loadOk;
     }
 };
 
@@ -116,11 +131,15 @@ struct ArrivalReadiness {
     bool airportOk = false;
     double distanceToArrNm = 0.0;
 
+    bool parkingRequired = false;
+    bool parkingOk = true;
+    double distanceToParkingM = 0.0;
+
     bool enginesOff = false;
     bool parkingBrakeSet = false;
 
     bool allMet() const {
-        return onGround && stopped && airportOk && enginesOff && parkingBrakeSet;
+        return onGround && stopped && airportOk && parkingOk && enginesOff && parkingBrakeSet;
     }
 };
 

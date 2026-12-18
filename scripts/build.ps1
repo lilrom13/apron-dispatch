@@ -162,6 +162,13 @@ if ($Package) {
     Copy-Item (Join-Path $root 'profiles') $stage -Recurse
     Copy-Item (Join-Path $root 'aircraft-types') $stage -Recurse
 
+    $pluginBuild = Join-Path $buildPath 'Resources\plugins\ApronDispatch'
+    if (Test-Path $pluginBuild) {
+        $pluginStage = Join-Path $stage 'Resources\plugins\ApronDispatch'
+        New-Item -ItemType Directory -Force $pluginStage | Out-Null
+        Copy-Item (Join-Path $pluginBuild '*') $pluginStage -Recurse
+    }
+
     # Smoke test the packaged build: start it, render every tab to PNG, exit.
     $smokeDir = Join-Path $dist 'smoke'
     if (Test-Path $smokeDir) { Remove-Item -Recurse -Force $smokeDir }
