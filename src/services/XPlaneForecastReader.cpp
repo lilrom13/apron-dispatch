@@ -15,6 +15,7 @@ namespace apron {
 namespace {
 
 constexpr qint64 kMaxAgeSec = 3 * 3600;
+constexpr qint64 kMaxPairAgeSec = 6 * 3600;
 
 // WMO codes: discipline 0 (weather), category / parameter.
 constexpr int kMoisture = 1, kPrecipitationRate = 7;
@@ -36,6 +37,12 @@ constexpr float kKtPerMs = 1.943844f;
 QByteArray readFile(const QString& path) {
     QFile f(path);
     return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray{};
+}
+
+QDir resolveRealWeatherDir(const QString& folder) {
+    const QDir sub(QDir(folder).filePath("Output/real weather"));
+    if (sub.exists()) return sub;
+    return QDir(folder);
 }
 
 struct Wanted {
@@ -77,7 +84,11 @@ WeatherForecastPtr readForecast(const QString& rainPath, const QString& cloudPat
     out->cloudMaxPct = low;
     float* v = out->cloudMaxPct.values.data();
     for (qsizetype i = 0; i < low.values.size(); ++i) {
-        v[i] = std::max({low.values[i], mid.values[i], high.values[i]});
+        float m = -1.0f;
+        for (float c : {low.values[i], mid.values[i], high.values[i]}) {
+            if (!std::isnan(c) && c > m) m = c;
+        }
+        v[i] = m >= 0.0f ? m : std::numeric_limits<float>::quiet_NaN();
     }
     return out;
 }
@@ -172,6 +183,36 @@ WeatherFieldPtr readField(const QString& files, const WeatherForecast& forecast,
     return out->values.isValid() ? out : WeatherFieldPtr{};
 }
 
+struct ForecastCandidate {
+    qint64 deltaSec; // validUtc - nowUtc
+    QDateTime validUtc;
+    QFileInfo rain;
+    QFileInfo cloud;
+
+    QString cacheKey() const {
+        return QString("%1|%2|%3").arg(rain.absoluteFilePath())
+            .arg(rain.lastModified().toMSecsSinceEpoch())
+            .arg(cloud.lastModified().toMSecsSinceEpoch());
+    }
+};
+
+QList<ForecastCandidate> scanCandidates(const QString& xplaneFolder, const QDateTime& nowUtc, qint64 maxAgeSec) {
+    QList<ForecastCandidate> candidates;
+    if (xplaneFolder.trimmed().isEmpty() || !nowUtc.isValid()) return candidates;
+    const QDir dir = resolveRealWeatherDir(xplaneFolder);
+    for (const QFileInfo& rain : dir.entryInfoList({"GRIB-*-prcp.grib"}, QDir::Files | QDir::Readable)) {
+        const QDateTime valid = forecastFileTime(rain.fileName());
+        if (!valid.isValid()) continue;
+        const qint64 delta = nowUtc.secsTo(valid);
+        if (std::abs(delta) > maxAgeSec) continue;
+        QString cloudName = rain.fileName();
+        cloudName.replace("-prcp.grib", "-ccov.grib", Qt::CaseInsensitive);
+        const QFileInfo cloud(dir.filePath(cloudName));
+        if (cloud.exists()) candidates.append({delta, valid, rain, cloud});
+    }
+    return candidates;
+}
+
 } // namespace
 
 QDateTime forecastFileTime(const QString& fileName) {
@@ -183,56 +224,81 @@ QDateTime forecastFileTime(const QString& fileName) {
     return date.isValid() && time.isValid() ? QDateTime(date, time, QTimeZone::utc()) : QDateTime{};
 }
 
+ForecastEntry XPlaneForecastReader::loadEntry(const QString& rainPath, const QString& cloudPath,
+                                              const QDateTime& validUtc, const QString& key) {
+    if (const ForecastEntry* cached = m_forecasts.object(key)) return *cached;
+    WeatherForecastPtr forecast = readForecast(rainPath, cloudPath, validUtc);
+    if (!forecast) return {};
+    ForecastEntry entry;
+    entry.forecast = std::move(forecast);
+    entry.filePrefix = rainPath.chopped(QStringLiteral("prcp.grib").size());
+    entry.key = key;
+    m_forecasts.insert(key, new ForecastEntry(entry));
+    return entry;
+}
+
 WeatherForecastPtr XPlaneForecastReader::load(const QString& xplaneFolder, const QDateTime& nowUtc) {
-    if (xplaneFolder.trimmed().isEmpty()) return {};
-    const QDir dir(QDir(xplaneFolder).filePath("Output/real weather"));
-
-    struct Candidate {
-        qint64 distanceSec;
-        QDateTime validUtc;
-        QFileInfo rain;
-        QFileInfo cloud;
-    };
-    QList<Candidate> candidates;
-    for (const QFileInfo& rain : dir.entryInfoList({"GRIB-*-prcp.grib"}, QDir::Files | QDir::Readable)) {
-        const QDateTime valid = forecastFileTime(rain.fileName());
-        if (!valid.isValid()) continue;
-        const qint64 distance = std::abs(valid.secsTo(nowUtc));
-        const QFileInfo cloud(dir.filePath(rain.fileName().replace("-prcp.grib", "-ccov.grib")));
-        if (distance <= kMaxAgeSec && cloud.exists()) candidates.append({distance, valid, rain, cloud});
-    }
+    QList<ForecastCandidate> candidates = scanCandidates(xplaneFolder, nowUtc, kMaxAgeSec);
     std::sort(candidates.begin(), candidates.end(),
-              [](const Candidate& a, const Candidate& b) { return a.distanceSec < b.distanceSec; });
+              [](const ForecastCandidate& a, const ForecastCandidate& b) { return std::abs(a.deltaSec) < std::abs(b.deltaSec); });
 
-    // Normally the first one works; X-Plane may still be writing it, then the next closest is used.
-    for (const Candidate& c : candidates) {
-        const QString key = QString("%1|%2|%3").arg(c.rain.absoluteFilePath())
-                                .arg(c.rain.lastModified().toMSecsSinceEpoch())
-                                .arg(c.cloud.lastModified().toMSecsSinceEpoch());
-        if (m_cached && key == m_cachedKey) return m_cached;
-        if (WeatherForecastPtr forecast = readForecast(c.rain.absoluteFilePath(), c.cloud.absoluteFilePath(), c.validUtc)) {
-            m_cached = forecast;
-            m_cachedKey = key;
-            m_cachedFiles = c.rain.absoluteFilePath().chopped(QStringLiteral("prcp.grib").size());
-            m_fields.clear();
-            return m_cached;
+    for (const ForecastCandidate& c : candidates) {
+        ForecastEntry entry = loadEntry(c.rain.absoluteFilePath(), c.cloud.absoluteFilePath(), c.validUtc, c.cacheKey());
+        if (entry.isValid()) {
+            m_lastClosest = entry;
+            return entry.forecast;
         }
     }
-    m_cached.reset();
-    m_cachedKey.clear();
-    m_fields.clear();
+    m_lastClosest = {};
     return {};
+}
+
+WeatherFieldPtr XPlaneForecastReader::loadField(const ForecastEntry& entry, WeatherLayer layer, int level) {
+    if (!entry.isValid() || level < 0 || level >= std::max<qsizetype>(1, weatherLayerInfo(layer).levels.size())) return {};
+    const QString key = QString("%1|%2|%3").arg(entry.key).arg(static_cast<int>(layer)).arg(level);
+    if (const WeatherFieldPtr* known = m_fields.object(key)) return *known;
+    const WeatherFieldPtr field = readField(entry.filePrefix, *entry.forecast, layer, level);
+    if (field) m_fields.insert(key, new WeatherFieldPtr(field)); // otherwise X-Plane may still be writing the file
+    return field;
 }
 
 WeatherFieldPtr XPlaneForecastReader::loadField(const QString& xplaneFolder, const QDateTime& nowUtc,
                                                 WeatherLayer layer, int level) {
-    const WeatherForecastPtr forecast = load(xplaneFolder, nowUtc);
-    if (!forecast || level < 0 || level >= std::max<qsizetype>(1, weatherLayerInfo(layer).levels.size())) return {};
-    const auto key = qMakePair(static_cast<int>(layer), level);
-    if (const WeatherFieldPtr* known = m_fields.object(key)) return *known;
-    const WeatherFieldPtr field = readField(m_cachedFiles, *forecast, layer, level);
-    if (field) m_fields.insert(key, new WeatherFieldPtr(field)); // otherwise X-Plane may still be writing the file
-    return field;
+    if (!load(xplaneFolder, nowUtc)) return {};
+    return loadField(m_lastClosest, layer, level);
+}
+
+ForecastPair XPlaneForecastReader::loadPair(const QString& xplaneFolder, const QDateTime& nowUtc) {
+    ForecastPair pair;
+    QList<ForecastCandidate> all = scanCandidates(xplaneFolder, nowUtc, kMaxPairAgeSec);
+
+    QList<ForecastCandidate> beforeList, afterList;
+    for (const ForecastCandidate& c : all) {
+        if (c.deltaSec <= 0) beforeList.append(c);
+        else afterList.append(c);
+    }
+    std::sort(beforeList.begin(), beforeList.end(),
+              [](const ForecastCandidate& a, const ForecastCandidate& b) { return a.deltaSec > b.deltaSec; }); // closest <= 0
+    std::sort(afterList.begin(), afterList.end(),
+              [](const ForecastCandidate& a, const ForecastCandidate& b) { return a.deltaSec < b.deltaSec; }); // closest > 0
+
+    for (const ForecastCandidate& c : beforeList) {
+        ForecastEntry entry = loadEntry(c.rain.absoluteFilePath(), c.cloud.absoluteFilePath(), c.validUtc, c.cacheKey());
+        if (entry.isValid()) {
+            pair.before = std::move(entry);
+            break;
+        }
+        pair.partialFileSeen = true;
+    }
+    for (const ForecastCandidate& c : afterList) {
+        ForecastEntry entry = loadEntry(c.rain.absoluteFilePath(), c.cloud.absoluteFilePath(), c.validUtc, c.cacheKey());
+        if (entry.isValid()) {
+            pair.after = std::move(entry);
+            break;
+        }
+        pair.partialFileSeen = true;
+    }
+    return pair;
 }
 
 } // namespace apron

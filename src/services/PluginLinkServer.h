@@ -1,0 +1,134 @@
+#pragma once
+
+#include "domain/WeatherWatch.h"
+
+#include <QDateTime>
+#include <QList>
+#include <QObject>
+#include <QString>
+
+class QTcpServer;
+class QTcpSocket;
+class QTimer;
+
+namespace apron {
+
+struct PluginMissionItem {
+    QString id;
+    QString label; // Exact same label as FlightTrackerTab's mission picker (plain ASCII)
+};
+
+// Briefing departure, weight, fuel, and CG snapshot for the currently tracked mission (no crew/pax names).
+struct PluginAircraftConfig {
+    bool available = false;
+    QString missionId;
+    QString missionCode;
+    QString aircraftLabel;       // e.g. "N510VA (C510)"
+    QString departureIcao;       // e.g. "LFPB"
+    bool hasDeparturePos = false;
+    double departureLat = 0.0;
+    double departureLon = 0.0;
+    QString departureUtc;        // ISO-8601 UTC from briefing (empty if unset)
+    QString arrivalIcao;         // e.g. "LSGG"
+    bool hasArrivalPos = false;
+    double arrivalLat = 0.0;
+    double arrivalLon = 0.0;
+    bool missionStarted = false;   // true once started via plugin & confirmed by app
+    bool missionCompleted = false; // true once mission is completed (auto or manual)
+    double payloadKg = 0.0;
+    double fuelKg = 0.0;
+    int fuelLbs = 0;
+    int paxCount = 0;
+    int baggageKg = 0;
+    int cargoKg = 0;
+    int plannedCruiseAltFt = 0;
+    bool hasCg = false;
+    double cgArmIn = 0.0;
+    double cgEnvelopePct = -1.0; // 0..100 between fwd & aft limits (-1 if unknown)
+    double cgShiftM = 0.0;       // (cgArmIn - bowArmIn) in meters
+    QList<double> stationsKg;    // forward-to-aft station loads in kg
+};
+
+/**
+ * Localhost-only TCP server (127.0.0.1:8771) for the X-Plane cockpit plugin.
+ * Protocol: newline-delimited UTF-8 JSON (max 16 KB/line), one plugin client at a time.
+ * Sends: hello, status, missions, alert, clear, ping. Receives: hello, ack, select_mission, ping.
+ * Pure QtCore + QtNetwork (zero QtGui/QtWidgets).
+ */
+class PluginLinkServer : public QObject {
+    Q_OBJECT
+public:
+    static constexpr int kProtocolVersion = 1;
+    static constexpr quint16 kDefaultPort = 8771;
+    static constexpr qsizetype kMaxLineBytes = 16 * 1024;
+
+    explicit PluginLinkServer(const QString& appVersion, QObject* parent = nullptr);
+
+    bool start(quint16 port = kDefaultPort, QString* errorOut = nullptr);
+    void stop();
+    bool isListening() const;
+    quint16 port() const;
+
+    bool isPluginConnected() const;
+    QString pluginVersion() const { return m_pluginVersion; }
+
+    // Updates cached snapshot and sends to the connected plugin (and replays on reconnect with sound=false).
+    void setCurrentState(WeatherWatchStatus status, const QDateTime& checkedUtc, const QString& missionCode,
+                         const QList<WatchAlert>& openAlerts);
+    void setMissionList(const QList<PluginMissionItem>& missions, const QString& selectedId);
+    void setAircraftConfig(const PluginAircraftConfig& config);
+    void sendStatus(WeatherWatchStatus status, const QDateTime& checkedUtc, const QString& missionCode);
+    void sendMissionStarted(const QString& missionId, bool ok, const QString& message);
+    void sendMissionCompleted(const QString& missionId, const QString& message);
+    void sendAlert(const WatchAlert& alert, bool forceSilent = false);
+    void sendClear(const QString& id, const QString& reason);
+
+    // Pure serialization helpers (for unit tests)
+    static QByteArray encodeHello(const QString& appVersion);
+    static QByteArray encodeStatus(WeatherWatchStatus status, const QDateTime& checkedUtc, const QString& missionCode);
+    static QByteArray encodeMissions(const QList<PluginMissionItem>& missions, const QString& selectedId);
+    static QByteArray encodeAircraftConfig(const PluginAircraftConfig& config);
+    static QByteArray encodeMissionStarted(const QString& missionId, bool ok, const QString& message);
+    static QByteArray encodeMissionCompleted(const QString& missionId, const QString& message);
+    static QByteArray encodeAlert(const WatchAlert& alert, bool forceSilent = false);
+    static QByteArray encodeClear(const QString& id, const QString& reason);
+    static QByteArray encodePing();
+
+signals:
+    void pluginConnected(const QString& version);
+    void pluginDisconnected();
+    void protocolMismatch(int pluginProtocol);
+    void alertAcknowledged(const QString& id, int revision);
+    void missionSelectionRequested(const QString& missionId);
+    void missionStartRequested(const QString& missionId, bool aircraftConfigured,
+                               const QString& airportIcao, const QString& simUtc);
+    void missionEndRequested(const QString& missionId);
+
+private:
+    void onNewConnection();
+    void onClientReadyRead();
+    void onClientDisconnected();
+    void onHeartbeatTick();
+    void handleLine(const QByteArray& line);
+    void writeLine(const QByteArray& line);
+    void dropClient();
+
+    QString m_appVersion;
+    QTcpServer* m_server = nullptr;
+    QTcpSocket* m_client = nullptr;
+    QTimer* m_heartbeat = nullptr;
+    QByteArray m_buffer;
+    qint64 m_lastRxMs = 0;
+    QString m_pluginVersion;
+
+    // Last state kept so a reconnecting plugin gets status, missions, and all open alerts (sound=false).
+    WeatherWatchStatus m_status = WeatherWatchStatus::OffNoMission;
+    QDateTime m_checkedUtc;
+    QString m_missionCode;
+    QList<WatchAlert> m_openAlerts;
+    QList<PluginMissionItem> m_missions;
+    QString m_selectedMissionId;
+    PluginAircraftConfig m_aircraftConfig;
+};
+
+} // namespace apron

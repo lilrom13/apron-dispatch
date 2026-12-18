@@ -196,6 +196,14 @@ void MainWindow::connectController() {
         setStatusMsg("WEATHER FETCH FAILED: " + err);
         QMessageBox::warning(this, "Weather Fetch Failed", err);
     });
+    if (PluginLinkServer* link = m_controller->pluginLinkServer()) {
+        connect(link, &PluginLinkServer::protocolMismatch, this, [this](int) {
+            setStatusMsg("X-PLANE PLUGIN OUT OF DATE: PLEASE UPDATE THE PLUGIN IN FILE > SETTINGS.");
+            QMessageBox::warning(this, "Update X-Plane Plugin",
+                                 "The installed X-Plane cockpit plugin uses a different protocol version.\n\n"
+                                 "Please update the X-Plane plugin from File > Settings.");
+        });
+    }
     connect(m_controller, &DispatchController::runwayDownloadProgress, this, [this](qint64 rec, qint64 total) {
         if (!m_runwayProgress) return;
         if (total > 0) {

@@ -73,6 +73,7 @@ FlightTrackerTab::FlightTrackerTab(DispatchController* controller, QWidget* pare
 
     root->addLayout(buildTopBar());
     root->addLayout(buildMapBar());
+    root->addWidget(buildWeatherWatchBar(this));
     root->addWidget(splitter, 1);
     onWeatherLayerPicked();
 
@@ -94,7 +95,9 @@ FlightTrackerTab::FlightTrackerTab(DispatchController* controller, QWidget* pare
     });
     connect(m_controller, &DispatchController::dataChanged, this, &FlightTrackerTab::onDataChanged);
     connect(m_controller, &DispatchController::xplaneTrackingUpdated, m_refresh, &RefreshWhenShown::request);
+    connect(m_controller, &DispatchController::weatherWatchUpdated, this, &FlightTrackerTab::updateWeatherWatchBar);
     onDataChanged();
+    updateWeatherWatchBar();
 }
 
 QLayout* FlightTrackerTab::buildTopBar() {
@@ -203,6 +206,160 @@ QLayout* FlightTrackerTab::buildMapBar() {
     connect(m_layerPicker, &QComboBox::currentIndexChanged, this, &FlightTrackerTab::onWeatherLayerPicked);
     connect(m_levelPicker, &QComboBox::currentIndexChanged, this, &FlightTrackerTab::showWeatherLayer);
     return mapBar;
+}
+
+QWidget* FlightTrackerTab::buildWeatherWatchBar(QWidget* parent) {
+    m_watchFrame = new QFrame(parent);
+    m_watchFrame->setFrameStyle(QFrame::Panel | QFrame::Sunken);
+    auto* lay = new QHBoxLayout(m_watchFrame);
+    lay->setContentsMargins(6, 3, 6, 3);
+    lay->setSpacing(8);
+
+    m_watchStatusBadge = new QLabel("WATCH: STANDBY", m_watchFrame);
+    m_watchStatusBadge->setFont(monoFont(8.5, true));
+    m_watchStatusBadge->setTextFormat(Qt::PlainText);
+    m_watchStatusBadge->setStyleSheet("background:#e4e4e4; color:#222222; padding:2px 6px; border:1px solid #888888;");
+    lay->addWidget(m_watchStatusBadge);
+
+    m_watchPluginBadge = new QLabel("PLUGIN: NOT CONNECTED", m_watchFrame);
+    m_watchPluginBadge->setFont(monoFont(8.5, true));
+    m_watchPluginBadge->setTextFormat(Qt::PlainText);
+    m_watchPluginBadge->setStyleSheet("background:#e4e4e4; color:#444444; padding:2px 6px; border:1px solid #888888;");
+    lay->addWidget(m_watchPluginBadge);
+
+    m_watchText = new QLabel("Weather watch starts automatically while flying with X-Plane real weather.", m_watchFrame);
+    m_watchText->setFont(monoFont(9.0));
+    m_watchText->setTextFormat(Qt::PlainText);
+    m_watchText->setWordWrap(true);
+    lay->addWidget(m_watchText, 1);
+
+    m_btnWatchAck = new QPushButton("Acknowledge", m_watchFrame);
+    m_btnWatchAck->setVisible(false);
+    connect(m_btnWatchAck, &QPushButton::clicked, this, [this]() {
+        if (!m_activeWatchAlertId.isEmpty()) {
+            m_controller->acknowledgeWeatherWatchAlert(m_activeWatchAlertId, m_activeWatchAlertRev);
+        }
+    });
+    lay->addWidget(m_btnWatchAck);
+    return m_watchFrame;
+}
+
+void FlightTrackerTab::updateWeatherWatchBar() {
+    if (!m_watchFrame) return;
+    const WeatherWatchState& st = m_controller->weatherWatchState();
+    const bool pluginLinked = m_controller->pluginLinkServer() && m_controller->pluginLinkServer()->isPluginConnected();
+
+    m_watchPluginBadge->setText(pluginLinked ? "PLUGIN: LINKED" : "PLUGIN: NOT CONNECTED");
+    m_watchPluginBadge->setStyleSheet(pluginLinked
+                                          ? "background:#d6f5d6; color:#0b5d1e; padding:2px 6px; border:1px solid #0b5d1e;"
+                                          : "background:#e4e4e4; color:#444444; padding:2px 6px; border:1px solid #888888;");
+
+    const bool xpConnected = m_controller->isXPlaneConnected();
+    const bool watchOn = xpConnected && (st.status == WeatherWatchStatus::On);
+    QString statusLabel = "WATCH: ON";
+    QString offReason;
+    if (!xpConnected) {
+        statusLabel = "WATCH: OFF";
+        offReason = "X-Plane not connected";
+    } else {
+        switch (st.status) {
+            case WeatherWatchStatus::On:
+                break;
+            case WeatherWatchStatus::OffNoMission:
+                statusLabel = "WATCH: OFF";
+                offReason = "no active mission";
+                break;
+            case WeatherWatchStatus::OffNotRealWeather:
+                statusLabel = "WATCH: OFF";
+                offReason = "X-Plane real weather is off";
+                break;
+            case WeatherWatchStatus::OffNoForecast:
+                statusLabel = "WATCH: OFF";
+                offReason = "no X-Plane forecast files for this time";
+                break;
+            case WeatherWatchStatus::OffOnGround:
+                statusLabel = "WATCH: STANDBY";
+                offReason = "on ground (arms once airborne)";
+                break;
+            case WeatherWatchStatus::OffOffRoute:
+                statusLabel = "WATCH: PAUSED";
+                offReason = "more than 50 NM off route";
+                break;
+            case WeatherWatchStatus::OffPaused:
+                statusLabel = "WATCH: PAUSED";
+                offReason = "simulator is paused";
+                break;
+        }
+    }
+    m_watchStatusBadge->setText(statusLabel);
+    m_watchStatusBadge->setStyleSheet(watchOn
+                                          ? "background:#0a246a; color:#ffffff; padding:2px 6px; border:1px solid #0a246a;"
+                                          : "background:#e4e4e4; color:#333333; padding:2px 6px; border:1px solid #888888;");
+
+    // Pick highest-priority open alert (unacknowledged Warning > unacknowledged Caution > acknowledged)
+    const WatchAlert* shown = nullptr;
+    int openCount = 0;
+    for (const WatchAlert& a : st.alerts) {
+        if (!a.isOpen()) continue;
+        ++openCount;
+        if (!shown) {
+            shown = &a;
+            continue;
+        }
+        const int curScore = (a.acknowledged ? 0 : 10) + static_cast<int>(a.level);
+        const int bestScore = (shown->acknowledged ? 0 : 10) + static_cast<int>(shown->level);
+        if (curScore > bestScore) shown = &a;
+    }
+
+    m_activeWatchAlertId.clear();
+    m_activeWatchAlertRev = 0;
+    m_btnWatchAck->setVisible(false);
+
+    if (shown) {
+        const bool isWarn = (shown->level == WatchAlertLevel::Warning);
+        QString detail = QString("%1: %2").arg(isWarn ? "WARNING" : "CAUTION", shown->title);
+        if (!shown->lines.isEmpty()) detail += "  |  " + shown->lines.join(" / ");
+        if (!shown->note.isEmpty()) detail += "  (" + shown->note + ")";
+        if (openCount > 1) detail += QString("  [%1 open]").arg(openCount);
+        if (shown->acknowledged) detail += "  [ACK]";
+
+        m_watchText->setText(detail);
+        if (shown->acknowledged) {
+            m_watchFrame->setStyleSheet("QFrame { background:#ecebe6; }");
+        } else if (isWarn) {
+            m_watchFrame->setStyleSheet("QFrame { background:#f8d7da; }");
+        } else {
+            m_watchFrame->setStyleSheet("QFrame { background:#fff3cd; }");
+        }
+        if (!shown->acknowledged) {
+            m_activeWatchAlertId = shown->id;
+            m_activeWatchAlertRev = shown->revision;
+            m_btnWatchAck->setVisible(true);
+        }
+        return;
+    }
+
+    if (!st.nearbyHazards.isEmpty()) {
+        const WatchHazard& hz = st.nearbyHazards.first();
+        QString txt = QString("NEARBY (APP ONLY): %1").arg(hz.title);
+        if (!hz.lines.isEmpty()) txt += "  |  " + hz.lines.first();
+        if (st.nearbyHazards.size() > 1) txt += QString("  (+%1 more)").arg(st.nearbyHazards.size() - 1);
+        m_watchText->setText(txt);
+        m_watchFrame->setStyleSheet("QFrame { background:#eef4fb; }");
+        return;
+    }
+
+    m_watchFrame->setStyleSheet("");
+    const QString readyPrefix = m_controller->isTrackedMissionStartedFromPlugin()
+        ? QStringLiteral("[MISSION STARTED IN X-PLANE -- READY]  ")
+        : QString();
+    if (watchOn) {
+        QString msg = readyPrefix + "No significant change on the route.";
+        if (!st.clearedBriefedNotes.isEmpty()) msg += "  " + st.clearedBriefedNotes.first();
+        m_watchText->setText(msg);
+    } else {
+        m_watchText->setText(readyPrefix + "Weather watch off: " + offReason + ".");
+    }
 }
 
 QWidget* FlightTrackerTab::buildTelemetryPanel(QWidget* parent) {
@@ -424,9 +581,22 @@ void FlightTrackerTab::showLinkState(XPlaneLinkState link) {
                                : waiting ? "background:#ffffcc; color:#663300; padding:3px 8px;"
                                          : "background:#e4e4e4; color:#333333; padding:3px 8px;");
     m_btnConnect->setText(live || waiting ? "Disconnect" : "Connect X-Plane");
+    updateWeatherWatchBar();
 }
 
 void FlightTrackerTab::showTracking() {
+    // Sync mission dropdown if the tracked mission was changed externally (e.g. from the X-Plane plugin).
+    const QString trackedId = m_controller->trackedMissionId();
+    if (m_missionPicker->currentData().toString() != trackedId) {
+        const int idx = m_missionPicker->findData(trackedId);
+        if (idx >= 0) {
+            const QSignalBlocker blocker(m_missionPicker);
+            m_missionPicker->setCurrentIndex(idx);
+            refreshRouteWeather();
+            m_map->fitToRoute();
+        }
+    }
+
     const auto* xp = m_controller->xplaneClient();
     const XPlaneLinkState link = xp->linkState();
     showLinkState(link);

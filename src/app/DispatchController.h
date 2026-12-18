@@ -11,9 +11,11 @@
 #include "domain/Models.h"
 #include "domain/PostFlight.h"
 #include "domain/Scheduling.h"
+#include "domain/WeatherWatch.h"
 #include "services/AircraftTypeFile.h"
 #include "services/DataStore.h"
 #include "services/OsmTileProvider.h"
+#include "services/PluginLinkServer.h"
 #include "services/SimBriefImport.h"
 #include "services/XPlaneClient.h"
 #include "services/XPlaneForecastReader.h"
@@ -34,6 +36,9 @@ namespace apron {
 
 class WeatherApiClient;
 class RunwayDataClient;
+class WeatherWatchRunner;
+struct WeatherWatchJob;
+struct WeatherWatchJobResult;
 
 struct OpsStats {
     int activeMissions = 0;
@@ -222,6 +227,20 @@ public:
     WeatherChartView weatherChartView(const Mission& mission, const MissionMetrics& metrics, double aspectRatio = 1.65) const;
     SignificantWeather significantWeather(const Mission& mission, const ChartArea& area, int cruiseFt) const;
 
+    // Live in-flight Weather Watch & X-Plane cockpit plugin link
+    PluginLinkServer* pluginLinkServer() const { return m_pluginLink; }
+    bool startPluginLink(quint16 port = PluginLinkServer::kDefaultPort, QString* errorOut = nullptr);
+    void startWeatherWatch();
+    void stopWeatherWatch();
+    void triggerWeatherWatchNow();
+    const WeatherWatchState& weatherWatchState() const { return m_watchState; }
+    const WeatherWatchSettings& weatherWatchSettings() const { return m_watchSettings; }
+    void setWeatherWatchSettings(const WeatherWatchSettings& settings);
+    bool acknowledgeWeatherWatchAlert(const QString& id, int revision);
+    bool isTrackedMissionStartedFromPlugin() const {
+        return !m_trackedMissionId.isEmpty() && m_startedMissionId == m_trackedMissionId;
+    }
+
     // Settings & Backup
     bool saveSettings(const QString& defaultCaptain, const DispatchSettings& settings, QString* errorOut = nullptr);
     void setDefaultCaptain(const QString& captainPic);
@@ -259,6 +278,7 @@ signals:
     void runwayDownloadFinished(const RunwayImportResult& result);
     void xplaneTrackingUpdated();
     void missionAutoCompleted(const QString& missionId, const QString& summary);
+    void weatherWatchUpdated();
 
 private:
     bool reverse(bool undo);
@@ -284,6 +304,11 @@ private:
     std::optional<Mission> persistMission(Mission mission, const QString& message);
     void onXPlaneStateUpdated(const XPlaneAircraftState& state);
     QString chooseDefaultTrackedMissionId() const;
+    WeatherWatchJob buildWeatherWatchJob() const;
+    void onWeatherWatchFinished(const WeatherWatchJobResult& result);
+    void syncPluginLinkState();
+    void syncPluginMissionList();
+    void clearWatchForMissionEnd();
 
     std::unique_ptr<IDataStore> m_store;
     AircraftTypes m_aircraftFiles;
@@ -305,6 +330,12 @@ private:
     bool m_runwayDownloadIsAutomatic = false;
     XPlaneClient* m_xplane = nullptr;
     OsmTileProvider* m_osmTiles = nullptr;
+    PluginLinkServer* m_pluginLink = nullptr;
+    WeatherWatchRunner* m_watchRunner = nullptr;
+    WeatherWatchState m_watchState;
+    WeatherWatchSettings m_watchSettings;
+    QString m_startedMissionId;
+    bool m_watchTriggeredForSession = false;
     mutable XPlaneWeatherReader m_xplaneWxReader;
     mutable XPlaneForecastReader m_xplaneForecastReader;
     void fetchWeatherFromXPlane(const Mission& mission, const QStringList& icaos);

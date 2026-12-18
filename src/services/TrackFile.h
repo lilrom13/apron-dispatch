@@ -1,6 +1,7 @@
 #pragma once
 
 #include "domain/FlightTracking.h"
+#include "domain/WeatherWatch.h"
 
 #include <QList>
 #include <QString>
@@ -18,6 +19,7 @@ struct LiveRecording {
     LiveFlightMilestones milestones;
     QList<TrackPoint> track;
     QDateTime savedUtc;
+    WeatherWatchState weatherWatch;
 };
 bool saveLiveRecording(const QString& path, const LiveRecording& recording, QString* error = nullptr);
 std::optional<LiveRecording> loadLiveRecording(const QString& path); // nothing when there is none or it is damaged

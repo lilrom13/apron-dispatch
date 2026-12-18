@@ -1,0 +1,931 @@
+#include "domain/WeatherWatch.h"
+#include "services/PluginLinkServer.h"
+#include "services/TrackFile.h"
+#include "services/XPlaneForecastReader.h"
+#include "../plugin/src/Protocol.h"
+
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSignalSpy>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTimeZone>
+#include <cmath>
+#include <limits>
+
+using namespace apron;
+
+namespace {
+
+// Regional grid centered around equator/prime meridian (lat -6..+6, lon -2..+12, 0.10 deg = 6 NM step)
+// so 1 degree latitude = 60 NM and 1 degree longitude at lat=0 = 60 NM!
+ForecastGrid makeGrid(float fillValue = 0.0f) {
+    ForecastGrid g;
+    g.northLat = 6.0;
+    g.westLon = -2.0;
+    g.stepDeg = 0.10; // 6 NM
+    g.rows = 121;     // +6.0 down to -6.0
+    g.columns = 141;  // -2.0 up to +12.0
+    g.values = QList<float>(static_cast<qsizetype>(g.rows) * g.columns, fillValue);
+    return g;
+}
+
+void paintDisk(ForecastGrid& g, double centerLat, double centerLon, double radiusDeg, float val) {
+    for (int r = 0; r < g.rows; ++r) {
+        const double lat = g.northLat - r * g.stepDeg;
+        for (int c = 0; c < g.columns; ++c) {
+            const double lon = g.westLon + c * g.stepDeg;
+            const double d = std::hypot(lat - centerLat, lon - centerLon);
+            if (d <= radiusDeg) {
+                const qsizetype idx = static_cast<qsizetype>(r) * g.columns + c;
+                if (std::isnan(g.values[idx]) || val > g.values[idx]) {
+                    g.values[idx] = val;
+                }
+            }
+        }
+    }
+}
+
+WeatherFieldPtr makeStormField(const QDateTime& validUtc, double centerLat, double centerLon,
+                               double radiusDeg, float coverPct, float topFt = 38000.0f, float baseFt = 4000.0f) {
+    auto f = QSharedPointer<WeatherField>::create();
+    f->layer = WeatherLayer::Storms;
+    f->level = 0;
+    f->validUtc = validUtc;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    f->values = makeGrid(nan);
+    f->stormBaseFt = makeGrid(nan);
+    f->stormCoverPct = makeGrid(nan);
+    if (coverPct > 0.0f) {
+        paintDisk(f->values, centerLat, centerLon, radiusDeg, topFt);
+        paintDisk(f->stormBaseFt, centerLat, centerLon, radiusDeg, baseFt);
+        paintDisk(f->stormCoverPct, centerLat, centerLon, radiusDeg, coverPct);
+    }
+    return f;
+}
+
+WeatherFieldPtr makeUniformWindField(const QDateTime& validUtc, int level, float uEastKts, float vNorthKts) {
+    auto f = QSharedPointer<WeatherField>::create();
+    f->layer = WeatherLayer::Wind;
+    f->level = level;
+    f->validUtc = validUtc;
+    f->values = makeGrid(std::hypot(uEastKts, vNorthKts));
+    f->windEast = makeGrid(uEastKts);
+    f->windNorth = makeGrid(vNorthKts);
+    return f;
+}
+
+WeatherFieldPtr makeTurbField(const QDateTime& validUtc, int level, double centerLat, double centerLon,
+                              double radiusDeg, float edr) {
+    auto f = QSharedPointer<WeatherField>::create();
+    f->layer = WeatherLayer::Turbulence;
+    f->level = level;
+    f->validUtc = validUtc;
+    f->values = makeGrid(0.0f);
+    if (edr > 0.0f) {
+        paintDisk(f->values, centerLat, centerLon, radiusDeg, edr);
+    }
+    return f;
+}
+
+WeatherFieldSource makeSource(const QDateTime& validUtc,
+                              WeatherFieldPtr storms,
+                              float windEastKts = 0.0f,
+                              float windNorthKts = 0.0f,
+                              WeatherFieldPtr turb = {}) {
+    return [=](WeatherLayer layer, int level) -> WeatherFieldPtr {
+        if (layer == WeatherLayer::Storms) return storms;
+        if (layer == WeatherLayer::Wind) return makeUniformWindField(validUtc, level, windEastKts, windNorthKts);
+        if (layer == WeatherLayer::Turbulence && turb) return turb;
+        return {};
+    };
+}
+
+// Straight eastbound route along the equator from lon 0.0 (0 NM) to lon 10.0 (600 NM).
+WeatherWatchInput baseInput(const QDateTime& nowUtc, double acLonDeg = 0.0, double gsKts = 420.0) {
+    WeatherWatchInput in;
+    in.nowUtc = nowUtc;
+    in.connected = true;
+    in.missionActive = true;
+    in.missionId = "m-test";
+    in.missionRouteKey = "DEP-ARR";
+    in.plannedCruiseKts = static_cast<int>(gsKts);
+
+    in.aircraft.valid = true;
+    in.aircraft.latitude = 0.0;
+    in.aircraft.longitude = acLonDeg;
+    in.aircraft.altitudeMslFt = 35000.0;
+    in.aircraft.altitudeAglFt = 35000.0;
+    in.aircraft.groundSpeedKts = gsKts;
+    in.aircraft.headingTrueDeg = 90.0;
+    in.aircraft.trackTrueDeg = 90.0;
+    in.aircraft.onGround = false;
+    in.aircraft.simPaused = false;
+    in.aircraft.weatherSource = 1; // real weather
+
+    RouteNode dep;
+    dep.ident = "DEP";
+    dep.type = "AIRPORT";
+    dep.latitude = 0.0;
+    dep.longitude = 0.0;
+    RouteNode arr;
+    arr.ident = "ARR";
+    arr.type = "AIRPORT";
+    arr.latitude = 0.0;
+    arr.longitude = 10.0; // 600 NM east
+    in.route = {dep, arr};
+
+    in.flightPath.cruiseFt = 35000;
+    in.flightPath.totalNm = 600.0;
+    in.flightPath.climbNm = 20.0;
+    in.flightPath.descentNm = 20.0;
+    return in;
+}
+
+} // namespace
+
+class WeatherWatchTest : public QObject {
+    Q_OBJECT
+
+private slots:
+    // Case 1: Storm on route drifts away before arrival -> no alert
+    void case01_stormDriftsAwayNoAlert() {
+        const QDateTime t0(QDate(2026, 12, 15), QTime(18, 0), QTimeZone::utc());
+        const QDateTime now = t0;
+        const QDateTime t1 = t0.addSecs(3 * 3600);
+
+        // Storm is currently on the route at 240 NM ahead (lon 4.0, lat 0.0), moving NORTH at 60 kt.
+        // At 420 kt, aircraft reaches 240 NM in 34 min -> storm has moved 34 NM north, well clear of ±10 NM!
+        auto s0 = makeStormField(t0, 0.0, 4.0, 0.20, 35.0f);
+        auto s1 = makeStormField(t1, 3.0, 4.0, 0.20, 35.0f); // 180 NM north in 3 h = 60 kt north
+
+        WeatherWatchInput in = baseInput(now, 0.0, 420.0);
+        in.forecastBefore = {t0, makeSource(t0, s0, 0.0f, 60.0f)};
+        in.forecastAfter = {t1, makeSource(t1, s1, 0.0f, 60.0f)};
+        in.forecastKey = "f18|f21";
+
+        WeatherWatchState st;
+        for (int i = 0; i < 3; ++i) {
+            in.nowUtc = now.addSecs(i * 60);
+            const auto out = evaluateWeatherWatch(in, st);
+            QVERIFY(out.toSend.isEmpty());
+            st = out.state;
+        }
+        QVERIFY(st.status == WeatherWatchStatus::On);
+        for (const WatchAlert& a : st.alerts) {
+            QVERIFY(!a.isOpen());
+        }
+    }
+
+    // Case 2: Storm 30 NM beside route, 40 kt toward it, 315 NM ahead at 420 kt -> 1 alert
+    void case02_stormMovesOntoRouteProducesAlert() {
+        const QDateTime t0(QDate(2026, 12, 15), QTime(18, 0), QTimeZone::utc());
+        const QDateTime t1 = t0.addSecs(3 * 3600);
+
+        // Storm at T0 is 30 NM south (lat -0.5) at lon 5.25 (315 NM ahead).
+        // Moving NORTH at 40 kt -> in 3 hours moves +2.0 deg north to lat +1.5.
+        // Aircraft at 420 kt reaches 315 NM in 45 min (0.75 h) -> storm moves 40 * 0.75 = 30 NM north -> right on lat 0.0!
+        auto s0 = makeStormField(t0, -0.5, 5.25, 0.25, 25.0f);
+        auto s1 = makeStormField(t1, 1.5, 5.25, 0.25, 25.0f);
+
+        WeatherWatchInput in = baseInput(t0, 0.0, 420.0);
+        in.forecastBefore = {t0, makeSource(t0, s0, 0.0f, 40.0f)};
+        in.forecastAfter = {t1, makeSource(t1, s1, 0.0f, 40.0f)};
+        in.forecastKey = "f18|f21";
+
+        WeatherWatchState st;
+        int sentCount = 0;
+        for (int i = 0; i < 3; ++i) {
+            in.nowUtc = t0.addSecs(i * 60);
+            const auto out = evaluateWeatherWatch(in, st);
+            sentCount += out.toSend.size();
+            st = out.state;
+        }
+        QCOMPARE(sentCount, 1);
+        QVERIFY(std::any_of(st.alerts.cbegin(), st.alerts.cend(),
+                            [](const WatchAlert& a) { return a.isOpen() && a.kind == WatchHazardKind::Storm; }));
+    }
+
+    // Case 3: Same storm, 140 NM ahead -> app only (nearbyHazards, no cockpit alert)
+    void case03_stormNearbyAppOnlyNoCockpitAlert() {
+        const QDateTime t0(QDate(2026, 12, 15), QTime(18, 0), QTimeZone::utc());
+        const QDateTime t1 = t0.addSecs(3 * 3600);
+
+        // Storm at T0 is 30 NM south (lat -0.5) at lon 2.333 (140 NM ahead), moving NORTH at 40 kt.
+        // Aircraft reaches 140 NM in 20 min (1/3 h) -> storm has only moved 13.3 NM north (still 16.7 NM south of route).
+        // That's outside ±10 NM on-path, inside ±20 NM nearby -> app-only nearbyHazards, NO cockpit alert!
+        auto s0 = makeStormField(t0, -0.5, 2.333, 0.08, 25.0f);
+        auto s1 = makeStormField(t1, 1.5, 2.333, 0.08, 25.0f);
+
+        WeatherWatchInput in = baseInput(t0, 0.0, 420.0);
+        in.forecastBefore = {t0, makeSource(t0, s0, 0.0f, 40.0f)};
+        in.forecastAfter = {t1, makeSource(t1, s1, 0.0f, 40.0f)};
+        in.forecastKey = "f18|f21";
+
+        WeatherWatchState st;
+        for (int i = 0; i < 3; ++i) {
+            in.nowUtc = t0.addSecs(i * 60);
+            const auto out = evaluateWeatherWatch(in, st);
+            QVERIFY(out.toSend.isEmpty());
+            st = out.state;
+        }
+        QVERIFY(!st.nearbyHazards.isEmpty());
+    }
+
+    // Case 4: Storm already in briefing, unchanged -> no alert
+    void case04_briefedStormUnchangedNoAlert() {
+        const QDateTime t0(QDate(2026, 12, 15), QTime(18, 0), QTimeZone::utc());
+        const QDateTime t1 = t0.addSecs(3 * 3600);
+
+        auto s0 = makeStormField(t0, 0.0, 2.5, 0.30, 15.0f);
+        auto s1 = makeStormField(t1, 0.0, 2.5, 0.30, 15.0f);
+
+        WeatherWatchInput in = baseInput(t0, 0.0, 420.0);
+        in.forecastBefore = {t0, makeSource(t0, s0)};
+        in.forecastAfter = {t1, makeSource(t1, s1)};
+        in.forecastKey = "f18|f21";
+        in.releasedBriefing.route.routeKey = in.missionRouteKey;
+        RouteHazard rh;
+        rh.kind = RouteHazard::kStorm;
+        rh.fromNm = 130;
+        rh.toNm = 170;
+        rh.baseFt = 4000;
+        rh.topFt = 38000;
+        rh.value = 15.0;
+        in.releasedBriefing.route.hazards.append(rh);
+
+        WeatherWatchState st;
+        for (int i = 0; i < 3; ++i) {
+            in.nowUtc = t0.addSecs(i * 60);
+            const auto out = evaluateWeatherWatch(in, st);
+            QVERIFY(out.toSend.isEmpty());
+            st = out.state;
+        }
+    }
+
+    // Case 5: Briefed storm grows from 12% to 35% cover -> 1 warning
+    void case05_briefedStormGrowsToWarning() {
+        const QDateTime t0(QDate(2026, 12, 15), QTime(18, 0), QTimeZone::utc());
+        const QDateTime t1 = t0.addSecs(3 * 3600);
+
+        auto s0 = makeStormField(t0, 0.0, 2.5, 0.30, 35.0f);
+        auto s1 = makeStormField(t1, 0.0, 2.5, 0.30, 35.0f);
+
+        WeatherWatchInput in = baseInput(t0, 0.0, 420.0);
+        in.forecastBefore = {t0, makeSource(t0, s0)};
+        in.forecastAfter = {t1, makeSource(t1, s1)};
+        in.forecastKey = "f18|f21";
+        in.releasedBriefing.route.routeKey = in.missionRouteKey;
+        RouteHazard rh;
+        rh.kind = RouteHazard::kStorm;
+        rh.fromNm = 130;
+        rh.toNm = 170;
+        rh.baseFt = 4000;
+        rh.topFt = 38000;
+        rh.value = 12.0; // briefed at 12% caution; now 35% warning!
+        in.releasedBriefing.route.hazards.append(rh);
+
+        WeatherWatchState st;
+        QList<WatchAlert> sent;
+        for (int i = 0; i < 3; ++i) {
+            in.nowUtc = t0.addSecs(i * 60);
+            const auto out = evaluateWeatherWatch(in, st);
+            sent += out.toSend;
+            st = out.state;
+        }
+        QCOMPARE(sent.size(), 1);
+        QVERIFY(sent.first().level == WatchAlertLevel::Warning);
+        QCOMPARE(sent.first().note, QString("Worse than briefed"));
+    }
+
+    // Case 6: Cover swings 9% <-> 11% for 10 checks -> at most 1 alert (hysteresis)
+    void case06_hysteresisPreventsChatter() {
+        const QDateTime t0(QDate(2026, 12, 15), QTime(18, 0), QTimeZone::utc());
+        const QDateTime t1 = t0.addSecs(3 * 3600);
+
+        WeatherWatchInput in = baseInput(t0, 0.0, 420.0);
+        in.forecastKey = "f18|f21";
+        WeatherWatchState st;
+        int sentCount = 0;
+
+        for (int i = 0; i < 10; ++i) {
+            const float cover = (i % 2 == 0) ? 11.0f : 9.0f;
+            auto s0 = makeStormField(t0, 0.0, 2.5, 0.30, cover);
+            auto s1 = makeStormField(t1, 0.0, 2.5, 0.30, cover);
+            in.nowUtc = t0.addSecs(i * 60);
+            in.forecastBefore = {t0, makeSource(t0, s0)};
+            in.forecastAfter = {t1, makeSource(t1, s1)};
+            const auto out = evaluateWeatherWatch(in, st);
+            sentCount += out.toSend.size();
+            st = out.state;
+        }
+        QVERIFY(sentCount <= 1);
+    }
+
+    // Case 7: Turbulence grows in 0.01 EDR steps from 0.15 to 0.25 -> 1 alert at 0.20 (after confirmation)
+    void case07_turbulenceGrowsAcrossThreshold() {
+        const QDateTime t0(QDate(2026, 12, 15), QTime(18, 0), QTimeZone::utc());
+        const QDateTime t1 = t0.addSecs(3 * 3600);
+
+        WeatherWatchInput in = baseInput(t0, 0.0, 420.0);
+        in.forecastKey = "f18|f21";
+        WeatherWatchState st;
+        QList<WatchAlert> sent;
+        double firedAtEdr = 0.0;
+
+        for (int step = 0; step <= 10; ++step) {
+            const float edr = 0.15f + step * 0.01f;
+            auto emptyStorm = makeStormField(t0, 0.0, 0.0, 0.0, 0.0f);
+            auto turb0 = makeTurbField(t0, 0, 0.0, 2.5, 0.35, edr);
+            auto turb1 = makeTurbField(t1, 0, 0.0, 2.5, 0.35, edr);
+            in.nowUtc = t0.addSecs(step * 60);
+            in.forecastBefore = {t0, makeSource(t0, emptyStorm, 0.0f, 0.0f, turb0)};
+            in.forecastAfter = {t1, makeSource(t1, emptyStorm, 0.0f, 0.0f, turb1)};
+            const auto out = evaluateWeatherWatch(in, st);
+            if (!out.toSend.isEmpty()) {
+                sent += out.toSend;
+                firedAtEdr = edr;
+            }
+            st = out.state;
+        }
+        QCOMPARE(sent.size(), 1);
+        QVERIFY(sent.first().kind == WatchHazardKind::Turbulence);
+        QVERIFY(sent.first().level == WatchAlertLevel::Caution);
+        // 0.20 is first detection (Candidate), 0.21 confirms it -> fires right after crossing 0.20!
+        QVERIFY(firedAtEdr >= 0.20 && firedAtEdr <= 0.22);
+    }
+
+    // Cases 8 & 9: Storm in F0 and F1 120 NM apart -> halfway in time found halfway between at full strength (V on),
+    // whereas with V = 0 (useMovement = false) it splits into two half-strength storms!
+    void case08_09_advectionVsNoMovement() {
+        const QDateTime t0(QDate(2026, 12, 15), QTime(18, 0), QTimeZone::utc());
+        const QDateTime t1 = t0.addSecs(3 * 3600);
+        const QDateTime mid = t0.addSecs(90 * 60); // halfway in time (w = 0.5)
+
+        // Storm in F0 at lon 2.0 (120 NM), in F1 at lon 4.0 (240 NM) -> 120 NM east in 3 h = 40 kt east.
+        // Halfway in time (at 19:30Z), true storm is at lon 3.0 (180 NM) at full 36% strength (Warning)!
+        // With V = 0, linear blend gives 18% at lon 2.0 and 18% at lon 4.0 (Caution only, NOT 36% Warning at lon 3.0)!
+        auto s0 = makeStormField(t0, 0.0, 2.0, 0.28, 36.0f);
+        auto s1 = makeStormField(t1, 0.0, 4.0, 0.28, 36.0f);
+
+        // Aircraft at lon 1.0 (60 NM), flying 420 kt -> reaches lon 3.0 (120 NM ahead) in ~17 min.
+        // Let's keep both checks around mid so w ~ 0.5.
+        WeatherWatchInput in = baseInput(mid, 1.0, 420.0);
+        in.forecastBefore = {t0, makeSource(t0, s0, 40.0f, 0.0f)};
+        in.forecastAfter = {t1, makeSource(t1, s1, 40.0f, 0.0f)};
+        in.forecastKey = "f18|f21";
+
+        // Case 8: V ON -> finds full-strength Warning (~36%) halfway between
+        WeatherWatchSettings cfgMove;
+        cfgMove.useMovement = true;
+        WeatherWatchState stMove;
+        QList<WatchAlert> sentMove;
+        for (int i = 0; i < 2; ++i) {
+            in.nowUtc = mid.addSecs(i * 60);
+            const auto out = evaluateWeatherWatch(in, stMove, cfgMove);
+            sentMove += out.toSend;
+            stMove = out.state;
+        }
+        QCOMPARE(sentMove.size(), 1);
+        QVERIFY(sentMove.first().level == WatchAlertLevel::Warning);
+        QVERIFY(sentMove.first().peakValue >= 30.0);
+
+        // Case 9: V = 0 -> blends in place into two half-strength (~18%) Caution storms
+        WeatherWatchSettings cfgNoMove;
+        cfgNoMove.useMovement = false;
+        WeatherWatchState stNoMove;
+        QList<WatchAlert> sentNoMove;
+        for (int i = 0; i < 2; ++i) {
+            in.nowUtc = mid.addSecs(i * 60);
+            const auto out = evaluateWeatherWatch(in, stNoMove, cfgNoMove);
+            sentNoMove += out.toSend;
+            stNoMove = out.state;
+        }
+        QVERIFY(!sentNoMove.isEmpty());
+        for (const WatchAlert& a : sentNoMove) {
+            QVERIFY(a.level == WatchAlertLevel::Caution);
+            QVERIFY(a.peakValue < 30.0);
+        }
+    }
+
+    // Case 10: Forecast changes at 21Z with same storm -> no second alert
+    void case10_forecastRolloverSameStormNoDuplicate() {
+        const QDateTime t0(QDate(2026, 12, 15), QTime(18, 0), QTimeZone::utc());
+        const QDateTime t1 = t0.addSecs(3 * 3600);
+        const QDateTime t2 = t1.addSecs(3 * 3600);
+
+        auto s0 = makeStormField(t0, 0.0, 2.5, 0.30, 25.0f);
+        auto s1 = makeStormField(t1, 0.0, 2.5, 0.30, 25.0f);
+        auto s2 = makeStormField(t2, 0.0, 2.5, 0.30, 25.0f);
+
+        WeatherWatchInput in = baseInput(t1.addSecs(-120), 0.0, 420.0);
+        in.forecastBefore = {t0, makeSource(t0, s0)};
+        in.forecastAfter = {t1, makeSource(t1, s1)};
+        in.forecastKey = "f18|f21";
+
+        WeatherWatchState st;
+        int sentCount = 0;
+        for (int i = 0; i < 2; ++i) {
+            in.nowUtc = t1.addSecs(-120 + i * 60);
+            const auto out = evaluateWeatherWatch(in, st);
+            sentCount += out.toSend.size();
+            st = out.state;
+        }
+        QCOMPARE(sentCount, 1);
+
+        // Now roll over across 21Z into the (21Z, 00Z) forecast pair with the same storm
+        in.nowUtc = t1.addSecs(60);
+        in.forecastBefore = {t1, makeSource(t1, s1)};
+        in.forecastAfter = {t2, makeSource(t2, s2)};
+        in.forecastKey = "f21|f00";
+
+        for (int i = 0; i < 3; ++i) {
+            in.nowUtc = t1.addSecs(60 + i * 60);
+            const auto out = evaluateWeatherWatch(in, st);
+            QVERIFY(out.toSend.isEmpty());
+            st = out.state;
+        }
+    }
+
+    // Case 11: App restarts after acknowledged alert -> persisted in live-flight.json, no repeat!
+    void case11_restartAfterAckDoesNotRepeat() {
+        const QDateTime t0(QDate(2026, 12, 15), QTime(18, 0), QTimeZone::utc());
+        const QDateTime t1 = t0.addSecs(3 * 3600);
+        auto s0 = makeStormField(t0, 0.0, 2.5, 0.30, 25.0f);
+        auto s1 = makeStormField(t1, 0.0, 2.5, 0.30, 25.0f);
+
+        WeatherWatchInput in = baseInput(t0, 0.0, 420.0);
+        in.forecastBefore = {t0, makeSource(t0, s0)};
+        in.forecastAfter = {t1, makeSource(t1, s1)};
+        in.forecastKey = "f18|f21";
+
+        WeatherWatchState st;
+        WatchAlert fired;
+        for (int i = 0; i < 2; ++i) {
+            in.nowUtc = t0.addSecs(i * 60);
+            const auto out = evaluateWeatherWatch(in, st);
+            if (!out.toSend.isEmpty()) fired = out.toSend.first();
+            st = out.state;
+        }
+        QVERIFY(!fired.id.isEmpty());
+        QVERIFY(acknowledgeWatchAlert(st, fired.id, fired.revision));
+
+        // Persist to live-flight.json and reload (simulating app restart)
+        QTemporaryDir dir;
+        const QString livePath = dir.filePath("live-flight.json");
+        LiveRecording rec;
+        rec.milestones.missionId = in.missionId;
+        rec.milestones.airborneSeen = true;
+        rec.savedUtc = t0.addSecs(120);
+        rec.weatherWatch = st;
+        QString err;
+        QVERIFY(saveLiveRecording(livePath, rec, &err));
+
+        const auto loaded = loadLiveRecording(livePath);
+        QVERIFY(loaded.has_value());
+        QCOMPARE(loaded->weatherWatch.missionId, in.missionId);
+        QCOMPARE(loaded->weatherWatch.alerts.size(), 1);
+        QVERIFY(loaded->weatherWatch.alerts.first().acknowledged);
+
+        // Next check after restart must NOT re-emit the acknowledged alert
+        in.nowUtc = t0.addSecs(180);
+        const auto afterRestart = evaluateWeatherWatch(in, loaded->weatherWatch);
+        QVERIFY(afterRestart.toSend.isEmpty());
+    }
+
+    // Case 12: Preset weather (weatherSource == 0) -> watch is off_not_real_weather
+    void case12_presetWeatherTurnsWatchOff() {
+        const QDateTime t0(QDate(2026, 12, 15), QTime(18, 0), QTimeZone::utc());
+        WeatherWatchInput in = baseInput(t0, 0.0, 420.0);
+        in.aircraft.weatherSource = 0; // preset weather
+        const auto out = evaluateWeatherWatch(in, {});
+        QVERIFY(out.state.status == WeatherWatchStatus::OffNotRealWeather);
+        QVERIFY(out.toSend.isEmpty());
+    }
+
+    // Bonus: PluginLinkServer loopback TCP round-trip, reconnect replay (sound=false), & plugin Protocol.cpp
+    void pluginLinkServerAndCockpitProtocolRoundTrip() {
+        PluginLinkServer server("0.1.0");
+        QString err;
+        QVERIFY(server.start(0, &err));
+        QVERIFY(server.isListening());
+
+        QSignalSpy spyConnected(&server, &PluginLinkServer::pluginConnected);
+        QSignalSpy spyAck(&server, &PluginLinkServer::alertAcknowledged);
+
+        WatchAlert alert;
+        alert.id = "alert-1";
+        alert.revision = 1;
+        alert.lifecycle = WatchAlertLifecycle::Active;
+        alert.level = WatchAlertLevel::Warning;
+        alert.confidence = WatchConfidence::High;
+        alert.kind = WatchHazardKind::Storm;
+        alert.title = "Thunderstorms ahead";
+        alert.lines = {"Tops FL380, cover 35%"};
+        alert.note = "Not in the briefing";
+        alert.distanceNm = 120.0;
+        alert.reachedUtc = QDateTime(QDate(2026, 12, 15), QTime(18, 25), QTimeZone::utc());
+        alert.sound = true;
+
+        server.setCurrentState(WeatherWatchStatus::On,
+                               QDateTime(QDate(2026, 12, 15), QTime(18, 0), QTimeZone::utc()),
+                               "VA-2612-001", {alert});
+
+        QTcpSocket client;
+        client.connectToHost(QHostAddress::LocalHost, server.port());
+        QVERIFY(client.waitForConnected(2000));
+
+        // Send plugin hello using the actual C++ plugin encoder
+        const std::string helloMsg = apron_plugin::encodeHello("0.1.0", "12");
+        client.write(helloMsg.c_str(), static_cast<qint64>(helloMsg.size()));
+        client.flush();
+
+        QTRY_COMPARE(spyConnected.count(), 1);
+        QTRY_VERIFY(client.bytesAvailable() > 0);
+        QTest::qWait(50);
+        const QList<QByteArray> lines = client.readAll().split('\n');
+
+        // Feed every server line into the actual cockpit plugin protocol state machine!
+        apron_plugin::PluginLinkState pState;
+        pState.connected = true;
+        bool sawAlert = false;
+        for (const QByteArray& raw : lines) {
+            if (raw.trimmed().isEmpty()) continue;
+            const auto res = apron_plugin::applyServerMessage(pState, raw.trimmed().toStdString(), 1797357600, false);
+            if (!pState.alerts.empty()) {
+                sawAlert = true;
+                // Reconnect replay MUST have sound=false!
+                QVERIFY(!pState.alerts.front().sound);
+                QCOMPARE(res.chimeLevel, 0);
+            }
+        }
+        QVERIFY(sawAlert);
+        QCOMPARE(QString::fromStdString(pState.missionCode), QString("VA-2612-001"));
+
+        // Send ack from plugin and verify server receives it
+        const std::string ackMsg = apron_plugin::encodeAck("alert-1", 1);
+        client.write(ackMsg.c_str(), static_cast<qint64>(ackMsg.size()));
+        client.flush();
+        QTRY_COMPARE(spyAck.count(), 1);
+        QCOMPARE(spyAck.first().at(0).toString(), QString("alert-1"));
+        QCOMPARE(spyAck.first().at(1).toInt(), 1);
+
+        // Verify quiet-below-1000ft-AGL holding & release inside plugin Protocol.cpp
+        apron_plugin::PluginLinkState lowState;
+        const std::string cautionLine = PluginLinkServer::encodeAlert([&]() {
+            WatchAlert c = alert;
+            c.id = "alert-caut";
+            c.level = WatchAlertLevel::Caution;
+            c.sound = true;
+            return c;
+        }()).trimmed().toStdString();
+        const auto heldRes = apron_plugin::applyServerMessage(lowState, cautionLine, 1797357600, true);
+        QVERIFY(!heldRes.openWindow);
+        QCOMPARE(heldRes.chimeLevel, 0);
+        QVERIFY(lowState.alerts.size() == 1 && lowState.alerts.front().heldBelowAgl);
+
+        const auto releasedRes = apron_plugin::releaseHeldAlerts(lowState);
+        QVERIFY(releasedRes.openWindow);
+        QCOMPARE(releasedRes.chimeLevel, 1);
+        QVERIFY(!lowState.alerts.front().heldBelowAgl);
+    }
+
+    void pluginMissionPickerAndAircraftConfigRoundTrip() {
+        PluginLinkServer server("0.1.0");
+        QVERIFY(server.start(0));
+
+        QSignalSpy spySelect(&server, &PluginLinkServer::missionSelectionRequested);
+
+        const QList<PluginMissionItem> missions = {
+            {"m-1", "VA-2612-001 (LFPB -> LSGG) [RELEASED]"},
+            {"m-2", "VA-2612-002 (LSGG -> LOWI) [BRIEFED]"},
+        };
+        server.setMissionList(missions, "m-1");
+
+        PluginAircraftConfig cfg;
+        cfg.available = true;
+        cfg.missionId = "m-1";
+        cfg.missionCode = "VA-2612-001";
+        cfg.aircraftLabel = "N510VA (C510)";
+        cfg.payloadKg = 410.0;
+        cfg.fuelKg = 839.1;
+        cfg.fuelLbs = 1850;
+        cfg.paxCount = 3;
+        cfg.baggageKg = 45;
+        cfg.cargoKg = 120;
+        cfg.hasCg = true;
+        cfg.cgArmIn = 252.4;
+        cfg.cgEnvelopePct = 50.0;
+        cfg.cgShiftM = 0.04;
+        cfg.stationsKg = {160.0, 130.0, 120.0};
+        server.setAircraftConfig(cfg);
+
+        QTcpSocket client;
+        client.connectToHost(QHostAddress::LocalHost, server.port());
+        QVERIFY(client.waitForConnected(2000));
+        const std::string hello = apron_plugin::encodeHello("0.1.0", "12");
+        client.write(hello.c_str(), static_cast<qint64>(hello.size()));
+        client.flush();
+
+        QTRY_VERIFY(client.bytesAvailable() > 0);
+        QTest::qWait(50);
+        const QList<QByteArray> lines = client.readAll().split('\n');
+
+        apron_plugin::PluginLinkState pState;
+        pState.connected = true;
+        for (const QByteArray& raw : lines) {
+            if (!raw.trimmed().isEmpty()) {
+                apron_plugin::applyServerMessage(pState, raw.trimmed().toStdString(), 1797357600, false);
+            }
+        }
+
+        QCOMPARE(pState.missions.size(), size_t(2));
+        QCOMPARE(QString::fromStdString(pState.selectedMissionId), QString("m-1"));
+        QCOMPARE(QString::fromStdString(pState.selectedMissionLabel()), QString("VA-2612-001 (LFPB -> LSGG) [RELEASED]"));
+        QVERIFY(pState.aircraftConfig.available);
+        QCOMPARE(pState.aircraftConfig.fuelLbs, 1850);
+        QVERIFY(std::abs(pState.aircraftConfig.payloadKg - 410.0) < 0.2);
+        QCOMPARE(pState.aircraftConfig.stationsKg.size(), size_t(3));
+
+        // Select second mission from plugin -> verify server emits missionSelectionRequested("m-2")
+        const std::string sel = apron_plugin::encodeSelectMission("m-2");
+        client.write(sel.c_str(), static_cast<qint64>(sel.size()));
+        client.flush();
+        QTRY_COMPARE(spySelect.count(), 1);
+        QCOMPARE(spySelect.first().at(0).toString(), QString("m-2"));
+
+        // Verify station payload distribution (unsorted X-Plane refZ sorted fwd->aft, respects caps, exact total)
+        const std::vector<float> maxKg = {200.0f, 0.0f, 300.0f, 150.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+        const std::vector<float> refZ  = {2.0f,   0.0f, 0.5f,   4.0f,   0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+        const auto loads = apron_plugin::distributePayloadToStations(410.0, {160.0, 130.0, 120.0}, maxKg, refZ);
+        // Active sorted by refZ: idx 2 (z=0.5) gets 160, idx 0 (z=2.0) gets 130, idx 3 (z=4.0) gets 120!
+        QVERIFY(std::abs(loads[2] - 160.0f) < 0.1f);
+        QVERIFY(std::abs(loads[0] - 130.0f) < 0.1f);
+        QVERIFY(std::abs(loads[3] - 120.0f) < 0.1f);
+        QCOMPARE(loads[1], 0.0f);
+
+        // Verify fuel split across asymmetric wing/center tanks
+        const std::vector<float> ratios = {0.35f, 0.35f, 0.30f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+        const auto fuel = apron_plugin::distributeFuelToTanks(1000.0, ratios);
+        QVERIFY(std::abs(fuel[0] - 350.0f) < 0.1f);
+        QVERIFY(std::abs(fuel[1] - 350.0f) < 0.1f);
+        QVERIFY(std::abs(fuel[2] - 300.0f) < 0.1f);
+        QCOMPARE(fuel[3], 0.0f);
+
+        // Verify CG envelope mapping onto [fwd, aft]
+        const float cgMid = apron_plugin::computeTargetCgOffsetZ(pState.aircraftConfig, -0.20f, 0.40f);
+        QVERIFY(std::abs(cgMid - 0.10f) < 0.001f); // 50% between -0.20 and +0.40 = +0.10 m
+    }
+
+    void pluginPreflightAirportTimeGateAndStartHandshake() {
+        PluginLinkServer server("0.1.0");
+        QVERIFY(server.start(0));
+        QSignalSpy spyStart(&server, &PluginLinkServer::missionStartRequested);
+
+        PluginAircraftConfig cfg;
+        cfg.available = true;
+        cfg.missionId = "m-gate";
+        cfg.missionCode = "VA-2612-007";
+        cfg.aircraftLabel = "N510VA (C510)";
+        cfg.departureIcao = "LFPB";
+        cfg.hasDeparturePos = true;
+        cfg.departureLat = 48.9694;
+        cfg.departureLon = 2.4414;
+        cfg.departureUtc = "2026-12-17T14:00:00Z";
+        server.setMissionList({{"m-gate", "VA-2612-007 (LFPB -> LSGG) [RELEASED]"}}, "m-gate");
+        server.setAircraftConfig(cfg);
+
+        QTcpSocket client;
+        client.connectToHost(QHostAddress::LocalHost, server.port());
+        QVERIFY(client.waitForConnected(2000));
+        const std::string hello = apron_plugin::encodeHello("0.2.0", "12");
+        client.write(hello.c_str(), static_cast<qint64>(hello.size()));
+        client.flush();
+
+        QTRY_VERIFY(client.bytesAvailable() > 0);
+        QTest::qWait(50);
+        apron_plugin::PluginLinkState pState;
+        pState.connected = true;
+        for (const QByteArray& raw : client.readAll().split('\n')) {
+            if (!raw.trimmed().isEmpty()) {
+                apron_plugin::applyServerMessage(pState, raw.trimmed().toStdString(), 1797516000, false);
+            }
+        }
+        QVERIFY(pState.aircraftConfig.hasDeparturePos);
+        QCOMPARE(QString::fromStdString(pState.aircraftConfig.departureIcao), QString("LFPB"));
+        QVERIFY(pState.aircraftConfig.departureEpochSec > 0);
+
+        const int64_t depEpoch = pState.aircraftConfig.departureEpochSec;
+
+        // 1. Wrong airport (Geneva LSGG ~220 NM away) -> cannot start
+        int dDays = 0;
+        float zSec = 0.0f;
+        apron_plugin::computeSetTimeDatarefs(depEpoch - 900, 2.4414, dDays, zSec);
+        const auto rdWrongApt = apron_plugin::evaluatePreflightReadiness(
+            pState.aircraftConfig, true, 46.238, 6.109, dDays, zSec, zSec + 6.109 * 240.0, depEpoch);
+        QVERIFY(!rdWrongApt.airportOk);
+        QVERIFY(rdWrongApt.distanceToDepNm > 150.0);
+        QVERIFY(!rdWrongApt.canStart());
+
+        // 2. Right airport (LFPB), but 2 hours early (> 1 hour before departure) -> cannot start
+        apron_plugin::computeSetTimeDatarefs(depEpoch - 7200, 2.4414, dDays, zSec);
+        const auto rdTooEarly = apron_plugin::evaluatePreflightReadiness(
+            pState.aircraftConfig, true, 48.970, 2.442, dDays, zSec, zSec + 2.442 * 240.0, depEpoch);
+        QVERIFY(rdTooEarly.airportOk);
+        QVERIFY(!rdTooEarly.timeOk);
+        QCOMPARE(rdTooEarly.deltaMin, -120);
+        QVERIFY(!rdTooEarly.canStart());
+
+        // 3. Set Time helper places sim 15 min before departure (also test UTC midnight crossover at lon +150!)
+        const int64_t midnightDep = apron_plugin::parseIsoUtcEpoch("2026-12-17T23:30:00Z");
+        int midDays = 0;
+        float midZ = 0.0f;
+        apron_plugin::computeSetTimeDatarefs(midnightDep - 900, 150.0, midDays, midZ);
+        const double estLocal = std::fmod(midZ + 150.0 * 240.0 + 86400.0, 86400.0);
+        const int64_t recovered = apron_plugin::simUtcEpochFromDatarefs(midDays, midZ, estLocal, 150.0, midnightDep);
+        QVERIFY(std::llabs(recovered - (midnightDep - 900)) <= 1);
+
+        // 4. Right airport + 15 min before ETD -> canStart() == true!
+        apron_plugin::computeSetTimeDatarefs(depEpoch - 900, 2.4414, dDays, zSec);
+        const auto rdReady = apron_plugin::evaluatePreflightReadiness(
+            pState.aircraftConfig, true, 48.970, 2.442, dDays, zSec, zSec + 2.442 * 240.0, depEpoch);
+        QVERIFY(rdReady.airportOk);
+        QVERIFY(rdReady.timeOk);
+        QCOMPARE(rdReady.deltaMin, -15);
+        QVERIFY(rdReady.canStart());
+
+        // 5. Plugin sends start_mission -> server receives & replies mission_started -> plugin marks started!
+        const std::string startMsg = apron_plugin::encodeStartMission(
+            "m-gate", true, "LFPB", apron_plugin::formatIsoUtc(rdReady.simUtcEpochSec));
+        client.write(startMsg.c_str(), static_cast<qint64>(startMsg.size()));
+        client.flush();
+        QTRY_COMPARE(spyStart.count(), 1);
+        QCOMPARE(spyStart.first().at(0).toString(), QString("m-gate"));
+        QCOMPARE(spyStart.first().at(1).toBool(), true);
+        QCOMPARE(spyStart.first().at(2).toString(), QString("LFPB"));
+
+        server.sendMissionStarted("m-gate", true, "Mission VA-2612-007 started -- ready in Apron Dispatch");
+        QTRY_VERIFY(client.bytesAvailable() > 0);
+        bool gotReply = false;
+        for (const QByteArray& raw : client.readAll().split('\n')) {
+            if (!raw.trimmed().isEmpty()) {
+                const auto res = apron_plugin::applyServerMessage(pState, raw.trimmed().toStdString(), depEpoch, false);
+                if (res.missionStartedReply) {
+                    gotReply = res.missionStartedOk;
+                }
+            }
+        }
+        QVERIFY(gotReply);
+        QVERIFY(pState.isSelectedMissionStarted());
+    }
+
+    void pluginArrivalReadinessAndCompletedRoundTrip() {
+        PluginAircraftConfig cfg;
+        cfg.available = true;
+        cfg.missionId = "m-end";
+        cfg.missionCode = "VA-2612-009";
+        cfg.arrivalIcao = "LSGG";
+        cfg.hasArrivalPos = true;
+        cfg.arrivalLat = 46.2381;
+        cfg.arrivalLon = 6.1089;
+
+        apron_plugin::PluginLinkState pState;
+        pState.selectedMissionId = "m-end";
+        apron_plugin::applyServerMessage(pState, PluginLinkServer::encodeAircraftConfig(cfg).trimmed().toStdString(), 1797516000, false);
+
+        const auto arrWrong = apron_plugin::evaluateArrivalReadiness(
+            pState.aircraftConfig, true, 46.40, 6.11, 0.0, false, true);
+        QVERIFY(!arrWrong.airportOk);
+        QVERIFY(!arrWrong.allMet());
+
+        const auto arrRight = apron_plugin::evaluateArrivalReadiness(
+            pState.aircraftConfig, true, 46.245390, 6.124880, 0.0, false, true);
+        QVERIFY(arrRight.airportOk);
+        QVERIFY(arrRight.enginesOff);
+        QVERIFY(arrRight.parkingBrakeSet);
+        QVERIFY(arrRight.allMet());
+
+        const QByteArray doneLine = PluginLinkServer::encodeMissionCompleted(
+            "m-end", "Mission VA-2612-009 completed at LSGG").trimmed();
+        const auto doneRes = apron_plugin::applyServerMessage(pState, doneLine.toStdString(), 1797516000, false);
+        QVERIFY(doneRes.missionCompletedReply);
+        QVERIFY(doneRes.openWindow);
+        QCOMPARE(doneRes.chimeLevel, 1);
+        QVERIFY(doneRes.speak);
+        QVERIFY(pState.isSelectedMissionCompleted());
+    }
+
+    void missionTimelineAndWeatherCheckEndToEnd() {
+        PluginAircraftConfig cfg;
+        cfg.available = true;
+        cfg.missionId = "m-tl";
+        cfg.missionCode = "VA-2612-010";
+        cfg.departureIcao = "LFMN";
+        cfg.hasDeparturePos = true;
+        cfg.departureLat = 43.6584;
+        cfg.departureLon = 7.2159;
+        cfg.departureUtc = "2026-12-17T14:30:00Z";
+        cfg.arrivalIcao = "LSGG";
+        cfg.hasArrivalPos = true;
+        cfg.arrivalLat = 46.2381;
+        cfg.arrivalLon = 6.1089;
+        cfg.payloadKg = 320.0;
+        cfg.fuelKg = 800.0;
+        cfg.fuelLbs = 1764;
+        cfg.plannedCruiseAltFt = 35000;
+
+        apron_plugin::PluginLinkState pState;
+        apron_plugin::applyServerMessage(pState, PluginLinkServer::encodeAircraftConfig(cfg).trimmed().toStdString(), 1797517800, false);
+        QCOMPARE(pState.aircraftConfig.plannedCruiseAltFt, 35000);
+
+        const int64_t depEpoch = pState.aircraftConfig.departureEpochSec;
+        int dDays = 0;
+        float zSec = 0.0f;
+        apron_plugin::computeSetTimeDatarefs(depEpoch - 900, 7.2159, dDays, zSec);
+
+        // Live weather OFF -> cannot start
+        const auto rdNoWx = apron_plugin::evaluatePreflightReadiness(
+            pState.aircraftConfig, true, 43.6584, 7.2159, dDays, zSec, zSec + 7.2159 * 240.0, depEpoch,
+            /*weatherSource=*/0, /*loadOk=*/true);
+        QVERIFY(rdNoWx.weatherKnown);
+        QVERIFY(!rdNoWx.weatherOk);
+        QVERIFY(!rdNoWx.canStart());
+
+        // Load not applied -> cannot start
+        const auto rdNoLoad = apron_plugin::evaluatePreflightReadiness(
+            pState.aircraftConfig, true, 43.6584, 7.2159, dDays, zSec, zSec + 7.2159 * 240.0, depEpoch,
+            /*weatherSource=*/1, /*loadOk=*/false);
+        QVERIFY(rdNoLoad.weatherOk);
+        QVERIFY(!rdNoLoad.loadOk);
+        QVERIFY(!rdNoLoad.canStart());
+
+        // All checks green -> canStart() == true
+        const auto rdAllOk = apron_plugin::evaluatePreflightReadiness(
+            pState.aircraftConfig, true, 43.6584, 7.2159, dDays, zSec, zSec + 7.2159 * 240.0, depEpoch,
+            /*weatherSource=*/1, /*loadOk=*/true);
+        QVERIFY(rdAllOk.canStart());
+
+        // Full 7-milestone MissionTimeline: START -> T/O -> CRZ -> DES -> LDG -> PARK -> END
+        apron_plugin::MissionTimeline tl;
+        const int64_t tStart = depEpoch - 900;
+        apron_plugin::startMissionTimeline(tl, pState.aircraftConfig, 100.0, tStart);
+        QVERIFY(tl.active);
+        QCOMPARE(tl.startedUtcSec, tStart);
+        QCOMPARE(tl.plannedTakeoffUtcSec, depEpoch);
+        QVERIFY(tl.stage == apron_plugin::TimelineStage::PreTakeoff);
+
+        // Takeoff
+        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, 1000.0, tStart + 900,
+                                            false, 43.70, 7.15, 2500.0, 2400.0, 2200.0, 180.0, true, false);
+        QCOMPARE(tl.takeoffUtcSec, tStart + 900);
+        QVERIFY(tl.stage == apron_plugin::TimelineStage::Takeoff);
+
+        // Cruise at FL350
+        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, 1900.0, tStart + 1800,
+                                            false, 45.00, 6.65, 35000.0, 32000.0, 50.0, 340.0, true, false);
+        QCOMPARE(tl.cruiseUtcSec, tStart + 1800);
+        QVERIFY(tl.stage == apron_plugin::TimelineStage::Cruise);
+
+        // Descent
+        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, 2800.0, tStart + 2700,
+                                            false, 45.80, 6.30, 28000.0, 25000.0, -1800.0, 290.0, true, false);
+        QCOMPARE(tl.descentUtcSec, tStart + 2700);
+        QVERIFY(tl.stage == apron_plugin::TimelineStage::Descent);
+
+        // Touchdown at LSGG
+        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, 3700.0, tStart + 3600,
+                                            true, 46.2381, 6.1089, 1411.0, 0.0, 0.0, 60.0, true, false);
+        QCOMPARE(tl.landingUtcSec, tStart + 3600);
+        QVERIFY(tl.stage == apron_plugin::TimelineStage::Landing);
+        QVERIFY(!tl.completed);
+
+        // Stopped at LSGG with engines OFF & parking brake SET -> PARK + END!
+        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, 3825.0, tStart + 3725,
+                                            true, 46.245390, 6.124880, 1411.0, 0.0, 0.0, 0.0, false, true);
+        QVERIFY(tl.completed);
+        QCOMPARE(tl.parkingUtcSec, tStart + 3725);
+        QCOMPARE(tl.completedUtcSec, tStart + 3725);
+        QVERIFY(tl.stage == apron_plugin::TimelineStage::Completed);
+        QCOMPARE(QString::fromStdString(apron_plugin::formatMissionTimer(tl.endElapsedSec - tl.startElapsedSec)),
+                 QString("T+01:02:05"));
+
+        // End Mission message round-trip over PluginLinkServer
+        PluginLinkServer server("0.1.0");
+        QVERIFY(server.start(0));
+        QSignalSpy spyEnd(&server, &PluginLinkServer::missionEndRequested);
+        QTcpSocket client;
+        client.connectToHost(QHostAddress::LocalHost, server.port());
+        QVERIFY(client.waitForConnected(2000));
+        const std::string endMsg = apron_plugin::encodeEndMission("m-tl");
+        client.write(endMsg.c_str(), static_cast<qint64>(endMsg.size()));
+        client.flush();
+        QTRY_COMPARE(spyEnd.count(), 1);
+        QCOMPARE(spyEnd.first().at(0).toString(), QString("m-tl"));
+    }
+};
+
+QTEST_MAIN(WeatherWatchTest)
+#include "tst_weather_watch.moc"

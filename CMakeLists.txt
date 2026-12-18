@@ -17,6 +17,8 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 option(APRON_BUILD_TESTS "Build the unit tests" ON)
+option(APRON_BUILD_PLUGIN "Build the native zero-Qt X-Plane 12 cockpit plugin" ON)
+option(APRON_BUILD_TOOLS "Build command-line helper tools (recording replay)" ON)
 option(APRON_SANITIZE "Stop on memory errors and undefined behaviour (GCC and Clang on Linux or macOS)" OFF)
 if(APRON_SANITIZE)
     add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
@@ -59,6 +61,8 @@ add_library(apron_domain STATIC
     src/domain/RouteWeather.cpp
     src/domain/SignificantWeather.h
     src/domain/SignificantWeather.cpp
+    src/domain/WeatherWatch.h
+    src/domain/WeatherWatch.cpp
     src/domain/QrCode.h
     src/domain/QrCode.cpp
     src/domain/AviationCalc.h
@@ -115,6 +119,10 @@ add_library(apron_services STATIC
     src/services/OsmTileProvider.cpp
     src/services/LocalHttpServer.h
     src/services/LocalHttpServer.cpp
+    src/services/PluginLinkServer.h
+    src/services/PluginLinkServer.cpp
+    src/services/PluginInstaller.h
+    src/services/PluginInstaller.cpp
 )
 target_include_directories(apron_services PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(apron_services PUBLIC apron_domain Qt6::Network)
@@ -162,6 +170,8 @@ add_library(apron_app STATIC
     src/app/KneeboardData.cpp
     src/app/WeatherWebServer.h
     src/app/WeatherWebServer.cpp
+    src/app/WeatherWatchRunner.h
+    src/app/WeatherWatchRunner.cpp
     src/web/web.qrc
 )
 target_include_directories(apron_app PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -259,6 +269,15 @@ endif()
 target_compile_definitions(ApronDispatch PRIVATE APRON_VERSION="${APRON_VERSION}")
 target_link_libraries(ApronDispatch PRIVATE apron_ui)
 
+if(APRON_BUILD_PLUGIN)
+    add_subdirectory(plugin)
+endif()
+
+if(APRON_BUILD_TOOLS)
+    add_executable(weather_watch_replay tools/weather_watch_replay.cpp)
+    target_link_libraries(weather_watch_replay PRIVATE apron_domain apron_services)
+endif()
+
 # ---------------------------------------------------------------------------
 # Unit tests (headless: Qt Test, no widgets). Run with `ctest --test-dir <build>`.
 # ---------------------------------------------------------------------------
@@ -283,6 +302,8 @@ if(APRON_BUILD_TESTS)
     apron_add_qtest(tst_domain apron_domain)
     apron_add_qtest(tst_performance apron_domain apron_services)
     apron_add_qtest(tst_services apron_domain apron_services)
+    apron_add_qtest(tst_weather_watch apron_domain apron_services)
+    target_sources(tst_weather_watch PRIVATE plugin/src/Protocol.cpp)
     apron_add_qtest(tst_fuzz apron_domain apron_services)
     apron_add_qtest(tst_controller apron_app)
     apron_add_qtest(tst_ui apron_ui)

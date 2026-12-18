@@ -3,8 +3,10 @@
 #include "domain/Models.h"
 #include <QDialog>
 
+class QLabel;
 class QLineEdit;
 class QDoubleSpinBox;
+class QPushButton;
 class QSpinBox;
 
 namespace apron {
@@ -20,6 +22,8 @@ public:
 private:
     void onAccept();
     void onBrowseXPlaneFolder();
+    void onInstallPlugin();
+    void refreshPluginStatus();
 
     DispatchSettings m_initial;
     QLineEdit* m_dispatcher = nullptr;
@@ -30,6 +34,8 @@ private:
     QDoubleSpinBox* m_landingFactor = nullptr;
     QSpinBox* m_xplanePort = nullptr;
     QLineEdit* m_xplaneFolder = nullptr;
+    QLabel* m_pluginStatus = nullptr;
+    QPushButton* m_btnInstallPlugin = nullptr;
 };
 
 } // namespace apron

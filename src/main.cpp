@@ -163,6 +163,8 @@ int main(int argc, char* argv[]) {
         // After the window is up, so it opens at once and the status bar shows the progress.
         QTimer::singleShot(0, &controller, [&controller, &window]() {
             controller.enableAutomaticRunways();
+            controller.startPluginLink();
+            controller.startWeatherWatch();
             window.startWebViewIfWanted();
         });
         if (!crashReport.isEmpty()) QTimer::singleShot(0, &window, [&window, crashReport]() { window.showCrashReport(crashReport); });

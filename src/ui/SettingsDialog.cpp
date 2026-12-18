@@ -1,7 +1,9 @@
 #include "SettingsDialog.h"
+#include "services/PluginInstaller.h"
 #include "services/XPlaneWeatherReader.h"
 
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -66,6 +68,17 @@ SettingsDialog::SettingsDialog(const DispatchSettings& settings, QWidget* parent
     xf->addRow("X-Plane Host / IP:", m_xplaneHost);
     xf->addRow("X-Plane UDP Port:", m_xplanePort);
     xf->addRow("X-Plane Folder:", folderRow);
+
+    auto* pluginRow = new QHBoxLayout();
+    m_pluginStatus = new QLabel(xpBox);
+    m_pluginStatus->setTextFormat(Qt::PlainText);
+    m_btnInstallPlugin = new QPushButton("Install X-Plane Plugin...", xpBox);
+    connect(m_btnInstallPlugin, &QPushButton::clicked, this, &SettingsDialog::onInstallPlugin);
+    connect(m_xplaneFolder, &QLineEdit::textChanged, this, &SettingsDialog::refreshPluginStatus);
+    pluginRow->addWidget(m_pluginStatus, 1);
+    pluginRow->addWidget(m_btnInstallPlugin);
+    xf->addRow("Cockpit Plugin:", pluginRow);
+    refreshPluginStatus();
     root->addWidget(xpBox);
 
     auto* note = new QLabel(
@@ -91,6 +104,49 @@ void SettingsDialog::onBrowseXPlaneFolder() {
     if (!dir.isEmpty()) {
         m_xplaneFolder->setText(dir);
     }
+}
+
+void SettingsDialog::refreshPluginStatus() {
+    const QString folder = m_xplaneFolder->text().trimmed();
+    const QString installed = installedXPlanePluginVersion(folder);
+    const QString bundled = bundledXPlanePluginVersion();
+    if (!installed.isEmpty()) {
+        const bool updateReady = !bundled.isEmpty() && installed != bundled && installed != QStringLiteral("installed");
+        m_pluginStatus->setText(updateReady
+                                    ? QString("Installed (%1) -- update %2 available").arg(installed, bundled)
+                                    : QString("Installed (%1)").arg(installed));
+        m_btnInstallPlugin->setText(updateReady ? "Update Plugin..." : "Reinstall Plugin...");
+    } else {
+        m_pluginStatus->setText("Not installed (optional cockpit alerts)");
+        m_btnInstallPlugin->setText("Install X-Plane Plugin...");
+    }
+}
+
+void SettingsDialog::onInstallPlugin() {
+    const QString folder = XPlaneWeatherReader::detectXPlaneFolder(m_xplaneFolder->text().trimmed());
+    if (folder.isEmpty()) {
+        QMessageBox::warning(this, "X-Plane Folder Required",
+                             "Select your X-Plane 12 root folder first before installing the cockpit plugin.");
+        return;
+    }
+    const QString target = QDir::toNativeSeparators(folder + "/Resources/plugins/ApronDispatch");
+    const auto ans = QMessageBox::question(
+        this, "Install X-Plane Cockpit Plugin",
+        QString("Copy the Apron Dispatch weather-watch plugin into:\n\n%1\n\n"
+                "Make sure X-Plane 12 is closed before replacing an existing plugin. Continue?")
+            .arg(target),
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
+    if (ans != QMessageBox::Yes) return;
+
+    QString err;
+    if (!installXPlanePlugin(folder, &err)) {
+        QMessageBox::warning(this, "Plugin Install Failed", err);
+    } else {
+        QMessageBox::information(this, "Plugin Installed",
+                                 "Apron Dispatch cockpit plugin installed.\n\n"
+                                 "Start X-Plane 12 and open Plugins > Apron Dispatch.");
+    }
+    refreshPluginStatus();
 }
 
 void SettingsDialog::onAccept() {

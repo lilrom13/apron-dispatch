@@ -11,6 +11,7 @@
 
 class QAction;
 class QComboBox;
+class QFrame;
 class QLabel;
 class QMenu;
 class QPushButton;
@@ -40,6 +41,7 @@ signals:
 private:
     QLayout* buildTopBar();
     QLayout* buildMapBar();
+    QWidget* buildWeatherWatchBar(QWidget* parent);
     QWidget* buildTelemetryPanel(QWidget* parent);
     QWidget* buildAircraftWeatherPanel(QWidget* parent);
     QWidget* buildRouteWeatherPanel(QWidget* parent);
@@ -52,6 +54,7 @@ private:
     void refreshRouteWeather();
     void onStationTableSelectionChanged();
     void updateTelemetryPanels();
+    void updateWeatherWatchBar();
     void populateWeatherTable();
     void onWeatherLayerPicked(); // fills the level list
     void showWeatherLayer();
@@ -82,6 +85,15 @@ private:
     QComboBox* m_layerPicker = nullptr;
     QComboBox* m_levelPicker = nullptr;
     QAction* m_actRadar = nullptr;
+
+    // Weather Watch banner
+    QFrame* m_watchFrame = nullptr;
+    QLabel* m_watchStatusBadge = nullptr;
+    QLabel* m_watchPluginBadge = nullptr;
+    QLabel* m_watchText = nullptr;
+    QPushButton* m_btnWatchAck = nullptr;
+    QString m_activeWatchAlertId;
+    int m_activeWatchAlertRev = 0;
 
     // Telemetry & progress readouts
     QLabel* m_phaseBanner = nullptr;
