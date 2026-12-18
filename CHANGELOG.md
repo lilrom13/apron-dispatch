@@ -1,10 +1,19 @@
 # Changelog
 
-## Next version
+## 0.2.0-beta.1 (2026-12-18)
+
+### Added
 
 - **Weather charts** on the Mission Briefing tab: the route on a map, significant weather (storms, turbulence, icing), wind and temperature at any level, and the route from the side. They are apart from the briefing and can be printed or exported as a PDF of their own. They replace *Weather Along the Route* and need the forecast files of X-Plane.
 - **Flaps and anti-ice for each mission**: the mission form has the flap settings of the aircraft file for takeoff and landing, and a switch for anti-ice. They count in the takeoff and landing data, the highest takeoff weight, the climb with one engine, and the fuel, and are part of the signed release. Until now every mission was worked out with the standard flaps and without anti-ice.
 - **Alerts for icing**: rain, snow or fog at the departure at 10 C or colder while anti-ice is off, and anti-ice without figures in the aircraft file.
+- **Weather Watch and X-Plane 12 cockpit plugin (`v0.6.0`)**: watches X-Plane weather and forecasts ahead of the flight and warns of storms, icing, turbulence and destination deterioration. The plugin connects directly to Apron Dispatch for mission selection, payload/fuel/CG loading, pre-flight gate checks (departure airport, parking stand, UTC time window and real weather) with quick move/setup actions, an in-flight mission timeline, and cockpit chimes with selectable voice alerts and a volume slider. Install or update it from *File > Settings*.
+- **Airport parking stands**: imported from X-Plane `apt.dat` or edited on the airport form, selectable for departure and arrival on the mission form, shown on briefings, the live map and the iPad view, and enforced in the X-Plane plugin and automatic mission completion.
+- **Automatic end-of-mission detection**: completes a followed flight automatically after landing when stopped at the destination (and briefed arrival stand) with engines shut down and the parking brake set.
+
+### Changed
+
+- **Cleaner flight tracks**: prevents spurious straight lines on the live map and the iPad view before reaching the departure airport or when repositioning across airports in X-Plane.
 
 ### Corrected
 
