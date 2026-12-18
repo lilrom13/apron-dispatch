@@ -23,6 +23,7 @@ signals:
     void lookupOnlineRequested();
     void downloadRunwaysRequested();
     void importRunwaysFileRequested();
+    void importXPlaneParkingRequested();
     void editAirportRequested(const QString& airportId);
     void deleteAirportRequested(const QString& airportId);
 

@@ -46,6 +46,8 @@ Card flightCard(const Mission& m, const MissionInputs& in, const MissionMetrics&
     Card c("Flight");
     if (in.ac) c.row("Aircraft", in.ac->tailNumber + ", " + in.ac->model);
     c.row("Departure", formatUtcDateTime(m.departureDateTimeUtc));
+    if (!m.departureParking.isEmpty()) c.row("Departure stand", m.departureParking);
+    if (!m.arrivalParking.isEmpty()) c.row("Arrival stand", m.arrivalParking);
     c.row("Time", formatDuration(met.estimatedMinutes) + (met.etaUtc.isValid() ? ", arrival " + formatUtcTimeOnly(met.etaUtc) : QString()));
     c.row("Distance", QString("%1 NM").arg(met.distanceNm));
     if (met.flightProfile) {

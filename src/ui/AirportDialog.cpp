@@ -1,4 +1,5 @@
 #include "AirportDialog.h"
+#include "services/XPlaneAirportParser.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -19,10 +20,10 @@
 
 namespace apron {
 
-AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* parent)
-    : QDialog(parent), m_api(new AirportsApiClient(this)) {
+AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* parent, const QString& xplaneFolder)
+    : QDialog(parent), m_api(new AirportsApiClient(this)), m_xplaneFolder(xplaneFolder) {
     setWindowTitle(initial ? QString("Edit Airport - %1").arg(initial->icao) : "Add New Airport");
-    setMinimumWidth(520);
+    setMinimumWidth(620);
 
     if (initial) m_existingId = initial->id;
 
@@ -176,6 +177,62 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     });
     root->addWidget(rwyGroup, 1);
 
+    auto* parkGroup = new QGroupBox("Parking Spots / Ramp Stands (X-Plane apt.dat 1300)", this);
+    auto* parkLay = new QVBoxLayout(parkGroup);
+    m_parking = new QTableWidget(0, 6, parkGroup);
+    m_parking->setHorizontalHeaderLabels({"Stand Name", "Type", "Latitude", "Longitude", "Hdg (T)", "Size"});
+    m_parking->verticalHeader()->setVisible(false);
+    m_parking->verticalHeader()->setDefaultSectionSize(22);
+    m_parking->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    m_parking->horizontalHeader()->setStretchLastSection(true);
+    m_parking->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_parking->setMinimumHeight(110);
+    parkLay->addWidget(m_parking);
+    auto* parkBtns = new QHBoxLayout();
+    auto* btnAddPark = new QPushButton("+ Add Stand", parkGroup);
+    auto* btnDelPark = new QPushButton("Remove Selected", parkGroup);
+    auto* btnImpPark = new QPushButton("Import from X-Plane...", parkGroup);
+    btnImpPark->setStyleSheet("font-weight:bold; color:#0a246a;");
+    parkBtns->addWidget(btnAddPark);
+    parkBtns->addWidget(btnDelPark);
+    parkBtns->addWidget(btnImpPark);
+    parkBtns->addStretch();
+    parkLay->addLayout(parkBtns);
+    connect(btnAddPark, &QPushButton::clicked, this, [this]() {
+        const int r = m_parking->rowCount();
+        m_parking->insertRow(r);
+        m_parking->setItem(r, 0, new QTableWidgetItem("Stand 1"));
+        m_parking->setItem(r, 1, new QTableWidgetItem("tie_down"));
+        m_parking->setItem(r, 2, new QTableWidgetItem(QString::number(m_lat->value(), 'f', 6)));
+        m_parking->setItem(r, 3, new QTableWidgetItem(QString::number(m_lon->value(), 'f', 6)));
+        m_parking->setItem(r, 4, new QTableWidgetItem("0"));
+        m_parking->setItem(r, 5, new QTableWidgetItem("B"));
+    });
+    connect(btnDelPark, &QPushButton::clicked, this, [this]() {
+        const int r = m_parking->currentRow();
+        if (r >= 0) m_parking->removeRow(r);
+    });
+    connect(btnImpPark, &QPushButton::clicked, this, [this]() {
+        const QString icao = m_icao->text().trimmed().toUpper();
+        if (icao.length() < 3) {
+            QMessageBox::information(this, "X-Plane Parking Import", "Enter an ICAO code first (e.g. LFPB).");
+            return;
+        }
+        QString err;
+        const auto found = loadXPlaneParkingSpots(m_xplaneFolder, {icao}, &err);
+        const QList<ParkingSpot> spots = found.value(icao);
+        if (spots.isEmpty()) {
+            QMessageBox::warning(this, "X-Plane Parking Import",
+                                 err.isEmpty() ? QString("No parking stands found for %1 in X-Plane apt.dat.").arg(icao) : err);
+            return;
+        }
+        m_initialParking = spots;
+        populateParkingTable(spots);
+        QMessageBox::information(this, "X-Plane Parking Import",
+                                 QString("Imported %1 parking stand(s) for %2 from X-Plane.").arg(spots.size()).arg(icao));
+    });
+    root->addWidget(parkGroup, 1);
+
     if (initial) {
         m_icao->setText(initial->icao);
         m_iata->setText(initial->iata);
@@ -212,6 +269,8 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
             set(6, rw.heHeadingTrue >= 0 ? QString::number(rw.heHeadingTrue, 'f', 0) : QString());
             set(7, rw.closed ? "Y" : "N");
         }
+        m_initialParking = initial->parkingSpots;
+        populateParkingTable(initial->parkingSpots);
     }
 
     connect(m_btnLookup, &QPushButton::clicked, this, &AirportDialog::onLookupIcao);
@@ -302,6 +361,53 @@ QList<Runway> AirportDialog::runwaysFromTable() const {
     return out;
 }
 
+void AirportDialog::populateParkingTable(const QList<ParkingSpot>& spots) {
+    m_parking->setRowCount(0);
+    for (const ParkingSpot& sp : spots) {
+        const int r = m_parking->rowCount();
+        m_parking->insertRow(r);
+        auto set = [&](int c, const QString& t) { m_parking->setItem(r, c, new QTableWidgetItem(t)); };
+        set(0, sp.name);
+        set(1, sp.type);
+        set(2, QString::number(sp.latitude, 'f', 6));
+        set(3, QString::number(sp.longitude, 'f', 6));
+        set(4, QString::number(sp.headingTrueDeg, 'f', 1));
+        set(5, sp.sizeCode);
+    }
+}
+
+QList<ParkingSpot> AirportDialog::parkingFromTable() const {
+    auto text = [this](int r, int c) {
+        const QTableWidgetItem* it = m_parking->item(r, c);
+        return it ? it->text().trimmed() : QString();
+    };
+    QList<ParkingSpot> out;
+    for (int r = 0; r < m_parking->rowCount(); ++r) {
+        ParkingSpot sp;
+        sp.name = text(r, 0);
+        if (sp.name.isEmpty()) continue;
+        for (const ParkingSpot& old : m_initialParking) {
+            if (old.name.compare(sp.name, Qt::CaseInsensitive) == 0) {
+                sp = old;
+                sp.name = text(r, 0);
+                break;
+            }
+        }
+        const QString t = text(r, 1).toLower();
+        if (!t.isEmpty()) sp.type = t;
+        bool okLat = false, okLon = false, okHdg = false;
+        const double lat = text(r, 2).toDouble(&okLat);
+        const double lon = text(r, 3).toDouble(&okLon);
+        const double hdg = text(r, 4).toDouble(&okHdg);
+        if (okLat) sp.latitude = lat;
+        if (okLon) sp.longitude = lon;
+        if (okHdg) sp.headingTrueDeg = hdg;
+        sp.sizeCode = text(r, 5).toUpper();
+        out.append(sp);
+    }
+    return out;
+}
+
 void AirportDialog::onAccept() {
     for (const Runway& rw : runwaysFromTable()) {
         if (rw.lengthFt <= 0) {
@@ -341,6 +447,7 @@ Airport AirportDialog::resultAirport() const {
     a.fboName = m_fbo->text().trimmed();
     a.notes = m_notes->toPlainText().trimmed();
     a.runways = runwaysFromTable();
+    a.parkingSpots = parkingFromTable();
     return a;
 }
 

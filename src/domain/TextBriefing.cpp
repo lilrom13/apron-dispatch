@@ -92,18 +92,20 @@ void TextBriefing::routing() {
           << QString("ISSUED (UTC) : %1").arg(issued)
           << ""
           << "--- 1. FLIGHT ROUTING & SCHEDULE ---------------------------------------"
-          << QString("DEPARTURE    : %1")
+          << QString("DEPARTURE    : %1%2")
                  .arg(dep ? QString("%1%2 -- %3 (%4, %5)")
                                 .arg(dep->icao,
                                      dep->iata.isEmpty() ? "" : "/" + dep->iata,
                                      dep->name, dep->city, dep->country)
-                          : "UNASSIGNED")
-          << QString("ARRIVAL      : %1")
+                          : "UNASSIGNED",
+                      mission.departureParking.isEmpty() ? "" : QString("  [STAND %1]").arg(mission.departureParking))
+          << QString("ARRIVAL      : %1%2")
                  .arg(arr ? QString("%1%2 -- %3 (%4, %5)")
                                 .arg(arr->icao,
                                      arr->iata.isEmpty() ? "" : "/" + arr->iata,
                                      arr->name, arr->city, arr->country)
-                          : "UNASSIGNED")
+                          : "UNASSIGNED",
+                      mission.arrivalParking.isEmpty() ? "" : QString("  [STAND %1]").arg(mission.arrivalParking))
           << QString("ALTERNATE    : %1")
                  .arg(alt ? QString("%1%2 -- %3 (%4 NM / %5 from %6)")
                                 .arg(alt->icao,

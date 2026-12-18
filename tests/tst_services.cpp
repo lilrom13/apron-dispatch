@@ -9,6 +9,7 @@
 #include "services/RunwayDatabase.h"
 #include "services/TrackFile.h"
 #include "services/WeatherService.h"
+#include "services/XPlaneAirportParser.h"
 #include "services/XPlaneClient.h"
 #include "services/GribDecoder.h"
 #include "services/XPlaneForecastReader.h"
@@ -23,6 +24,7 @@
 #include <cstring>
 #include <memory>
 
+#include <QBuffer>
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -1087,6 +1089,39 @@ private slots:
         QVERIFY(!stateOnTrack({}, 5).valid);
         QVERIFY(parseTrack("{\"format\":\"other\",\"version\":1,\"points\":[[1,2,3]]}").isEmpty());
         QCOMPARE(parseTrack("{\"format\":\"apron-track\",\"version\":1,\"points\":[[9,1,2],[5,1,2],[7,999,2],3]}").size(), 2);
+    }
+
+    void aptDatParkingParserImportsAndSortsStands() {
+        const QByteArray sampleApt =
+            "I\n1200 Generated\n"
+            "1    220 0 0 LFPB Paris Le Bourget\n"
+            "1300 48.948320 2.431311 114.8 tie_down jets|turboprops G1_1\n"
+            "1301 B general_aviation\n"
+            "1300 48.962198 2.445167 206.1 tie_down jets|turboprops D Falcon 1\n"
+            "1301 C general_aviation\n"
+            "1   1411 0 0 LSGG Geneva\n"
+            "1300 46.238000 6.109000 45.0 gate jets Gate 10\n"
+            "1301 D airline\n";
+        QBuffer buf;
+        buf.setData(sampleApt);
+        QVERIFY(buf.open(QIODevice::ReadOnly));
+
+        const auto parsed = parseAptDatParkingSpots(buf, {"LFPB"});
+        QCOMPARE(parsed.size(), 1);
+        const QList<ParkingSpot> spots = parsed.value("LFPB");
+        QCOMPARE(spots.size(), 2);
+        QCOMPARE(spots[0].name, QString("D Falcon 1"));
+        QCOMPARE(spots[0].sizeCode, QString("C"));
+        QVERIFY(std::abs(spots[0].headingTrueDeg - 206.1) < 0.01);
+        QCOMPARE(spots[1].name, QString("G1_1"));
+        QCOMPARE(spots[1].sizeCode, QString("B"));
+
+        Airport apt;
+        apt.icao = "LFPB";
+        apt.parkingSpots = spots;
+        QVERIFY(apt.findParkingSpot("d falcon 1") != nullptr);
+        QCOMPARE(apt.findParkingSpot("d falcon 1")->name, QString("D Falcon 1"));
+        QVERIFY(apt.findParkingSpot("nonexistent") == nullptr);
     }
 };
 

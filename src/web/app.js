@@ -6,7 +6,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const RAD = Math.PI / 180;
 const TILE = 256;
 const MIN_ZOOM = 2;
-const MAX_ZOOM = 15;
+const MAX_ZOOM = 17;
 const RADAR_REACH_DEG = 2;      // X-Plane's scan: 120 NM each way
 const RADAR_CELL_DEG = 1 / 60;  // one cell per NM
 const FORECAST_RAIN_MIN = 0.2;  // mm/h
@@ -466,6 +466,47 @@ function drawTop(ctx) {
       seg.push(pt);
     }
     if (seg.length > 1) drawLine(ctx, seg, [[casing, 5], ['#f59e0b', 2.5]]);
+  }
+
+  if (state.parkingSpots && state.parkingSpots.length) {
+    const showAll = view.zoom >= 12;
+    const showAllLabels = view.zoom >= 14.5;
+    for (const wantSel of [false, true]) {
+      for (const sp of state.parkingSpots) {
+        if (Boolean(sp.selected) !== wantSel) continue;
+        if (!wantSel && !showAll) continue;
+        const p = toScreen(sp.lat, sp.lon);
+        if (p.x < -30 || p.y < -30 || p.x > size.w + 30 || p.y > size.h + 30) continue;
+        const fill = wantSel ? (sp.dep ? '#16a34a' : '#0284c7') : '#64748b';
+        const r = wantSel ? 6.5 : 4;
+        const rad = (sp.hdg || 0) * RAD;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x + Math.sin(rad) * (r + 6), p.y - Math.cos(rad) * (r + 6));
+        ctx.strokeStyle = fill;
+        ctx.lineWidth = wantSel ? 2.4 : 1.5;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, 2 * Math.PI);
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = wantSel ? 2 : 1;
+        ctx.stroke();
+        if (wantSel || showAllLabels) {
+          const text = wantSel ? `${sp.dep ? 'DEP' : 'ARR'} ${sp.name}` : sp.name;
+          ctx.font = FONT;
+          const tw = ctx.measureText(text).width + 8;
+          ctx.fillStyle = show.dark ? 'rgba(8,20,38,0.88)' : 'rgba(255,255,255,0.92)';
+          ctx.strokeStyle = fill;
+          ctx.lineWidth = wantSel ? 1.5 : 1;
+          ctx.fillRect(p.x + r + 4, p.y - 9, tw, 18);
+          ctx.strokeRect(p.x + r + 4, p.y - 9, tw, 18);
+          ctx.fillStyle = wantSel ? fill : (show.dark ? '#e2e8f0' : '#1e293b');
+          ctx.fillText(text, p.x + r + 8, p.y + 4);
+        }
+      }
+    }
   }
 
   const taken = [];

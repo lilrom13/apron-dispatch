@@ -198,6 +198,16 @@ void FlightWeatherMapWidget::setWeatherStations(const QList<RouteWeatherStation>
     update();
 }
 
+void FlightWeatherMapWidget::setParkingSpots(const QList<MapParkingMarker>& spots) {
+    m_parkingSpots = spots;
+    update();
+}
+
+void FlightWeatherMapWidget::setShowParkingSpots(bool show) {
+    m_showParkingSpots = show;
+    update();
+}
+
 void FlightWeatherMapWidget::setHighlightedStation(const QString& icao) {
     m_highlightedIcao = icao.trimmed().toUpper();
     update();
@@ -435,6 +445,26 @@ QString FlightWeatherMapWidget::buildHoverTooltip(const QPointF& pos) const {
         }
     }
 
+    if (m_showParkingSpots && !m_parkingSpots.isEmpty()) {
+        for (const auto& pm : m_parkingSpots) {
+            if (!pm.selected && m_zoom < 12.0) continue;
+            const QPointF p = latLonToScreen(pm.spot.latitude, pm.spot.longitude);
+            if (std::hypot(p.x() - pos.x(), p.y() - pos.y()) <= 10.0) {
+                QStringList lines;
+                lines << QString("%1 STAND: %2%3")
+                             .arg(pm.airportIcao, pm.spot.name,
+                                  pm.selected ? (pm.isDeparture ? "  [BRIEFED DEPARTURE]" : "  [BRIEFED ARRIVAL]") : "");
+                QString meta = pm.spot.type.isEmpty() ? QStringLiteral("ramp") : pm.spot.type;
+                if (!pm.spot.sizeCode.isEmpty()) meta += " | Cat " + pm.spot.sizeCode;
+                meta += QString(" | HDG %1T").arg(static_cast<int>(std::lround(pm.spot.headingTrueDeg)), 3, 10, QChar('0'));
+                lines << meta;
+                lines << QString("POS: %1 %2")
+                             .arg(formatCoordinate(pm.spot.latitude, true), formatCoordinate(pm.spot.longitude, false));
+                return lines.join("\n");
+            }
+        }
+    }
+
     if (m_showStations) {
         for (const auto& st : m_stations) {
             const QPointF p = latLonToScreen(st.latitude, st.longitude);
@@ -615,6 +645,7 @@ void FlightWeatherMapWidget::paintEvent(QPaintEvent* /*event*/) {
     if (m_showForecast) drawForecast(p);
     if (showsRadar()) drawRadarWeatherCells(p);
     drawPlannedRoute(p);
+    if (m_showParkingSpots) drawParkingSpots(p);
     drawFlownTrack(p);
     if (m_showStations) drawWeatherStations(p);
     drawAircraftAndRings(p);
@@ -953,6 +984,65 @@ void FlightWeatherMapWidget::drawWindBarb(
     p.restore();
 }
 
+void FlightWeatherMapWidget::drawParkingSpots(QPainter& p) const {
+    if (m_parkingSpots.isEmpty()) return;
+    p.save();
+    const bool lightBg = isLightMapBackground();
+    const bool showAll = m_zoom >= 12.0;
+    const bool showAllLabels = m_zoom >= 14.5;
+
+    // Draw unselected spots first, then selected departure/arrival stands on top.
+    for (int pass = 0; pass < 2; ++pass) {
+        const bool wantSelected = (pass == 1);
+        for (const MapParkingMarker& pm : m_parkingSpots) {
+            if (pm.selected != wantSelected) continue;
+            if (!wantSelected && !showAll) continue;
+
+            const QPointF pt = latLonToScreen(pm.spot.latitude, pm.spot.longitude);
+            if (pt.x() < -30 || pt.y() < -30 || pt.x() > width() + 30 || pt.y() > height() + 30) continue;
+
+            const QColor fill = wantSelected
+                ? (pm.isDeparture ? QColor("#16a34a") : QColor("#0284c7"))
+                : (lightBg ? QColor("#475569") : QColor("#64748b"));
+            const QColor stroke = wantSelected ? QColor("#ffffff") : (lightBg ? QColor("#ffffff") : QColor("#0f172a"));
+            const double r = wantSelected ? 6.5 : 4.0;
+
+            // Heading tick showing parked nose direction
+            const double rad = geo::toRad(pm.spot.headingTrueDeg);
+            const QPointF nose(pt.x() + std::sin(rad) * (r + 6.0), pt.y() - std::cos(rad) * (r + 6.0));
+            p.setPen(QPen(fill, wantSelected ? 2.4 : 1.5));
+            p.drawLine(pt, nose);
+
+            p.setPen(QPen(stroke, wantSelected ? 2.0 : 1.1));
+            p.setBrush(fill);
+            p.drawEllipse(pt, r, r);
+
+            if (wantSelected) {
+                p.setFont(mapMonoFont(7.2, true));
+                p.setPen(Qt::white);
+                p.drawText(QRectF(pt.x() - r, pt.y() - r, 2 * r, 2 * r), Qt::AlignCenter, "P");
+            }
+
+            if (wantSelected || showAllLabels) {
+                const QString tag = wantSelected
+                    ? QString("%1 %2").arg(pm.isDeparture ? "DEP" : "ARR", pm.spot.name)
+                    : pm.spot.name;
+                p.setFont(mapMonoFont(wantSelected ? 8.2 : 7.2, wantSelected));
+                const QFontMetrics fm(p.font());
+                const int tw = fm.horizontalAdvance(tag) + 8;
+                const int th = fm.height() + 3;
+                const QRectF box(pt.x() + r + 4.0, pt.y() - th * 0.5, tw, th);
+                p.setPen(QPen(fill, wantSelected ? 1.5 : 1.0));
+                p.setBrush(lightBg ? QColor(255, 255, 255, 232) : QColor(8, 20, 38, 224));
+                p.drawRoundedRect(box, 2.5, 2.5);
+                p.setPen(wantSelected ? fill : (lightBg ? QColor("#1e293b") : QColor("#cbd5e1")));
+                p.drawText(box, Qt::AlignCenter, tag);
+            }
+        }
+    }
+    p.restore();
+}
+
 void FlightWeatherMapWidget::drawWeatherStations(QPainter& p) const {
     if (m_stations.isEmpty()) return;
     p.save();
@@ -1196,7 +1286,7 @@ void FlightWeatherMapWidget::drawHudOverlays(QPainter& p) const {
     if (m_showForecast && m_forecast) {
         fcst = showsField() && !m_field
             ? "NO FILE FROM X-PLANE FOR: " + layerName
-            : layerName + ", FORECAST FOR " + m_forecast->validUtc.toString("dd MMM HH:mm").toUpper() + "Z";
+            : layerName + ", REAL-WORLD FORECAST FROM X-PLANE FOR " + m_forecast->validUtc.toString("dd MMM HH:mm").toUpper() + "Z";
         if (!m_forecastNote.isEmpty()) fcst += " | " + m_forecastNote;
     } else if (m_showForecast && !m_forecastNote.isEmpty()) {
         fcst = "NO FORECAST: " + m_forecastNote;

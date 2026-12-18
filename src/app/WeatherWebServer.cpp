@@ -470,6 +470,30 @@ QJsonObject WeatherWebServer::planJson(const std::optional<Mission>& mission) co
     root["route"] = route;
     if (alt) root["alternate"] = QJsonObject{{"ident", alt->icao}, {"lat", alt->latitude}, {"lon", alt->longitude}};
 
+    QJsonArray parkingSpots;
+    auto appendParking = [&](const Airport* apt, const QString& chosenName, bool isDep) {
+        if (!apt) return;
+        for (const ParkingSpot& sp : apt->parkingSpots) {
+            const bool sel = !chosenName.isEmpty() && sp.name.compare(chosenName, Qt::CaseInsensitive) == 0;
+            parkingSpots.append(QJsonObject{
+                {"icao", apt->icao},
+                {"name", sp.name},
+                {"lat", sp.latitude},
+                {"lon", sp.longitude},
+                {"hdg", sp.headingTrueDeg},
+                {"type", sp.type},
+                {"size", sp.sizeCode},
+                {"selected", sel},
+                {"dep", isDep}
+            });
+        }
+    };
+    if (mission) {
+        appendParking(dep, mission->departureParking, true);
+        if (arr && (!dep || arr->id != dep->id)) appendParking(arr, mission->arrivalParking, false);
+    }
+    root["parkingSpots"] = parkingSpots;
+
     // X-Plane's METARs, plus what the dispatcher fetched for the briefing (with TAF)
     QJsonArray stations;
     for (const RouteWeatherStation& s : m_report.stations) {

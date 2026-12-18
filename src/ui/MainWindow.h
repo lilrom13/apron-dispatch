@@ -67,6 +67,7 @@ private:
     void onDeleteAirport(const QString& airportId);
     void onDownloadRunways();
     void onImportRunwaysFile();
+    void onImportXPlaneParking();
 
     void onAddAircraft();
     void onImportLnmPerf();

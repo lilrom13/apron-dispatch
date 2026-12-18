@@ -43,11 +43,15 @@ AirportsTab::AirportsTab(DispatchController* controller, QWidget* parent)
     auto* btnRunways = makeMenuButton("Runways", runwayMenu, this);
     btnRunways->setToolTip("Runways are added automatically. Use this to refresh every airport from OurAirports "
                            "(replaces hand-edited runways)");
+    auto* btnParking = new QPushButton("Import XP Parking", this);
+    btnParking->setToolTip("Scan X-Plane 12 apt.dat and import parking stands / gates for every airport in this list");
+    connect(btnParking, &QPushButton::clicked, this, &AirportsTab::importXPlaneParkingRequested);
     m_btnEdit = new QPushButton("Edit...", this);
     m_btnDel = new QPushButton("Delete...", this);
 
     bar->addWidget(makeMenuButton("Add Airport", addMenu, this));
     bar->addWidget(btnRunways);
+    bar->addWidget(btnParking);
     bar->addWidget(m_btnEdit);
     bar->addWidget(m_btnDel);
     root->addLayout(bar);

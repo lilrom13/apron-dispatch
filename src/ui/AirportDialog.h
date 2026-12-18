@@ -20,7 +20,8 @@ namespace apron {
 class AirportDialog : public QDialog {
     Q_OBJECT
 public:
-    explicit AirportDialog(const std::optional<Airport>& initial, QWidget* parent = nullptr);
+    explicit AirportDialog(const std::optional<Airport>& initial, QWidget* parent = nullptr,
+                           const QString& xplaneFolder = {});
     Airport resultAirport() const;
 
 private slots:
@@ -56,8 +57,13 @@ private:
     QPlainTextEdit* m_notes = nullptr;
     QTableWidget* m_runways = nullptr;
     QList<Runway> m_initialRunways; // keeps fields the table does not show
+    QTableWidget* m_parking = nullptr;
+    QList<ParkingSpot> m_initialParking;
+    QString m_xplaneFolder;
 
     QList<Runway> runwaysFromTable() const;
+    QList<ParkingSpot> parkingFromTable() const;
+    void populateParkingTable(const QList<ParkingSpot>& spots);
 };
 
 } // namespace apron

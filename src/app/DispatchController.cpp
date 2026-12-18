@@ -7,6 +7,7 @@
 #include "services/LnmPlanParser.h"
 #include "services/RunwayDatabase.h"
 #include "services/WeatherService.h"
+#include "services/XPlaneAirportParser.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -965,6 +966,7 @@ AirportImportResult DispatchController::importAirportsFromApi(const QList<Airpor
             incoming.id = existing->id;
             if (existing->longestRunwayFt.has_value()) incoming.longestRunwayFt = existing->longestRunwayFt;
             if (!existing->runways.isEmpty()) incoming.runways = existing->runways;
+            if (!existing->parkingSpots.isEmpty()) incoming.parkingSpots = existing->parkingSpots;
             if (!existing->fboName.isEmpty()) incoming.fboName = existing->fboName;
             if (!existing->notes.isEmpty()) incoming.notes = existing->notes;
             if (!existing->city.isEmpty()) incoming.city = existing->city;
@@ -996,6 +998,61 @@ void DispatchController::downloadRunwayDatabase() {
     emit statusMessage("DOWNLOADING OURAIRPORTS RUNWAY DATABASE ...");
     m_runwayDownloadIsAutomatic = false;
     m_runwayClient->download();
+}
+
+QList<ParkingSpot> DispatchController::loadXPlaneParkingSpotsForIcao(const QString& icao, QString* errorOut) const {
+    const QString code = icao.trimmed().toUpper();
+    if (code.isEmpty()) return {};
+    const auto found = loadXPlaneParkingSpots(m_store->data().settings.xplaneFolder, {code}, errorOut);
+    return found.value(code);
+}
+
+ParkingImportResult DispatchController::importXPlaneParkingSpots(const QString& singleAirportId) {
+    ParkingImportResult res;
+    QSet<QString> icaos;
+    QList<Airport> targets;
+    for (const Airport& a : m_store->data().airports) {
+        if (!singleAirportId.isEmpty() && a.id != singleAirportId) continue;
+        const QString code = a.icao.trimmed().toUpper();
+        if (code.isEmpty()) continue;
+        icaos.insert(code);
+        targets.append(a);
+    }
+    if (targets.isEmpty()) {
+        res.error = "No matching airports in directory.";
+        return res;
+    }
+
+    QString err;
+    const auto found = loadXPlaneParkingSpots(m_store->data().settings.xplaneFolder, icaos, &err);
+    if (!err.isEmpty() && found.isEmpty()) {
+        res.error = err;
+        return res;
+    }
+
+    QList<Airport> updated;
+    for (Airport& a : targets) {
+        const QString code = a.icao.trimmed().toUpper();
+        const auto it = found.constFind(code);
+        if (it != found.constEnd() && !it.value().isEmpty()) {
+            a.parkingSpots = it.value();
+            updated.append(a);
+            ++res.airportsUpdated;
+            res.spots += it.value().size();
+        } else {
+            res.notFound.append(code);
+        }
+    }
+
+    if (!updated.isEmpty()) {
+        checkStore(m_store->saveAirports(updated));
+        syncModels();
+    }
+    res.ok = true;
+    emit statusMessage(QString("X-PLANE PARKING IMPORT: %1 STANDS ACROSS %2 AIRPORT(S).")
+                           .arg(res.spots)
+                           .arg(res.airportsUpdated));
+    return res;
 }
 
 void DispatchController::enableAutomaticRunways(const QUrl& source) {

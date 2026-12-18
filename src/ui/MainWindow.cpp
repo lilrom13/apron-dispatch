@@ -242,6 +242,7 @@ void MainWindow::connectTabs() {
     connect(m_airportsTab, &AirportsTab::lookupOnlineRequested, this, &MainWindow::onLookupOnlineAirports);
     connect(m_airportsTab, &AirportsTab::downloadRunwaysRequested, this, &MainWindow::onDownloadRunways);
     connect(m_airportsTab, &AirportsTab::importRunwaysFileRequested, this, &MainWindow::onImportRunwaysFile);
+    connect(m_airportsTab, &AirportsTab::importXPlaneParkingRequested, this, &MainWindow::onImportXPlaneParking);
     connect(m_airportsTab, &AirportsTab::editAirportRequested, this, &MainWindow::onEditAirport);
     connect(m_airportsTab, &AirportsTab::deleteAirportRequested, this, &MainWindow::onDeleteAirport);
 

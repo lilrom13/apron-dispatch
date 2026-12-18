@@ -71,6 +71,8 @@ private:
     void refillSurfaceCombos(const PerformanceTables* tables, const QString& departure, const QString& arrival);
     void refillFlapCombos(const PerformanceTables* tables, const QString& takeoff, const QString& landing);
     void refillRunwayCombo(QComboBox* combo, const Airport* apt, const QString& keepIdent);
+    void refillParkingCombo(QComboBox* combo, const Airport* apt, const QString& keepName);
+    void onLoadXPlaneParkingForMission();
 
     DispatchController* m_controller = nullptr;
     QList<Airport> m_airports;
@@ -92,6 +94,9 @@ private:
     QComboBox* m_altAirport = nullptr;
     QComboBox* m_depRunway = nullptr;
     QComboBox* m_arrRunway = nullptr;
+    QComboBox* m_depParking = nullptr;
+    QComboBox* m_arrParking = nullptr;
+    QPushButton* m_btnLoadParking = nullptr;
     QLabel* m_performanceInfo = nullptr;
     QComboBox* m_depSurface = nullptr; // runway surface
     QComboBox* m_arrSurface = nullptr;

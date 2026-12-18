@@ -58,6 +58,14 @@ struct RunwayImportResult {
     QStringList notFound;     // directory airports absent from the runway list
 };
 
+struct ParkingImportResult {
+    bool ok = false;
+    QString error;
+    int airportsUpdated = 0;
+    int spots = 0;
+    QStringList notFound;     // directory airports without 1300 ramp starts in X-Plane apt.dat
+};
+
 // A mission drafted from a flight plan plus the airports it needs that are not in the
 // directory yet. Nothing is saved until the dispatcher accepts the mission.
 struct PlanDraft {
@@ -137,6 +145,8 @@ public:
     std::optional<Airport> saveAirport(Airport airport, QString* errorOut = nullptr);
     DeleteResult deleteAirport(const QString& airportId);
     AirportImportResult importAirportsFromApi(const QList<Airport>& incomingList);
+    QList<ParkingSpot> loadXPlaneParkingSpotsForIcao(const QString& icao, QString* errorOut = nullptr) const;
+    ParkingImportResult importXPlaneParkingSpots(const QString& singleAirportId = {});
 
     // Runway database (OurAirports runways.csv)
     QString runwayCachePath() const;

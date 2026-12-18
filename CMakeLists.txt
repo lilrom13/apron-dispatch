@@ -99,6 +99,8 @@ add_library(apron_services STATIC
     src/services/WeatherService.cpp
     src/services/RunwayDatabase.h
     src/services/RunwayDatabase.cpp
+    src/services/XPlaneAirportParser.h
+    src/services/XPlaneAirportParser.cpp
     src/services/XPlaneClient.h
     src/services/XPlaneClient.cpp
     src/services/XPlaneWeatherReader.h

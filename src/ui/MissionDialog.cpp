@@ -110,6 +110,10 @@ MissionDialog::MissionDialog(
                       initial ? initial->departureRunway : QString());
     refillRunwayCombo(m_arrRunway, findAirport(m_arrAirport->currentData().toString()),
                       initial ? initial->arrivalRunway : QString());
+    refillParkingCombo(m_depParking, findAirport(m_depAirport->currentData().toString()),
+                       initial ? initial->departureParking : QString());
+    refillParkingCombo(m_arrParking, findAirport(m_arrAirport->currentData().toString()),
+                       initial ? initial->arrivalParking : QString());
     if (initial) refillSurfaceCombos(nullptr, initial->departureSurface, initial->arrivalSurface);
     refillFlapCombos(nullptr, initial ? initial->takeoffFlaps : QString(), initial ? initial->landingFlaps : QString());
     m_antiIce->setChecked(initial && initial->antiIce);
@@ -281,6 +285,27 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     rg->addWidget(new QLabel("Departure Runway:", routeGroup), 6, 0);
     rg->addLayout(rwyRow, 6, 1, 1, 5);
 
+    m_depParking = new QComboBox(routeGroup);
+    m_arrParking = new QComboBox(routeGroup);
+    for (auto* c : {m_depParking, m_arrParking}) {
+        c->setEditable(true);
+        c->setInsertPolicy(QComboBox::NoInsert);
+        c->setMinimumContentsLength(18);
+        c->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        c->setToolTip("Optional departure/arrival parking stand from X-Plane apt.dat (or type a stand name).");
+    }
+    m_btnLoadParking = new QPushButton("Load XP Stands", routeGroup);
+    m_btnLoadParking->setToolTip("Import parking stands for the selected departure & arrival airports from X-Plane 12 apt.dat");
+    connect(m_btnLoadParking, &QPushButton::clicked, this, &MissionDialog::onLoadXPlaneParkingForMission);
+    auto* parkRow = new QHBoxLayout();
+    parkRow->setSpacing(6);
+    parkRow->addWidget(m_depParking, 1);
+    parkRow->addWidget(new QLabel("Arrival Stand:", routeGroup));
+    parkRow->addWidget(m_arrParking, 1);
+    parkRow->addWidget(m_btnLoadParking);
+    rg->addWidget(new QLabel("Departure Stand:", routeGroup), 7, 0);
+    rg->addLayout(parkRow, 7, 1, 1, 5);
+
     m_depSurface = new QComboBox(routeGroup);
     m_arrSurface = new QComboBox(routeGroup);
     for (auto* c : {m_depSurface, m_arrSurface}) {
@@ -297,8 +322,8 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     surfaceRow->addWidget(new QLabel("Arrival Surface:", routeGroup));
     surfaceRow->addWidget(m_arrSurface);
     surfaceRow->addWidget(m_performanceInfo, 1);
-    rg->addWidget(new QLabel("Departure Surface:", routeGroup), 7, 0);
-    rg->addLayout(surfaceRow, 7, 1, 1, 5);
+    rg->addWidget(new QLabel("Departure Surface:", routeGroup), 8, 0);
+    rg->addLayout(surfaceRow, 8, 1, 1, 5);
 
     m_takeoffFlaps = new QComboBox(routeGroup);
     m_landingFlaps = new QComboBox(routeGroup);
@@ -317,8 +342,8 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     flapsRow->addWidget(m_landingFlaps);
     flapsRow->addWidget(m_antiIce);
     flapsRow->addStretch(1);
-    rg->addWidget(new QLabel("Takeoff Flaps:", routeGroup), 8, 0);
-    rg->addLayout(flapsRow, 8, 1, 1, 5);
+    rg->addWidget(new QLabel("Takeoff Flaps:", routeGroup), 9, 0);
+    rg->addLayout(flapsRow, 9, 1, 1, 5);
     return routeGroup;
 }
 
@@ -573,11 +598,15 @@ void MissionDialog::connectInputs() {
         updateLiveSummary();
     });
     connect(m_depAirport, &QComboBox::currentIndexChanged, this, [this]() {
-        refillRunwayCombo(m_depRunway, findAirport(m_depAirport->currentData().toString()), {}); // it was of another airport
+        const Airport* apt = findAirport(m_depAirport->currentData().toString());
+        refillRunwayCombo(m_depRunway, apt, {}); // it was of another airport
+        refillParkingCombo(m_depParking, apt, {});
         updateLiveSummary();
     });
     connect(m_arrAirport, &QComboBox::currentIndexChanged, this, [this]() {
-        refillRunwayCombo(m_arrRunway, findAirport(m_arrAirport->currentData().toString()), {});
+        const Airport* apt = findAirport(m_arrAirport->currentData().toString());
+        refillRunwayCombo(m_arrRunway, apt, {});
+        refillParkingCombo(m_arrParking, apt, {});
         updateLiveSummary();
     });
     connect(m_depRunway, &QComboBox::currentIndexChanged, this, &MissionDialog::updateLiveSummary);
@@ -732,6 +761,85 @@ void MissionDialog::refillRunwayCombo(QComboBox* combo, const Airport* apt, cons
     combo->setCurrentIndex(idx);
     combo->setEnabled(apt != nullptr);
     combo->blockSignals(false);
+}
+
+void MissionDialog::refillParkingCombo(QComboBox* combo, const Airport* apt, const QString& keepName) {
+    if (!combo) return;
+    const QString keep = keepName.trimmed();
+    combo->blockSignals(true);
+    combo->clear();
+    combo->addItem("None (Any Stand)", QString());
+    if (apt) {
+        for (const ParkingSpot& sp : apt->parkingSpots) {
+            QString desc = sp.name;
+            QStringList tags;
+            if (!sp.type.isEmpty()) tags << sp.type;
+            if (!sp.sizeCode.isEmpty()) tags << ("Cat " + sp.sizeCode);
+            tags << QString("%1T").arg(static_cast<int>(std::lround(sp.headingTrueDeg)), 3, 10, QChar('0'));
+            desc += "  (" + tags.join(", ") + ")";
+            combo->addItem(desc, sp.name);
+        }
+    }
+    int idx = 0;
+    if (!keep.isEmpty()) {
+        for (int i = 1; i < combo->count(); ++i) {
+            if (combo->itemData(i).toString().compare(keep, Qt::CaseInsensitive) == 0) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx == 0) {
+            combo->addItem(keep, keep);
+            idx = combo->count() - 1;
+        }
+    }
+    combo->setCurrentIndex(idx);
+    combo->setEnabled(apt != nullptr);
+    combo->blockSignals(false);
+}
+
+void MissionDialog::onLoadXPlaneParkingForMission() {
+    if (!m_controller) return;
+    const QString depId = m_depAirport->currentData().toString();
+    const QString arrId = m_arrAirport->currentData().toString();
+    int totalSpots = 0;
+    int updatedCount = 0;
+    QString lastErr;
+
+    auto loadFor = [&](const QString& id) {
+        if (id.isEmpty()) return;
+        const ParkingImportResult res = m_controller->importXPlaneParkingSpots(id);
+        if (!res.ok) {
+            if (!res.error.isEmpty()) lastErr = res.error;
+            return;
+        }
+        totalSpots += res.spots;
+        updatedCount += res.airportsUpdated;
+    };
+
+    loadFor(depId);
+    if (arrId != depId) loadFor(arrId);
+
+    // Refresh local airport snapshots so dropdowns immediately show imported stands.
+    m_airports = m_controller->data().airports;
+    m_airports.append(m_pendingAirports);
+
+    const QString keepDep = m_depParking->currentData().toString().isEmpty()
+        ? m_depParking->currentText().trimmed() : m_depParking->currentData().toString();
+    const QString keepArr = m_arrParking->currentData().toString().isEmpty()
+        ? m_arrParking->currentText().trimmed() : m_arrParking->currentData().toString();
+    refillParkingCombo(m_depParking, findAirport(depId),
+                       keepDep == "None (Any Stand)" ? QString() : keepDep);
+    refillParkingCombo(m_arrParking, findAirport(arrId),
+                       keepArr == "None (Any Stand)" ? QString() : keepArr);
+
+    if (totalSpots > 0) {
+        QMessageBox::information(this, "X-Plane Parking Stands",
+                                 QString("Loaded %1 parking stand(s) across %2 airport(s).").arg(totalSpots).arg(updatedCount));
+    } else {
+        QMessageBox::warning(this, "X-Plane Parking Stands",
+                             lastErr.isEmpty() ? "No parking stands found in X-Plane apt.dat for the selected airports." : lastErr);
+    }
 }
 
 MissionInputs MissionDialog::previewInputs(const Mission& m) const {
@@ -1144,6 +1252,17 @@ Mission MissionDialog::resultMission() const {
     }
     m.departureRunway = m_depRunway ? m_depRunway->currentData().toString() : QString();
     m.arrivalRunway = m_arrRunway ? m_arrRunway->currentData().toString() : QString();
+    const auto selectedParking = [](const QComboBox* combo) -> QString {
+        if (!combo) return {};
+        const int idx = combo->currentIndex();
+        if (idx >= 0 && combo->itemText(idx) == combo->currentText()) {
+            return combo->itemData(idx).toString();
+        }
+        const QString typed = combo->currentText().trimmed();
+        return typed.compare("None (Any Stand)", Qt::CaseInsensitive) == 0 ? QString() : typed;
+    };
+    m.departureParking = selectedParking(m_depParking);
+    m.arrivalParking = selectedParking(m_arrParking);
     m.departureSurface = m_depSurface->currentData().toString();
     m.arrivalSurface = m_arrSurface->currentData().toString();
     m.takeoffFlaps = m_takeoffFlaps->currentData().toString();

@@ -241,7 +241,7 @@ void BriefingWriter::routing() {
             .arg(m.initialBearing, 3, 10, QChar('0')));
     QTextTable* rt = cur.insertTable(1, 3, gridTableFormat({35.0, 30.0, 35.0}, false));
 
-    auto fillApt = [&](int col, const QString& heading, const Airport* apt) {
+    auto fillApt = [&](int col, const QString& heading, const Airport* apt, const QString& standName) {
         QTextCursor c = rt->cellAt(0, col).firstCursorPosition();
         c.insertText(heading + "\n", fLabel);
         if (!apt) {
@@ -252,15 +252,25 @@ void BriefingWriter::routing() {
         c.insertText(apt->icao + (apt->iata.isEmpty() ? "" : "/" + apt->iata) + "\n", fIcao);
         c.insertText(apt->name + "\n", fBold);
         c.insertText(apt->city + ", " + apt->country + "\n", fNormal);
-        c.insertText(QString("POS: %1 %2\nELEV: %3 FT | RWY: %4")
+        QString extra;
+        if (!standName.isEmpty()) {
+            extra = "\nSTAND: " + standName;
+            if (const ParkingSpot* sp = apt->findParkingSpot(standName)) {
+                extra += QString(" (%1, HDG %2T)")
+                             .arg(sp->type.isEmpty() ? QStringLiteral("ramp") : sp->type)
+                             .arg(static_cast<int>(std::lround(sp->headingTrueDeg)), 3, 10, QChar('0'));
+            }
+        }
+        c.insertText(QString("POS: %1 %2\nELEV: %3 FT | RWY: %4%5")
                          .arg(formatCoordinate(apt->latitude, true),
                               formatCoordinate(apt->longitude, false),
                               apt->elevationFt.has_value() ? QString::number(*apt->elevationFt) : "---",
-                              longestRunwayFt(*apt).has_value() ? QString::number(*longestRunwayFt(*apt)) + " FT" : "---"),
+                              longestRunwayFt(*apt).has_value() ? QString::number(*longestRunwayFt(*apt)) + " FT" : "---",
+                              extra),
                      monoFmt(9.2));
     };
 
-    fillApt(0, "DEPARTURE", dep);
+    fillApt(0, "DEPARTURE", dep, mission.departureParking);
 
     QTextCursor mc = rt->cellAt(0, 1).firstCursorPosition();
     QTextBlockFormat cbf;
@@ -276,7 +286,7 @@ void BriefingWriter::routing() {
                       .arg(m.initialBearing, 3, 10, QChar('0')),
                   monoFmt(9.2));
 
-    fillApt(2, "ARRIVAL", arr);
+    fillApt(2, "ARRIVAL", arr, mission.arrivalParking);
     cur.movePosition(QTextCursor::End);
 
     if (alt) {

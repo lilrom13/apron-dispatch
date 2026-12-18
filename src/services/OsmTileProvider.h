@@ -34,7 +34,7 @@ inline size_t qHash(const OsmTileKey& k, size_t seed = 0) noexcept {
 namespace mercator {
 
 constexpr int kMinZoom = 2;
-constexpr int kMaxZoom = 15;
+constexpr int kMaxZoom = 17;
 constexpr double kMaxLatDeg = 85.05112878;
 
 double clampLat(double latDeg);

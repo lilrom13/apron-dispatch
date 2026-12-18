@@ -26,6 +26,13 @@ enum class MapBasemapStyle {
     TacticalOffline
 };
 
+struct MapParkingMarker {
+    QString airportIcao;
+    ParkingSpot spot;
+    bool selected = false;
+    bool isDeparture = false;
+};
+
 /**
  * Pure QPainter Web Mercator (EPSG:3857) OpenStreetMap moving map & X-Plane weather radar display.
  * Renders OpenStreetMap slippy tiles with progressive parent-tile fallback, X-Plane RADR volumetric
@@ -56,6 +63,7 @@ public:
     // live radar; null when X-Plane has no file for it.
     void setWeatherLayer(WeatherLayer layer, int level = 0, const WeatherFieldPtr& field = {});
     void setWeatherStations(const QList<RouteWeatherStation>& stations);
+    void setParkingSpots(const QList<MapParkingMarker>& spots);
     void setHighlightedStation(const QString& icao);
 
     void setFollowAircraft(bool follow);
@@ -69,6 +77,7 @@ public:
     void setShowWeatherStations(bool show);
     void setShowWindBarbs(bool show);
     void setShowWaypoints(bool show);
+    void setShowParkingSpots(bool show);
 
     void fitToRoute();
     void centerOnLatLon(double latDeg, double lonDeg);
@@ -112,6 +121,7 @@ private:
     QRectF liveRadarArea() const; // on screen; empty without a live radar picture
     QString viewKey() const;      // changes whenever map layers must be redrawn
     void drawPlannedRoute(QPainter& p) const;
+    void drawParkingSpots(QPainter& p) const;
     void drawWeatherStations(QPainter& p) const;
     void drawWindBarb(QPainter& p, const QPointF& center, int windDirDeg, int windSpeedKts, const QColor& color) const;
     void drawFlownTrack(QPainter& p) const;
@@ -145,6 +155,7 @@ private:
     QImage m_forecastLayer;
     QString m_forecastLayerView;
     QList<RouteWeatherStation> m_stations;
+    QList<MapParkingMarker> m_parkingSpots;
     QString m_highlightedIcao;
 
     double m_centerLat = 48.8;
@@ -159,6 +170,7 @@ private:
     bool m_showStations = true;
     bool m_showWindBarbs = true;
     bool m_showWaypoints = true;
+    bool m_showParkingSpots = true;
 
     bool m_dragging = false;
     QPoint m_lastDragPos;

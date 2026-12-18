@@ -308,6 +308,7 @@ void FlightTrackerTab::fillShowMenu(QMenu* menu) {
     addToggle("Weather Stations", &FlightWeatherMapWidget::setShowWeatherStations);
     addToggle("Wind Barbs", &FlightWeatherMapWidget::setShowWindBarbs);
     addToggle("Waypoints", &FlightWeatherMapWidget::setShowWaypoints);
+    addToggle("Parking Stands", &FlightWeatherMapWidget::setShowParkingSpots);
 
     menu->addSeparator();
     auto* maps = new QActionGroup(menu);
@@ -463,6 +464,21 @@ void FlightTrackerTab::showTracking() {
 
     m_map->setLinkStatus(link, m_lastWxReport.sourceDescription);
     m_map->setMissionRoute(msnLabel, acLabel, nodes, alt, prog);
+    QList<MapParkingMarker> parkingMarkers;
+    auto addAirportParking = [&](const Airport* apt, const QString& selectedName, bool isDep) {
+        if (!apt) return;
+        for (const ParkingSpot& sp : apt->parkingSpots) {
+            const bool sel = !selectedName.isEmpty() && sp.name.compare(selectedName, Qt::CaseInsensitive) == 0;
+            parkingMarkers.append({apt->icao, sp, sel, isDep});
+        }
+    };
+    if (mission) {
+        addAirportParking(dep, mission->departureParking, true);
+        if (arr && (!dep || arr->id != dep->id)) {
+            addAirportParking(arr, mission->arrivalParking, false);
+        }
+    }
+    m_map->setParkingSpots(parkingMarkers);
     m_map->setAircraftState(acState);
     m_map->setFlightTrack(m_controller->flightTrack());
     m_map->setRadarCells(xp->radarCells());

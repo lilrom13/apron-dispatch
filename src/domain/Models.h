@@ -75,6 +75,17 @@ struct Runway {
     std::optional<int> heElevationFt;
 };
 
+// One parking stand / ramp start at an airport (imported from X-Plane apt.dat row 1300 or entered manually).
+struct ParkingSpot {
+    QString name;                 // e.g. "G1_1", "D Falcon 1", "Gate A4"
+    double latitude = 0.0;
+    double longitude = 0.0;
+    double headingTrueDeg = 0.0;
+    QString type = "tie_down";    // gate, tie_down, hangar, misc
+    QString aircraftTypes;        // e.g. "jets|turboprops|props"
+    QString sizeCode;             // ICAO wingspan code A..F (from apt.dat row 1301)
+};
+
 struct Airport {
     QString id;
     QString icao;
@@ -95,6 +106,16 @@ struct Airport {
     QString createdAt;
     QString updatedAt;
     QList<Runway> runways;
+    QList<ParkingSpot> parkingSpots;
+
+    const ParkingSpot* findParkingSpot(const QString& spotName) const {
+        const QString want = spotName.trimmed();
+        if (want.isEmpty()) return nullptr;
+        for (const auto& s : parkingSpots) {
+            if (s.name.compare(want, Qt::CaseInsensitive) == 0) return &s;
+        }
+        return nullptr;
+    }
 };
 
 struct AircraftPerfProfile {
@@ -359,6 +380,8 @@ struct Mission {
     // Schema v2
     QString departureRunway;   // planned runway end ident ("27"); empty = automatic
     QString arrivalRunway;
+    QString departureParking;  // planned departure parking stand / gate name (optional)
+    QString arrivalParking;    // planned arrival parking stand / gate name (optional)
     QString departureSurface;  // "dry", "wet" or a condition of the aircraft file; empty = from the METAR
     QString arrivalSurface;
     QString takeoffFlaps;      // a setting of the aircraft file; empty = its standard one

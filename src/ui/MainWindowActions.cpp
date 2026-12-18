@@ -230,7 +230,7 @@ void MainWindow::onOpenPerformanceTables(const QString& missionId) {
 }
 
 bool MainWindow::editAirport(const std::optional<Airport>& initial) {
-    AirportDialog dlg(initial, this);
+    AirportDialog dlg(initial, this, m_controller->data().settings.xplaneFolder);
     while (dlg.exec() == QDialog::Accepted) {
         QString err;
         if (m_controller->saveAirport(dlg.resultAirport(), &err)) return true;
@@ -301,6 +301,21 @@ void MainWindow::onImportRunwaysFile() {
         return;
     }
     showRunwayImportResult(m_controller->importRunwayDatabase(f.readAll(), true));
+}
+
+void MainWindow::onImportXPlaneParking() {
+    const ParkingImportResult res = m_controller->importXPlaneParkingSpots();
+    if (!res.ok) {
+        QMessageBox::warning(this, "X-Plane Parking Import Failed", res.error);
+        return;
+    }
+    QString msg = QString("Imported %1 parking stand(s) across %2 airport(s) from X-Plane apt.dat.")
+                      .arg(res.spots)
+                      .arg(res.airportsUpdated);
+    if (!res.notFound.isEmpty()) {
+        msg += QString("\n\nNo parking stands found in X-Plane for: %1").arg(res.notFound.join(", "));
+    }
+    QMessageBox::information(this, "X-Plane Parking Import", msg);
 }
 
 void MainWindow::showRunwayImportResult(const RunwayImportResult& res) {

@@ -123,6 +123,16 @@ constexpr auto runwayFields = [](auto& io, auto& r) {
     io.filled("heElevationFt", r.heElevationFt);
 };
 
+constexpr auto parkingSpotFields = [](auto& io, auto& p) {
+    io("name", p.name);
+    io("latitude", p.latitude);
+    io("longitude", p.longitude);
+    io("headingTrueDeg", p.headingTrueDeg);
+    io.filled("type", p.type);
+    io.filled("aircraftTypes", p.aircraftTypes);
+    io.filled("sizeCode", p.sizeCode);
+};
+
 constexpr auto airportFields = [](auto& io, auto& a) {
     io("id", a.id);
     io("icao", a.icao);
@@ -141,6 +151,7 @@ constexpr auto airportFields = [](auto& io, auto& a) {
     io.filled("fboName", a.fboName);
     io.filled("notes", a.notes);
     io.list("runways", a.runways, runwayFields, false);
+    io.list("parkingSpots", a.parkingSpots, parkingSpotFields, false);
     io("createdAt", a.createdAt);
     io("updatedAt", a.updatedAt);
 };
@@ -326,6 +337,8 @@ constexpr auto missionFields = [](auto& io, auto& m) {
     io.filled("estimatedFlightMinutes", m.estimatedFlightMinutes);
     io.filled("departureRunway", m.departureRunway);
     io.filled("arrivalRunway", m.arrivalRunway);
+    io.filled("departureParking", m.departureParking);
+    io.filled("arrivalParking", m.arrivalParking);
     io.filled("departureSurface", m.departureSurface);
     io.filled("arrivalSurface", m.arrivalSurface);
     io.filled("takeoffFlaps", m.takeoffFlaps);
