@@ -15,6 +15,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimeZone>
+#include <clocale>
 #include <cmath>
 #include <limits>
 
@@ -1070,11 +1071,18 @@ private slots:
                                             true, 46.237305, 6.113204, 1411.0, 0.0, 0.0, 0.0, false, true);
         QVERIFY(!tl.completed);
 
-        // Stopped on stand 48A with engines OFF & parking brake SET -> PARK + END!
+        // Stopped on stand 48A with engines OFF & parking brake SET -> PARK & awaiting Apron Dispatch confirmation
         apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, 3825.0, tStart + 3725,
                                             true, 46.245390, 6.124880, 1411.0, 0.0, 0.0, 0.0, false, true);
-        QVERIFY(tl.completed);
+        QVERIFY(tl.awaitingAppCompletion);
+        QVERIFY(!tl.completed);
         QCOMPARE(tl.parkingUtcSec, tStart + 3725);
+        QVERIFY(tl.stage == apron_plugin::TimelineStage::Parking);
+
+        // Once Apron Dispatch logs the flight and sends mission_completed, timeline completes cleanly
+        apron_plugin::markTimelineCompleted(tl, 3825.0, tStart + 3725, "Flight logged");
+        QVERIFY(tl.completed);
+        QVERIFY(!tl.awaitingAppCompletion);
         QCOMPARE(tl.completedUtcSec, tStart + 3725);
         QVERIFY(tl.stage == apron_plugin::TimelineStage::Completed);
         QCOMPARE(QString::fromStdString(apron_plugin::formatMissionTimer(tl.endElapsedSec - tl.startElapsedSec)),
@@ -1258,6 +1266,72 @@ private slots:
             }
         }
         QVERIFY(confirmedIcing);
+    }
+
+    void protocolRespectsVoiceAcknowledgedAndEuropeanLocale() {
+        PluginAircraftConfig cfg;
+        cfg.available = true;
+        cfg.missionId = "m-loc";
+        cfg.missionCode = "VA-LOC";
+        cfg.hasDeparturePos = true;
+        cfg.departureLat = 48.96944;
+        cfg.departureLon = 2.44139;
+        cfg.payloadKg = 1234.5;
+        cfg.fuelKg = 987.5;
+        const std::string cfgLine = PluginLinkServer::encodeAircraftConfig(cfg).trimmed().toStdString();
+
+        WatchAlert ackAlert;
+        ackAlert.id = "storm-1";
+        ackAlert.revision = 1;
+        ackAlert.level = WatchAlertLevel::Warning;
+        ackAlert.kind = WatchHazardKind::Storm;
+        ackAlert.title = "Storm ahead";
+        ackAlert.sound = true;
+        ackAlert.voiceAllowed = false;
+        ackAlert.acknowledged = true;
+        const std::string ackLine = PluginLinkServer::encodeAlert(ackAlert).trimmed().toStdString();
+
+        WatchAlert silentVoiceAlert = ackAlert;
+        silentVoiceAlert.id = "turb-2";
+        silentVoiceAlert.acknowledged = false;
+        silentVoiceAlert.voiceAllowed = false;
+        const std::string noVoiceLine = PluginLinkServer::encodeAlert(silentVoiceAlert).trimmed().toStdString();
+
+        const char* prevLocale = std::setlocale(LC_NUMERIC, nullptr);
+        const std::string savedLocale = prevLocale ? prevLocale : "C";
+        if (!std::setlocale(LC_NUMERIC, "de_DE.UTF-8")) {
+            std::setlocale(LC_NUMERIC, "German_Germany.1252");
+        }
+
+        apron_plugin::PluginLinkState st;
+        apron_plugin::applyServerMessage(st, cfgLine, 1797500000, false);
+        const apron_plugin::ApplyResult rAck = apron_plugin::applyServerMessage(st, ackLine, 1797500000, false);
+        const apron_plugin::ApplyResult rNoVoice = apron_plugin::applyServerMessage(st, noVoiceLine, 1797500000, false);
+
+        const std::string compLine = PluginLinkServer::encodeMissionCompleted("m-loc", "Logged").trimmed().toStdString();
+        const apron_plugin::ApplyResult rComp1 = apron_plugin::applyServerMessage(st, compLine, 1797500000, false);
+        const apron_plugin::ApplyResult rComp2 = apron_plugin::applyServerMessage(st, compLine, 1797500000, false);
+
+        std::setlocale(LC_NUMERIC, savedLocale.c_str());
+
+        QVERIFY(std::abs(st.aircraftConfig.departureLat - 48.96944) < 1e-5);
+        QVERIFY(std::abs(st.aircraftConfig.departureLon - 2.44139) < 1e-5);
+        QVERIFY(std::abs(st.aircraftConfig.payloadKg - 1234.5) < 1e-2);
+        QVERIFY(std::abs(st.aircraftConfig.fuelKg - 987.5) < 1e-2);
+
+        QVERIFY(!rAck.openWindow);
+        QVERIFY(!rAck.newAlertArrived);
+        QCOMPARE(rAck.chimeLevel, 0);
+        QVERIFY(!rAck.speak);
+
+        QVERIFY(rNoVoice.openWindow);
+        QCOMPARE(rNoVoice.chimeLevel, 2);
+        QVERIFY(!rNoVoice.speak);
+
+        QCOMPARE(rComp1.chimeLevel, 1);
+        QVERIFY(rComp1.speak);
+        QCOMPARE(rComp2.chimeLevel, 0);
+        QVERIFY(!rComp2.speak);
     }
 };
 

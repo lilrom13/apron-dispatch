@@ -101,21 +101,55 @@ DispatchController::DispatchController(std::unique_ptr<IDataStore> store, QObjec
                 emit xplaneTrackingUpdated();
                 emit weatherWatchUpdated();
             });
-    connect(m_pluginLink, &PluginLinkServer::missionEndRequested, this, [this](const QString& id) {
+    auto clearMissionSession = [this](const QString& id, const QString& label) {
         if (m_startedMissionId == id) m_startedMissionId.clear();
         m_flightTrack.clear();
         m_flightMilestones = LiveFlightMilestones{};
         m_flightMilestones.missionId = m_trackedMissionId;
         m_prevXPlaneState.reset();
-        saveLiveFlight();
         clearWatchForMissionEnd();
+        saveLiveFlight();
         syncPluginLinkState();
         syncPluginMissionList();
         if (const auto m = findMission(id)) {
-            emit statusMessage(QString("MISSION %1 ENDED FROM X-PLANE.").arg(m->missionCode));
+            emit statusMessage(QString("MISSION %1 %2 FROM X-PLANE.").arg(m->missionCode, label));
         }
         emit xplaneTrackingUpdated();
         emit weatherWatchUpdated();
+    };
+    connect(m_pluginLink, &PluginLinkServer::missionEndRequested, this, [clearMissionSession](const QString& id) {
+        clearMissionSession(id, QStringLiteral("ENDED"));
+    });
+    connect(m_pluginLink, &PluginLinkServer::missionAbortRequested, this, [this, clearMissionSession](const QString& id) {
+        const auto m = findMission(id);
+        const bool hasUnloggedLanding = (m_trackedMissionId == id) &&
+                                        !m_flightMilestones.landingUtc.isEmpty() &&
+                                        m && m->status != MissionStatus::Completed;
+        if (hasUnloggedLanding) {
+            emit statusMessage(QString("MISSION %1 HAS A LANDING -- RECORD POST-FLIGHT IN APRON DISPATCH BEFORE ENDING.")
+                                   .arg(m->missionCode));
+            return;
+        }
+        clearMissionSession(id, QStringLiteral("ABORTED"));
+    });
+    connect(m_pluginLink, &PluginLinkServer::missionCompleteRequested, this, [this, clearMissionSession](const QString& id) {
+        const auto m = findMission(id);
+        if (m && m->status == MissionStatus::Completed) {
+            clearMissionSession(id, QStringLiteral("COMPLETED"));
+            return;
+        }
+        if (m_trackedMissionId == id && m && !m_flightMilestones.landingUtc.isEmpty() && m_xplane->aircraftState().valid) {
+            // Re-run telemetry handler once so auto-completion logs the flight if criteria are met.
+            onXPlaneStateUpdated(m_xplane->aircraftState());
+            if (const auto after = findMission(id); after && after->status == MissionStatus::Completed) {
+                clearMissionSession(id, QStringLiteral("COMPLETED"));
+                return;
+            }
+            emit statusMessage(QString("MISSION %1 CANNOT AUTO-COMPLETE YET -- RECORD POST-FLIGHT IN APRON DISPATCH.")
+                                   .arg(m->missionCode));
+            return;
+        }
+        clearMissionSession(id, QStringLiteral("ENDED"));
     });
     connect(m_pluginLink, &PluginLinkServer::pluginConnected, this, [this](const QString& ver) {
         emit statusMessage(QString("X-PLANE PLUGIN CONNECTED (%1).").arg(ver.isEmpty() ? QStringLiteral("v?") : ver));
