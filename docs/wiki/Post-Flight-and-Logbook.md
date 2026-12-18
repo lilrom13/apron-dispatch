@@ -16,7 +16,7 @@ The dialog shows block time, flight time and fuel used against the plan, and lis
 
 The briefing gets a *Post-flight (actuals)* section with the times, fuel used and the difference from the plan.
 
-If you flew the mission in X-Plane with the [live map](Live-Flight-Map.md) connected, use **Record Post-Flight...** on that tab: the times and fuel are already filled in.
+If you flew the mission in X-Plane with the [live map](Live-Flight-Map.md) connected, you can either let **automatic end-of-mission detection** complete the flight when you shut down engines and set the parking brake at the destination (and briefed arrival stand, if assigned with coordinates), or use **Record Post-Flight...** on the live tab with the times and fuel already filled in.
 
 The recording is kept when the program closes or crashes during the flight, and goes on when you open the program and connect again. The status bar says that it was restored. What happens while the program is closed is not recorded: if the aircraft lands in that time, enter the landing and on-block times by hand. An unfinished recording is dropped after a day. To start a flight over, use **Clear Flown Track** on the live map.
 

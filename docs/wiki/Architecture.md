@@ -5,12 +5,14 @@
 The code is split into five CMake libraries. Each layer may only use the ones above it; the link lines in `CMakeLists.txt` enforce this at build time.
 
 ```
-apron_domain    src/domain     Qt Core only. Models and every calculation.
-apron_services  src/services   + Qt Network, OpenJPEG. Storage, weather, runway database, airport API, Little Navmap parsers.
-apron_app       src/app        + Qt Gui. DispatchController and the Qt item models.
-apron_printing  src/printing   Briefing sheet as a QTextDocument.
-apron_ui        src/ui         Qt Widgets: main window, tabs, dialogs.
-ApronDispatch   src/main.cpp   The executable.
+apron_domain         src/domain     Qt Core only. Models and every calculation.
+apron_services       src/services   + Qt Network, OpenJPEG. Storage, weather, runway database, X-Plane links, parsers.
+apron_app            src/app        + Qt Gui. DispatchController, WeatherWatchRunner, painters and Qt item models.
+apron_printing       src/printing   Briefing sheet as a QTextDocument.
+apron_ui             src/ui         Qt Widgets: main window, tabs, dialogs.
+ApronDispatch        src/main.cpp   The desktop executable.
+ApronDispatchPlugin  plugin/        Zero-Qt C++20 native X-Plane 12 plugin (XPLM400 SDK).
+weather_watch_replay tools/         CLI tool to replay recorded X-Plane weather against WeatherWatch.
 ```
 
 ### Domain (`src/domain`)
@@ -34,6 +36,8 @@ Pure functions over plain structs; no I/O, no widgets, fully unit-tested.
 | `WeatherLayers` | The map's weather layers: levels, colours and units, shared by the app and the web view. |
 | `Scheduling` | What depends on other missions and the crew list: double bookings, where the aircraft is, expiry dates, landing currency; the check before a release; the next leg. |
 | `RouteWeather` | The forecast along a route: the side view, and the summary that a mission keeps. |
+| `SignificantWeather` | Finds storm, turbulence and icing areas for the SIGWX weather chart. |
+| `WeatherWatch` | Enroute hazard watch engine (storms, turbulence, icing, airport ceiling/vis, crosswind, landing fuel), advection and alert lifecycle. |
 | `QrCode` | The QR code of the web view's address. |
 | `AviationCalc` | Units and formats, the sign-off block and `dispatchFingerprint`. Its header also declares the next two. |
 | `MissionMetrics.cpp` | `computeMissionMetrics`: puts everything together into `MissionMetrics` (distances, runways, takeoff conditions, fuel, W&B, alerts), one step per function. |
@@ -50,6 +54,9 @@ Pure functions over plain structs; no I/O, no widgets, fully unit-tested.
 | `WeatherApiClient` + parsers | METAR/TAF from aviationweather.gov, or only the TAFs when X-Plane supplies the METARs; parsing is separate pure functions so it is testable without a network. |
 | `RunwayDatabase` + `RunwayDataClient` | OurAirports `runways.csv` parsing and download. |
 | `XPlaneClient` | X-Plane UDP link: telemetry (RREF) and weather radar (RADR). |
+| `XPlaneAirportParser` | Parses X-Plane `apt.dat` (`1300`/`1301`) airport parking stands from Custom and Global Scenery. |
+| `PluginLinkServer` | Localhost TCP (`127.0.0.1:8771`) JSON line server for the X-Plane 12 cockpit plugin. |
+| `PluginInstaller` | Detects bundled and installed X-Plane cockpit plugin versions and installs/updates `ApronDispatch.xpl`. |
 | `XPlaneWeatherReader` | METARs from X-Plane's `Output/real weather` folder. |
 | `XPlaneForecastReader` + `GribDecoder` | World-wide forecast layers from the GRIB2 files in the same folder. OpenJPEG unpacks the turbulence and storm files. |
 | `OsmTileProvider` | OpenStreetMap tiles with disk cache. |
@@ -71,7 +78,8 @@ Pure functions over plain structs; no I/O, no widgets, fully unit-tested.
 - **Integrity**: unique mission codes, ICAO codes and tail numbers; airports and aircraft in use cannot be deleted; pending airports from a Little Navmap plan are only stored with the mission that uses them.
 - **Metrics cache**: `metricsFor(id)` caches `MissionMetrics` and is cleared on every data change.
 - **Web view**: `WeatherWebServer` serves the live map, the weather and the flight plan (`KneeboardData`) to a tablet. It only reads from the controller, and answers data requests only with the access code. The page is in `src/web` (plain HTML, CSS and JavaScript, built into the program).
-- **Weather charts**: `WeatherChartPainter` draws the four charts for the window, the printer and the PDF. `SignificantWeather` finds the storm, turbulence and icing areas, `WorldMapData` has the coasts and borders (Natural Earth, public domain).
+- **Weather charts**: `WeatherChartPainter` draws the four charts for the window, the printer and the PDF using `SignificantWeather` (from `apron_domain`) and `WorldMapData` (Natural Earth coastlines/borders, public domain).
+- **Weather Watch runner**: `WeatherWatchRunner` runs forecast/METAR loading and `evaluateWeatherWatch()` on a worker thread (60 s timer + `QFileSystemWatcher` on X-Plane's `Output/real weather` folder).
 - **Side view**: `RouteProfilePainter` draws the weather along the route as a picture for the web view.
 - Item models: `MissionTableModel`, `MissionFilterProxyModel`, `AirportTableModel`, `FleetTableModel`, `PassengerTableModel`.
 
@@ -87,7 +95,8 @@ The widgets are thin: they read through the controller and models, and call cont
 | `RecordTable` | A table of records that keeps its selection when the data is reloaded. |
 | `MissionActions` | The commands for the selected mission, shared by the Operations Board and the Missions tab. |
 | `UiHelpers` | Shared fonts, buttons and table styles, and `RefreshWhenShown`: a tab only updates while it is visible. |
-| `FlightTrackerTab`, `FlightWeatherMapWidget` | The live tab and its map. |
+| `FlightTrackerTab`, `FlightWeatherMapWidget` | The live tab, Weather Watch bar and its map. |
+| `WeatherChartsDialog` | The four-tab route weather charts window (Route, SIGWX, Wind & Temperature, Vertical Profile) with print and PDF export. |
 
 ## Data flow of a briefing
 

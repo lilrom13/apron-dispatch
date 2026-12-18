@@ -1,6 +1,4 @@
-# Custom weather scenario specification
-
-Dec 17, 2026 · @romain margheriti
+# Custom Weather Scenario Specification (RFC)
 
 A mission can bring its own weather instead of X-Plane's real weather. The mission author describes the conditions, for example an icy runway in Alaska with a gusting crosswind at the limit of the aircraft, and when the mission starts the cockpit plugin gives that weather to X-Plane. The briefing, the takeoff and landing figures, the map and the weather watch then use the same scenario, and everything says where its weather comes from. Nothing in it has been built yet.
 
@@ -11,7 +9,7 @@ A mission can bring its own weather instead of X-Plane's real weather. The missi
 - Real weather stays the default. A custom scenario is a choice made per mission.
 - Every weather value the pilot sees says where it comes from: X-Plane's real weather, the mission scenario, or another source.
 
-**Proposed, open to change:** everything else in this tab, in particular the presets, the fields of a scenario and every number.
+**Proposed, open to change:** everything else in this specification, in particular the presets, the fields of a scenario and every number.
 
 **Not part of this work:** weather that changes during the flight on a schedule (a front arriving at a set time), shared or downloadable scenarios, scoring. A scenario is built so that a timeline can be added later.
 
@@ -19,7 +17,7 @@ A mission can bring its own weather instead of X-Plane's real weather. The missi
 
 Missions are tied to the real weather, or to whatever X-Plane gives when real weather is off. Neither lets an author set up a particular situation: a landing at the crosswind limit, a contaminated runway, an approach to minimums, a cold soak, turbulence on the way down. Real crews train for these in the simulator with set weather; a mission should be able to do the same.
 
-It also answers a question that came up on 17 December: which weather is the pilot looking at. With a scenario, the app knows exactly what X-Plane flies, because it wrote it.
+It also answers which weather the pilot is looking at: with a scenario, the app knows exactly what X-Plane flies, because it wrote it.
 
 ## How the parts work together
 
@@ -152,6 +150,6 @@ To be answered in the simulator first, about half an hour:
 
 - **Runway condition:** `runway_friction` is a value for the region. It probably makes every runway nearby icy, not only the arrival. Is that acceptable, or does it need to follow the aircraft?
 - **Real weather:** does X-Plane have to leave real weather to fly a scenario, or does it blend the scenario with the downloaded weather? What does `weather_source` say once a plugin has set weather?
-- **Turbulence scale:** the SDK calls the turbulence of a wind layer a ratio and gives no range, while X-Plane's turbulence datarefs are documented as 0 to 10. On 17 December those datarefs read 0.035 while the aircraft went from −0.1 to 2.2 g, so the documented scale cannot be trusted. Set known values and measure what the aircraft feels before choosing what light, moderate and severe mean.
+- **Turbulence scale:** the SDK calls the turbulence of a wind layer a ratio and gives no range, while X-Plane's turbulence datarefs are documented as 0 to 10. Set known values and measure what the aircraft feels before choosing what light, moderate and severe mean.
 - **Precipitation:** a scenario sets a rate at ground level. Does X-Plane draw snow or rain from the temperature, and does it put it on the windshield?
 - **Points along the route:** how far apart can they be before X-Plane fills the gaps with something else?
