@@ -533,11 +533,24 @@ void FlightTrackerTab::updateTelemetryPanels() {
         return;
     }
 
-    m_phaseBanner->setText(QString("%1PHASE: %2%3  |  %4")
-                               .arg(xp->linkState() == XPlaneLinkState::Live ? "" : "LAST KNOWN - ",
-                                    toString(prog.phase),
-                                    st.simPaused ? " [PAUSED]" : "",
-                                    st.onGround ? "ON GROUND" : "AIRBORNE"));
+    const MissionEndCheck endChk = m_controller->currentMissionEndCheck();
+    const QString endHint = endChk.statusSummary();
+    if (mission.has_value() && mission->status == MissionStatus::Completed && mission->postFlight.recorded) {
+        m_phaseBanner->setText(QString("MISSION %1 COMPLETED  |  BLOCK %2  |  FUEL USED %3 LB")
+                                   .arg(mission->missionCode,
+                                        blockMinutes(mission->postFlight)
+                                            ? formatDuration(*blockMinutes(mission->postFlight))
+                                            : QString("--"))
+                                   .arg(fuelUsedLbs(mission->postFlight)));
+    } else if (!endHint.isEmpty()) {
+        m_phaseBanner->setText(endHint.toUpper());
+    } else {
+        m_phaseBanner->setText(QString("%1PHASE: %2%3  |  %4")
+                                   .arg(xp->linkState() == XPlaneLinkState::Live ? "" : "LAST KNOWN - ",
+                                        toString(prog.phase),
+                                        st.simPaused ? " [PAUSED]" : "",
+                                        st.onGround ? "ON GROUND" : "AIRBORNE"));
+    }
 
     m_valPos->setText(QString("%1  %2").arg(formatCoordinate(st.latitude, true),
                                             formatCoordinate(st.longitude, false)));

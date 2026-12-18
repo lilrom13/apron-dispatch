@@ -10,6 +10,7 @@
 #include <QObject>
 #include <QPair>
 #include <QString>
+#include <array>
 #include <optional>
 
 class QTimer;
@@ -101,6 +102,7 @@ private:
 
     XPlaneAircraftState m_state;
     BumpMeter m_bumps;
+    std::array<bool, 4> m_engRunning{false, false, false, false};
     bool m_hasXp12Temp = false;
     bool m_hasXp12Wind = false;
     bool m_hasXp12Qnh = false;

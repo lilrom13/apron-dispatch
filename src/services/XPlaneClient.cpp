@@ -43,6 +43,9 @@ enum DatarefId : qint32 {
     DrefOnGround,
     DrefParkBrake,
     DrefEngRunning0,
+    DrefEngRunning1,
+    DrefEngRunning2,
+    DrefEngRunning3,
     DrefPaused,
     DrefZuluSec,
     DrefLocalSec,
@@ -108,6 +111,9 @@ constexpr SubscriptionSpec kSubscriptions[] = {
     {DrefOnGround,    2, "sim/flightmodel/failures/onground_any"},
     {DrefParkBrake,   2, "sim/cockpit2/controls/parking_brake_ratio"},
     {DrefEngRunning0, 1, "sim/flightmodel/engine/ENGN_running[0]"},
+    {DrefEngRunning1, 1, "sim/flightmodel/engine/ENGN_running[1]"},
+    {DrefEngRunning2, 1, "sim/flightmodel/engine/ENGN_running[2]"},
+    {DrefEngRunning3, 1, "sim/flightmodel/engine/ENGN_running[3]"},
     {DrefPaused,      1, "sim/time/paused"},
     {DrefZuluSec,     1, "sim/time/zulu_time_sec"},
     {DrefLocalSec,    1, "sim/time/local_time_sec"},
@@ -419,6 +425,8 @@ void XPlaneClient::connectToSim(const QString& host, quint16 port) {
     }
     m_bumps.clear();
     m_state.bumpG.reset();
+    m_engRunning.fill(false);
+    m_state.engineRunning = false;
     m_hasXp12Temp = false;
     m_hasXp12Wind = false;
     m_hasXp12Qnh = false;
@@ -440,6 +448,8 @@ void XPlaneClient::disconnectFromSim() {
     }
     m_socket->close();
     if (m_beaconSocket) m_beaconSocket->close();
+    m_engRunning.fill(false);
+    m_state.engineRunning = false;
     m_stateDirty = false;
     m_radarDirty = false;
     setLinkState(XPlaneLinkState::Disconnected, "DISCONNECTED");
@@ -570,7 +580,13 @@ void XPlaneClient::applyDatarefValue(qint32 id, float v) {
         case DrefGrossWtKg:   m_state.grossWeightLbs = std::max(0.0, v * kKgToLbs); break;
         case DrefOnGround:    m_state.onGround = (v > 0.5f); break;
         case DrefParkBrake:   m_state.parkingBrakeSet = (v > 0.25f); break;
-        case DrefEngRunning0: m_state.engineRunning = (v > 0.5f); break;
+        case DrefEngRunning0:
+        case DrefEngRunning1:
+        case DrefEngRunning2:
+        case DrefEngRunning3:
+            m_engRunning[static_cast<size_t>(id - DrefEngRunning0)] = (v > 0.5f);
+            m_state.engineRunning = m_engRunning[0] || m_engRunning[1] || m_engRunning[2] || m_engRunning[3];
+            break;
         case DrefPaused:      m_state.simPaused = (v > 0.5f); break;
         case DrefZuluSec:     m_state.simZuluSec = v; break;
         case DrefLocalSec:    m_state.simLocalSec = v; break;

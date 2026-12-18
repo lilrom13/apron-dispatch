@@ -257,6 +257,34 @@ void updateFlightMilestones(
     const QDateTime& nowUtc
 );
 
+// Automatic end-of-mission evaluation after landing: engines shut down, parking brake set,
+// and stopped at the arrival airport.
+struct MissionEndCheck {
+    static constexpr double kArrivalAirportMaxDistanceNm = 5.0;
+
+    bool eligible = false;               // Mission is Released/InFlight and has landed after being airborne
+    bool onGroundStopped = false;        // On ground with groundspeed < 1.5 kt
+    bool enginesOff = false;             // All monitored engines shut down
+    bool parkingBrakeSet = false;        // Parking brake engaged
+    bool arrivalAirportKnown = false;
+    bool arrivalAirportOk = true;
+    double distanceToAirportNm = 0.0;
+    QString arrivalIcao;
+
+    bool shouldComplete() const {
+        return eligible && onGroundStopped && enginesOff && parkingBrakeSet && arrivalAirportOk;
+    }
+
+    QString statusSummary() const;
+};
+
+MissionEndCheck evaluateMissionEnd(
+    const Mission& mission,
+    const Airport* arrivalAirport,
+    const LiveFlightMilestones& milestones,
+    const XPlaneAircraftState& state
+);
+
 // Formats X-Plane's lowest significant cloud layer at the aircraft ("BKN 3200-8400 FT", "CLR").
 QString formatAircraftCloudSummary(const XPlaneAircraftState& state);
 

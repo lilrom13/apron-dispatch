@@ -1183,6 +1183,69 @@ private slots:
         QVERIFY(next.id.isEmpty() && next.missionCode.isEmpty() && next.arrivalAirportId.isEmpty() && next.passengers.isEmpty());
         QVERIFY(!isSignedStatus(next.status));
     }
+
+    void automaticEndOfMissionChecksArrivalEnginesAndBrake() {
+        Airport lsgg = makeAirport("LSGG", 46.2381, 6.1089, 1411);
+        lsgg.id = "apt-lsgg";
+
+        Mission m = flight("VA-2612-009", "apt-lfpb", lsgg.id, "2026-12-17T10:00", "jet", "Ann", MissionStatus::InFlight);
+
+        LiveFlightMilestones ms;
+        ms.missionId = m.id;
+        ms.airborneSeen = true;
+        ms.offBlockUtc = "2026-12-17T10:00";
+        ms.takeoffUtc = "2026-12-17T10:10";
+        ms.landingUtc = "2026-12-17T11:05";
+        ms.landings = 1;
+
+        XPlaneAircraftState st;
+        st.valid = true;
+        st.onGround = true;
+        st.groundSpeedKts = 0.0;
+        st.latitude = 46.2450;
+        st.longitude = 6.1120;
+
+        // 1. Not eligible before landing
+        LiveFlightMilestones airborneMs = ms;
+        airborneMs.landingUtc.clear();
+        QVERIFY(!evaluateMissionEnd(m, &lsgg, airborneMs, st).eligible);
+
+        // 2. Engines still running -> NOT complete
+        st.engineRunning = true;
+        st.parkingBrakeSet = true;
+        auto chk = evaluateMissionEnd(m, &lsgg, ms, st);
+        QVERIFY(chk.eligible);
+        QVERIFY(chk.arrivalAirportOk);
+        QVERIFY(!chk.enginesOff);
+        QVERIFY(!chk.shouldComplete());
+        QVERIFY(chk.statusSummary().contains("shut down engines"));
+
+        // 3. Engines off, parking brake NOT set -> NOT complete
+        st.engineRunning = false;
+        st.parkingBrakeSet = false;
+        chk = evaluateMissionEnd(m, &lsgg, ms, st);
+        QVERIFY(chk.enginesOff);
+        QVERIFY(!chk.parkingBrakeSet);
+        QVERIFY(!chk.shouldComplete());
+        QVERIFY(chk.statusSummary().contains("set parking brake"));
+
+        // 4. Stopped far from arrival airport (> 5 NM) -> NOT complete
+        st.parkingBrakeSet = true;
+        st.latitude = 46.40;
+        chk = evaluateMissionEnd(m, &lsgg, ms, st);
+        QVERIFY(!chk.arrivalAirportOk);
+        QVERIFY(chk.distanceToAirportNm > MissionEndCheck::kArrivalAirportMaxDistanceNm);
+        QVERIFY(!chk.shouldComplete());
+
+        // 5. At LSGG, engines off, parking brake set -> COMPLETE
+        st.latitude = 46.2450;
+        chk = evaluateMissionEnd(m, &lsgg, ms, st);
+        QVERIFY(chk.arrivalAirportOk);
+        QVERIFY(chk.enginesOff);
+        QVERIFY(chk.parkingBrakeSet);
+        QVERIFY(chk.shouldComplete());
+        QVERIFY(chk.statusSummary().contains("LSGG"));
+    }
 };
 
 QTEST_GUILESS_MAIN(DomainTest)

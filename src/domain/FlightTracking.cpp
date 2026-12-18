@@ -498,6 +498,54 @@ PostFlightRecord LiveFlightMilestones::toPostFlightRecord(
     return r;
 }
 
+QString MissionEndCheck::statusSummary() const {
+    if (!eligible) return {};
+    if (shouldComplete()) {
+        return QString("Mission end detected at %1.").arg(arrivalIcao.isEmpty() ? QStringLiteral("destination") : arrivalIcao);
+    }
+    if (!onGroundStopped) return {};
+    if (arrivalAirportKnown && !arrivalAirportOk) {
+        return QString("Stopped %1 NM from %2 -- taxi/fly to destination to complete.")
+            .arg(distanceToAirportNm, 0, 'f', 1)
+            .arg(arrivalIcao);
+    }
+    QStringList pending;
+    if (!enginesOff) pending << "shut down engines";
+    if (!parkingBrakeSet) pending << "set parking brake";
+    if (pending.isEmpty()) return {};
+    const QString where = arrivalIcao.isEmpty() ? QStringLiteral("At destination") : QString("At %1").arg(arrivalIcao);
+    return QString("%1 -- %2 to end mission.").arg(where, pending.join(" and "));
+}
+
+MissionEndCheck evaluateMissionEnd(
+    const Mission& mission,
+    const Airport* arrivalAirport,
+    const LiveFlightMilestones& milestones,
+    const XPlaneAircraftState& state
+) {
+    MissionEndCheck chk;
+    if (!state.valid) return chk;
+    if (mission.status != MissionStatus::Released && mission.status != MissionStatus::InFlight) return chk;
+    if (!milestones.airborneSeen || milestones.landingUtc.isEmpty()) return chk;
+
+    chk.eligible = true;
+    chk.onGroundStopped = state.onGround && state.groundSpeedKts < 1.5;
+    chk.enginesOff = !state.engineRunning;
+    chk.parkingBrakeSet = state.parkingBrakeSet;
+
+    if (arrivalAirport) {
+        chk.arrivalIcao = arrivalAirport->icao;
+        if (std::isfinite(arrivalAirport->latitude) && std::isfinite(arrivalAirport->longitude) &&
+            (std::abs(arrivalAirport->latitude) > 1e-6 || std::abs(arrivalAirport->longitude) > 1e-6)) {
+            chk.arrivalAirportKnown = true;
+            chk.distanceToAirportNm = geo::greatCircleNm(state.latitude, state.longitude,
+                                                         arrivalAirport->latitude, arrivalAirport->longitude);
+            chk.arrivalAirportOk = chk.distanceToAirportNm <= MissionEndCheck::kArrivalAirportMaxDistanceNm;
+        }
+    }
+    return chk;
+}
+
 QString formatAircraftCloudSummary(const XPlaneAircraftState& state) {
     if (!state.valid) return "---";
     QStringList layers;

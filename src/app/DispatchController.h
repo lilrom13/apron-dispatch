@@ -202,6 +202,7 @@ public:
     bool hasSavedTrack(const QString& missionId) const;
     QList<TrackPoint> savedTrack(const QString& missionId) const;
     RouteProgress currentRouteProgress() const;
+    MissionEndCheck currentMissionEndCheck() const;
     XPlaneRouteWeatherReport resolveXPlaneRouteWeather(const QString& missionId) const;
     bool isXPlaneConnected() const;
     QDateTime xplaneWeatherTimeUtc() const; // follows the simulator's clock if its weather does
@@ -253,6 +254,7 @@ signals:
     void runwayDownloadProgress(qint64 received, qint64 total);
     void runwayDownloadFinished(const RunwayImportResult& result);
     void xplaneTrackingUpdated();
+    void missionAutoCompleted(const QString& missionId, const QString& summary);
 
 private:
     bool reverse(bool undo);
