@@ -10,8 +10,8 @@ class CockpitChime {
 public:
     CockpitChime();
 
-    // level: 1 = single caution chime, 2 = double warning chime.
-    void play(int level);
+    // level: 1 = single caution chime, 2 = double warning chime. volume01: 0.0 (mute) .. 1.0 (full).
+    void play(int level, float volume01 = 1.0f);
 
 private:
     static std::vector<int16_t> buildTone(double freqHz, double durationSec, double gain);
@@ -19,6 +19,7 @@ private:
 
     std::vector<int16_t> m_cautionPcm;
     std::vector<int16_t> m_warningPcm;
+    std::vector<int16_t> m_playPcm; // scaled buffer kept alive while FMOD reads it
 };
 
 } // namespace apron_plugin

@@ -45,12 +45,20 @@ std::vector<int16_t> CockpitChime::buildSilence(double durationSec) {
     return std::vector<int16_t>(static_cast<size_t>(durationSec * kSampleRate), 0);
 }
 
-void CockpitChime::play(int level) {
+void CockpitChime::play(int level, float volume01) {
+    const float vol = std::clamp(volume01, 0.0f, 1.0f);
+    if (vol <= 0.005f) return;
     const std::vector<int16_t>& src = (level >= 2) ? m_warningPcm : m_cautionPcm;
     if (src.empty()) return;
 
-    FMOD_CHANNEL* ch = XPLMPlayPCMOnBus(const_cast<int16_t*>(src.data()),
-                                        static_cast<uint32_t>(src.size() * sizeof(int16_t)),
+    m_playPcm.resize(src.size());
+    for (size_t i = 0; i < src.size(); ++i) {
+        const float scaled = std::clamp(static_cast<float>(src[i]) * vol, -32767.0f, 32767.0f);
+        m_playPcm[i] = static_cast<int16_t>(scaled);
+    }
+
+    FMOD_CHANNEL* ch = XPLMPlayPCMOnBus(m_playPcm.data(),
+                                        static_cast<uint32_t>(m_playPcm.size() * sizeof(int16_t)),
                                         FMOD_SOUND_FORMAT_PCM16,
                                         kSampleRate,
                                         1,

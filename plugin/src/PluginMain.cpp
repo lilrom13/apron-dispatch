@@ -1,6 +1,7 @@
 #include "Chime.h"
 #include "Protocol.h"
 #include "TcpClient.h"
+#include "Voice.h"
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -55,9 +56,10 @@ struct Rect {
 };
 
 enum class ViewMode {
-    Missions,     // Main page: mission selection list
-    MissionSetup, // Pre-flight checks: airport, UTC time, live weather, load -> Start Mission
-    ActiveMission // Exclusive active flight page: Dep -> Arr straight timeline, mission timer, End Mission
+    Missions,      // Main page: mission selection list
+    MissionSetup,  // Pre-flight checks: airport, UTC time, live weather, load -> Start Mission
+    ActiveMission, // Exclusive active flight page: Dep -> Arr straight timeline, mission timer, End Mission
+    AudioSettings  // Alert volume slider, chime/speech toggles, and OS voice selector
 };
 
 struct MissionRowHit {
@@ -109,9 +111,11 @@ struct PluginContext {
 
     std::unique_ptr<TcpClient> tcp;
     std::unique_ptr<CockpitChime> chime;
+    std::unique_ptr<CockpitVoice> voice;
     PluginLinkState linkState;
 
     ViewMode viewMode = ViewMode::Missions;
+    ViewMode returnViewMode = ViewMode::Missions;
     int missionScroll = 0;
     std::string configuredMissionId;
     std::string setupFeedback;
@@ -121,6 +125,9 @@ struct PluginContext {
 
     bool soundEnabled = true;
     bool speechEnabled = false;
+    float alertVolume = 0.80f; // 0.0 .. 1.0
+    std::string savedVoiceId;
+    bool draggingVolume = false;
     bool prevLowAgl = true;
     int savedLeft = 60;
     int savedTop = 580;
@@ -134,6 +141,7 @@ struct PluginContext {
     Rect btnNext;
     Rect btnMissions;
     Rect btnSetup;
+    Rect btnAudio;
     Rect btnMoveDep;
     Rect btnSetTime;
     Rect btnEnableWx;
@@ -145,10 +153,20 @@ struct PluginContext {
     Rect btnScrollDown;
     Rect btnHide;
 
+    // Audio & Voice view controls
+    Rect btnToggleSound;
+    Rect btnToggleSpeech;
+    Rect sliderVolumeTrack;
+    Rect btnTestChime;
+    Rect btnVoicePrev;
+    Rect btnVoiceNext;
+    Rect btnTestVoice;
+
     bool showBtnAck = false;
     bool showBtnPager = false;
     bool showBtnMissions = false;
     bool showBtnSetup = false;
+    bool showBtnAudio = false;
     bool showBtnMoveDep = false;
     bool showBtnSetTime = false;
     bool showBtnEnableWx = false;
@@ -189,6 +207,8 @@ void loadSettings(PluginContext& ctx) {
         const std::string v = line.substr(eq + 1);
         if (k == "sound") ctx.soundEnabled = (v != "0");
         else if (k == "speech") ctx.speechEnabled = (v == "1");
+        else if (k == "volume") ctx.alertVolume = std::clamp(static_cast<float>(std::atof(v.c_str())), 0.0f, 1.0f);
+        else if (k == "voice_id") ctx.savedVoiceId = v;
         else if (k == "left") ctx.savedLeft = std::atoi(v.c_str());
         else if (k == "top") ctx.savedTop = std::atoi(v.c_str());
         else if (k == "right") ctx.savedRight = std::atoi(v.c_str());
@@ -218,6 +238,8 @@ void saveSettings(PluginContext& ctx) {
     if (!out.is_open()) return;
     out << "sound=" << (ctx.soundEnabled ? "1" : "0") << "\n";
     out << "speech=" << (ctx.speechEnabled ? "1" : "0") << "\n";
+    out << "volume=" << ctx.alertVolume << "\n";
+    out << "voice_id=" << (ctx.voice ? ctx.voice->selectedId() : ctx.savedVoiceId) << "\n";
     out << "left=" << ctx.savedLeft << "\n";
     out << "top=" << ctx.savedTop << "\n";
     out << "right=" << ctx.savedRight << "\n";
@@ -511,7 +533,7 @@ void startSelectedMission(PluginContext& ctx) {
     ctx.linkState.completedMessage.clear();
     ctx.viewMode = ViewMode::ActiveMission;
     if (ctx.soundEnabled && ctx.chime) {
-        ctx.chime->play(1);
+        ctx.chime->play(1, ctx.alertVolume);
     }
 }
 
@@ -577,10 +599,10 @@ void handleAlertTriggers(PluginContext& ctx, const ApplyResult& res) {
     }
     if (res.openWindow) showWindow(ctx, true);
     if (res.chimeLevel > 0 && ctx.soundEnabled && ctx.chime) {
-        ctx.chime->play(res.chimeLevel);
+        ctx.chime->play(res.chimeLevel, ctx.alertVolume);
     }
-    if (res.speak && ctx.speechEnabled && !res.speakText.empty()) {
-        XPLMSpeakString(res.speakText.c_str());
+    if (res.speak && ctx.speechEnabled && !res.speakText.empty() && ctx.voice) {
+        ctx.voice->speak(res.speakText, ctx.alertVolume);
     }
 }
 
@@ -645,6 +667,7 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
     ctx->showBtnPager = false;
     ctx->showBtnMissions = false;
     ctx->showBtnSetup = false;
+    ctx->showBtnAudio = false;
     ctx->showBtnMoveDep = false;
     ctx->showBtnSetTime = false;
     ctx->showBtnEnableWx = false;
@@ -715,6 +738,11 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
                 drawButton(ctx->btnScrollDown, "v", ButtonStyle::Neutral, ctx->missionScroll < maxScroll);
             }
         }
+
+        int bx = l + pad;
+        ctx->btnAudio = {bx, btnTop, bx + 68, btnBot};
+        ctx->showBtnAudio = true;
+        drawButton(ctx->btnAudio, "AUDIO");
 
         ctx->btnHide = {hideLeft, btnTop, r - pad, btnBot};
         drawButton(ctx->btnHide, "HIDE");
@@ -865,7 +893,7 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
                            &contentW, xplmFont_Proportional);
         }
 
-        // Bottom bar: [ START MISSION ]  [ MISSIONS ]  [ HIDE ]
+        // Bottom bar: [ START MISSION ]  [ MISSIONS ]  [ AUDIO ]  [ HIDE ]
         int bx = l + pad;
         ctx->btnStartMission = {bx, btnTop, bx + 132, btnBot};
         ctx->showBtnStartMission = true;
@@ -876,6 +904,91 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
         ctx->btnBack = {bx, btnTop, bx + 78, btnBot};
         ctx->showBtnBack = true;
         drawButton(ctx->btnBack, "MISSIONS");
+        bx += 84;
+
+        if (bx + 66 < hideLeft) {
+            ctx->btnAudio = {bx, btnTop, bx + 64, btnBot};
+            ctx->showBtnAudio = true;
+            drawButton(ctx->btnAudio, "AUDIO");
+        }
+
+        ctx->btnHide = {hideLeft, btnTop, r - pad, btnBot};
+        drawButton(ctx->btnHide, "HIDE");
+        return;
+    }
+
+    // ---- VIEW 3: AUDIO VOLUME SLIDER & VOICE SELECTOR -----------------------------------------
+    if (ctx->viewMode == ViewMode::AudioSettings) {
+        XPLMDrawString(cyan, l + pad, y - 6, const_cast<char*>("ALERT VOLUME & VOICE SETTINGS"), nullptr, xplmFont_Proportional);
+        y -= 24;
+
+        // Row 1: Alert Volume slider (draggable!) + percentage + [ TEST CHIME ]
+        const int pct = static_cast<int>(std::lround(ctx->alertVolume * 100.0f));
+        char volLabel[48];
+        std::snprintf(volLabel, sizeof(volLabel), "Alert Volume: %d%%", pct);
+        XPLMDrawString(white, l + pad, y, volLabel, nullptr, xplmFont_Proportional);
+        y -= 22;
+
+        const int testBtnW = 92;
+        const int trackLeft = l + pad;
+        const int trackRight = std::max(trackLeft + 100, r - pad - testBtnW - 10);
+        const int trackMidY = y + 3;
+        ctx->sliderVolumeTrack = {trackLeft, trackMidY + 10, trackRight, trackMidY - 10};
+
+        // Slider groove
+        drawRect(trackLeft, trackMidY + 4, trackRight, trackMidY - 4, 0.16f, 0.18f, 0.22f, 0.95f);
+        drawBorder(trackLeft, trackMidY + 4, trackRight, trackMidY - 4, 0.42f, 0.46f, 0.52f, 0.90f);
+        // Filled level
+        const int fillX = trackLeft + static_cast<int>(std::lround(ctx->alertVolume * (trackRight - trackLeft)));
+        if (fillX > trackLeft) {
+            drawRect(trackLeft, trackMidY + 4, fillX, trackMidY - 4, 0.16f, 0.50f, 0.84f, 0.96f);
+        }
+        // Thumb knob
+        drawRect(fillX - 5, trackMidY + 9, fillX + 5, trackMidY - 9, 0.94f, 0.96f, 1.00f, 0.98f);
+        drawBorder(fillX - 5, trackMidY + 9, fillX + 5, trackMidY - 9, 0.12f, 0.28f, 0.52f, 1.0f);
+
+        ctx->btnTestChime = {r - pad - testBtnW, trackMidY + 11, r - pad, trackMidY - 11};
+        drawButton(ctx->btnTestChime, "TEST CHIME", ButtonStyle::Accent);
+        y -= 28;
+
+        // Row 2: Sound & Speech toggle buttons
+        const int halfW = std::max(120, (contentW - 8) / 2);
+        ctx->btnToggleSound = {l + pad, y + 8, l + pad + halfW, y - 14};
+        ctx->btnToggleSpeech = {l + pad + halfW + 8, y + 8, r - pad, y - 14};
+        drawButton(ctx->btnToggleSound, ctx->soundEnabled ? "[X] CHIME SOUND: ON" : "[ ] CHIME SOUND: OFF",
+                   ctx->soundEnabled ? ButtonStyle::Positive : ButtonStyle::Neutral);
+        drawButton(ctx->btnToggleSpeech, ctx->speechEnabled ? "[X] VOICE READOUT: ON" : "[ ] VOICE READOUT: OFF",
+                   ctx->speechEnabled ? ButtonStyle::Positive : ButtonStyle::Neutral);
+        y -= 32;
+
+        // Row 3: Voice selector (< Voice Name >) + [ TEST VOICE ]
+        const size_t vCount = ctx->voice ? ctx->voice->voices().size() : 1;
+        const size_t vIdx = ctx->voice ? ctx->voice->selectedIndex() : 0;
+        const std::string vName = ctx->voice ? ctx->voice->selectedName() : std::string("X-Plane default");
+        char vHeader[64];
+        std::snprintf(vHeader, sizeof(vHeader), "Voice (%zu of %zu):", vIdx + 1, std::max<size_t>(1, vCount));
+        XPLMDrawString(white, l + pad, y, vHeader, nullptr, xplmFont_Proportional);
+        y -= 24;
+
+        const int navW = 26;
+        const int boxLeft = l + pad + navW + 4;
+        const int boxRight = std::max(boxLeft + 80, r - pad - testBtnW - navW - 14);
+        ctx->btnVoicePrev = {l + pad, y + 11, l + pad + navW, y - 11};
+        ctx->btnVoiceNext = {boxRight + 4, y + 11, boxRight + 4 + navW, y - 11};
+        ctx->btnTestVoice = {r - pad - testBtnW, y + 11, r - pad, y - 11};
+
+        drawButton(ctx->btnVoicePrev, "<", ButtonStyle::Neutral, vCount > 1);
+        drawRect(boxLeft, y + 11, boxRight, y - 11, 0.13f, 0.15f, 0.19f, 0.94f);
+        drawBorder(boxLeft, y + 11, boxRight, y - 11, 0.42f, 0.46f, 0.54f, 0.90f);
+        const std::string fittedVoice = fitText(vName, std::max(40, boxRight - boxLeft - 10));
+        XPLMDrawString(cyan, boxLeft + 6, y - 4, const_cast<char*>(fittedVoice.c_str()), nullptr, xplmFont_Proportional);
+        drawButton(ctx->btnVoiceNext, ">", ButtonStyle::Neutral, vCount > 1);
+        drawButton(ctx->btnTestVoice, "TEST VOICE", ButtonStyle::Accent);
+
+        // Bottom bar: [ BACK ]  [ HIDE ]
+        ctx->btnBack = {l + pad, btnTop, l + pad + 72, btnBot};
+        ctx->showBtnBack = true;
+        drawButton(ctx->btnBack, "BACK");
 
         ctx->btnHide = {hideLeft, btnTop, r - pad, btnBot};
         drawButton(ctx->btnHide, "HIDE");
@@ -1128,16 +1241,94 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
         XPLMDrawString(muted, l + pad, y - 28, const_cast<char*>(wxLine.c_str()), nullptr, xplmFont_Proportional);
     }
 
+    if (bx + 66 < hideLeft) {
+        ctx->btnAudio = {bx, btnTop, bx + 64, btnBot};
+        ctx->showBtnAudio = true;
+        drawButton(ctx->btnAudio, "AUDIO");
+    }
+
     ctx->btnHide = {hideLeft, btnTop, r - pad, btnBot};
     drawButton(ctx->btnHide, "HIDE");
 }
 
+void syncMenuChecks(PluginContext& ctx);
+
 int onMouseClick(XPLMWindowID, int x, int y, XPLMMouseStatus status, void* inRefcon) {
     auto* ctx = static_cast<PluginContext*>(inRefcon);
-    if (!ctx || status != xplm_MouseDown) return 1;
+    if (!ctx) return 1;
+
+    // Support smooth click & drag on the Alert Volume slider
+    if (ctx->viewMode == ViewMode::AudioSettings) {
+        auto updateVolumeFromX = [&](int mx) {
+            const int w = std::max(1, ctx->sliderVolumeTrack.right - ctx->sliderVolumeTrack.left);
+            const float f = static_cast<float>(mx - ctx->sliderVolumeTrack.left) / static_cast<float>(w);
+            ctx->alertVolume = std::clamp(f, 0.0f, 1.0f);
+        };
+        if (status == xplm_MouseDrag && ctx->draggingVolume) {
+            updateVolumeFromX(x);
+            return 1;
+        }
+        if (status == xplm_MouseUp && ctx->draggingVolume) {
+            updateVolumeFromX(x);
+            ctx->draggingVolume = false;
+            saveSettings(*ctx);
+            return 1;
+        }
+        if (status == xplm_MouseDown && ctx->sliderVolumeTrack.contains(x, y)) {
+            ctx->draggingVolume = true;
+            updateVolumeFromX(x);
+            return 1;
+        }
+    } else if (status == xplm_MouseUp) {
+        ctx->draggingVolume = false;
+    }
+
+    if (status != xplm_MouseDown) return 1;
 
     if (ctx->btnHide.contains(x, y)) {
         showWindow(*ctx, false);
+        return 1;
+    }
+
+    if (ctx->viewMode == ViewMode::AudioSettings) {
+        if (ctx->btnToggleSound.contains(x, y)) {
+            ctx->soundEnabled = !ctx->soundEnabled;
+            syncMenuChecks(*ctx);
+            saveSettings(*ctx);
+            return 1;
+        }
+        if (ctx->btnToggleSpeech.contains(x, y)) {
+            ctx->speechEnabled = !ctx->speechEnabled;
+            syncMenuChecks(*ctx);
+            saveSettings(*ctx);
+            return 1;
+        }
+        if (ctx->btnTestChime.contains(x, y)) {
+            if (ctx->chime) ctx->chime->play(1, ctx->alertVolume);
+            return 1;
+        }
+        if (ctx->voice && !ctx->voice->voices().empty()) {
+            const size_t n = ctx->voice->voices().size();
+            if (ctx->btnVoicePrev.contains(x, y) && n > 1) {
+                const size_t cur = ctx->voice->selectedIndex();
+                ctx->voice->selectIndex(cur == 0 ? n - 1 : cur - 1);
+                saveSettings(*ctx);
+                return 1;
+            }
+            if (ctx->btnVoiceNext.contains(x, y) && n > 1) {
+                ctx->voice->selectIndex((ctx->voice->selectedIndex() + 1) % n);
+                saveSettings(*ctx);
+                return 1;
+            }
+        }
+        if (ctx->btnTestVoice.contains(x, y)) {
+            if (ctx->voice) ctx->voice->speak("Weather caution. Thunderstorms ahead, in 20 minutes.", ctx->alertVolume);
+            return 1;
+        }
+        if (ctx->showBtnBack && ctx->btnBack.contains(x, y)) {
+            ctx->viewMode = ctx->timeline.active ? ViewMode::ActiveMission : ctx->returnViewMode;
+            return 1;
+        }
         return 1;
     }
 
@@ -1162,6 +1353,11 @@ int onMouseClick(XPLMWindowID, int x, int y, XPLMMouseStatus status, void* inRef
                 ++ctx->missionScroll;
                 return 1;
             }
+        }
+        if (ctx->showBtnAudio && ctx->btnAudio.contains(x, y)) {
+            ctx->returnViewMode = ViewMode::Missions;
+            ctx->viewMode = ViewMode::AudioSettings;
+            return 1;
         }
         return 1;
     }
@@ -1191,6 +1387,11 @@ int onMouseClick(XPLMWindowID, int x, int y, XPLMMouseStatus status, void* inRef
             ctx->viewMode = ViewMode::Missions;
             return 1;
         }
+        if (ctx->showBtnAudio && ctx->btnAudio.contains(x, y)) {
+            ctx->returnViewMode = ViewMode::MissionSetup;
+            ctx->viewMode = ViewMode::AudioSettings;
+            return 1;
+        }
         return 1;
     }
 
@@ -1211,6 +1412,11 @@ int onMouseClick(XPLMWindowID, int x, int y, XPLMMouseStatus status, void* inRef
     }
     if (ctx->showBtnPager && ctx->btnNext.contains(x, y) && !ctx->linkState.alerts.empty()) {
         ctx->linkState.currentIndex = (ctx->linkState.currentIndex + 1) % ctx->linkState.alerts.size();
+        return 1;
+    }
+    if (ctx->showBtnAudio && ctx->btnAudio.contains(x, y)) {
+        ctx->returnViewMode = ViewMode::ActiveMission;
+        ctx->viewMode = ViewMode::AudioSettings;
         return 1;
     }
     return 1;
@@ -1282,8 +1488,8 @@ float onFlightLoop(float, float, int, void* inRefcon) {
         if (!wasDone && ctx->timeline.completed) {
             ctx->viewMode = ViewMode::ActiveMission;
             showWindow(*ctx, true);
-            if (ctx->soundEnabled && ctx->chime) ctx->chime->play(1);
-            if (ctx->speechEnabled) XPLMSpeakString("Mission completed.");
+            if (ctx->soundEnabled && ctx->chime) ctx->chime->play(1, ctx->alertVolume);
+            if (ctx->speechEnabled && ctx->voice) ctx->voice->speak("Mission completed.", ctx->alertVolume);
         }
     }
     return 0.2f;
@@ -1294,6 +1500,7 @@ float onFlightLoop(float, float, int, void* inRefcon) {
 enum MenuAction : intptr_t {
     kMenuShow = 1,
     kMenuAbortMission = 2,
+    kMenuAudio = 4,
     kMenuAck = 5,
     kMenuSound = 6,
     kMenuSpeech = 7,
@@ -1317,6 +1524,11 @@ void onMenuAction(void* inMenuRef, void* inItemRef) {
         case kMenuAbortMission:
             if (ctx->timeline.active) endActiveMission(*ctx);
             else ctx->viewMode = ViewMode::Missions;
+            showWindow(*ctx, true);
+            break;
+        case kMenuAudio:
+            if (ctx->viewMode != ViewMode::AudioSettings) ctx->returnViewMode = ctx->viewMode;
+            ctx->viewMode = ViewMode::AudioSettings;
             showWindow(*ctx, true);
             break;
         case kMenuAck:
@@ -1372,6 +1584,9 @@ PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc) {
     loadSettings(*g_ctx);
     g_ctx->tcp = std::make_unique<TcpClient>();
     g_ctx->chime = std::make_unique<CockpitChime>();
+    g_ctx->voice = std::make_unique<CockpitVoice>();
+    g_ctx->voice->initialize();
+    g_ctx->voice->selectById(g_ctx->savedVoiceId);
 
     g_ctx->drLat = XPLMFindDataRef("sim/flightmodel/position/latitude");
     g_ctx->drLon = XPLMFindDataRef("sim/flightmodel/position/longitude");
@@ -1429,6 +1644,7 @@ PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc) {
     g_ctx->menu = XPLMCreateMenu("Apron Dispatch", XPLMFindPluginsMenu(), g_ctx->menuSlot, onMenuAction, g_ctx);
     if (g_ctx->menu) {
         XPLMAppendMenuItem(g_ctx->menu, "Show window", reinterpret_cast<void*>(kMenuShow), 0);
+        XPLMAppendMenuItem(g_ctx->menu, "Audio & voice...", reinterpret_cast<void*>(kMenuAudio), 0);
         XPLMAppendMenuItem(g_ctx->menu, "Acknowledge alert", reinterpret_cast<void*>(kMenuAck), 0);
         XPLMAppendMenuSeparator(g_ctx->menu);
         XPLMAppendMenuItem(g_ctx->menu, "Abort active mission", reinterpret_cast<void*>(kMenuAbortMission), 0);
@@ -1473,6 +1689,7 @@ PLUGIN_API void XPluginStop(void) {
         g_ctx->window = nullptr;
     }
     if (g_ctx->tcp) g_ctx->tcp->stop();
+    if (g_ctx->voice) g_ctx->voice->shutdown();
     delete g_ctx;
     g_ctx = nullptr;
 }

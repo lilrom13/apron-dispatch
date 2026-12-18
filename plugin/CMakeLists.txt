@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(ApronDispatchXPlanePlugin VERSION 0.5.0 LANGUAGES CXX)
+project(ApronDispatchXPlanePlugin VERSION 0.6.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -16,6 +16,8 @@ add_library(ApronDispatchPlugin MODULE
     src/TcpClient.cpp
     src/Chime.h
     src/Chime.cpp
+    src/Voice.h
+    src/Voice.cpp
     src/PluginMain.cpp
 )
 
@@ -50,6 +52,7 @@ if(WIN32)
         "${XPLANE_SDK_DIR}/Libraries/Win/XPLM_64.lib"
         ws2_32
         opengl32
+        ole32
     )
     if(MINGW)
         # Statically link MinGW/GCC/winpthread runtime so the .xpl has zero external DLL dependencies inside X-Plane.
