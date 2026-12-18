@@ -60,6 +60,12 @@ double angleDiffDeg(double a, double b) {
     return d - 180.0;
 }
 
+bool hasValidCoordinates(double latDeg, double lonDeg) {
+    return std::isfinite(latDeg) && std::isfinite(lonDeg) &&
+           std::abs(latDeg) <= 90.0 && std::abs(lonDeg) <= 180.0 &&
+           (std::abs(latDeg) > 1e-6 || std::abs(lonDeg) > 1e-6);
+}
+
 double pressureAltitudeFt(double elevationFt, double qnhHpa) {
     if (qnhHpa <= 0.0) return elevationFt;
     // Height of the QNH pressure level below the 1013.25 hPa datum (ISA barometric formula).

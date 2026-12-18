@@ -15,6 +15,7 @@ namespace apron {
 
 // Self-contained snapshot sent from the main thread to the background weather-watch worker.
 struct WeatherWatchJob {
+    quint64 generation = 0;
     QString configuredXPlaneFolder;
     QString missionCode;
     std::optional<Mission> mission;
@@ -25,6 +26,7 @@ struct WeatherWatchJob {
 };
 
 struct WeatherWatchJobResult {
+    quint64 generation = 0;
     QString missionId;
     QString missionCode;
     WeatherWatchOutput output;
@@ -74,7 +76,7 @@ private:
 
     bool m_running = false;
     bool m_busy = false;
-    std::optional<WeatherWatchJob> m_pendingJob;
+    bool m_rerunPending = false;
 };
 
 } // namespace apron

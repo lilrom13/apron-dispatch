@@ -17,13 +17,20 @@ public:
 public slots:
     void evaluate(const apron::WeatherWatchJob& job) {
         WeatherWatchJobResult res;
+        res.generation = job.generation;
         res.missionId = job.input.missionId;
         res.missionCode = job.missionCode;
 
         WeatherWatchInput input = job.input;
-        const QString xpFolder = XPlaneWeatherReader::detectXPlaneFolder(job.configuredXPlaneFolder);
+        const bool parkedOnGround = input.aircraft.onGround && input.aircraft.groundSpeedKts < 2.0 &&
+                                    input.aircraft.parkingBrakeSet && !input.aircraft.engineRunning;
+        const bool skipDiskReads = !input.aircraft.valid || input.aircraft.simPaused ||
+                                   input.aircraft.weatherSource != 1 || parkedOnGround;
+        const QString xpFolder = skipDiskReads
+            ? QString()
+            : XPlaneWeatherReader::detectXPlaneFolder(job.configuredXPlaneFolder);
 
-        if (input.connected && input.missionActive && !xpFolder.isEmpty() && input.nowUtc.isValid()) {
+        if (!skipDiskReads && input.connected && input.missionActive && !xpFolder.isEmpty() && input.nowUtc.isValid()) {
             const ForecastPair pair = m_forecastReader.loadPair(xpFolder, input.nowUtc);
             res.partialFileSeen = pair.partialFileSeen;
 
@@ -117,7 +124,7 @@ void WeatherWatchRunner::stop() {
     m_pollTimer->stop();
     m_retryTimer->stop();
     m_debounceTimer->stop();
-    m_pendingJob.reset();
+    m_rerunPending = false;
 }
 
 void WeatherWatchRunner::setXPlaneFolder(const QString& configuredFolder) {
@@ -136,7 +143,7 @@ void WeatherWatchRunner::setXPlaneFolder(const QString& configuredFolder) {
 void WeatherWatchRunner::submitJob(const WeatherWatchJob& job) {
     if (!m_thread.isRunning()) m_thread.start();
     if (m_busy) {
-        m_pendingJob = job;
+        m_rerunPending = true;
         return;
     }
     dispatchJob(job);
@@ -150,15 +157,18 @@ void WeatherWatchRunner::dispatchJob(const WeatherWatchJob& job) {
 
 void WeatherWatchRunner::onWorkerFinished(const apron::WeatherWatchJobResult& result) {
     m_busy = false;
-    if (m_running && result.partialFileSeen) {
+    if (!m_running) {
+        m_rerunPending = false;
+        return;
+    }
+    if (result.partialFileSeen) {
         m_retryTimer->start();
     }
     emit evaluationFinished(result);
 
-    if (m_pendingJob.has_value()) {
-        WeatherWatchJob next = *m_pendingJob;
-        m_pendingJob.reset();
-        dispatchJob(next);
+    if (m_rerunPending) {
+        m_rerunPending = false;
+        emit checkDue();
     }
 }
 
