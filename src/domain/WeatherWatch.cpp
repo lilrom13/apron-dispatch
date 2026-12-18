@@ -671,23 +671,27 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
         st.status = WeatherWatchStatus::OffNoMission;
         return out;
     }
+    const QDateTime prevCheckedUtc = st.lastCheckedUtc;
     if (in.aircraft.simPaused) {
+        st.lastCheckedUtc = in.nowUtc;
         st.status = WeatherWatchStatus::OffPaused;
         return out;
     }
     if (in.aircraft.weatherSource != kRealWeatherSource) {
+        st.lastCheckedUtc = in.nowUtc;
         st.status = WeatherWatchStatus::OffNotRealWeather;
         dropWatchCandidates(st);
         return out;
     }
     if (in.aircraft.onGround && in.aircraft.groundSpeedKts < 2.0 && in.aircraft.parkingBrakeSet && !in.aircraft.engineRunning) {
+        st.lastCheckedUtc = in.nowUtc;
         st.status = WeatherWatchStatus::OffOnGround;
         return out;
     }
 
     // Detect clock/weather jump -> drop candidates, keep acknowledged alerts
     if (!st.lastForecastKey.isEmpty() && !in.forecastKey.isEmpty() && st.lastForecastKey != in.forecastKey) {
-        if (st.lastCheckedUtc.isValid() && std::abs(st.lastCheckedUtc.secsTo(in.nowUtc)) > 1800) {
+        if (prevCheckedUtc.isValid() && std::abs(prevCheckedUtc.secsTo(in.nowUtc)) > 1800) {
             dropWatchCandidates(st);
         }
     }
@@ -786,6 +790,7 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
 
     QList<AheadPoint> ahead;
     double elapsedMin = 0.0;
+    double destElapsedMin = 0.0;
     double prevNm = aircraftNm;
     const bool useActualCruiseAlt = inCruise && std::abs(in.aircraft.altitudeMslFt - in.flightPath.cruiseFt) > cfg.cruiseAltDeviationFt;
 
@@ -809,8 +814,9 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
         if (elapsedMin <= cfg.lookaheadMin || isDest) {
             ahead << AheadPoint{rs, rs.nm - aircraftNm, alt, in.nowUtc.addSecs(static_cast<qint64>(std::lround(elapsedMin * 60.0))), elapsedMin};
         }
-        if (elapsedMin > cfg.lookaheadMin && !isDest) break;
+        if (isDest) destElapsedMin = elapsedMin;
     }
+    if (destElapsedMin <= 0.0 && elapsedMin > 0.0) destElapsedMin = elapsedMin;
 
     // Step 2: Movement vector V per 60 NM segment
     QList<MovementEstimate> segMovements;
@@ -1059,8 +1065,8 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
                          h.confidence = nonAdvectedConfidence(ahead[a].arrivalUtc);
                          h.fromNm = ahead[a].sample.nm;
                          h.toNm = ahead[b].sample.nm;
-                         h.baseFt = static_cast<int>(ahead[a].altFt);
-                         h.topFt = static_cast<int>(ahead[b].altFt);
+                         h.baseFt = static_cast<int>(std::min(ahead[a].altFt, ahead[b].altFt));
+                         h.topFt = static_cast<int>(std::max(ahead[a].altFt, ahead[b].altFt));
                          h.value = lengthNm;
                          h.distanceAheadNm = std::max(0.0, ahead[a].aheadNm);
                          h.reachedUtc = ahead[a].arrivalUtc;
@@ -1076,7 +1082,9 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
                      });
 
     // 4d. Destination & alternate airport reports (ceiling/visibility, crosswind with gusts)
-    const double destEtaMin = !ahead.isEmpty() ? ahead.last().minutesAhead : (remainingNm / std::max(80.0, avgCruiseGs)) * 60.0;
+    const double destEtaMin = destElapsedMin > 0.0
+        ? destElapsedMin
+        : (remainingNm / std::max(80.0, avgCruiseGs)) * 60.0;
     const QDateTime destEtaUtc = in.nowUtc.addSecs(static_cast<qint64>(std::lround(destEtaMin * 60.0)));
     const bool withinAirportWindow = destEtaMin <= cfg.airportLookaheadMin;
 

@@ -129,10 +129,9 @@ void thinTrack(QList<TrackPoint>& track, int maxPoints) {
 
 bool isTrackTeleportJump(const TrackPoint& prev, double nextLat, double nextLon, qint64 nextEpochSec) {
     const double movedNm = geo::greatCircleNm(prev.latitude, prev.longitude, nextLat, nextLon);
-    if (movedNm <= 25.0) return false;
     const qint64 dtSec = (nextEpochSec > prev.epochSec) ? (nextEpochSec - prev.epochSec) : 1;
     const double impliedKts = movedNm * 3600.0 / static_cast<double>(dtSec);
-    return (dtSec < 30) || (impliedKts > 1200.0);
+    return (movedNm > 2.0 && impliedKts > 1200.0) || (movedNm > 25.0 && dtSec < 30);
 }
 
 QList<TrackPoint> sanitizeFlightTrack(const QList<TrackPoint>& track, const Airport* departureAirport, bool airborneSeen) {
@@ -455,10 +454,14 @@ void updateFlightMilestones(
         ms.onBlockUtc.clear();
     }
 
-    // 3. Touchdown: transition from airborne to on-ground
+    // 3. Touchdown: transition from airborne to on-ground (ignore abrupt >2 NM teleport resets to a ramp)
     if (previous.has_value() && previous->valid && !previous->onGround && current.onGround && ms.airborneSeen) {
-        ms.landingUtc = stamp;
-        ++ms.landings;
+        const double jumpNm = geo::greatCircleNm(previous->latitude, previous->longitude,
+                                                 current.latitude, current.longitude);
+        if (jumpNm <= 2.0) {
+            ms.landingUtc = stamp;
+            ++ms.landings;
+        }
     }
 
     // 4. On-block: after having been airborne, stopped on ground with parking brake set or engines off
@@ -548,8 +551,7 @@ MissionEndCheck evaluateMissionEnd(
 
     if (arrivalAirport) {
         chk.arrivalIcao = arrivalAirport->icao;
-        if (std::isfinite(arrivalAirport->latitude) && std::isfinite(arrivalAirport->longitude) &&
-            (std::abs(arrivalAirport->latitude) > 1e-6 || std::abs(arrivalAirport->longitude) > 1e-6)) {
+        if (geo::hasValidCoordinates(arrivalAirport->latitude, arrivalAirport->longitude)) {
             chk.arrivalAirportKnown = true;
             chk.distanceToAirportNm = geo::greatCircleNm(state.latitude, state.longitude,
                                                          arrivalAirport->latitude, arrivalAirport->longitude);
@@ -557,7 +559,8 @@ MissionEndCheck evaluateMissionEnd(
         }
         if (!mission.arrivalParking.trimmed().isEmpty()) {
             chk.arrivalStandName = mission.arrivalParking.trimmed();
-            if (const ParkingSpot* sp = arrivalAirport->findParkingSpot(chk.arrivalStandName)) {
+            if (const ParkingSpot* sp = arrivalAirport->findParkingSpot(chk.arrivalStandName);
+                sp && geo::hasValidCoordinates(sp->latitude, sp->longitude)) {
                 chk.arrivalParkingRequired = true;
                 chk.distanceToParkingM = geo::greatCircleNm(state.latitude, state.longitude,
                                                             sp->latitude, sp->longitude) * 1852.0;

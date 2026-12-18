@@ -1456,6 +1456,7 @@ void DispatchController::setTrackedMissionId(const QString& missionId) {
     if (m_trackedMissionId == missionId) return;
     clearWatchForMissionEnd();
     m_trackedMissionId = missionId;
+    m_flightTrack.clear();
     m_flightMilestones = LiveFlightMilestones{};
     m_flightMilestones.missionId = missionId;
     m_watchState.missionId = missionId;
@@ -1706,9 +1707,15 @@ void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) 
     const Airport* dep = trackedMission ? findAirport(trackedMission->departureAirportId) : nullptr;
     const bool depHasCoords = dep && (std::abs(dep->latitude) > 1e-5 || std::abs(dep->longitude) > 1e-5);
 
-    // If the simulator teleports across airports/locations, discard the stale pre-teleport track & milestones.
-    if (!m_flightTrack.isEmpty() &&
-        isTrackTeleportJump(m_flightTrack.last(), state.latitude, state.longitude, nowUtc.toSecsSinceEpoch())) {
+    // If the simulator teleports across airports/locations (or abruptly resets from airborne to a ramp > 2 NM away),
+    // discard the stale pre-teleport track & milestones.
+    const bool airborneGroundTeleport = m_prevXPlaneState.has_value() && m_prevXPlaneState->valid &&
+                                        !m_prevXPlaneState->onGround && state.onGround &&
+                                        geo::greatCircleNm(m_prevXPlaneState->latitude, m_prevXPlaneState->longitude,
+                                                           state.latitude, state.longitude) > 2.0;
+    if (airborneGroundTeleport ||
+        (!m_flightTrack.isEmpty() &&
+         isTrackTeleportJump(m_flightTrack.last(), state.latitude, state.longitude, nowUtc.toSecsSinceEpoch()))) {
         m_flightTrack.clear();
         m_flightMilestones = LiveFlightMilestones{};
         m_flightMilestones.missionId = m_trackedMissionId;
@@ -1716,8 +1723,10 @@ void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) 
         saveLiveFlight();
     }
 
-    // Do not record any path or departure milestones until the aircraft is actually at the departure airport.
-    const bool atWrongAirportBeforeStart = depHasCoords &&
+    // Do not record any path or departure milestones while parked/taxiing at an unrelated airport before start.
+    // If tracking begins while already airborne, record immediately.
+    const bool atWrongAirportBeforeStart = state.onGround &&
+                                           depHasCoords &&
                                            m_flightTrack.isEmpty() &&
                                            !m_flightMilestones.airborneSeen &&
                                            (geo::greatCircleNm(state.latitude, state.longitude, dep->latitude, dep->longitude) >
@@ -1869,6 +1878,7 @@ void DispatchController::triggerWeatherWatchNow() {
 
 WeatherWatchJob DispatchController::buildWeatherWatchJob() const {
     WeatherWatchJob job;
+    job.generation = m_watchGeneration;
     job.configuredXPlaneFolder = m_store->data().settings.xplaneFolder;
     job.airports = m_store->data().airports;
     job.state = m_watchState;
@@ -1918,7 +1928,8 @@ WeatherWatchJob DispatchController::buildWeatherWatchJob() const {
 }
 
 void DispatchController::onWeatherWatchFinished(const WeatherWatchJobResult& result) {
-    // Discard stale results if the user switched tracked missions while the worker was decoding GRIB files.
+    // Discard stale results from before a mission switch, reset, or mission end.
+    if (result.generation != m_watchGeneration) return;
     if (!result.missionId.isEmpty() && result.missionId != m_trackedMissionId) return;
 
     WeatherWatchOutput out = result.output;
@@ -2087,6 +2098,7 @@ void DispatchController::syncPluginMissionList() {
 }
 
 void DispatchController::clearWatchForMissionEnd() {
+    ++m_watchGeneration;
     for (const WatchAlert& a : std::as_const(m_watchState.alerts)) {
         if (a.isOpen()) {
             m_pluginLink->sendClear(a.id, QStringLiteral("mission_ended"));

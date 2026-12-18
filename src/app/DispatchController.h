@@ -332,6 +332,7 @@ private:
     OsmTileProvider* m_osmTiles = nullptr;
     PluginLinkServer* m_pluginLink = nullptr;
     WeatherWatchRunner* m_watchRunner = nullptr;
+    quint64 m_watchGeneration = 0;
     WeatherWatchState m_watchState;
     WeatherWatchSettings m_watchSettings;
     QString m_startedMissionId;
