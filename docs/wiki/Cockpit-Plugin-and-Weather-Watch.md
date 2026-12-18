@@ -1,0 +1,56 @@
+# Cockpit Plugin & Weather Watch
+
+Apron Dispatch includes an optional native **X-Plane 12 cockpit plugin (`v0.6.0`)** and a live **Weather Watch** engine. Basic flight tracking and map radar work over UDP without the plugin; installing the plugin adds an in-cockpit mission desk, pre-flight setup and loading, an in-flight timeline, and audible Weather Watch alerts.
+
+## Installing or updating the plugin
+
+> The bundled plugin binary is currently Windows (`win_x64`) only. On Linux/macOS it can be built from source (`plugin/`).
+
+1. Close X-Plane 12 (X-Plane locks `.xpl` files while running).
+2. In Apron Dispatch, open **File → Settings...** and make sure your X-Plane 12 folder is detected or selected.
+3. Under **Cockpit Plugin**, click **Install X-Plane Plugin...** (or **Update Plugin...** / **Reinstall Plugin...**).
+4. Apron Dispatch copies `ApronDispatch.xpl` and `version.txt` to `<X-Plane 12>\Resources\plugins\ApronDispatch\win_x64\`.
+
+When both programs are running, the plugin connects automatically to Apron Dispatch over localhost TCP (`127.0.0.1:8771`, retrying every 5 seconds). The **PLUGIN:** badge on the **Live Flight & WX Map** tab shows the connection state.
+
+## Cockpit plugin views
+
+Open the floating window from X-Plane's **Plugins → Apron Dispatch → Show window** menu (or bind the `apron_dispatch/toggle_window` command). The window never grabs keyboard focus so cockpit shortcuts keep working.
+
+1. **Missions:** lists active missions synced with Apron Dispatch. Selecting one updates the tracked mission on the desktop tab.
+2. **Mission Setup (pre-flight gate):** checks every departure condition before unlocking **START MISSION**:
+   - **On ground & departure airport** (within 5 NM) and **briefed parking stand** (within 50 m, when assigned) — use **MOVE TO STAND** or **MOVE TO `<ICAO>`** to reposition.
+   - **Simulator UTC time** (within ±1 hour of ETD) — use **SET `<HH:MMZ>`** to set X-Plane 15 minutes before ETD.
+   - **X-Plane Live Real Weather** — use **ENABLE LIVE WX** to switch X-Plane to real weather.
+   - **Payload, fuel and CG** — use **APPLY LOAD** (or **RE-APPLY**) to load the mission's briefing weights and CG offset into the aircraft.
+3. **Active Mission:** shows a 7-stage flight timeline (`START → T/O → CRZ → DES → LDG → PARK → END`), elapsed mission timer (`T+HH:MM:SS`), live Weather Watch alerts (**ACKNOWLEDGE**, `<`/`>` pager), and arrival completion status.
+   - When you park at the destination (and briefed arrival stand) with engines shut down and the parking brake set, the plugin shows *"Arrived -- waiting for Apron Dispatch to log the flight..."* until Apron Dispatch confirms completion, or lets you click **COMPLETE MISSION**.
+   - **Plugins → Apron Dispatch → Abort active mission** aborts an unlanded flight; if a landing has already been recorded, Apron Dispatch protects the track until post-flight is saved.
+4. **Audio & Voice:** configures alert volume (0–100%, default 80%), **CHIME SOUND** (single chime for caution, double chime for warning), **VOICE READOUT** (off by default), voice selector (Windows SAPI 5 voices or *X-Plane default*), **TEST CHIME**, and **TEST VOICE**. Settings are stored in `<X-Plane 12>\Resources\plugins\ApronDispatch\settings.ini`.
+
+### X-Plane menu & commands
+
+- Menu (**Plugins → Apron Dispatch**): *Show window*, *Audio & voice...*, *Acknowledge alert*, *Abort active mission*, *Sound*, *Speech*, *Test alert*.
+- Assignable commands: `apron_dispatch/toggle_window`, `apron_dispatch/acknowledge`.
+- **Sterile cockpit rule:** below 1,000 ft AGL, caution alerts are held until climb-out and voice readouts are suppressed.
+
+## Weather Watch
+
+While a mission is active and X-Plane is flying in Real Weather, Weather Watch runs in a background thread every 60 seconds and whenever X-Plane updates files in `Output/real weather` (retrying in 15 seconds if a file is still being written).
+
+### What it watches
+
+| Hazard | Caution | Warning | Lookahead |
+|---|---|---|---|
+| **Storms (CB)** | ≥ 10% cover reaching flight path | ≥ 30% cover reaching flight path | 60 min ahead (10 NM on-path, 20 NM nearby) |
+| **Turbulence** | Moderate (EDR ≥ 0.20) | Severe (EDR ≥ 0.45) | 60 min ahead |
+| **Icing** | ≥ 50% cloud between 0 and −20 °C over ≥ 20 NM | — | 60 min ahead |
+| **Destination / alternate ceiling & visibility** | Ceiling < 1,000 ft or vis < 3 SM | Ceiling < 500 ft or vis < 1 SM | Within 60 min of destination (shown passively earlier) |
+| **Destination crosswind (with gusts)** | ≥ 80% of aircraft limit | > 100% of aircraft limit | Within 60 min of destination |
+| **Landing fuel** | Estimated landing fuel below reserve + contingency | Below reserve | Whole remaining route |
+
+### Alert lifecycle & desktop bar
+
+- Alerts move through `Candidate → Active → Acknowledged → Cleared`. Two consecutive checks confirm or clear an alert (urgent warnings within 10 minutes fire immediately).
+- Hazards that were already on the signed briefing and have not significantly worsened stay silent.
+- The **Weather Watch bar** on the **Live Flight & WX Map** tab displays the `WATCH:` status, `PLUGIN:` status, active/nearby hazard summary, and an **Acknowledge** button. Open alerts are persisted in `live-flight.json` so restarts do not repeat acknowledged alerts.

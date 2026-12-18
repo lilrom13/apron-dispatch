@@ -1,6 +1,6 @@
 # Live flight and weather map
 
-The **Live Flight & WX Map** tab follows your flight in X-Plane on an OpenStreetMap map, with X-Plane's own weather around the aircraft and along the route. No X-Plane plugin is needed.
+The **Live Flight & WX Map** tab follows your flight in X-Plane on an OpenStreetMap map, with X-Plane's own weather around the aircraft and along the route. Basic UDP tracking and map radar need no plugin; for in-cockpit mission setup, payload/fuel loading, and live enroute Weather Watch alerts, install the optional [X-Plane 12 cockpit plugin](Cockpit-Plugin-and-Weather-Watch.md).
 
 ![Live flight and weather map](../images/04-live-flight-wx-map.png)
 
@@ -85,7 +85,7 @@ The two can differ: the forecast is an average over a wide area. X-Plane's own t
 ## Map controls
 
 - Drag to move, mouse wheel to zoom. **Follow Aircraft** keeps the aircraft centred; **Fit Route** shows the whole route.
-- **Show on Map** turns the live radar, the weather stations, the wind barbs and the waypoints on and off, and clears the flown track.
+- **Show on Map** turns the live radar, the weather stations, the parking stands, the wind barbs and the waypoints on and off, and clears the flown track.
 - The route is drawn as a great circle; the alternate leg is dashed.
 - The map styles are there too: OpenStreetMap, a dark version, and a grid that needs no internet.
 
@@ -138,3 +138,6 @@ If the page does not open:
 - The right side shows position, speeds, fuel, distance off course, time remaining and the weather at the aircraft.
 - With **Live Flight → Set Released Missions In Flight at Takeoff** ticked, a Released mission moves to In Flight at takeoff.
 - Off-block, takeoff, landing and on-block times are recorded. **Record Post-Flight...** opens the post-flight form with them filled in.
+- **Automatic end-of-mission detection:** after landing, once stopped at the destination (and within 50 m of the briefed arrival parking stand when assigned with coordinates) with engines shut down and the parking brake set, Apron Dispatch completes the mission automatically and saves the flown track.
+- **Track cleanup:** pre-departure ground positions away from the departure airport and simulator teleport jumps are filtered out so cross-country lines are not drawn on the map.
+- **Weather Watch bar:** shows the live `WATCH:` and `PLUGIN:` status, active/nearby enroute weather alerts, and an **Acknowledge** button (see [Cockpit plugin & Weather Watch](Cockpit-Plugin-and-Weather-Watch.md)).
