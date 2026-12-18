@@ -90,4 +90,4 @@ When X-Plane has downloaded its real weather, *Fetch Weather* also reads its for
 
 X-Plane has the forecast for about now only. When the departure is at another time, every chart says in red **NOT FOR THE TIME OF THIS FLIGHT**. Without forecast files the charts show the route and say that there is no forecast; that does not mean good weather.
 
-The iPad has the route from the side under **Side view**.
+The iPad has the route from the side under **Side view**. For live in-flight hazard monitoring and cockpit alerts while flying in X-Plane, see [Cockpit plugin & Weather Watch](Cockpit-Plugin-and-Weather-Watch.md).

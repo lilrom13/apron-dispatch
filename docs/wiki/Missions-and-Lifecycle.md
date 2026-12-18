@@ -11,7 +11,7 @@
 - **Code**: generated as `VA-YYMM-NNN`, starting with the code of [your airline](Airline-and-Crew.md), and unique; you can change it, but two missions can never share a code.
 - **Type**: Charter, Cargo / Payload, Owner Flight and others.
 - **Route**: departure, arrival and optional alternate from your airport directory, ETD in UTC.
-- **Runways**: *Auto* or a specific runway end for departure and arrival. The list comes from the runway database (see [Runways](Runways.md)). A runway from a flight plan that the database does not know is kept and marked *(not in runway data)*.
+- **Runways & parking stands**: *Auto* or a specific runway end for departure and arrival, plus optional **Departure Stand** and **Arrival Stand** (with **Load XP Stands** to import from X-Plane `apt.dat`). The runway list comes from the runway database (see [Runways](Runways.md)). A runway from a flight plan that the database does not know is kept and marked *(not in runway data)*.
 - **Flaps and anti-ice**: for aircraft with an [aircraft file](Aircraft-Files.md), see [Takeoff performance](Fuel-and-Performance.md#takeoff-performance).
 - **Aircraft and crew**: aircraft, PIC and SIC (picked from your crew list or typed), FBOs, catering, ground transport, notes.
 - **Passengers**: name, role, baggage and body weight (kg). Rows without a name are ignored in totals. Names from earlier missions are offered while you type, and fill in the rest of the row. **Import CSV...** adds a list saved from a spreadsheet, with a first line of column names (`name` or `first name` and `last name`, `role`, `document`, `baggage`, `weight`, `notes`, in any order).
@@ -59,7 +59,7 @@ Rules enforced by the app:
 - **Briefed** and **Released** need a dispatcher name in **File → Settings...**.
 - Moving to Briefed or Released with **danger** alerts asks for confirmation.
 - Releasing also asks when the weather is missing or older than 90 minutes, or when an airport has no runway data.
-- **Completed** is only reachable by recording the post-flight data (see [Post-flight and logbook](Post-Flight-and-Logbook.md)).
+- **Completed** is reached by recording post-flight data manually or via automatic end-of-mission detection when flying in X-Plane (see [Post-flight and logbook](Post-Flight-and-Logbook.md)).
 - Releasing generates a release code and stamps the sign-off with the dispatcher, PIC and time.
 
 ## Editing a signed mission

@@ -6,6 +6,7 @@
 - [Missions and lifecycle](Missions-and-Lifecycle.md)
 - [Weather](Weather.md)
 - [Live flight and weather map](Live-Flight-Map.md)
+- [Cockpit plugin & Weather Watch](Cockpit-Plugin-and-Weather-Watch.md)
 - [Runways](Runways.md)
 - [Weight and balance](Weight-and-Balance.md)
 - [Fuel and performance](Fuel-and-Performance.md)
