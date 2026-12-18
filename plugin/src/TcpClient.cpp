@@ -97,6 +97,12 @@ void TcpClient::beginConnect(double nowSec) {
         closeNative(s);
         return;
     }
+#ifdef __APPLE__
+    {
+        int one = 1;
+        setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+    }
+#endif
 
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
@@ -130,9 +136,17 @@ void TcpClient::flushTx() {
     if (m_txBuf.empty() || m_state != State::Connected) return;
     const NativeSocket s = static_cast<NativeSocket>(m_sock);
     if (s == kInvalidSock) return;
-    const int sent = send(s, m_txBuf.data(), static_cast<int>(m_txBuf.size()), 0);
+#ifdef __linux__
+    constexpr int kSendFlags = MSG_NOSIGNAL;
+#else
+    constexpr int kSendFlags = 0;
+#endif
+    const int sent = send(s, m_txBuf.data(), static_cast<int>(m_txBuf.size()), kSendFlags);
     if (sent > 0) {
         m_txBuf.erase(0, static_cast<size_t>(sent));
+    } else if (sent < 0 && !isWouldBlock(lastNetError())) {
+        closeSocket();
+        m_state = State::Disconnected;
     }
 }
 

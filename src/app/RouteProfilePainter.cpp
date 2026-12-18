@@ -51,6 +51,7 @@ void paintClouds(QPainter& p, const Frame& f, const RouteCrossSection& s, bool d
     for (qsizetype i = 0; i < s.points.size(); ++i) {
         const auto [from, to] = strip(s, i);
         for (const QList<CloudSpan>* layer : {&s.lowCloud, &s.midCloud, &s.highCloud}) {
+            if (layer->size() != s.points.size()) continue;
             const CloudSpan& c = (*layer)[i];
             if (c.coverPct < 10.0f) continue;
             const int alpha = 30 + static_cast<int>(c.coverPct * 1.6);
@@ -82,6 +83,7 @@ void paintTurbulence(QPainter& p, const Frame& f, const RouteCrossSection& s) {
 }
 
 void paintStorms(QPainter& p, const Frame& f, const RouteCrossSection& s) {
+    if (s.storms.size() != s.points.size()) return;
     for (qsizetype i = 0; i < s.points.size(); ++i) {
         const CloudSpan& c = s.storms[i];
         if (c.coverPct < kStormCoverPct) continue;
@@ -93,6 +95,7 @@ void paintStorms(QPainter& p, const Frame& f, const RouteCrossSection& s) {
 }
 
 void paintRain(QPainter& p, const Frame& f, const RouteCrossSection& s) {
+    if (s.rainMmPerHour.size() != s.points.size()) return;
     for (qsizetype i = 0; i < s.points.size(); ++i) {
         const float rain = s.rainMmPerHour[i];
         if (std::isnan(rain) || rain < 0.2f) continue;
@@ -103,6 +106,7 @@ void paintRain(QPainter& p, const Frame& f, const RouteCrossSection& s) {
 }
 
 void paintFreezingLevel(QPainter& p, const Frame& f, const RouteCrossSection& s, bool dark) {
+    if (s.tempC.size() != s.altitudesFt.size() * s.points.size()) return;
     QPainterPath line;
     bool drawing = false;
     for (qsizetype i = 0; i < s.points.size(); ++i) {
@@ -128,6 +132,7 @@ void paintFreezingLevel(QPainter& p, const Frame& f, const RouteCrossSection& s,
 }
 
 void paintWinds(QPainter& p, const Frame& f, const RouteCrossSection& s, bool dark) {
+    if (s.headwindKts.size() != s.altitudesFt.size() * s.points.size()) return;
     const QFontMetricsF metrics(p.font());
     const int columns = std::clamp(static_cast<int>(f.plot.width() / 110.0), 1, static_cast<int>(s.points.size()));
     double lastY = 1e9;
@@ -166,7 +171,7 @@ void paintScales(QPainter& p, const Frame& f, const RouteProfileView& v, const Q
     const double endX = f.plot.right() - metrics.horizontalAdvance(end);
     p.drawText(QPointF(endX, y), end);
     int step = 25;
-    while (f.plot.width() * step / f.totalNm < 70) step *= 2;
+    while (step < 1'000'000 && f.plot.width() * step / f.totalNm < 70) step *= 2;
     for (int nm = step; nm < f.totalNm; nm += step) {
         const QString text = QString::number(nm);
         const double w = metrics.horizontalAdvance(text), x = f.x(nm);
@@ -238,6 +243,10 @@ void paintRouteProfile(QPainter& p, const QRectF& area, const RouteCrossSection&
         return;
     }
     const Frame f = frameOf(area, s);
+    if (f.plot.width() < 1.0 || f.plot.height() < 1.0) {
+        p.restore();
+        return;
+    }
     QLinearGradient sky(f.plot.topLeft(), f.plot.bottomLeft());
     sky.setColorAt(0, v.dark ? QColor(15, 30, 54) : QColor(219, 234, 254));
     sky.setColorAt(1, v.dark ? QColor(24, 45, 78) : QColor(244, 249, 255));
@@ -263,24 +272,28 @@ void paintRouteProfile(QPainter& p, const QRectF& area, const RouteCrossSection&
 QString describeRouteProfile(const QPointF& at, const QRectF& area, const RouteCrossSection& s) {
     if (!s.isValid()) return {};
     const Frame f = frameOf(area, s);
-    if (!f.plot.contains(at)) return {};
+    if (f.plot.width() < 1.0 || f.plot.height() < 1.0 || !f.plot.contains(at)) return {};
     const double nm = (at.x() - f.plot.left()) / f.plot.width() * f.totalNm;
     const double ft = (f.plot.bottom() - at.y()) / f.plot.height() * kTopFt;
-    const auto i = static_cast<qsizetype>(std::lround(nm / f.totalNm * (s.points.size() - 1)));
+    const qsizetype i = std::clamp<qsizetype>(static_cast<qsizetype>(std::lround(nm / f.totalNm * (s.points.size() - 1))),
+                                              0, s.points.size() - 1);
     QStringList lines{QString("%1 NM, %2").arg(std::lround(nm)).arg(formatLevel(static_cast<int>(std::lround(ft / 100.0)) * 100).replace(" FT", " ft"))};
     if (const auto wind = valueAt(s, s.headwindKts, i, ft)) {
         lines << QString("%1 %2 kt").arg(*wind >= 0 ? "Headwind" : "Tailwind").arg(std::lround(std::abs(*wind)));
     }
     if (const auto temp = valueAt(s, s.tempC, i, ft)) lines << QString("%1 °C").arg(std::lround(*temp));
     for (const QList<CloudSpan>* layer : {&s.lowCloud, &s.midCloud, &s.highCloud}) {
+        if (layer->size() != s.points.size()) continue;
         const CloudSpan& c = (*layer)[i];
         if (c.coverPct >= 10.0f && ft >= c.baseFt && ft <= c.topFt) {
             lines << QString("Cloud %1 %").arg(std::lround(c.coverPct));
             break;
         }
     }
-    if (const CloudSpan& c = s.storms[i]; c.coverPct >= kStormCoverPct && ft <= c.topFt) {
-        lines << QString("Storms on %1 % of the area, tops %2").arg(std::lround(c.coverPct)).arg(formatLevel(static_cast<int>(c.topFt)));
+    if (s.storms.size() == s.points.size()) {
+        if (const CloudSpan& c = s.storms[i]; c.coverPct >= kStormCoverPct && ft <= c.topFt) {
+            lines << QString("Storms on %1 % of the area, tops %2").arg(std::lround(c.coverPct)).arg(formatLevel(static_cast<int>(c.topFt)));
+        }
     }
     if (const auto edr = valueAt(s, s.turbulenceEdr, i, ft); edr && *edr >= kModerateEdr) {
         lines << QString("%1 turbulence").arg(*edr >= kSevereEdr ? "Severe" : "Moderate");

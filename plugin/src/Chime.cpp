@@ -45,29 +45,84 @@ std::vector<int16_t> CockpitChime::buildSilence(double durationSec) {
     return std::vector<int16_t>(static_cast<size_t>(durationSec * kSampleRate), 0);
 }
 
+CockpitChime::~CockpitChime() {
+    stopAll();
+}
+
+void CockpitChime::onChannelComplete(void* inRefcon, int) {
+    auto* entry = static_cast<ActiveChannel*>(inRefcon);
+    if (!entry) return;
+    if (entry->self) {
+        std::lock_guard<std::mutex> lock(entry->self->m_mutex);
+        auto& list = entry->self->m_active;
+        list.erase(std::remove(list.begin(), list.end(), entry), list.end());
+    }
+    delete entry;
+}
+
+void CockpitChime::stopAll() {
+    std::vector<void*> toStop;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        toStop.reserve(m_active.size());
+        for (ActiveChannel* entry : m_active) {
+            if (entry && entry->channel) toStop.push_back(entry->channel);
+        }
+    }
+    for (void* ch : toStop) {
+        XPLMStopAudio(static_cast<FMOD_CHANNEL*>(ch));
+    }
+    // Clean up any entries whose completion callback was not invoked synchronously.
+    std::lock_guard<std::mutex> lock(m_mutex);
+    for (ActiveChannel* entry : m_active) {
+        entry->self = nullptr;
+    }
+    m_active.clear();
+}
+
 void CockpitChime::play(int level, float volume01) {
     const float vol = std::clamp(volume01, 0.0f, 1.0f);
     if (vol <= 0.005f) return;
-    const std::vector<int16_t>& src = (level >= 2) ? m_warningPcm : m_cautionPcm;
+    // Buffers are immutable after construction; XPLMPlayPCMOnBus expects non-const void*.
+    std::vector<int16_t>& src = (level >= 2) ? m_warningPcm : m_cautionPcm;
     if (src.empty()) return;
 
-    m_playPcm.resize(src.size());
-    for (size_t i = 0; i < src.size(); ++i) {
-        const float scaled = std::clamp(static_cast<float>(src[i]) * vol, -32767.0f, 32767.0f);
-        m_playPcm[i] = static_cast<int16_t>(scaled);
+    stopAll();
+
+    auto* entry = new ActiveChannel{this, nullptr};
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_active.push_back(entry);
     }
 
-    FMOD_CHANNEL* ch = XPLMPlayPCMOnBus(m_playPcm.data(),
-                                        static_cast<uint32_t>(m_playPcm.size() * sizeof(int16_t)),
+    auto cb = [](void* refcon, FMOD_RESULT status) {
+        CockpitChime::onChannelComplete(refcon, static_cast<int>(status));
+    };
+
+    FMOD_CHANNEL* ch = XPLMPlayPCMOnBus(src.data(),
+                                        static_cast<uint32_t>(src.size() * sizeof(int16_t)),
                                         FMOD_SOUND_FORMAT_PCM16,
                                         kSampleRate,
                                         1,
                                         0,
                                         xplm_AudioInterior,
-                                        nullptr,
-                                        nullptr);
+                                        cb,
+                                        entry);
     if (ch) {
-        XPLMSetAudioVolume(ch, 1.0f);
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            if (std::find(m_active.begin(), m_active.end(), entry) != m_active.end()) {
+                entry->channel = ch;
+            }
+        }
+        XPLMSetAudioVolume(ch, vol);
+    } else {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        auto it = std::find(m_active.begin(), m_active.end(), entry);
+        if (it != m_active.end()) {
+            m_active.erase(it);
+            delete entry;
+        }
     }
 }
 

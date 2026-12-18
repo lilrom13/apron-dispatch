@@ -52,7 +52,15 @@ struct RouteCrossSection {
     QList<float> windDirDeg;
     QList<float> windSpeedKts;
 
-    bool isValid() const { return points.size() >= 2 && !altitudesFt.isEmpty(); }
+    bool isValid() const {
+        if (points.size() < 2 || altitudesFt.isEmpty()) return false;
+        const qsizetype nPts = points.size();
+        const qsizetype nCells = altitudesFt.size() * nPts;
+        auto ok2d = [nCells](const auto& v) { return v.isEmpty() || v.size() == nCells; };
+        auto ok1d = [nPts](const auto& v) { return v.isEmpty() || v.size() == nPts; };
+        return ok2d(headwindKts) && ok2d(tempC) && ok2d(turbulenceEdr) && ok2d(windDirDeg) && ok2d(windSpeedKts) &&
+               ok1d(lowCloud) && ok1d(midCloud) && ok1d(highCloud) && ok1d(storms) && ok1d(rainMmPerHour);
+    }
     double totalNm() const { return points.isEmpty() ? 0.0 : points.last().nm; }
     qsizetype index(qsizetype altitude, qsizetype point) const { return altitude * points.size() + point; }
 };
