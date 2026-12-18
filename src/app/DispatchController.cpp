@@ -1767,6 +1767,7 @@ void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) 
                 tracked.has_value() && tracked->status == MissionStatus::Released) {
                 transitionMissionStatus(m_trackedMissionId, MissionStatus::InFlight);
             }
+        }
         // Automatic end-of-mission detection: after landing, stopped at destination (and briefed arrival
         // parking stand when specified) with all engines shut down AND parking brake set.
         if (m_autoTransitionFromSim && !m_trackedMissionId.isEmpty()) {
