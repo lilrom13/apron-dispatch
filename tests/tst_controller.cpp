@@ -738,9 +738,9 @@ private slots:
         sim.values["sim/flightmodel/position/y_agl"] = 900.0f;
         sim.values["sim/flightmodel/position/elevation"] = 1000.0f;
         sim.values["sim/flightmodel/position/groundspeed"] = 120.0f;
-        sim.values["sim/flightmodel/position/latitude"] = depLat + 0.1f;
+        sim.values["sim/flightmodel/position/latitude"] = depLat + 0.01f;
         QTRY_VERIFY(m_ctl->flightMilestones().airborneSeen);
-        sim.values["sim/flightmodel/position/latitude"] = depLat + 0.2f;
+        sim.values["sim/flightmodel/position/latitude"] = depLat + 0.02f;
         QTRY_VERIFY(m_ctl->flightTrack().size() >= 3);
         QVERIFY(!m_ctl->hasSavedTrack(saved->id));
 
@@ -758,7 +758,7 @@ private slots:
         QVERIFY(m_ctl->hasSavedTrack(saved->id));
         const auto track = m_ctl->savedTrack(saved->id);
         QCOMPARE(track.size(), m_ctl->flightTrack().size());
-        QVERIFY(std::abs(track.last().latitude - (dep->latitude + 0.2)) < 1e-4);
+        QVERIFY(std::abs(track.last().latitude - (dep->latitude + 0.02)) < 1e-4);
         QVERIFY(!m_ctl->hasSavedTrack("../apron-dispatch-data")); // an id is never a path
         m_ctl->disconnectXPlane();
         // The track goes with its mission, but only when the program closes: the deletion can be undone
@@ -795,7 +795,7 @@ private slots:
         QTRY_VERIFY(!m_ctl->flightMilestones().offBlockUtc.isEmpty());
         sim.values["sim/flightmodel/failures/onground_any"] = 0.0f;
         sim.values["sim/flightmodel/position/y_agl"] = 900.0f;
-        sim.values["sim/flightmodel/position/latitude"] = depLat + 0.1f;
+        sim.values["sim/flightmodel/position/latitude"] = depLat + 0.01f;
         QTRY_VERIFY(m_ctl->flightMilestones().airborneSeen && m_ctl->flightTrack().size() >= 2);
         const LiveFlightMilestones before = m_ctl->flightMilestones();
         const qsizetype points = m_ctl->flightTrack().size();
@@ -817,8 +817,8 @@ private slots:
         // It goes on where it stopped
         m_ctl->connectXPlane();
         QTRY_VERIFY(m_ctl->isXPlaneConnected());
-        sim.values["sim/flightmodel/position/latitude"] = depLat + 0.3f;
-        QTRY_VERIFY(m_ctl->flightTrack().last().latitude > depLat + 0.25);
+        sim.values["sim/flightmodel/position/latitude"] = depLat + 0.03f;
+        QTRY_VERIFY(m_ctl->flightTrack().last().latitude > depLat + 0.025);
         sim.values["sim/flightmodel/failures/onground_any"] = 1.0f;
         QTRY_VERIFY(!m_ctl->flightMilestones().landingUtc.isEmpty());
         QCOMPARE(m_ctl->flightMilestones().landings, 1);
@@ -1043,6 +1043,40 @@ private slots:
         QCOMPARE(m_ctl->redoText(), QString("Add F-UNDO"));
         QVERIFY(m_ctl->saveAircraft(a)); // a new change ends redo
         QVERIFY(m_ctl->redoText().isEmpty());
+    }
+
+    void midAirStartRecordsAndMissionSwitchClearsTrack() {
+        setDispatcher("D. Spatcher");
+        const auto mA = m_ctl->saveMission(newMission("VA-AIR-A"));
+        const auto mB = m_ctl->saveMission(newMission("VA-AIR-B"));
+        QVERIFY(mA && mB);
+        QVERIFY(m_ctl->transitionMissionStatus(mA->id, MissionStatus::Briefed));
+        QVERIFY(m_ctl->transitionMissionStatus(mA->id, MissionStatus::Released));
+
+        const Airport* dep = m_ctl->findAirport(mA->departureAirportId);
+        QVERIFY(dep);
+        FakeSimulator sim;
+        // Start airborne ~60 NM north of departure
+        sim.values = {{"sim/flightmodel/position/latitude", static_cast<float>(dep->latitude + 1.0)},
+                      {"sim/flightmodel/position/longitude", static_cast<float>(dep->longitude)},
+                      {"sim/flightmodel/position/elevation", 3000.0f},
+                      {"sim/flightmodel/position/y_agl", 2900.0f},
+                      {"sim/flightmodel/position/groundspeed", 90.0f},
+                      {"sim/flightmodel/failures/onground_any", 0.0f}};
+        DispatchSettings s = m_ctl->data().settings;
+        s.xplaneHost = "127.0.0.1";
+        s.xplaneUdpPort = sim.port();
+        QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, s));
+
+        m_ctl->setTrackedMissionId(mA->id);
+        m_ctl->connectXPlane();
+        QTRY_VERIFY(m_ctl->flightMilestones().airborneSeen);
+        QTRY_VERIFY(!m_ctl->flightTrack().isEmpty());
+
+        // Switching to mission B must clear mission A's track immediately
+        m_ctl->disconnectXPlane();
+        m_ctl->setTrackedMissionId(mB->id);
+        QVERIFY(m_ctl->flightTrack().isEmpty());
     }
 };
 

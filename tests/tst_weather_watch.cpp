@@ -1093,6 +1093,172 @@ private slots:
         QTRY_COMPARE(spyEnd.count(), 1);
         QCOMPARE(spyEnd.first().at(0).toString(), QString("m-tl"));
     }
+
+    void multiHourRouteUsesFullDestEtaForFuelAndAirportWindow() {
+        const QDateTime t0(QDate(2026, 12, 18), QTime(10, 0, 0), QTimeZone::utc());
+        WeatherWatchInput in;
+        in.nowUtc = t0;
+        in.connected = true;
+        in.missionActive = true;
+        in.missionId = "m-long";
+        in.arrivalIcao = "DEST";
+        in.plannedCruiseKts = 200; // 800 NM / 200 kt = 4 hours
+        in.cruiseFuelFlowLph = 2000.0;
+        in.reserveFuelLbs = 1500;
+        in.contingencyFuelLbs = 300;
+        in.aircraft.valid = true;
+        in.aircraft.onGround = false;
+        in.aircraft.latitude = 0.0;
+        in.aircraft.longitude = 0.0;
+        in.aircraft.altitudeMslFt = 20000.0;
+        in.aircraft.groundSpeedKts = 200.0;
+        in.aircraft.verticalSpeedFpm = 0.0;
+        in.aircraft.weatherSource = 1;
+        in.aircraft.fuelTotalLbs = 3500.0; // enough for 1h (1500 left), NOT enough for 4h (-4500 left!)
+        in.flightPath.totalNm = 800.0;
+        in.flightPath.cruiseFt = 20000;
+        in.flightPath.climbNm = 30.0;
+        in.flightPath.descentNm = 30.0;
+
+        RouteNode dep, arr;
+        dep.ident = "ORIG"; dep.latitude = 0.0; dep.longitude = 0.0; dep.cumulativeNm = 0.0;
+        arr.ident = "DEST"; arr.latitude = 0.0; arr.longitude = 13.3333; arr.cumulativeNm = 800.0;
+        in.route = {dep, arr};
+
+        // Dummy valid forecast so watch is active
+        in.forecastBefore.validUtc = t0;
+        in.forecastBefore.source = [](WeatherLayer, int) { return WeatherFieldPtr{}; };
+
+        // IFR destination report
+        RouteWeatherStation destStn;
+        destStn.icao = "DEST";
+        destStn.weather.metarRaw = "DEST 181000Z 00000KT 1SM OVC003 10/10 Q1013";
+        destStn.weather.ceilingFt = 300;
+        destStn.weather.visibility = "1SM";
+        destStn.weather.flightCategory = "LIFR";
+        in.airportReports = {destStn};
+
+        WeatherWatchState st;
+        WeatherWatchSettings cfg;
+        // Two checks to confirm alerts
+        WeatherWatchOutput out1 = evaluateWeatherWatch(in, st, cfg);
+        in.nowUtc = t0.addSecs(60);
+        WeatherWatchOutput out2 = evaluateWeatherWatch(in, out1.state, cfg);
+
+        bool sawFuelWarning = false;
+        bool sawDestAlert = false;
+        for (const WatchAlert& a : out2.toSend) {
+            if (a.kind == WatchHazardKind::LandingFuel && a.level == WatchAlertLevel::Warning) sawFuelWarning = true;
+            if (a.kind == WatchHazardKind::AirportCeilingVis) sawDestAlert = true;
+        }
+        QVERIFY(sawFuelWarning);  // 4-hour burn must trigger low-fuel warning immediately
+        QVERIFY(!sawDestAlert);   // destination is ~4h away (> 60 min), must NOT fire cockpit alert yet
+
+        bool sawDestNearby = false;
+        for (const WatchHazard& h : out2.state.nearbyHazards) {
+            if (h.kind == WatchHazardKind::AirportCeilingVis && h.airportIcao == "DEST") sawDestNearby = true;
+        }
+        QVERIFY(sawDestNearby);
+    }
+
+    void parkedAndNonRealWeatherUpdateLastCheckedUtc() {
+        const QDateTime t0(QDate(2026, 12, 18), QTime(10, 0, 0), QTimeZone::utc());
+        WeatherWatchInput in;
+        in.nowUtc = t0;
+        in.connected = true;
+        in.missionActive = true;
+        in.missionId = "m-park";
+        RouteNode a, b;
+        a.ident = "A"; a.latitude = 0.0; a.longitude = 0.0;
+        b.ident = "B"; b.latitude = 0.0; b.longitude = 2.0; b.cumulativeNm = 120.0;
+        in.route = {a, b};
+        in.aircraft.valid = true;
+        in.aircraft.onGround = true;
+        in.aircraft.groundSpeedKts = 0.0;
+        in.aircraft.parkingBrakeSet = true;
+        in.aircraft.engineRunning = false;
+        in.aircraft.weatherSource = 1;
+
+        WeatherWatchState st;
+        WeatherWatchSettings cfg;
+        WeatherWatchOutput out = evaluateWeatherWatch(in, st, cfg);
+        QVERIFY(out.state.status == WeatherWatchStatus::OffOnGround);
+        QCOMPARE(out.state.lastCheckedUtc, t0);
+
+        in.nowUtc = t0.addSecs(600);
+        in.aircraft.weatherSource = 0; // preset weather
+        out = evaluateWeatherWatch(in, out.state, cfg);
+        QVERIFY(out.state.status == WeatherWatchStatus::OffNotRealWeather);
+        QCOMPARE(out.state.lastCheckedUtc, t0.addSecs(600));
+    }
+
+    void descentIcingConfirmsAcrossTwoChecks() {
+        const QDateTime t0(QDate(2026, 12, 18), QTime(10, 0, 0), QTimeZone::utc());
+        WeatherWatchInput in;
+        in.nowUtc = t0;
+        in.connected = true;
+        in.missionActive = true;
+        in.missionId = "m-desc";
+        in.plannedCruiseKts = 240;
+        in.aircraft.valid = true;
+        in.aircraft.onGround = false;
+        in.aircraft.latitude = 0.0;
+        in.aircraft.longitude = 0.5; // 30 NM along 120 NM route, descending into destination
+        in.aircraft.altitudeMslFt = 18000.0;
+        in.aircraft.altitudeAglFt = 18000.0;
+        in.aircraft.groundSpeedKts = 240.0;
+        in.aircraft.verticalSpeedFpm = -1500.0;
+        in.aircraft.weatherSource = 1;
+        in.flightPath.totalNm = 120.0;
+        in.flightPath.cruiseFt = 20000;
+        in.flightPath.climbNm = 20.0;
+        in.flightPath.descentNm = 90.0; // continuous descent from 30 NM to 120 NM
+
+        RouteNode dep, arr;
+        dep.ident = "ORIG"; dep.latitude = 0.0; dep.longitude = 0.0; dep.cumulativeNm = 0.0;
+        arr.ident = "DEST"; arr.latitude = 0.0; arr.longitude = 2.0; arr.cumulativeNm = 120.0;
+        in.route = {dep, arr};
+
+        auto cover = QSharedPointer<WeatherField>::create();
+        cover->layer = WeatherLayer::CloudCover; cover->level = 2; cover->validUtc = t0;
+        cover->values = makeGrid(80.0f);
+        auto base = QSharedPointer<WeatherField>::create();
+        base->layer = WeatherLayer::CloudBase; base->level = 2; base->validUtc = t0;
+        base->values = makeGrid(6000.0f);
+        auto tops = QSharedPointer<WeatherField>::create();
+        tops->layer = WeatherLayer::CloudTops; tops->level = 2; tops->validUtc = t0;
+        tops->values = makeGrid(20000.0f);
+        auto temp = QSharedPointer<WeatherField>::create();
+        temp->layer = WeatherLayer::Temperature; temp->validUtc = t0;
+        temp->values = makeGrid(-8.0f);
+
+        in.forecastBefore.validUtc = t0;
+        in.forecastBefore.source = [=](WeatherLayer layer, int level) -> WeatherFieldPtr {
+            if (layer == WeatherLayer::CloudCover && level == 2) return cover;
+            if (layer == WeatherLayer::CloudBase && level == 2) return base;
+            if (layer == WeatherLayer::CloudTops && level == 2) return tops;
+            if (layer == WeatherLayer::Temperature) return temp;
+            return {};
+        };
+        in.forecastAfter.validUtc = t0.addSecs(3 * 3600);
+        in.forecastAfter.source = in.forecastBefore.source;
+
+        WeatherWatchState st;
+        WeatherWatchSettings cfg;
+        WeatherWatchOutput out1 = evaluateWeatherWatch(in, st, cfg);
+        in.nowUtc = t0.addSecs(60);
+        in.aircraft.longitude = 0.56;
+        WeatherWatchOutput out2 = evaluateWeatherWatch(in, out1.state, cfg);
+
+        bool confirmedIcing = false;
+        for (const WatchAlert& a : out2.toSend) {
+            if (a.kind == WatchHazardKind::Icing) {
+                confirmedIcing = true;
+                QVERIFY(a.baseFt <= a.topFt);
+            }
+        }
+        QVERIFY(confirmedIcing);
+    }
 };
 
 QTEST_MAIN(WeatherWatchTest)

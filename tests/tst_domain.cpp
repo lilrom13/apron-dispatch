@@ -1363,6 +1363,64 @@ private slots:
         QVERIFY(empty.areas.isEmpty());
         QVERIFY(wx.hasForecast() && !empty.hasForecast());
     }
+
+    void teleportResetAndZeroCoordStandRules() {
+        // H4: 15 NM jump in 1 s is a teleport, and airborne->onGround with >2 NM jump must not log landingUtc
+        TrackPoint prev;
+        prev.latitude = 48.97;
+        prev.longitude = 2.44;
+        prev.epochSec = 1000;
+        QVERIFY(isTrackTeleportJump(prev, 49.22, 2.44, 1001)); // ~15 NM in 1 s
+
+        LiveFlightMilestones ms;
+        ms.missionId = "m-tele";
+        ms.airborneSeen = true;
+        ms.takeoffUtc = "2026-12-18T10:00";
+        XPlaneAircraftState air;
+        air.valid = true;
+        air.onGround = false;
+        air.latitude = 49.22;
+        air.longitude = 2.44;
+        air.altitudeMslFt = 8000.0;
+        air.groundSpeedKts = 220.0;
+        XPlaneAircraftState ramp;
+        ramp.valid = true;
+        ramp.onGround = true;
+        ramp.latitude = 48.97; // ~15 NM jump back to ramp
+        ramp.longitude = 2.44;
+        ramp.groundSpeedKts = 0.0;
+        ramp.engineRunning = false;
+        ramp.parkingBrakeSet = true;
+        updateFlightMilestones(ms, air, ramp, QDateTime(QDate(2026, 12, 18), QTime(10, 5), QTimeZone::utc()));
+        QVERIFY(ms.landingUtc.isEmpty());
+        QCOMPARE(ms.landings, 0);
+
+        // H3: Arrival stand saved at (0, 0) must not block auto-completion at the airport
+        Airport arr;
+        arr.id = "apt-arr";
+        arr.icao = "LFPB";
+        arr.latitude = 48.9694;
+        arr.longitude = 2.4414;
+        ParkingSpot zeroStand;
+        zeroStand.name = "Stand 1";
+        zeroStand.latitude = 0.0;
+        zeroStand.longitude = 0.0;
+        arr.parkingSpots = {zeroStand};
+
+        Mission m;
+        m.id = "m-zero";
+        m.status = MissionStatus::InFlight;
+        m.arrivalAirportId = arr.id;
+        m.arrivalParking = "Stand 1";
+
+        ms.landingUtc = "2026-12-18T10:45";
+        ms.landings = 1;
+        const MissionEndCheck chk = evaluateMissionEnd(m, &arr, ms, ramp);
+        QVERIFY(chk.eligible);
+        QVERIFY(chk.arrivalAirportOk);
+        QVERIFY(!chk.arrivalParkingRequired);
+        QVERIFY(chk.shouldComplete());
+    }
 };
 
 QTEST_GUILESS_MAIN(DomainTest)

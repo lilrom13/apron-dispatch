@@ -24,6 +24,9 @@ double normalizeDeg(double deg);
 // Signed smallest difference a - b in -180..180.
 double angleDiffDeg(double a, double b);
 
+// True when coordinates are finite, in range, and not unset (0, 0).
+bool hasValidCoordinates(double latDeg, double lonDeg);
+
 // Pressure altitude from field elevation and QNH (ICAO standard atmosphere).
 double pressureAltitudeFt(double elevationFt, double qnhHpa);
 
