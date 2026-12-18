@@ -358,6 +358,12 @@ void PluginLinkServer::handleLine(const QByteArray& line) {
     } else if (type == "end_mission") {
         const QString id = obj.value("id").toString();
         if (!id.isEmpty()) emit missionEndRequested(id);
+    } else if (type == "abort_mission") {
+        const QString id = obj.value("id").toString();
+        if (!id.isEmpty()) emit missionAbortRequested(id);
+    } else if (type == "complete_mission") {
+        const QString id = obj.value("id").toString();
+        if (!id.isEmpty()) emit missionCompleteRequested(id);
     } else if (type == "ping") {
         // Silence timer already refreshed in onClientReadyRead
     }

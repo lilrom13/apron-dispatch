@@ -113,6 +113,8 @@ signals:
     void missionStartRequested(const QString& missionId, bool aircraftConfigured,
                                const QString& airportIcao, const QString& simUtc);
     void missionEndRequested(const QString& missionId);
+    void missionAbortRequested(const QString& missionId);
+    void missionCompleteRequested(const QString& missionId);
 
 private:
     void onNewConnection();

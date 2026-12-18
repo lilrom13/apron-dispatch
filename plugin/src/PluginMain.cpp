@@ -26,13 +26,17 @@
 #include "XPLMUtilities.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
 #include <fstream>
+#include <locale>
 #include <memory>
+#include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #ifndef APRON_PLUGIN_VERSION
@@ -211,19 +215,37 @@ std::string computeSettingsPath() {
     return p + "/settings.ini";
 }
 
+double parseIniDouble(std::string_view sv, double fallback) {
+    while (!sv.empty() && (sv.front() == ' ' || sv.front() == '\t')) sv.remove_prefix(1);
+    while (!sv.empty() && (sv.back() == ' ' || sv.back() == '\t' || sv.back() == '\r' || sv.back() == '\n')) sv.remove_suffix(1);
+    if (sv.empty()) return fallback;
+    double value = fallback;
+#if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L
+    const auto [ptr, ec] = std::from_chars(sv.data(), sv.data() + sv.size(), value);
+    if (ec == std::errc{} && ptr != sv.data() && std::isfinite(value)) return value;
+    return fallback;
+#else
+    std::istringstream iss{std::string(sv)};
+    iss.imbue(std::locale::classic());
+    if ((iss >> value) && std::isfinite(value)) return value;
+    return fallback;
+#endif
+}
+
 void loadSettings(PluginContext& ctx) {
     if (ctx.settingsPath.empty()) return;
     std::ifstream in(ctx.settingsPath);
     if (!in.is_open()) return;
     std::string line;
     while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
         const size_t eq = line.find('=');
         if (eq == std::string::npos) continue;
         const std::string k = line.substr(0, eq);
         const std::string v = line.substr(eq + 1);
         if (k == "sound") ctx.soundEnabled = (v != "0");
         else if (k == "speech") ctx.speechEnabled = (v == "1");
-        else if (k == "volume") ctx.alertVolume = std::clamp(static_cast<float>(std::atof(v.c_str())), 0.0f, 1.0f);
+        else if (k == "volume") ctx.alertVolume = std::clamp(static_cast<float>(parseIniDouble(v, 0.8)), 0.0f, 1.0f);
         else if (k == "voice_id") ctx.savedVoiceId = v;
         else if (k == "left") ctx.savedLeft = std::atoi(v.c_str());
         else if (k == "top") ctx.savedTop = std::atoi(v.c_str());
@@ -621,12 +643,16 @@ void startSelectedMission(PluginContext& ctx) {
     }
 }
 
-void endActiveMission(PluginContext& ctx) {
+void endActiveMission(PluginContext& ctx, bool isAbort = false) {
     const std::string id = !ctx.timeline.missionId.empty()
         ? ctx.timeline.missionId
         : ctx.linkState.selectedMissionId;
     if (!id.empty() && ctx.tcp && ctx.tcp->isConnected()) {
-        ctx.tcp->sendLine(encodeEndMission(id));
+        if (isAbort) {
+            ctx.tcp->sendLine(encodeAbortMission(id));
+        } else {
+            ctx.tcp->sendLine(encodeCompleteMission(id));
+        }
     }
     ctx.timeline = MissionTimeline{};
     ctx.linkState.startedMissionId.clear();
@@ -1260,7 +1286,7 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
             ? tl.completedSummary
             : (!ctx->linkState.completedMessage.empty()
                    ? ctx->linkState.completedMessage
-                   : std::string("Flight logged automatically in Apron Dispatch. Click END MISSION when ready."));
+                   : std::string("Flight logged in Apron Dispatch. Click END MISSION when ready."));
         const std::string fittedDone = fitText(doneMsg, contentW);
         XPLMDrawString(green, l + pad, y - 36, const_cast<char*>(fittedDone.c_str()), nullptr, xplmFont_Proportional);
 
@@ -1268,6 +1294,16 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
         ctx->showBtnEndMission = true;
         drawButton(ctx->btnEndMission, "END MISSION", ButtonStyle::Positive);
         bx += 138;
+    } else if (tl.awaitingAppCompletion) {
+        drawRect(l + pad, y, r - pad, y - 22, 0.14f, 0.36f, 0.56f, 0.96f);
+        XPLMDrawString(white, l + pad + 8, y - 15, const_cast<char*>("ARRIVED"), nullptr, xplmFont_Proportional);
+        const std::string waitMsg = fitText("Arrived -- waiting for Apron Dispatch to log the flight...", contentW);
+        XPLMDrawString(white, l + pad, y - 36, const_cast<char*>(waitMsg.c_str()), nullptr, xplmFont_Proportional);
+
+        ctx->btnEndMission = {bx, btnTop, bx + 152, btnBot};
+        ctx->showBtnEndMission = true;
+        drawButton(ctx->btnEndMission, "COMPLETE MISSION", ButtonStyle::Positive);
+        bx += 158;
     } else if (!visibleAlerts.empty()) {
         size_t pos = 0;
         for (size_t k = 0; k < visibleAlerts.size(); ++k) {
@@ -1601,17 +1637,15 @@ float onFlightLoop(float, float, int, void* inRefcon) {
             ? std::max(0.0, static_cast<double>(XPLMGetDataf(ctx->drGroundSpeed)) * 1.943844492)
             : 0.0;
         const bool brakeSet = ctx->drParkingBrake ? (XPLMGetDataf(ctx->drParkingBrake) > 0.25f) : false;
-        const bool wasDone = ctx->timeline.completed;
+        const bool wasAwaiting = ctx->timeline.awaitingAppCompletion;
         updateMissionTimeline(ctx->timeline, ctx->linkState.aircraftConfig,
                               simSec, currentSimUtcSec(*ctx),
                               isAircraftOnGround(*ctx), lat, lon,
                               altFt, aglFt, vsFpm, gsKts,
                               isAnyEngineRunning(*ctx), brakeSet);
-        if (!wasDone && ctx->timeline.completed) {
+        if (!wasAwaiting && ctx->timeline.awaitingAppCompletion) {
             ctx->viewMode = ViewMode::ActiveMission;
             showWindow(*ctx, true);
-            if (ctx->soundEnabled && ctx->chime) ctx->chime->play(1, ctx->alertVolume);
-            if (ctx->speechEnabled && ctx->voice) ctx->voice->speak("Mission completed.", ctx->alertVolume);
         }
     }
     return 0.2f;
@@ -1644,7 +1678,7 @@ void onMenuAction(void* inMenuRef, void* inItemRef) {
             showWindow(*ctx, ctx->window ? !XPLMGetWindowIsVisible(ctx->window) : true);
             break;
         case kMenuAbortMission:
-            if (ctx->timeline.active) endActiveMission(*ctx);
+            if (ctx->timeline.active) endActiveMission(*ctx, true);
             else ctx->viewMode = ViewMode::Missions;
             showWindow(*ctx, true);
             break;

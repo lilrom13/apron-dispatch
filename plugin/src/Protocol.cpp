@@ -2,12 +2,15 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <locale>
 #include <numeric>
 #include <sstream>
+#include <string_view>
 
 namespace apron_plugin {
 
@@ -15,6 +18,23 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kEarthRadiusNm = 3440.065;
+
+double parseDouble(std::string_view sv, double fallback = 0.0) {
+    while (!sv.empty() && (sv.front() == ' ' || sv.front() == '\t')) sv.remove_prefix(1);
+    while (!sv.empty() && (sv.back() == ' ' || sv.back() == '\t' || sv.back() == '\r' || sv.back() == '\n')) sv.remove_suffix(1);
+    if (sv.empty()) return fallback;
+    double value = fallback;
+#if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L
+    const auto [ptr, ec] = std::from_chars(sv.data(), sv.data() + sv.size(), value);
+    if (ec == std::errc{} && ptr != sv.data() && std::isfinite(value)) return value;
+    return fallback;
+#else
+    std::istringstream iss{std::string(sv)};
+    iss.imbue(std::locale::classic());
+    if ((iss >> value) && std::isfinite(value)) return value;
+    return fallback;
+#endif
+}
 
 std::string jsonEscape(const std::string& s) {
     std::string out;
@@ -126,7 +146,7 @@ bool parseJsonNumberArray(const std::string& s, size_t& i, std::vector<double>& 
     while (i < s.size()) {
         std::string tok;
         if (!parseJsonPrimitive(s, i, tok)) return false;
-        out.push_back(std::atof(tok.c_str()));
+        out.push_back(parseDouble(tok));
         skipWs(s, i);
         if (i < s.size() && s[i] == ',') {
             ++i;
@@ -301,6 +321,8 @@ struct FlatMessage {
     double distanceNm = 0.0;
     std::string reachedUtc;
     bool sound = false;
+    bool voice = true;
+    bool acknowledged = false;
     std::string reason;
     bool ok = false;
     std::string message;
@@ -405,37 +427,39 @@ bool parseFlatJsonObject(const std::string& line, FlatMessage& out) {
             if (!parseJsonPrimitive(line, i, tok)) return false;
             if (key == "protocol") out.protocol = std::atoi(tok.c_str());
             else if (key == "revision") out.revision = std::atoi(tok.c_str());
-            else if (key == "distance_nm" || key == "distanceNm") out.distanceNm = std::atof(tok.c_str());
+            else if (key == "distance_nm" || key == "distanceNm") out.distanceNm = parseDouble(tok);
             else if (key == "sound") out.sound = (tok == "true");
+            else if (key == "voice") out.voice = (tok == "true");
+            else if (key == "acknowledged") out.acknowledged = (tok == "true");
             else if (key == "ok") out.ok = (tok == "true");
             else if (key == "available") out.available = (tok == "true");
             else if (key == "hasDeparturePos") out.hasDeparturePos = (tok == "true");
-            else if (key == "departureLat") out.departureLat = std::atof(tok.c_str());
-            else if (key == "departureLon") out.departureLon = std::atof(tok.c_str());
+            else if (key == "departureLat") out.departureLat = parseDouble(tok);
+            else if (key == "departureLon") out.departureLon = parseDouble(tok);
             else if (key == "hasDepartureParkingPos") out.hasDepartureParkingPos = (tok == "true");
-            else if (key == "departureParkingLat") out.departureParkingLat = std::atof(tok.c_str());
-            else if (key == "departureParkingLon") out.departureParkingLon = std::atof(tok.c_str());
-            else if (key == "departureParkingHdg") out.departureParkingHdg = std::atof(tok.c_str());
+            else if (key == "departureParkingLat") out.departureParkingLat = parseDouble(tok);
+            else if (key == "departureParkingLon") out.departureParkingLon = parseDouble(tok);
+            else if (key == "departureParkingHdg") out.departureParkingHdg = parseDouble(tok);
             else if (key == "hasArrivalPos") out.hasArrivalPos = (tok == "true");
-            else if (key == "arrivalLat") out.arrivalLat = std::atof(tok.c_str());
-            else if (key == "arrivalLon") out.arrivalLon = std::atof(tok.c_str());
+            else if (key == "arrivalLat") out.arrivalLat = parseDouble(tok);
+            else if (key == "arrivalLon") out.arrivalLon = parseDouble(tok);
             else if (key == "hasArrivalParkingPos") out.hasArrivalParkingPos = (tok == "true");
-            else if (key == "arrivalParkingLat") out.arrivalParkingLat = std::atof(tok.c_str());
-            else if (key == "arrivalParkingLon") out.arrivalParkingLon = std::atof(tok.c_str());
-            else if (key == "arrivalParkingHdg") out.arrivalParkingHdg = std::atof(tok.c_str());
+            else if (key == "arrivalParkingLat") out.arrivalParkingLat = parseDouble(tok);
+            else if (key == "arrivalParkingLon") out.arrivalParkingLon = parseDouble(tok);
+            else if (key == "arrivalParkingHdg") out.arrivalParkingHdg = parseDouble(tok);
             else if (key == "missionStarted") out.missionStarted = (tok == "true");
             else if (key == "missionCompleted") out.missionCompleted = (tok == "true");
-            else if (key == "payloadKg") out.payloadKg = std::atof(tok.c_str());
-            else if (key == "fuelKg") out.fuelKg = std::atof(tok.c_str());
+            else if (key == "payloadKg") out.payloadKg = parseDouble(tok);
+            else if (key == "fuelKg") out.fuelKg = parseDouble(tok);
             else if (key == "fuelLbs") out.fuelLbs = std::atoi(tok.c_str());
             else if (key == "paxCount") out.paxCount = std::atoi(tok.c_str());
             else if (key == "baggageKg") out.baggageKg = std::atoi(tok.c_str());
             else if (key == "cargoKg") out.cargoKg = std::atoi(tok.c_str());
             else if (key == "plannedCruiseAltFt") out.plannedCruiseAltFt = std::atoi(tok.c_str());
             else if (key == "hasCg") out.hasCg = (tok == "true");
-            else if (key == "cgArmIn") out.cgArmIn = std::atof(tok.c_str());
-            else if (key == "cgEnvelopePct") out.cgEnvelopePct = std::atof(tok.c_str());
-            else if (key == "cgShiftM") out.cgShiftM = std::atof(tok.c_str());
+            else if (key == "cgArmIn") out.cgArmIn = parseDouble(tok);
+            else if (key == "cgEnvelopePct") out.cgEnvelopePct = parseDouble(tok, -1.0);
+            else if (key == "cgShiftM") out.cgShiftM = parseDouble(tok);
         }
 
         skipWs(line, i);
@@ -635,12 +659,15 @@ ApplyResult applyServerMessage(PluginLinkState& state, const std::string& line, 
     }
 
     if (msg.type == "mission_completed") {
+        const bool alreadyCompleted = !msg.id.empty() && state.completedMissionId == msg.id;
         res.missionCompletedReply = true;
         res.missionCompletedMessage = msg.message;
         res.openWindow = true;
-        res.chimeLevel = 1;
-        res.speak = true;
-        res.speakText = "Mission completed.";
+        if (!alreadyCompleted) {
+            res.chimeLevel = 1;
+            res.speak = true;
+            res.speakText = "Mission completed.";
+        }
         if (!msg.id.empty()) {
             state.completedMissionId = msg.id;
             state.completedMessage = msg.message;
@@ -693,9 +720,11 @@ ApplyResult applyServerMessage(PluginLinkState& state, const std::string& line, 
         alert.reachedUtc = msg.reachedUtc;
         alert.reachedEpochSec = parseIsoUtcEpoch(msg.reachedUtc);
         alert.sound = msg.sound;
+        alert.voiceAllowed = msg.voice;
+        alert.acknowledged = msg.acknowledged;
 
         const bool isWarning = (alert.level == "warning");
-        if (lowAgl && !isWarning && alert.sound) {
+        if (!alert.acknowledged && lowAgl && !isWarning && alert.sound) {
             alert.heldBelowAgl = true;
         }
 
@@ -713,13 +742,13 @@ ApplyResult applyServerMessage(PluginLinkState& state, const std::string& line, 
             idx = state.alerts.size() - 1;
         }
 
-        if (!alert.heldBelowAgl) {
+        if (!alert.acknowledged && !alert.heldBelowAgl) {
             state.currentIndex = idx;
             res.openWindow = true;
             res.newAlertArrived = true;
             if (alert.sound) {
                 res.chimeLevel = isWarning ? 2 : 1;
-                if (!lowAgl) {
+                if (!lowAgl && alert.voiceAllowed) {
                     res.speak = true;
                     res.speakText = buildSpeakSentence(alert, nowEpochSec);
                 }
@@ -778,6 +807,14 @@ std::string encodeStartMission(const std::string& missionId, bool aircraftConfig
 
 std::string encodeEndMission(const std::string& missionId) {
     return "{\"type\":\"end_mission\",\"id\":\"" + jsonEscape(missionId) + "\"}\n";
+}
+
+std::string encodeAbortMission(const std::string& missionId) {
+    return "{\"type\":\"abort_mission\",\"id\":\"" + jsonEscape(missionId) + "\"}\n";
+}
+
+std::string encodeCompleteMission(const std::string& missionId) {
+    return "{\"type\":\"complete_mission\",\"id\":\"" + jsonEscape(missionId) + "\"}\n";
 }
 
 std::string encodePing() {
@@ -979,6 +1016,7 @@ void markTimelineCompleted(MissionTimeline& tl, double simElapsedSec, int64_t si
     if (tl.parkingUtcSec == 0) tl.parkingUtcSec = simUtcSec;
     if (tl.completedUtcSec == 0) tl.completedUtcSec = simUtcSec;
     if (!tl.completed) tl.endElapsedSec = simElapsedSec;
+    tl.awaitingAppCompletion = false;
     tl.completed = true;
     tl.stage = TimelineStage::Completed;
     tl.progress01 = 1.0;
@@ -1043,15 +1081,18 @@ void updateMissionTimeline(MissionTimeline& tl, const AircraftConfig& cfg,
             tl.stage = TimelineStage::Landing;
         }
 
-        // 5 & 6. Parking & End of Mission (at right stand, engines off, parking brake set)
+        // 5. Parking & arrival criteria met: wait for Apron Dispatch to confirm mission_completed
         if (tl.landingUtcSec > 0) {
             const ArrivalReadiness arr = evaluateArrivalReadiness(
                 cfg, onGround, acLat, acLon, groundSpeedKts, anyEngineRunning, parkingBrakeSet);
             if (arr.allMet()) {
                 if (tl.parkingUtcSec == 0) tl.parkingUtcSec = simUtcSec;
-                markTimelineCompleted(tl, simElapsedSec, simUtcSec, tl.completedSummary);
+                tl.awaitingAppCompletion = true;
+                tl.stage = TimelineStage::Parking;
+                tl.progress01 = 5.0 / 6.0;
                 return;
             }
+            tl.awaitingAppCompletion = false;
         }
     }
 
