@@ -22,7 +22,6 @@ New ideas, not sorted yet.
 ## Dispatch
 
 - **NOTAMs** for departure, arrival and alternate; closed runways leave the planning automatically.
-- **Route map on the briefing.**
 - **Multi-leg trips**: legs that stay linked and move together, with trip totals.
 - **Duty and rest limits** for the crew, from the logbook.
 - **Airline colours** on the briefing and in the window.

@@ -42,7 +42,7 @@ Built with C++20, Qt 6 Widgets and CMake, in a classic Win32 operations-terminal
 |---|---|---|
 | ![Wind layer](docs/images/live-wind.png) | ![Cloud cover layer](docs/images/live-cloud-cover.png) | ![Turbulence layer](docs/images/live-turbulence.png) |
 | **Weather along the route** | **On the iPad** | **Replay of a flight** |
-| ![Side view of the route](docs/images/dialog-route-weather.png) | ![iPad view](docs/images/ipad-view.png) | ![Replay](docs/images/dialog-replay.png) |
+| ![Significant weather chart](docs/images/dialog-weather-charts.png) | ![iPad view](docs/images/ipad-view.png) | ![Replay](docs/images/dialog-replay.png) |
 
 More screenshots and a full user guide: **[documentation](docs/wiki/Home.md)**.
 

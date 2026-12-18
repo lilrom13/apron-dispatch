@@ -63,7 +63,9 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
     m_actPrint = addAction("Print...", [this]() { triggerPrint(); });
     m_actPdf = addAction("Export PDF...", [this]() { triggerExportPdf(); });
     m_actPostFlight = addMissionAction("Post-Flight...", &BriefingTab::postFlightRequested);
-    auto* routeWeather = addMissionAction("Weather Along the Route...", &BriefingTab::openRouteWeatherRequested);
+    m_actCharts = addMissionAction("Weather Charts...", &BriefingTab::openRouteWeatherRequested);
+    m_actCharts->setToolTip("Route map, significant weather, winds and the route from the side, to look at or to print.\n"
+                            "They are apart from the briefing.");
     m_actTables = addMissionAction("Performance Tables...", &BriefingTab::openPerformanceTablesRequested);
     m_actLoadLnm = addMissionAction("Attach Little Navmap Route (.lnmpln)...", &BriefingTab::loadLnmRouteRequested);
     m_actCopy = addAction("Copy as Text", [this]() { copyPlainText(); });
@@ -75,7 +77,7 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
     });
 
     auto* more = new QMenu(this);
-    more->addActions({m_actPostFlight, routeWeather, m_actTables, m_actLoadLnm});
+    more->addActions({m_actPostFlight, m_actTables, m_actLoadLnm});
     more->addSeparator();
     more->addActions({m_actCopy, teletype});
     more->addAction("Larger Text", this, [this]() { m_viewer->zoomIn(1); });
@@ -83,6 +85,7 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
 
     bar->addWidget(m_btnStatus);
     bar->addWidget(makeButton(m_actWeather, this));
+    bar->addWidget(makeButton(m_actCharts, this));
     bar->addWidget(makeButton(m_actEdit, this));
     bar->addWidget(makeButton(m_actPrint, this));
     bar->addWidget(makeButton(m_actPdf, this));
@@ -204,6 +207,7 @@ void BriefingTab::renderBriefing() {
     const auto m = currentMission();
     const bool has = m.has_value();
     m_actLoadLnm->setEnabled(has);
+    m_actCharts->setEnabled(has);
     m_actEdit->setEnabled(has);
     m_actCopy->setEnabled(has);
     m_actPrint->setEnabled(has);

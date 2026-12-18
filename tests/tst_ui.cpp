@@ -2,9 +2,11 @@
 // returns what it was given, so opening and saving a mission never changes its plan.
 #include "app/DispatchController.h"
 #include "app/PassengerTableModel.h"
+#include "domain/Geo.h"
 #include "services/JsonDataStore.h"
 #include "ui/AircraftDialog.h"
 #include "ui/AirlineDialog.h"
+#include "ui/BriefingTab.h"
 #include "ui/AirportDialog.h"
 #include "ui/FleetScheduleWidget.h"
 #include "ui/FlightTrackerTab.h"
@@ -14,9 +16,12 @@
 #include "ui/MissionDialog.h"
 #include "ui/PerformanceTablesDialog.h"
 #include "ui/PostFlightDialog.h"
+#include "app/WeatherChartPainter.h"
+#include "app/WorldMapData.h"
 #include "app/WeatherWebServer.h"
 #include "ui/SettingsDialog.h"
 #include "ui/UiHelpers.h"
+#include "ui/WeatherChartsDialog.h"
 #include "ui/WebViewDialog.h"
 #include "app/KneeboardData.h"
 #include "printing/BriefingDocument.h"
@@ -30,6 +35,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
+#include <QPainter>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
@@ -690,6 +696,186 @@ private slots:
             QVERIFY(!shot.isNull());
             QCOMPARE(shot.width(), 1100);
         }
+    }
+
+    void weatherChartsDialogAndPainterRenderAllTabs() {
+        // Offline Natural Earth 1:50m vector map loads cleanly from static resource
+        QVERIFY(worldMapData().isLoaded());
+        QVERIFY(worldMapData().land.size() > 1000);
+        QVERIFY(worldMapData().lakes.size() > 100);
+        QVERIFY(worldMapData().borders.size() > 100);
+
+        // Multi-level UAD picker returns cruise-1, cruise, cruise+1 around cruise altitude
+        QCOMPARE(uadLevelsAroundCruise(24000).size(), 3);
+
+        // Date-line framing stays in one contiguous west..east span
+        RouteNode tokyo, sfo;
+        tokyo.ident = "RJTT"; tokyo.latitude = 35.55; tokyo.longitude = 139.78;
+        sfo.ident = "KSFO";   sfo.latitude = 37.62;   sfo.longitude = -122.38;
+        const ChartArea pac = chartAreaForRoute({tokyo, sfo});
+        QVERIFY(pac.east > pac.west);
+        QVERIFY(pac.east - pac.west < 200.0);
+        QVERIFY(pac.north > 37.62 && pac.south < 35.55);
+
+        // Exercise all 4 painters directly (Route, SIGWX, UAD, Vertical Profile + tooltips + narrow guards)
+        WeatherChartView view;
+        RouteNode dep, arr;
+        dep.ident = "LFPB"; dep.latitude = 48.97; dep.longitude = 2.44;
+        arr.ident = "EDDP"; arr.latitude = 51.42; arr.longitude = 12.24;
+        arr.cumulativeNm = geo::greatCircleNm(dep.latitude, dep.longitude, arr.latitude, arr.longitude);
+        view.missionCode = "VA-2612-001";
+        view.route = {dep, arr};
+        view.departureIcao = "LFPB";
+        view.arrivalIcao = "EDDP";
+        view.departureElevFt = 220;
+        view.arrivalElevFt = 470;
+        view.area = chartAreaForRoute(view.route);
+        view.cruiseAltitudeFt = 34000;
+        view.validUtc = QDateTime(QDate(2026, 12, 16), QTime(18, 0), QTimeZone::utc());
+
+        SignificantWeather wx;
+        wx.north = view.area.north;
+        wx.west = view.area.west;
+        wx.stepDeg = 0.5;
+        wx.rows = 12;
+        wx.columns = 20;
+        wx.cells = QList<quint8>(wx.rows * wx.columns, 0);
+        for (int r = 4; r <= 6; ++r) {
+            for (int c = 6; c <= 8; ++c) wx.cells[r * wx.columns + c] |= SignificantWeather::Storm;
+            for (int c = 11; c <= 14; ++c) wx.cells[r * wx.columns + c] |= SignificantWeather::Turbulence;
+        }
+        SignificantArea cb;
+        cb.kind = SignificantArea::Kind::Storm;
+        cb.baseFt = 4000; cb.topFt = 38000; cb.value = 35.0; cb.onRoute = true;
+        cb.latitude = 50.0; cb.longitude = 5.5; cb.cells = 9;
+        SignificantArea cat;
+        cat.kind = SignificantArea::Kind::Turbulence;
+        cat.baseFt = 32000; cat.topFt = 36000; cat.value = 0.30; cat.onRoute = true;
+        cat.latitude = 50.2; cat.longitude = 9.5; cat.cells = 12;
+        wx.areas << cb << cat;
+
+        WeatherField wind, temp;
+        wind.layer = WeatherLayer::Wind;
+        wind.values.columns = wind.windEast.columns = wind.windNorth.columns = 4;
+        wind.values.rows = wind.windEast.rows = wind.windNorth.rows = 3;
+        wind.values.stepDeg = wind.windEast.stepDeg = wind.windNorth.stepDeg = 90.0;
+        wind.values.values = QList<float>(12, 65.0f);
+        wind.windEast.values = QList<float>(12, 65.0f);
+        wind.windNorth.values = QList<float>(12, 0.0f);
+        temp.layer = WeatherLayer::Temperature;
+        temp.values = wind.values;
+        temp.values.values = QList<float>(12, -50.0f);
+
+        RouteCrossSection section;
+        section.validUtc = view.validUtc;
+        section.points = sampleRoute(view.route, 20.0, 40);
+        section.altitudesFt = {10000, 18000, 24000, 34000};
+        const qsizetype nCells = section.altitudesFt.size() * section.points.size();
+        section.headwindKts = QList<float>(nCells, -30.0f);
+        section.windDirDeg = QList<float>(nCells, 270.0f);
+        section.windSpeedKts = QList<float>(nCells, 65.0f);
+        section.tempC = QList<float>(nCells, -42.0f);
+        section.turbulenceEdr = QList<float>(nCells, 0.05f);
+        section.lowCloud = section.midCloud = section.highCloud = section.storms = QList<CloudSpan>(section.points.size());
+        section.rainMmPerHour = QList<float>(section.points.size(), 0.0f);
+
+        RouteProfileView prof;
+        prof.departure = "LFPB";
+        prof.arrival = "EDDP";
+        prof.cruiseAltitudeFt = 34000;
+
+        QImage canvas(960, 580, QImage::Format_RGB32);
+        {
+            QPainter p(&canvas);
+            paintRouteChart(p, canvas.rect(), view);
+            paintSignificantWeatherChart(p, canvas.rect(), wx, view);
+            paintSignificantWeatherChart(p, QRectF(0, 0, 30, 30), wx, view); // narrow guard
+            paintWindTempChart(p, canvas.rect(), &wind, &temp, 34000, view);
+            paintWindTempChart(p, QRectF(0, 0, 30, 30), &wind, &temp, 34000, view);
+            paintVerticalProfileChart(p, canvas.rect(), section, prof, view, true);
+            paintVerticalProfileChart(p, QRectF(0, 0, 30, 30), section, prof, view, false);
+        }
+        const QString wtTip = describeWindTempChart(canvas.rect().center(), canvas.rect(), &wind, &temp, 34000, view);
+        QVERIFY(wtTip.contains("270 deg / 65 kt"));
+        QVERIFY(wtTip.contains("-50"));
+        const QString sxTip = describeSignificantWeatherChart(canvas.rect().center(), canvas.rect(), wx, view);
+        QVERIFY(!sxTip.isEmpty());
+        const QString vpTip = describeVerticalProfileChart(canvas.rect().center(), canvas.rect(), section);
+        QVERIFY(vpTip.contains("270 deg / 65 kt"));
+
+        // Exercise WeatherChartsDialog across all 4 tabs offscreen
+        const QString id = m_ctl->data().missions.first().id;
+        WeatherChartsDialog dlg(m_ctl.get(), id);
+        dlg.show();
+        auto* tabs = dlg.findChild<QTabWidget*>();
+        QVERIFY(tabs);
+        QCOMPARE(tabs->count(), 4);
+        for (int i = 0; i < tabs->count(); ++i) {
+            tabs->setCurrentIndex(i);
+            const QPixmap shot = dlg.grab();
+            QVERIFY(!shot.isNull());
+        }
+        const QString pdf = m_dir->filePath("charts.pdf");
+        QVERIFY(dlg.exportPdf(pdf));
+        QFile file(pdf);
+        QVERIFY(file.open(QIODevice::ReadOnly) && file.readAll().startsWith("%PDF"));
+        QVERIFY(!dlg.exportPdf(m_dir->filePath("no/such/folder/charts.pdf")));
+    }
+
+    void weatherChartsSayWhenThereIsNoForecast() {
+        DispatchSettings settings = m_ctl->data().settings;
+        settings.xplaneFolder = m_dir->path(); // a folder without forecast files
+        QVERIFY(m_ctl->saveSettings({}, settings));
+        WeatherChartsDialog dlg(m_ctl.get(), m_ctl->data().missions.first().id);
+        QStringList texts;
+        for (const QLabel* label : dlg.findChildren<QLabel*>()) texts << label->text();
+        const QString all = texts.join("\n");
+        QVERIFY(all.contains("NO X-PLANE FORECAST FOR THIS TIME"));
+        QVERIFY(!all.contains("No storms")); // not known is not the same as good weather
+    }
+
+    void weatherIsLookedForOnTheWholeChart() {
+        const ChartArea area{50.0, 40.0, 0.0, 15.0};
+        const ChartArea wide = chartAreaWithMargins(area);
+        QVERIFY(wide.west < area.west && wide.east > area.east);
+        QVERIFY(wide.north >= area.north && wide.south <= area.south);
+
+        // Turbulence over the whole area, with its middle beyond the edge of the chart: still labelled, and listed below
+        WeatherChartView view;
+        view.area = area;
+        SignificantWeather wx;
+        wx.north = wide.north;
+        wx.west = wide.west - 30.0;
+        wx.stepDeg = 1.0;
+        wx.rows = static_cast<int>(wide.north - wide.south) + 1;
+        wx.columns = static_cast<int>(wide.east - wx.west) + 1;
+        wx.cells = QList<quint8>(static_cast<qsizetype>(wx.rows) * wx.columns, SignificantWeather::Turbulence);
+        const auto draw = [&]() {
+            QImage canvas(900, 600, QImage::Format_RGB32);
+            QPainter p(&canvas);
+            paintSignificantWeatherChart(p, canvas.rect(), wx, view);
+            return canvas;
+        };
+        const QImage without = draw();
+        SignificantArea a;
+        a.kind = SignificantArea::Kind::Turbulence;
+        a.baseFt = 32000;
+        a.topFt = 36000;
+        a.latitude = 45.0;
+        a.longitude = wx.west + 5.0;
+        a.cells = static_cast<int>(wx.cells.size());
+        wx.areas << a;
+        QVERIFY(draw() != without);
+    }
+
+    void weatherChartsHaveAButtonOnTheBriefing() {
+        BriefingTab tab(m_ctl.get());
+        tab.show();
+        QSignalSpy asked(&tab, &BriefingTab::openRouteWeatherRequested);
+        for (QPushButton* b : tab.findChildren<QPushButton*>()) {
+            if (b->text() == "Weather Charts...") b->click();
+        }
+        QCOMPARE(asked.size(), 1);
     }
 };
 

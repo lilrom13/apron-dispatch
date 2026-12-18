@@ -54,6 +54,7 @@ using WeatherFieldPtr = QSharedPointer<const WeatherField>;
 
 // Pressure of the level of the wind and temperature layers in Pa; 0 for the surface.
 int altitudeLevelPa(int level);
+int nearestAltitudeLevel(int altitudeFt); // the level of those two layers closest to an altitude, without the surface
 double turbulenceLevelPa(int level); // FL100 to FL450 in steps of 1,000 ft
 double isaPressureAltitudeFt(double pressurePa);
 double isaPressurePa(double altitudeFt);

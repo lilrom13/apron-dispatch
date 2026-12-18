@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/map">
+        <file>world-map.bin</file>
+    </qresource>
+</RCC>

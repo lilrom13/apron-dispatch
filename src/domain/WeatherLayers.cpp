@@ -113,6 +113,15 @@ QString describeTurbulence(double edr) {
     return name + QString("EDR %1").arg(edr, 0, 'f', 2);
 }
 
+int nearestAltitudeLevel(int altitudeFt) {
+    int best = 1;
+    for (int level = 2; level < static_cast<int>(std::size(kAltitudes)); ++level) {
+        const auto away = [altitudeFt](int l) { return std::abs(isaPressureAltitudeFt(kAltitudes[l].pressurePa) - altitudeFt); };
+        if (away(level) < away(best)) best = level;
+    }
+    return best;
+}
+
 double turbulenceLevelPa(int level) { return isaPressurePa(kTurbulenceLowestFt + level * 1000.0); }
 
 double isaPressureAltitudeFt(double pressurePa) {

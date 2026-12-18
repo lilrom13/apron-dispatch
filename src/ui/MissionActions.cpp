@@ -20,7 +20,7 @@ MissionActions::MissionActions(RecordTable* missions) : QObject(missions), m_mis
     edit = add("Edit...", &MissionActions::editMissionRequested);
     nextLeg = add("Add Next Leg...", &MissionActions::nextLegRequested);
     duplicate = add("Duplicate", &MissionActions::duplicateMissionRequested);
-    routeWeather = add("Weather Along the Route...", &MissionActions::openRouteWeatherRequested);
+    routeWeather = add("Weather Charts...", &MissionActions::openRouteWeatherRequested);
     performanceTables = add("Performance Tables...", &MissionActions::openPerformanceTablesRequested);
     remove = add("Delete...", &MissionActions::deleteMissionRequested);
     m_missions->setContextMenuPolicy(Qt::ActionsContextMenu);

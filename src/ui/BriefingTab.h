@@ -61,6 +61,7 @@ private:
     QAction* m_actLoadLnm = nullptr;
     QAction* m_actTables = nullptr;
     QAction* m_actWeather = nullptr;
+    QAction* m_actCharts = nullptr;
     QToolButton* m_btnStatus = nullptr;
     QMenu* m_statusMenu = nullptr;
     QAction* m_actPostFlight = nullptr;

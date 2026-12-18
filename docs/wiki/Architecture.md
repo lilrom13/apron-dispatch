@@ -71,7 +71,8 @@ Pure functions over plain structs; no I/O, no widgets, fully unit-tested.
 - **Integrity**: unique mission codes, ICAO codes and tail numbers; airports and aircraft in use cannot be deleted; pending airports from a Little Navmap plan are only stored with the mission that uses them.
 - **Metrics cache**: `metricsFor(id)` caches `MissionMetrics` and is cleared on every data change.
 - **Web view**: `WeatherWebServer` serves the live map, the weather and the flight plan (`KneeboardData`) to a tablet. It only reads from the controller, and answers data requests only with the access code. The page is in `src/web` (plain HTML, CSS and JavaScript, built into the program).
-- **Side view**: `RouteProfilePainter` draws the weather along the route for the window on the PC and, as a picture, for the web view.
+- **Weather charts**: `WeatherChartPainter` draws the four charts for the window, the printer and the PDF. `SignificantWeather` finds the storm, turbulence and icing areas, `WorldMapData` has the coasts and borders (Natural Earth, public domain).
+- **Side view**: `RouteProfilePainter` draws the weather along the route as a picture for the web view.
 - Item models: `MissionTableModel`, `MissionFilterProxyModel`, `AirportTableModel`, `FleetTableModel`, `PassengerTableModel`.
 
 ### Printing and UI

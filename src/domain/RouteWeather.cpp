@@ -34,6 +34,13 @@ void readWindAndTemperature(RouteCrossSection& s, const WeatherFieldSource& sour
             const double north = interpolate(wind->windNorth, p);
             const double track = geo::toRad(p.trackTrue);
             s.headwindKts << static_cast<float>(-(east * std::sin(track) + north * std::cos(track)));
+            if (std::isfinite(east) && std::isfinite(north)) {
+                s.windDirDeg << static_cast<float>(geo::normalizeDeg(geo::toDeg(std::atan2(-east, -north))));
+                s.windSpeedKts << static_cast<float>(std::hypot(east, north));
+            } else {
+                s.windDirDeg << kNone;
+                s.windSpeedKts << kNone;
+            }
             s.tempC << (temperature ? static_cast<float>(interpolate(temperature->values, p)) : kNone);
         }
     }

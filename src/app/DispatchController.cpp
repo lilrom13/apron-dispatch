@@ -1537,6 +1537,49 @@ RouteProfileView DispatchController::routeProfileView(const Mission& mission, co
     return v;
 }
 
+WeatherChartView DispatchController::weatherChartView(const Mission& mission, const MissionMetrics& metrics, double aspectRatio) const {
+    WeatherChartView v;
+    const Airport* dep = findAirport(mission.departureAirportId);
+    const Airport* arr = findAirport(mission.arrivalAirportId);
+    const Airport* alt = mission.alternateAirportId.isEmpty() ? nullptr : findAirport(mission.alternateAirportId);
+    v.missionCode = mission.missionCode;
+    v.route = buildRouteNodes(&mission, dep, arr);
+    if (dep) {
+        v.departureIcao = dep->icao;
+        v.departureElevFt = dep->elevationFt.value_or(0);
+    }
+    if (arr) {
+        v.arrivalIcao = arr->icao;
+        v.arrivalElevFt = arr->elevationFt.value_or(0);
+    }
+    if (alt) v.alternate = *alt;
+    v.area = chartAreaForRoute(v.route, alt, aspectRatio);
+    v.cruiseAltitudeFt = metrics.cruiseAltitudeFt;
+    if (const WeatherForecastPtr forecast = xplaneForecast()) {
+        v.validUtc = forecast->validUtc;
+        constexpr qint64 kReachSec = 3 * 3600; // as long as a forecast file counts elsewhere
+        const QDateTime departure = parseUtcDateTime(mission.departureDateTimeUtc);
+        if (departure.isValid() && (v.validUtc < departure.addSecs(-kReachSec) ||
+                                    v.validUtc > departure.addSecs(metrics.estimatedMinutes * 60 + kReachSec))) {
+            v.note = "NOT FOR THE TIME OF THIS FLIGHT, DEPARTURE " + formatUtcDateTime(mission.departureDateTimeUtc);
+        }
+    }
+    const XPlaneAircraftState& aircraft = m_xplane->aircraftState();
+    if (mission.id == m_trackedMissionId && aircraft.valid) {
+        v.aircraftLatLon = QPointF(aircraft.longitude, aircraft.latitude);
+        v.aircraftHeadingDeg = aircraft.headingTrueDeg;
+    }
+    return v;
+}
+
+SignificantWeather DispatchController::significantWeather(const Mission& mission, const ChartArea& area, int cruiseFt) const {
+    const QList<RouteNode> nodes = buildRouteNodes(&mission, findAirport(mission.departureAirportId), findAirport(mission.arrivalAirportId));
+    if (nodes.size() < 2) return {};
+    return findSignificantWeather(chartAreaWithMargins(area), cruiseFt, nodes, [this](WeatherLayer layer, int level) {
+        return xplaneWeatherField(layer, level);
+    });
+}
+
 WeatherForecastPtr DispatchController::xplaneForecast(QString* note) const {
     const XPlaneAircraftState& st = m_xplane->aircraftState();
     constexpr int kRealWeather = 1;

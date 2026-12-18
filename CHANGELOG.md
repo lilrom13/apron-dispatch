@@ -2,6 +2,7 @@
 
 ## Next version
 
+- **Weather charts** on the Mission Briefing tab: the route on a map, significant weather (storms, turbulence, icing), wind and temperature at any level, and the route from the side. They are apart from the briefing and can be printed or exported as a PDF of their own. They replace *Weather Along the Route* and need the forecast files of X-Plane.
 - **Flaps and anti-ice for each mission**: the mission form has the flap settings of the aircraft file for takeoff and landing, and a switch for anti-ice. They count in the takeoff and landing data, the highest takeoff weight, the climb with one engine, and the fuel, and are part of the signed release. Until now every mission was worked out with the standard flaps and without anti-ice.
 - **Alerts for icing**: rain, snow or fog at the departure at 10 C or colder while anti-ice is off, and anti-ice without figures in the aircraft file.
 

@@ -9,6 +9,7 @@
 #include "domain/RouteWeather.h"
 #include "domain/RunwayPlanning.h"
 #include "domain/Scheduling.h"
+#include "domain/SignificantWeather.h"
 #include "domain/WeatherForecast.h"
 #include "domain/WeatherLayers.h"
 #include "domain/WeightBalance.h"
@@ -1245,6 +1246,122 @@ private slots:
         QVERIFY(chk.parkingBrakeSet);
         QVERIFY(chk.shouldComplete());
         QVERIFY(chk.statusSummary().contains("LSGG"));
+    }
+
+    // ---- Weather charts: SignificantWeather & nearestAltitudeLevel --------------------------------
+    void nearestAltitudeLevelPicksClosest() {
+        QCOMPARE(weatherLayerInfo(WeatherLayer::Wind).levels.at(nearestAltitudeLevel(34000)), QString("FL340"));
+        QCOMPARE(weatherLayerInfo(WeatherLayer::Wind).levels.at(nearestAltitudeLevel(10000)), QString("FL100"));
+        QCOMPARE(nearestAltitudeLevel(500), 1); // never picks Surface (0)
+        QCOMPARE(weatherLayerInfo(WeatherLayer::Wind).levels.at(nearestAltitudeLevel(52000)), QString("FL530"));
+    }
+
+    void significantWeatherFindsStormsTurbulenceAndIcing() {
+        auto makeGrid = [](float fill) {
+            ForecastGrid g;
+            g.northLat = 90.0;
+            g.westLon = 0.0;
+            g.stepDeg = 1.0;
+            g.columns = 360;
+            g.rows = 181;
+            g.values = QList<float>(static_cast<qsizetype>(g.columns) * g.rows, fill);
+            return g;
+        };
+        auto setRect = [](ForecastGrid& g, int latFrom, int latTo, int lonFrom, int lonTo, float val) {
+            for (int lat = latFrom; lat <= latTo; ++lat) {
+                const int r = 90 - lat;
+                for (int lon = lonFrom; lon <= lonTo; ++lon) {
+                    const int c = ((lon % 360) + 360) % 360;
+                    g.values[static_cast<qsizetype>(r) * g.columns + c] = val;
+                }
+            }
+        };
+
+        const float kNan = std::numeric_limits<float>::quiet_NaN();
+        auto storms = QSharedPointer<WeatherField>::create();
+        storms->layer = WeatherLayer::Storms;
+        storms->values = makeGrid(kNan);
+        storms->stormBaseFt = makeGrid(kNan);
+        storms->stormCoverPct = makeGrid(0.0f);
+        setRect(storms->values, 48, 50, 4, 6, 38000.0f);
+        setRect(storms->stormBaseFt, 48, 50, 4, 6, 4000.0f);
+        setRect(storms->stormCoverPct, 48, 50, 4, 6, 40.0f);
+
+        auto turb = QSharedPointer<WeatherField>::create();
+        turb->layer = WeatherLayer::Turbulence;
+        turb->values = makeGrid(0.05f);
+        setRect(turb->values, 52, 54, 1, 3, 0.50f); // off-route severe turbulence
+
+        auto cover = QSharedPointer<WeatherField>::create();
+        cover->layer = WeatherLayer::CloudCover;
+        cover->values = makeGrid(0.0f);
+        setRect(cover->values, 48, 50, 7, 9, 80.0f);
+
+        auto base = QSharedPointer<WeatherField>::create();
+        base->layer = WeatherLayer::CloudBase;
+        base->values = makeGrid(kNan);
+        setRect(base->values, 48, 50, 7, 9, 8000.0f);
+
+        auto tops = QSharedPointer<WeatherField>::create();
+        tops->layer = WeatherLayer::CloudTops;
+        tops->values = makeGrid(kNan);
+        setRect(tops->values, 48, 50, 7, 9, 18000.0f);
+
+        const WeatherFieldSource src = [&](WeatherLayer layer, int level) -> WeatherFieldPtr {
+            if (layer == WeatherLayer::Storms) return storms;
+            if (layer == WeatherLayer::Turbulence && level == 24) return turb; // FL340
+            if (layer == WeatherLayer::CloudCover && level == 2) return cover;
+            if (layer == WeatherLayer::CloudBase && level == 2) return base;
+            if (layer == WeatherLayer::CloudTops && level == 2) return tops;
+            if (layer == WeatherLayer::Temperature && level >= 1) {
+                auto t = QSharedPointer<WeatherField>::create();
+                t->layer = WeatherLayer::Temperature;
+                const double altFt = isaPressureAltitudeFt(altitudeLevelPa(level));
+                t->values = makeGrid(static_cast<float>(geo::isaTempC(altFt)));
+                return t;
+            }
+            return {};
+        };
+
+        RouteNode dep, arr;
+        dep.ident = "LFPB"; dep.latitude = 49.0; dep.longitude = 2.0;
+        arr.ident = "EDDP"; arr.latitude = 49.0; arr.longitude = 12.0;
+        arr.cumulativeNm = geo::greatCircleNm(dep.latitude, dep.longitude, arr.latitude, arr.longitude);
+        const ChartArea box{56.0, 44.0, -2.0, 16.0};
+        const SignificantWeather wx = findSignificantWeather(box, 34000, {dep, arr}, src);
+        QVERIFY(wx.isValid());
+        QVERIFY(wx.missing.isEmpty());
+        QVERIFY(wx.areas.size() >= 3);
+
+        // On-route areas are sorted ahead of off-route areas
+        QVERIFY(wx.areas.first().onRoute);
+        bool sawStorm = false, sawSevTurb = false, sawIcing = false;
+        for (const SignificantArea& a : wx.areas) {
+            const QStringList lbl = significantAreaLabel(a);
+            QCOMPARE(lbl.size(), 2);
+            if (a.kind == SignificantArea::Kind::Storm) {
+                sawStorm = true;
+                QVERIFY(a.onRoute);
+                QCOMPARE(lbl[0], QString("CB 40 %"));
+                QCOMPARE(lbl[1], QString("TOP FL380"));
+            } else if (a.kind == SignificantArea::Kind::Turbulence) {
+                sawSevTurb = a.severe;
+                QCOMPARE(lbl[0], QString("SEV TURB"));
+            } else if (a.kind == SignificantArea::Kind::Icing) {
+                sawIcing = true;
+                QVERIFY(a.onRoute);
+                QCOMPARE(lbl[0], QString("ICE"));
+            }
+        }
+        QVERIFY(sawStorm && sawSevTurb && sawIcing);
+
+        // Missing source reports missing categories cleanly
+        const SignificantWeather empty = findSignificantWeather(box, 34000, {dep, arr},
+                                                                [](WeatherLayer, int) { return WeatherFieldPtr{}; });
+        QVERIFY(empty.isValid());
+        QCOMPARE(empty.missing, (QStringList{"storms", "turbulence", "icing"}));
+        QVERIFY(empty.areas.isEmpty());
+        QVERIFY(wx.hasForecast() && !empty.hasForecast());
     }
 };
 

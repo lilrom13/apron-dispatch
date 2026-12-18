@@ -48,6 +48,9 @@ struct RouteCrossSection {
     QList<CloudSpan> highCloud;
     QList<CloudSpan> storms;
     QList<float> rainMmPerHour;
+    // Rows by altitude, one value per point (for meteorological wind barbs on vertical profile charts).
+    QList<float> windDirDeg;
+    QList<float> windSpeedKts;
 
     bool isValid() const { return points.size() >= 2 && !altitudesFt.isEmpty(); }
     double totalNm() const { return points.isEmpty() ? 0.0 : points.last().nm; }

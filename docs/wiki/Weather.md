@@ -65,8 +65,29 @@ When X-Plane has downloaded its real weather, *Fetch Weather* also reads its for
 - **STORMS ON THE ROUTE** appears when storm clouds reach the flight path on 10 % of the area or more, **TURBULENCE ON THE ROUTE** for moderate or severe turbulence within 2,000 ft of it. The flight path is the climb, the cruise and the descent, from the aircraft file or with usual rates.
 - A change of the route makes the summary invalid until the weather is fetched again.
 
-**Weather Along the Route...** (under **More**, or with a right-click on a mission) draws the same forecast from the side:
+## Weather charts
 
-![Weather along the route](../images/dialog-route-weather.png)
+**Weather Charts...** on the Mission Briefing tab (or a right-click on a mission) opens a set of charts for the route, drawn from the same forecast. They are apart from the briefing: nothing of them is printed with it.
 
-Grey is cloud, blue is cloud between 0 and -20 °C, where ice is likely. The dashed line is the freezing level, the numbers are head- (H) and tailwind (T) in knots, and the purple line is the planned flight. During a flight the aircraft is shown too. Hold the mouse over a place for its values. The iPad has the same picture under **Side view**.
+![Significant weather](../images/dialog-weather-charts.png)
+
+| Chart | What it shows |
+|---|---|
+| Route | The planned route on a plain map, with the alternate. |
+| Significant Weather | Storm clouds (wavy line), moderate or severe turbulence within 2,000 ft of the cruise level (black dashes) and cloud between 0 and -20 °C, where ice is likely (blue dashes). |
+| Wind & Temperature | Wind barbs and temperatures. It starts at the level closest to the cruise; choose another one above the chart. |
+| Vertical Profile | The route from the side, with wind, temperature, clouds and the planned climb and descent. |
+
+![Wind and temperature](../images/dialog-weather-wind.png)
+
+![Vertical profile](../images/dialog-weather-profile.png)
+
+- The numbers of an area stand for its top and base in hundreds of feet: `370` over `330` is FL370 to FL330. *FRQ CB* is a storm area with many cells, *OCNL* and *ISOL* have fewer.
+- Wind barbs point to where the wind comes from: half a line is 5 kt, a line 10 kt, a flag 50 kt.
+- Small areas of ice or turbulence away from the route are left out. Storms never are.
+- Hold the mouse over a place for its values.
+- **Print...** and **Export PDF...** give a landscape page for each chart, with the wind at the cruise level and the levels below and above it.
+
+X-Plane has the forecast for about now only. When the departure is at another time, every chart says in red **NOT FOR THE TIME OF THIS FLIGHT**. Without forecast files the charts show the route and say that there is no forecast; that does not mean good weather.
+
+The iPad has the route from the side under **Side view**.

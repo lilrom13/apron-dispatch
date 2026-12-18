@@ -8,7 +8,7 @@
 #include "FleetTab.h"
 #include "MissionDialog.h"
 #include "PerformanceTablesDialog.h"
-#include "RouteWeatherDialog.h"
+#include "WeatherChartsDialog.h"
 #include "PostFlightDialog.h"
 #include "SettingsDialog.h"
 #include "WebViewDialog.h"
@@ -214,7 +214,7 @@ void MainWindow::onOpenBriefing(const QString& missionId) {
 }
 
 void MainWindow::onOpenRouteWeather(const QString& missionId) {
-    RouteWeatherDialog dlg(m_controller, missionId, this);
+    WeatherChartsDialog dlg(m_controller, missionId, this);
     dlg.exec();
 }
 

@@ -57,6 +57,8 @@ add_library(apron_domain STATIC
     src/domain/Scheduling.cpp
     src/domain/RouteWeather.h
     src/domain/RouteWeather.cpp
+    src/domain/SignificantWeather.h
+    src/domain/SignificantWeather.cpp
     src/domain/QrCode.h
     src/domain/QrCode.cpp
     src/domain/AviationCalc.h
@@ -151,6 +153,11 @@ add_library(apron_app STATIC
     src/app/PassengerTableModel.cpp
     src/app/RouteProfilePainter.h
     src/app/RouteProfilePainter.cpp
+    src/app/WorldMapData.h
+    src/app/WorldMapData.cpp
+    src/app/worldmap.qrc
+    src/app/WeatherChartPainter.h
+    src/app/WeatherChartPainter.cpp
     src/app/KneeboardData.h
     src/app/KneeboardData.cpp
     src/app/WeatherWebServer.h
@@ -223,8 +230,8 @@ add_library(apron_ui STATIC
     src/ui/ReplayDialog.cpp
     src/ui/FleetScheduleWidget.h
     src/ui/FleetScheduleWidget.cpp
-    src/ui/RouteWeatherDialog.h
-    src/ui/RouteWeatherDialog.cpp
+    src/ui/WeatherChartsDialog.h
+    src/ui/WeatherChartsDialog.cpp
     src/ui/LogbookTab.h
     src/ui/LogbookTab.cpp
     src/ui/MaintenanceTab.h

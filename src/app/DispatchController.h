@@ -5,6 +5,7 @@
 #include "FleetTableModel.h"
 #include "MissionTableModel.h"
 #include "RouteProfilePainter.h"
+#include "WeatherChartPainter.h"
 #include "domain/AviationCalc.h"
 #include "domain/FlightTracking.h"
 #include "domain/Models.h"
@@ -217,6 +218,9 @@ public:
     // The same forecast along the route of a mission, from the side.
     RouteCrossSection routeCrossSection(const Mission& mission) const;
     RouteProfileView routeProfileView(const Mission& mission, const MissionMetrics& metrics) const;
+    // Plan-view weather charts (significant weather, and wind & temperature aloft) framed around the route.
+    WeatherChartView weatherChartView(const Mission& mission, const MissionMetrics& metrics, double aspectRatio = 1.65) const;
+    SignificantWeather significantWeather(const Mission& mission, const ChartArea& area, int cruiseFt) const;
 
     // Settings & Backup
     bool saveSettings(const QString& defaultCaptain, const DispatchSettings& settings, QString* errorOut = nullptr);
