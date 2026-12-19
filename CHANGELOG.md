@@ -4,7 +4,7 @@
 
 ### Corrected
 
-- **X-Plane crash on MOVE TO** (cockpit plugin `v0.6.2`): moving to the briefed departure from another airport could crash X-Plane while the plugin loaded that airport, most often with FlyWithLua installed. The plugin no longer loads airports: load the departure airport in X-Plane, then **MOVE TO STAND** puts you on the briefed stand. The *MOVE TO `<ICAO>`* button is gone. Update the plugin from *File > Settings*.
+- **X-Plane crash or freeze on MOVE TO** (cockpit plugin `v0.6.2`): the plugin's *MOVE TO STAND* and *MOVE TO `<ICAO>`* buttons could crash or freeze X-Plane while loading another airport (most often with FlyWithLua installed), or put the aircraft into another one parked at the stand. The buttons are gone and the plugin no longer moves the aircraft: when you are not at the briefed stand, it says **Restart at stand**, and you start the flight there from X-Plane's Flight Configuration, which clears the stand. Update the plugin from *File > Settings*.
 - **Release packages** copy only the plugin itself and its `version.txt`; test files left in the build folder can no longer end up in the zip or the setup file.
 
 ### Changed
