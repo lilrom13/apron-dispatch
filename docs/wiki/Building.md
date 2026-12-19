@@ -143,8 +143,9 @@ The drawings are in `resources/logo`: `logo.svg` for 48 pixels and more, the sim
 A release is made on its release branch, see [Branches and releases](Branches-and-Releases.md).
 
 1. Update `VERSION` in `CMakeLists.txt` and `CHANGELOG.md`.
-2. Optional: write `docs/release-notes/v<version>.md`; otherwise GitHub generates notes. `{REPO}` in it becomes the address of the repository.
-3. Tag and push:
+2. If anything in `plugin/` changed since the last release, bump the plugin's version, see [below](#the-x-plane-plugins-version).
+3. Optional: write `docs/release-notes/v<version>.md`; otherwise GitHub generates notes. `{REPO}` in it becomes the address of the repository.
+4. Tag and push:
 
    ```bash
    git tag -a v0.1.0-beta.4 -m "Apron Dispatch 0.1.0 beta 4"
@@ -152,6 +153,18 @@ A release is made on its release branch, see [Branches and releases](Branches-an
    ```
 
 `.github/workflows/release.yml` checks the tag against the CMake version, builds and tests, packages, and publishes a GitHub release with the setup file, the zip and the symbols for crash reports. Tags with a suffix (`-beta.2`, `-rc.1`) become pre-releases.
+
+### The X-Plane plugin's version
+
+Every build, and so every release, builds the plugin again and ships it in the zip and the setup file. Users are not asked to install it again for that: *File > Settings* compares only the text of `version.txt` in the package with the one in X-Plane, and offers *Update Plugin...* when they differ. A rebuilt plugin with the same version is not offered.
+
+So the plugin's version changes by hand, and only when the plugin changes:
+
+- **Bump it** in `project(... VERSION x.y.z ...)` of `plugin/CMakeLists.txt` in the same change as any change to the plugin's code, or at the latest before the release that ships it. `version.txt` is written from it.
+- **Leave it** when only the program changed: users then keep the plugin they have.
+- A change to the plugin without a bump never reaches users who already installed it, because their `version.txt` still matches.
+
+Development builds of the plugin (`APRON_PLUGIN_DEV`, never for releases; it comes with the `feature/plugin-dev-build` branch) add a hash of the `.xpl` file to the version instead, such as `0.6.2-dev+a25c35b5`, so every changed build is offered as an update while testing without bumping the number.
 
 ## Documentation
 

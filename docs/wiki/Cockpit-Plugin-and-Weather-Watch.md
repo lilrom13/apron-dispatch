@@ -1,6 +1,6 @@
 # Cockpit Plugin & Weather Watch
 
-Apron Dispatch includes an optional native **X-Plane 12 cockpit plugin (`v0.6.0`)** and a live **Weather Watch** engine. Basic flight tracking and map radar work over UDP without the plugin; installing the plugin adds an in-cockpit mission desk, pre-flight setup and loading, an in-flight timeline, and audible Weather Watch alerts.
+Apron Dispatch includes an optional native **X-Plane 12 cockpit plugin (`v0.6.2`)** and a live **Weather Watch** engine. Basic flight tracking and map radar work over UDP without the plugin; installing the plugin adds an in-cockpit mission desk, pre-flight setup and loading, an in-flight timeline, and audible Weather Watch alerts.
 
 ## Installing or updating the plugin
 
@@ -9,7 +9,9 @@ Apron Dispatch includes an optional native **X-Plane 12 cockpit plugin (`v0.6.0`
 1. Close X-Plane 12 (X-Plane locks `.xpl` files while running).
 2. In Apron Dispatch, open **File → Settings...** and make sure your X-Plane 12 folder is detected or selected.
 3. Under **Cockpit Plugin**, click **Install X-Plane Plugin...** (or **Update Plugin...** / **Reinstall Plugin...**).
-4. Apron Dispatch copies `ApronDispatch.xpl` and `version.txt` to `<X-Plane 12>\Resources\plugins\ApronDispatch\win_x64\`.
+4. Apron Dispatch copies `version.txt` to `<X-Plane 12>\Resources\plugins\ApronDispatch\` and `ApronDispatch.xpl` to its `win_x64\` folder.
+
+*Update Plugin...* appears only when the plugin's version number differs from the installed one. A new Apron Dispatch release with the same plugin version does not ask you to install the plugin again; see [Building](Building.md#the-x-plane-plugins-version).
 
 When both programs are running, the plugin connects automatically to Apron Dispatch over localhost TCP (`127.0.0.1:8771`, retrying every 5 seconds). The **PLUGIN:** badge on the **Live Flight & WX Map** tab shows the connection state.
 
