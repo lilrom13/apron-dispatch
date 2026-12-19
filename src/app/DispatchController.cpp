@@ -1827,20 +1827,13 @@ void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) 
                     if (rec.actualPic.trimmed().isEmpty()) rec.actualPic = "PIC";
                     if (rec.fuelOutLbs <= 0) rec.fuelOutLbs = rec.fuelInLbs;
                     if (rec.fuelInLbs > rec.fuelOutLbs) rec.fuelInLbs = rec.fuelOutLbs;
-                    if (endChk.arrivalParkingRequired && !endChk.arrivalStandName.isEmpty()) {
-                        rec.remarks = QString("Auto-completed on arrival at %1 stand %2 (engines off, parking brake set).")
-                                          .arg(endChk.arrivalIcao, endChk.arrivalStandName);
-                    } else {
-                        rec.remarks = QString("Auto-completed on arrival at %1 (engines off, parking brake set).")
-                                          .arg(endChk.arrivalIcao.isEmpty() ? QStringLiteral("destination") : endChk.arrivalIcao);
-                    }
+                    rec.remarks = QString("Auto-completed on arrival at %1 (engines off, parking brake set).")
+                                      .arg(endChk.parkedAt());
 
                     QString err;
                     if (const auto done = recordPostFlight(m_trackedMissionId, rec, &err)) {
                         const auto blk = blockMinutes(rec);
-                        const QString where = (endChk.arrivalParkingRequired && !endChk.arrivalStandName.isEmpty())
-                            ? QString("%1 stand %2").arg(endChk.arrivalIcao, endChk.arrivalStandName)
-                            : (endChk.arrivalIcao.isEmpty() ? QStringLiteral("destination") : endChk.arrivalIcao);
+                        const QString where = endChk.parkedAt();
                         const QString summary = QString("Mission %1 completed at %2 (block %3, fuel %4 lb)")
                                                     .arg(done->missionCode,
                                                          where,

@@ -1243,21 +1243,20 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
     } else if (tl.landingUtcSec > 0) {
         const ArrivalReadiness arr = currentArrivalReadiness(*ctx);
         char line1[160];
-        if (arr.parkingRequired) {
-            if (arr.parkingOk) {
-                std::snprintf(line1, sizeof(line1), "[OK] Arrival Stand: At %s Stand %s (%.0f m)",
-                              cfg.arrivalIcao.c_str(), cfg.arrivalParking.c_str(), arr.distanceToParkingM);
-            } else {
-                std::snprintf(line1, sizeof(line1), "[!!] Arrival Stand: %.0f m from %s Stand %s (max 50 m)",
-                              arr.distanceToParkingM, cfg.arrivalIcao.c_str(), cfg.arrivalParking.c_str());
-            }
+        if (arr.parkingRequired && arr.parkingOk) {
+            std::snprintf(line1, sizeof(line1), "[OK] Arrival Stand: At %s Stand %s (%.0f m)",
+                          cfg.arrivalIcao.c_str(), cfg.arrivalParking.c_str(), arr.distanceToParkingM);
+        } else if (arr.parkingRequired && arr.airportOk) {
+            // Any stand completes the mission: the briefed one may be taken, or ATC may give another.
+            std::snprintf(line1, sizeof(line1), "[OK] Arrival: %s, any stand (planned %s)",
+                          cfg.arrivalIcao.c_str(), cfg.arrivalParking.c_str());
         } else {
             std::snprintf(line1, sizeof(line1), "%s Arrival: %s",
                           arr.airportOk ? "[OK]" : "[!!]",
                           cfg.arrivalIcao.empty() ? "Destination" : cfg.arrivalIcao.c_str());
         }
         const std::string fit1 = fitText(line1, contentW);
-        XPLMDrawString((arr.airportOk && arr.parkingOk) ? green : amber, l + pad, y - 10,
+        XPLMDrawString(arr.airportOk ? green : amber, l + pad, y - 10,
                        const_cast<char*>(fit1.c_str()), nullptr, xplmFont_Proportional);
 
         char line2[160];

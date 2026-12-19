@@ -51,6 +51,15 @@ QString runwayEndLabel(const RunwayEnd& e) {
 }
 } // namespace
 
+namespace {
+// Empty stand choice. The old label is still accepted when typed.
+const QString kAnyStand = QStringLiteral("Any available stand");
+bool isAnyStandText(const QString& text) {
+    const QString t = text.trimmed();
+    return t.compare(kAnyStand, Qt::CaseInsensitive) == 0 || t.compare("None (Any Stand)", Qt::CaseInsensitive) == 0;
+}
+} // namespace
+
 MissionDialog::MissionDialog(
     const std::optional<Mission>& initial,
     DispatchController* controller,
@@ -295,6 +304,9 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
         c->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         c->setToolTip("Optional departure/arrival parking stand from X-Plane apt.dat (or type a stand name).");
     }
+    m_arrParking->setToolTip("Planned arrival stand from X-Plane apt.dat (or type a stand name). After landing, any stand "
+                             "of the arrival airport completes the mission, since the planned one can be taken; "
+                             "the logbook records the stand you parked at.");
     m_btnLoadParking = new QPushButton("Load XP Stands", routeGroup);
     m_btnLoadParking->setToolTip("Import parking stands for the selected departure & arrival airports from X-Plane 12 apt.dat");
     connect(m_btnLoadParking, &QPushButton::clicked, this, &MissionDialog::onLoadXPlaneParkingForMission);
@@ -769,7 +781,7 @@ void MissionDialog::refillParkingCombo(QComboBox* combo, const Airport* apt, con
     const QString keep = keepName.trimmed();
     combo->blockSignals(true);
     combo->clear();
-    combo->addItem("None (Any Stand)", QString());
+    combo->addItem(kAnyStand, QString());
     if (apt) {
         for (const ParkingSpot& sp : apt->parkingSpots) {
             QString desc = sp.name;
@@ -830,9 +842,9 @@ void MissionDialog::onLoadXPlaneParkingForMission() {
     const QString keepArr = m_arrParking->currentData().toString().isEmpty()
         ? m_arrParking->currentText().trimmed() : m_arrParking->currentData().toString();
     refillParkingCombo(m_depParking, findAirport(depId),
-                       keepDep == "None (Any Stand)" ? QString() : keepDep);
+                       isAnyStandText(keepDep) ? QString() : keepDep);
     refillParkingCombo(m_arrParking, findAirport(arrId),
-                       keepArr == "None (Any Stand)" ? QString() : keepArr);
+                       isAnyStandText(keepArr) ? QString() : keepArr);
 
     if (totalSpots > 0) {
         QMessageBox::information(this, "X-Plane Parking Stands",
@@ -1266,7 +1278,7 @@ Mission MissionDialog::resultMission() const {
             return combo->itemData(idx).toString();
         }
         const QString typed = combo->currentText().trimmed();
-        return typed.compare("None (Any Stand)", Qt::CaseInsensitive) == 0 ? QString() : typed;
+        return isAnyStandText(typed) ? QString() : typed;
     };
     m.departureParking = selectedParking(m_depParking);
     m.arrivalParking = selectedParking(m_arrParking);

@@ -139,8 +139,9 @@ struct ArrivalReadiness {
     bool enginesOff = false;
     bool parkingBrakeSet = false;
 
+    // Any stand of the arrival airport will do (the briefed one can be taken); parkingOk is informational.
     bool allMet() const {
-        return onGround && stopped && airportOk && parkingOk && enginesOff && parkingBrakeSet;
+        return onGround && stopped && airportOk && enginesOff && parkingBrakeSet;
     }
 };
 

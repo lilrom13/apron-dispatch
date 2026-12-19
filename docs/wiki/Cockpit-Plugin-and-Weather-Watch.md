@@ -26,7 +26,7 @@ Open the floating window from X-Plane's **Plugins → Apron Dispatch → Show wi
    - **X-Plane Live Real Weather** — use **ENABLE LIVE WX** to switch X-Plane to real weather.
    - **Payload, fuel and CG** — use **APPLY LOAD** (or **RE-APPLY**) to load the mission's briefing weights and CG offset into the aircraft.
 3. **Active Mission:** shows a 7-stage flight timeline (`START → T/O → CRZ → DES → LDG → PARK → END`), elapsed mission timer (`T+HH:MM:SS`), live Weather Watch alerts (**ACKNOWLEDGE**, `<`/`>` pager), and arrival completion status.
-   - When you park at the destination (and briefed arrival stand) with engines shut down and the parking brake set, the plugin shows *"Arrived -- waiting for Apron Dispatch to log the flight..."* until Apron Dispatch confirms completion, or lets you click **COMPLETE MISSION**.
+   - When you park at the destination, at the planned arrival stand or any other one (it can be taken, or ATC may give you another), with engines shut down and the parking brake set, the plugin shows *"Arrived -- waiting for Apron Dispatch to log the flight..."* until Apron Dispatch confirms completion, or lets you click **COMPLETE MISSION**.
    - **Plugins → Apron Dispatch → Abort active mission** aborts an unlanded flight; if a landing has already been recorded, Apron Dispatch protects the track until post-flight is saved.
 4. **Audio & Voice:** configures alert volume (0–100%, default 80%), **CHIME SOUND** (single chime for caution, double chime for warning), **VOICE READOUT** (off by default), voice selector (Windows SAPI 5 voices or *X-Plane default*), **TEST CHIME**, and **TEST VOICE**. Settings are stored in `<X-Plane 12>\Resources\plugins\ApronDispatch\settings.ini`.
 

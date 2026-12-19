@@ -501,36 +501,29 @@ PostFlightRecord LiveFlightMilestones::toPostFlightRecord(
     return r;
 }
 
+QString MissionEndCheck::parkedAt() const {
+    const QString apt = arrivalIcao.isEmpty() ? QStringLiteral("destination") : arrivalIcao;
+    if (parkedStandName.isEmpty()) return apt;
+    if (!arrivalStandName.isEmpty() && parkedStandName.compare(arrivalStandName, Qt::CaseInsensitive) != 0) {
+        return QString("%1 stand %2 (briefed %3)").arg(apt, parkedStandName, arrivalStandName);
+    }
+    return QString("%1 stand %2").arg(apt, parkedStandName);
+}
+
 QString MissionEndCheck::statusSummary() const {
     if (!eligible) return {};
-    if (shouldComplete()) {
-        if (arrivalParkingRequired && !arrivalStandName.isEmpty()) {
-            return QString("Mission end detected at %1 stand %2 (%3 m).")
-                .arg(arrivalIcao, arrivalStandName)
-                .arg(static_cast<int>(std::lround(distanceToParkingM)));
-        }
-        return QString("Mission end detected at %1.").arg(arrivalIcao.isEmpty() ? QStringLiteral("destination") : arrivalIcao);
-    }
+    if (shouldComplete()) return QString("Mission end detected at %1.").arg(parkedAt());
     if (!onGroundStopped) return {};
     if (arrivalAirportKnown && !arrivalAirportOk) {
         return QString("Stopped %1 NM from %2 -- taxi/fly to destination to complete.")
             .arg(distanceToAirportNm, 0, 'f', 1)
             .arg(arrivalIcao);
     }
-    if (arrivalParkingRequired && !arrivalParkingOk) {
-        return QString("Stopped %1 m from arrival stand %2 (max %3 m) -- move to stand %2 to complete.")
-            .arg(static_cast<int>(std::lround(distanceToParkingM)))
-            .arg(arrivalStandName)
-            .arg(static_cast<int>(kArrivalParkingMaxDistanceM));
-    }
     QStringList pending;
     if (!enginesOff) pending << "shut down engines";
     if (!parkingBrakeSet) pending << "set parking brake";
     if (pending.isEmpty()) return {};
-    const QString where = (arrivalParkingRequired && !arrivalStandName.isEmpty())
-        ? QString("At %1 stand %2").arg(arrivalIcao, arrivalStandName)
-        : (arrivalIcao.isEmpty() ? QStringLiteral("At destination") : QString("At %1").arg(arrivalIcao));
-    return QString("%1 -- %2 to end mission.").arg(where, pending.join(" and "));
+    return QString("At %1 -- %2 to end mission.").arg(parkedAt(), pending.join(" and "));
 }
 
 MissionEndCheck evaluateMissionEnd(
@@ -565,6 +558,15 @@ MissionEndCheck evaluateMissionEnd(
                 chk.distanceToParkingM = geo::greatCircleNm(state.latitude, state.longitude,
                                                             sp->latitude, sp->longitude) * 1852.0;
                 chk.arrivalParkingOk = chk.distanceToParkingM <= MissionEndCheck::kArrivalParkingMaxDistanceM;
+            }
+        }
+        double nearestM = MissionEndCheck::kArrivalParkingMaxDistanceM;
+        for (const ParkingSpot& sp : arrivalAirport->parkingSpots) {
+            if (!geo::hasValidCoordinates(sp.latitude, sp.longitude)) continue;
+            const double m = geo::greatCircleNm(state.latitude, state.longitude, sp.latitude, sp.longitude) * 1852.0;
+            if (m <= nearestM) {
+                nearestM = m;
+                chk.parkedStandName = sp.name;
             }
         }
     }

@@ -9,6 +9,7 @@
 
 ### Changed
 
+- **Any arrival stand completes the mission**: the planned arrival stand can be taken by X-Plane's parked or AI aircraft, or ATC may send you elsewhere, and a plugin cannot keep it free. After landing, stopping at any stand of the arrival airport (engines off, parking brake set) now completes the mission, in the program and in the cockpit plugin. The logbook remarks name the stand used, such as *LSGG stand 69 (briefed 48A)*. The stand lists on the mission form start with *Any available stand*.
 - **Documentation**: the plugin's version is bumped by hand only when the plugin changes, so a new release of the program does not ask you to reinstall an unchanged plugin. Corrected where `version.txt` is installed.
 - **For developers**: CMake presets and a Visual Studio Code setup (build, test and debug tasks with gdb).
 
