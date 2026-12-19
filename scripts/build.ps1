@@ -164,8 +164,13 @@ if ($Package) {
     $pluginBuild = Join-Path $buildPath 'Resources\plugins\ApronDispatch'
     if (Test-Path $pluginBuild) {
         $pluginStage = Join-Path $stage 'Resources\plugins\ApronDispatch'
-        New-Item -ItemType Directory -Force $pluginStage | Out-Null
-        Copy-Item (Join-Path $pluginBuild '*') $pluginStage -Recurse
+        New-Item -ItemType Directory -Force (Join-Path $pluginStage 'win_x64') | Out-Null
+        # Copy only the shipped files: test leftovers (scenario-dev.json etc.) stay behind.
+        foreach ($file in @('version.txt', 'win_x64\ApronDispatch.xpl')) {
+            $source = Join-Path $pluginBuild $file
+            if (-not (Test-Path $source)) { throw "Plugin build is missing $file" }
+            Copy-Item $source (Join-Path $pluginStage $file)
+        }
     }
 
     # Smoke test the packaged build: start it, render every tab to PNG, exit.
