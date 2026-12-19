@@ -125,7 +125,6 @@ struct PluginContext {
     XPLMDataRef drCgZFwd = nullptr;
     XPLMDataRef drCgZAft = nullptr;
     XPLMDataRef drCgOffsetZ = nullptr;
-    XPLMDataRef drCgLegacyZ = nullptr;
 
     std::unique_ptr<TcpClient> tcp;
     std::unique_ptr<CockpitChime> chime;
@@ -586,9 +585,6 @@ void applyBriefingToAircraft(PluginContext& ctx) {
         const float targetZ = computeTargetCgOffsetZ(cfg, fwd, aft);
         if (ctx.drCgOffsetZ) {
             XPLMSetDataf(ctx.drCgOffsetZ, targetZ);
-            wroteCg = true;
-        } else if (ctx.drCgLegacyZ) {
-            XPLMSetDataf(ctx.drCgLegacyZ, targetZ);
             wroteCg = true;
         }
     }
@@ -1766,7 +1762,7 @@ PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc) {
     g_ctx->drP = XPLMFindDataRef("sim/flightmodel/position/P");
     g_ctx->drQ = XPLMFindDataRef("sim/flightmodel/position/Q");
     g_ctx->drR = XPLMFindDataRef("sim/flightmodel/position/R");
-    g_ctx->drParkingBrake = XPLMFindDataRef("sim/cockpit2/controls/parking_brake_ratio");
+    g_ctx->drParkingBrake = XPLMFindDataRef("sim/cockpit2/controls/wheel_brake_ratio");
     g_ctx->drEngRunning = XPLMFindDataRef("sim/flightmodel/engine/ENGN_running");
     g_ctx->drGroundSpeed = XPLMFindDataRef("sim/flightmodel/position/groundspeed");
     g_ctx->drZuluSec = XPLMFindDataRef("sim/time/zulu_time_sec");
@@ -1784,7 +1780,6 @@ PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc) {
     g_ctx->drCgZFwd = XPLMFindDataRef("sim/aircraft/overflow/acf_cgZ_fwd");
     g_ctx->drCgZAft = XPLMFindDataRef("sim/aircraft/overflow/acf_cgZ_aft");
     g_ctx->drCgOffsetZ = XPLMFindDataRef("sim/flightmodel2/misc/cg_offset_z");
-    g_ctx->drCgLegacyZ = XPLMFindDataRef("sim/flightmodel/misc/cgz_ref_to_default");
 
     XPLMCreateWindow_t params{};
     params.structSize = sizeof(params);
