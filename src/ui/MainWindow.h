@@ -70,7 +70,6 @@ private:
     void onImportXPlaneParking();
 
     void onAddAircraft();
-    void onImportLnmPerf();
     void onImportAircraftFile();
     void onOpenAircraftFilesFolder();
     void onEditAircraft(const QString& aircraftId);

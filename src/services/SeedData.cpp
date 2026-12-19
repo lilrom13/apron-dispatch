@@ -59,23 +59,6 @@ AppData JsonDataStore::createSeedData() {
         "Invented numbers: this aircraft does not exist. They match aircraft-types/example-light-jet.json.\n"
         "Cruise FL350, no wind, standard temperature. Alternate at long range speed. Reserve: about 45 min.\n"
         "For flight simulation only.";
-    sample.perf.hasFuelProfile = true;
-    sample.perf.jetFuel = true;
-    sample.perf.runwayType = "HARD";
-    sample.perf.usableFuelLbs = 4200.0;
-    sample.perf.taxiFuelLbs = 100.0;
-    sample.perf.reserveFuelLbs = 550.0;
-    sample.perf.extraFuelLbs = 0.0;
-    sample.perf.contingencyPercent = 5.0;
-    sample.perf.climbSpeedKts = 220.0;
-    sample.perf.climbVertSpeedFpm = 2000.0;
-    sample.perf.climbFuelFlowLph = 1200.0;
-    sample.perf.cruiseFuelFlowLph = 900.0;
-    sample.perf.descentSpeedKts = 300.0;
-    sample.perf.descentVertSpeedFpm = 2000.0;
-    sample.perf.descentFuelFlowLph = 550.0;
-    sample.perf.alternateSpeedKts = 320.0;
-    sample.perf.alternateFuelFlowLph = 800.0;
     {
         // Weights only: arms and envelope are for the user to enter.
         sample.wb.bowLbs = 7600;
@@ -100,13 +83,13 @@ AppData JsonDataStore::createSeedData() {
     db.aircraft = {
         {"ac-fhvla", "F-HVLA", "C700", "Cessna Citation Longitude", "Super-Midsize Jet",
          10, 1088, 476, 3500, 4810, "LFPB",
-         "Flagship European charter jet. Ka-band Wi-Fi & full galley.", {}, now, now},
+         "Flagship European charter jet. Ka-band Wi-Fi & full galley.", now, now},
         {"ac-fhvlb", "F-HVLB", "PC24", "Pilatus PC-24", "Light Jet",
          8, 1134, 440, 2000, 2930, "LSGG",
-         "Large aft pallet-sized cargo door -- ideal for alpine short strips & urgent payload.", {}, now, now},
+         "Large aft pallet-sized cargo door -- ideal for alpine short strips & urgent payload.", now, now},
         {"ac-fhvlc", "F-HVLC", "GLF6", "Gulfstream G650ER", "Ultra-Long-Range",
          16, 2948, 516, 7500, 6299, "LFPB",
-         "Intercontinental flagship. Four-zone cabin with crew rest compartment.", {}, now, now},
+         "Intercontinental flagship. Four-zone cabin with crew rest compartment.", now, now},
         sample
     };
 

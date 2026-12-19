@@ -10,17 +10,8 @@ int kgToLbsInt(int kg) { return static_cast<int>(std::lround(kg * 2.20462)); }
 } // namespace
 
 WeightBalanceSpec effectiveWeightSpec(const Aircraft& ac, const PerformanceTables* tables) {
-    if (ac.wb.hasWeights()) return ac.wb;
-    if (tables) {
-        WeightBalanceSpec s = tables->weights;
-        // Keep any stations / envelope the user entered even if weights are blank.
-        s.stations = ac.wb.stations;
-        s.envelope = ac.wb.envelope;
-        s.bowArmIn = ac.wb.bowArmIn;
-        s.fuelArmIn = ac.wb.fuelArmIn;
-        return s;
-    }
-    return ac.wb;
+    // Each weight on its own: the tail's, else the aircraft file's. Stations, envelope and arms are the tail's.
+    return resolveAircraft(ac, tables).aircraft.wb;
 }
 
 bool WbCondition::cgOutOfLimits() const {

@@ -1,7 +1,6 @@
 #include "domain/AviationCalc.h"
 #include "domain/Models.h"
 #include "services/JsonDataStore.h"
-#include "services/LnmPerfParser.h"
 #include "services/LnmPlanParser.h"
 
 #include <QCoreApplication>
@@ -74,14 +73,7 @@ void testMissionMetricsAlternateAndLnmAltitude() {
     jet.id = "ac-jet";
     jet.tailNumber = "F-TEST";
     jet.cruiseSpeedKts = 340;
-    jet.perf.hasFuelProfile = true;
-    jet.perf.usableFuelLbs = 2600.0;
-    jet.perf.taxiFuelLbs = 60.0;
-    jet.perf.reserveFuelLbs = 450.0;
-    jet.perf.contingencyPercent = 5.0;
-    jet.perf.cruiseFuelFlowLph = 600.0;
-    jet.perf.alternateSpeedKts = 280.0;
-    jet.perf.alternateFuelFlowLph = 500.0;
+    jet.category = "Very Light Jet"; // no aircraft file: fuel is an estimate for the category
     jet.wb.bowLbs = 5400;
     jet.wb.mtowLbs = 8700;
 
@@ -129,24 +121,6 @@ void testMissionMetricsAlternateAndLnmAltitude() {
     CHECK(isSignedMissionStatus("Completed"));
     CHECK(!isSignedMissionStatus("Draft"));
     CHECK(!isSignedMissionStatus("Scheduled"));
-}
-
-void testLnmPerfParser() {
-    const QString perfPath = QStringLiteral(APRON_SOURCE_DIR) + "/profiles/Example-Light-Jet.lnmperf";
-    QString err;
-    const auto ac = loadLnmPerfFile(perfPath, &err);
-    CHECK_MSG(ac.has_value(), err.toUtf8().constData());
-    if (!ac) return;
-
-    CHECK(ac->icaoType == "EXLJ");
-    CHECK(ac->model == "Example Light Jet");
-    CHECK(ac->cruiseSpeedKts == 340);
-    CHECK(ac->minRunwayFt == 3000);
-    CHECK(ac->perf.hasFuelProfile);
-    CHECK(std::abs(ac->perf.usableFuelLbs - 4200.0) < 0.5);
-    CHECK(std::abs(ac->perf.cruiseFuelFlowLph - 900.0) < 0.5);
-    CHECK(std::abs(ac->perf.alternateSpeedKts - 320.0) < 0.5);
-    CHECK(std::abs(ac->perf.alternateFuelFlowLph - 800.0) < 0.5);
 }
 
 void testLnmPlanParser() {
@@ -257,7 +231,6 @@ int main(int argc, char* argv[]) {
 
     testGreatCircleAndUnits();
     testMissionMetricsAlternateAndLnmAltitude();
-    testLnmPerfParser();
     testLnmPlanParser();
     testJsonDataStoreRoundTrip();
 

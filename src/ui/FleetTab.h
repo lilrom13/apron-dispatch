@@ -18,7 +18,6 @@ public:
 
 signals:
     void addAircraftRequested();
-    void importLnmPerfRequested();
     void editAircraftRequested(const QString& aircraftId);
     void deleteAircraftRequested(const QString& aircraftId);
 

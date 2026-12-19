@@ -11,6 +11,7 @@ Alerts appear on the briefing, the state line of the briefing tab and the operat
 | PAX CAPACITY EXCEEDED | Danger | More passengers than seats. |
 | MAX PAYLOAD EXCEEDED | Danger | Passengers, baggage and cargo above the payload limit. |
 | INSUFFICIENT FUEL | Danger | Required fuel above usable capacity. |
+| FUEL IS A CATEGORY ESTIMATE | Warning | No aircraft file for the type, or one without climb, cruise and descent tables: trip fuel and reserve are typical figures for the category. |
 | MZFW EXCEEDED | Danger | Zero-fuel weight above MZFW. |
 | MAX RAMP WEIGHT EXCEEDED | Danger | Ramp weight above maximum ramp weight. |
 | EST. MTOW EXCEEDED | Danger | Takeoff weight above MTOW. |

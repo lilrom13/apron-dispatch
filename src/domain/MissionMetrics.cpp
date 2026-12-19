@@ -11,6 +11,12 @@ namespace apron {
 
 namespace {
 
+// After a limit that no one entered: neither the tail nor its aircraft file gives it.
+QString estimateNote(ValueSource source) {
+    return source == ValueSource::Estimate ? QStringLiteral(", estimate -- set it in Fleet Registry or the aircraft file")
+                                           : QString();
+}
+
 void addRunwayLengthAlert(MissionMetrics& m, const RunwayPlan& rp, const Airport* apt, const Aircraft& ac,
                           const QString& kind, bool landing) {
     if (!apt || rp.availableFt <= 0 || rp.availableFt >= ac.minRunwayFt) return;
@@ -205,7 +211,9 @@ void addWeatherAlerts(MissionMetrics& m, const StationWeather* depWx, const Stat
 class MetricsBuilder {
 public:
     MetricsBuilder(const Mission& mission, const MissionInputs& in)
-        : mission(mission), dep(in.dep), arr(in.arr), ac(in.ac), alt(in.alt), maintenance(in.maintenance), tables(in.tables),
+        : mission(mission), dep(in.dep), arr(in.arr),
+          resolved(in.ac ? std::optional<ResolvedAircraft>(resolveAircraft(*in.ac, in.tables)) : std::nullopt),
+          ac(resolved ? &resolved->aircraft : nullptr), alt(in.alt), maintenance(in.maintenance), tables(in.tables),
           landingFactor(in.landingFactor), usedBefore(in.usedBefore) {}
 
     // The order matters: each step uses the results of the ones before.
@@ -257,6 +265,7 @@ private:
     const Mission& mission;
     const Airport* dep;
     const Airport* arr;
+    const std::optional<ResolvedAircraft> resolved; // the aircraft with the figures of its file filled in
     const Aircraft* ac;
     const Airport* alt;
     const QList<MaintenanceStatus>& maintenance;
@@ -341,9 +350,8 @@ void MetricsBuilder::flightProfile() {
         guess = profileFor(tables->typicalLoadLbs + alternateFuel());
     }
     const int alternateLbs = alternateFuel();
-    const int reserveLbs = ac->perf.reserveFuelLbs > 0.0 ? static_cast<int>(std::lround(ac->perf.reserveFuelLbs))
-                                                         : guess.holdingReserveLbs;
-    const double contingency = ac->perf.hasFuelProfile ? ac->perf.contingencyPercent : tables->contingencyPercent;
+    const int reserveLbs = guess.holdingReserveLbs;
+    const double contingency = tables->contingencyPercent;
     const int contingencyLbs = static_cast<int>(std::lround(guess.tripFuelLbs * (contingency / 100.0)));
     m.flightProfile = profileFor(guess.tripFuelLbs + contingencyLbs + alternateLbs + reserveLbs);
 }
@@ -407,8 +415,8 @@ void MetricsBuilder::capacityAlerts() {
         m.alerts.append({
             AlertLevel::Danger,
             "EXCEEDS AIRCRAFT RANGE",
-            QString("Route is %1 NM; %2 (%3) max range is %4 NM. Technical fuel stop required.")
-                .arg(m.distanceNm).arg(ac->tailNumber, ac->model).arg(ac->maxRangeNm)
+            QString("Route is %1 NM; %2 (%3) max range is %4 NM%5. Technical fuel stop required.")
+                .arg(m.distanceNm).arg(ac->tailNumber, ac->model).arg(ac->maxRangeNm).arg(estimateNote(resolved->sources.maxRangeNm))
         });
     } else if (m.distanceNm > static_cast<int>(ac->maxRangeNm * 0.88)) {
         const int pct = ac->maxRangeNm > 0 ? (m.distanceNm * 100 / ac->maxRangeNm) : 100;
@@ -424,8 +432,8 @@ void MetricsBuilder::capacityAlerts() {
         m.alerts.append({
             AlertLevel::Danger,
             "PAX CAPACITY EXCEEDED",
-            QString("%1 PAX scheduled; %2 max cabin capacity is %3 PAX.")
-                .arg(m.paxCount).arg(ac->tailNumber).arg(ac->maxPassengers)
+            QString("%1 PAX scheduled; %2 max cabin capacity is %3 PAX%4.")
+                .arg(m.paxCount).arg(ac->tailNumber).arg(ac->maxPassengers).arg(estimateNote(resolved->sources.maxPassengers))
         });
     }
 
@@ -433,8 +441,8 @@ void MetricsBuilder::capacityAlerts() {
         m.alerts.append({
             AlertLevel::Danger,
             "MAX PAYLOAD EXCEEDED",
-            QString("Est. total load %1 kg (PAX + baggage + cargo) exceeds %2 limit (%3 kg).")
-                .arg(m.totalLoadKg).arg(ac->tailNumber).arg(ac->maxPayloadKg)
+            QString("Est. total load %1 kg (PAX + baggage + cargo) exceeds %2 limit (%3 kg%4).")
+                .arg(m.totalLoadKg).arg(ac->tailNumber).arg(ac->maxPayloadKg).arg(estimateNote(resolved->sources.maxPayloadKg))
         });
     }
 }
@@ -475,6 +483,20 @@ void MetricsBuilder::fuelAndBalance() {
             fp.mtowLbs = spec.mtowLbs;
         }
         m.fuel = fp;
+
+        if (fp.isCategoryEstimate) {
+            m.alerts.append({
+                AlertLevel::Warning,
+                "FUEL IS A CATEGORY ESTIMATE",
+                tables ? QString("The aircraft file %1 has no climb, cruise and descent tables for this flight: trip fuel "
+                                 "and reserve are typical figures for a %2. Check them before flight.")
+                             .arg(tables->name, ac->category.isEmpty() ? QString("aircraft of this size") : ac->category)
+                       : QString("No aircraft file for %1: fuel is a typical figure for a %2. Add an aircraft file for the "
+                                 "type for real figures.")
+                             .arg(ac->icaoType.isEmpty() ? ac->model : ac->icaoType,
+                                  ac->category.isEmpty() ? QString("aircraft of this size") : ac->category)
+            });
+        }
 
         if (fp.usableFuelLbs > 0 && fp.totalRequiredLbs > fp.usableFuelLbs) {
             m.alerts.append({

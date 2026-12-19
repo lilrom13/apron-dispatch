@@ -255,7 +255,6 @@ void MainWindow::connectTabs() {
     connect(m_airportsTab, &AirportsTab::deleteAirportRequested, this, &MainWindow::onDeleteAirport);
 
     connect(m_fleetTab, &FleetTab::addAircraftRequested, this, &MainWindow::onAddAircraft);
-    connect(m_fleetTab, &FleetTab::importLnmPerfRequested, this, &MainWindow::onImportLnmPerf);
     connect(m_fleetTab, &FleetTab::editAircraftRequested, this, &MainWindow::onEditAircraft);
     connect(m_fleetTab, &FleetTab::deleteAircraftRequested, this, &MainWindow::onDeleteAircraft);
     connect(m_logbookTab, &LogbookTab::openBriefingRequested, this, &MainWindow::onOpenBriefing);
@@ -329,7 +328,6 @@ void MainWindow::buildMenus() {
     airline->addAction("Airline &Profile and Crew...", this, &MainWindow::onAirlineProfile);
     airline->addSeparator();
     airline->addAction("&Add Aircraft...", this, &MainWindow::onAddAircraft);
-    airline->addAction("&Import Little Navmap Performance File...", this, &MainWindow::onImportLnmPerf);
     airline->addSeparator();
     airline->addAction("Add Aircraft &File (Performance Tables)...", this, &MainWindow::onImportAircraftFile);
     airline->addAction("&Open Aircraft Files Folder", this, &MainWindow::onOpenAircraftFilesFolder);

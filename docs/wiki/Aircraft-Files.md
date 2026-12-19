@@ -35,12 +35,21 @@ Aircraft files are not part of the backups. Keep your own copy.
 | Where | With a file |
 |---|---|
 | Fuel plan | Trip fuel and time from the climb, cruise and descent tables at the planned level. The source reads **Perf. Tables**. |
-| Weight and balance | The file's weights are used when the aircraft has none. **Use Weights from Aircraft File** in the aircraft window fills them in. |
+| Aircraft window | A line at the top names the file that matches the ICAO type (or the model name). Fields left at 0 show the file's value, such as *From file: 1,710 kg*. |
+| Capacity and limits | Category, max passengers, max payload, cruise speed, range, minimum runway, weights and wind limits come from the file when the aircraft has none of its own. |
 | Briefing | Takeoff speeds and field length, the highest takeoff weight and what limits it, landing speeds and distance, climb with one engine, and the flight profile. |
 | Alerts | Takeoff or landing outside the chart, weight limits, and distances longer than the runway. The wind limits of the type, when the aircraft has none of its own. |
 | Performance Tables... | The tables with the rows for the mission marked, and fields to try other conditions. In the **More** menu, the right-click menu of a mission, and the mission form. |
 
-What you enter for an aircraft (weights, fuel, reserve) always goes before the file.
+### Which value is used
+
+One rule for every figure:
+
+1. **The aircraft's own value**, when one is entered (not 0). A value that differs from the file is shown in bold in the aircraft window.
+2. **The aircraft file's value**, otherwise.
+3. **An estimate**, when neither gives one: max payload as MZFW − BOW, everything else a typical figure for the category. The fleet table shows estimates as *~1000*, and an alert that uses one says *estimate*.
+
+Leave a field at 0 to follow the file: when the file is corrected, every aircraft of that type follows. **Reset to Aircraft File** in the aircraft window sets all of them back to 0. Arms, stations and maintenance are kept.
 
 ## How the tables are read
 
@@ -93,7 +102,8 @@ Copy `aircraft-types\example-light-jet.json` from the program's folder (with the
 | Section | Values and columns |
 |---|---|
 | *(top)* | `name` and `icaoTypes` are needed. `modelContains` lists words in the model name, for aircraft entered without an ICAO type. |
-| `weights` | `bowLbs`, `mtowLbs`. Optional: `maxRampLbs`, `mlwLbs`, `mzfwLbs`, `typicalTakeoffLbs`. |
+| `weights` | `bowLbs` (basic operating weight, crew included), `mtowLbs`. Optional: `maxRampLbs`, `mlwLbs`, `mzfwLbs`, `maxPayloadLbs` (the certified maximum payload), `typicalTakeoffLbs`. |
+| `aircraft` | All optional: `category` (one of *Very Light Jet*, *Light Jet*, *Midsize Jet*, *Super-Midsize Jet*, *Heavy Jet*, *Ultra-Long-Range*, *Turboprop*), `maxPassengers`, `maxRangeNm`, `minRunwayFt`, `cruiseKtas`, `fuelType` (`jet`, the default, or `avgas`: 6.7 or 6.0 lb per US gallon). A section without a table. Without `cruiseKtas`, the cruise speed is the fastest of the first cruise mode at its highest level. |
 | `fuel` | `usableLbs`, `alternateKtas`, `alternateFuelLbsPerHour`. Optional: `taxiLbs`, `contingencyPercent` (5), `typicalLoadLbs`. |
 | `takeoff` | `flaps`, `antiIce`, `pressureAltFt`, `oatC`, `weightLbs`, `v1`, `vr`, `v2`, `fieldFt`. Beside the table: `enrouteClimbKias`. Optional: `runway` (`dry` or `wet`), and the field length and V1 with wind: `fieldTw10Ft`, `fieldHw10Ft`, `fieldHw20Ft`, `fieldHw30Ft`, `v1Tw10`, `v1Hw10`, `v1Hw20`, `v1Hw30`. |
 | `takeoffLimits` | `flaps`, `antiIce`, `pressureAltFt`, `oatC`, `maxLbs`: the highest weight that climbs well enough with one engine. |

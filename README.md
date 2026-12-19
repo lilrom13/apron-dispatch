@@ -30,7 +30,7 @@ Built with C++20, Qt 6 Widgets and CMake, in a classic Win32 operations-terminal
 | **iPad view** | Shows the live map, the weather, the flight plan and a notes pad in the browser of an iPad, tablet or phone on the same Wi-Fi. It cannot change anything on the PC, and needs an access code. |
 | **Takeoff performance** | Takeoff field length and V-speeds from the actual METAR temperature and QNH (ISA when no weather), on the planned runway, for any aircraft with an [aircraft file](docs/wiki/Aircraft-Files.md). |
 | **Weight & balance** | BOW, load stations, fuel arm and CG envelope per aircraft. Checks zero-fuel, ramp, takeoff and **landing** weight plus CG at each condition. |
-| **Fuel** | Trip, taxi, contingency, alternate and reserve fuel from the tables of an aircraft file or Little Navmap `.lnmperf` files. |
+| **Fuel** | Trip, taxi, contingency, alternate and reserve fuel from the tables of an aircraft file, or an estimate for the aircraft category, marked as one. |
 | **Performance window** | Every runway of both airports, cruise levels with their wind, range, equal time point and point of safe return, for conditions you can change. |
 | **Schedule** | Week view of the fleet, the next leg of a trip with one command, and alerts when an aircraft or a pilot is in two places at once or a licence runs out. |
 | **Post-flight** | Off-block, takeoff, landing and on-block times, fuel out/in, landings and actual crew — entered manually or recorded automatically on arrival shutdown in X-Plane. Completes the mission. |
@@ -91,7 +91,6 @@ src/ui         Qt Widgets windows, tabs and dialogs
 tests          Qt Test suites (domain, services, controller, UI) and smoke tests
 scripts        build and packaging scripts
 aircraft-types an example aircraft file with invented numbers
-profiles       a sample Little Navmap performance file
 docs/wiki      user and developer documentation
 ```
 
@@ -105,7 +104,7 @@ The layers and their rules are described in [Architecture](docs/wiki/Architectur
 - Map: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL).
 - Live flight, radar, METARs and forecast on the map: your own X-Plane 12 installation.
 - Airport lookup: [AirportsAPI](https://airportsapi.com).
-- Flight plans and aircraft performance: [Little Navmap](https://albar965.github.io/littlenavmap.html) `.lnmpln` and `.lnmperf` files.
+- Flight plans: [Little Navmap](https://albar965.github.io/littlenavmap.html) `.lnmpln` files.
 
 ## License
 

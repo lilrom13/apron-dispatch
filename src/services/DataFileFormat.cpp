@@ -156,26 +156,6 @@ constexpr auto airportFields = [](auto& io, auto& a) {
     io("updatedAt", a.updatedAt);
 };
 
-constexpr auto perfFields = [](auto& io, auto& p) {
-    io("hasFuelProfile", p.hasFuelProfile);
-    io("jetFuel", p.jetFuel);
-    io("runwayType", p.runwayType);
-    io("usableFuelLbs", p.usableFuelLbs);
-    io("taxiFuelLbs", p.taxiFuelLbs);
-    io("reserveFuelLbs", p.reserveFuelLbs);
-    io("extraFuelLbs", p.extraFuelLbs);
-    io("contingencyPercent", p.contingencyPercent);
-    io("climbSpeedKts", p.climbSpeedKts);
-    io("climbVertSpeedFpm", p.climbVertSpeedFpm);
-    io("climbFuelFlowLph", p.climbFuelFlowLph);
-    io("cruiseFuelFlowLph", p.cruiseFuelFlowLph);
-    io("descentSpeedKts", p.descentSpeedKts);
-    io("descentVertSpeedFpm", p.descentVertSpeedFpm);
-    io("descentFuelFlowLph", p.descentFuelFlowLph);
-    io("alternateSpeedKts", p.alternateSpeedKts);
-    io("alternateFuelFlowLph", p.alternateFuelFlowLph);
-};
-
 constexpr auto weightBalanceFields = [](auto& io, auto& wb) {
     io("bowLbs", wb.bowLbs);
     io("bowArmIn", wb.bowArmIn);
@@ -223,7 +203,6 @@ constexpr auto aircraftFields = [](auto& io, auto& ac) {
     io("minRunwayFt", ac.minRunwayFt);
     io.filled("homeBaseIcao", ac.homeBaseIcao);
     io.filled("notes", ac.notes);
-    io.object("perf", ac.perf, perfFields); // usable fuel and reserve count even without a fuel profile
     io.object("weightBalance", ac.wb, weightBalanceFields);
     io.object("limits", ac.limits, [](auto& in, auto& limits) {
         in("maxCrosswindKts", limits.maxCrosswindKts);

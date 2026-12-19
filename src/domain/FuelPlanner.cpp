@@ -9,13 +9,34 @@ namespace {
 
 int roundLbs(double v) { return static_cast<int>(std::lround(v)); }
 
-struct CategoryBurn {
-    double burnLph;
-    int taxiLbs;
-    int usableLbs;
-};
+// Strategy 1: the flight profile from the tables of the aircraft file. Returns the burn rate for the alternate.
+double fillFromTables(FuelPlan& fp, const PerformanceTables& tables, const FlightProfile& p) {
+    fp.sourceLabel = "Perf. Tables";
+    fp.taxiFuelLbs = tables.taxiFuelLbs;
+    fp.contingencyPercent = tables.contingencyPercent;
+    fp.usableFuelLbs = tables.usableFuelLbs;
+    fp.tripFuelLbs = p.tripFuelLbs;
+    fp.reserveFuelLbs = p.holdingReserveLbs;
+    return tables.alternateFuelFlowLph;
+}
 
-CategoryBurn categoryBurn(const QString& category) {
+// Strategy 2: no climb, cruise and descent tables for this flight: typical burn for the aircraft category, so a
+// plan is always available. What the aircraft file does give (usable, taxi, contingency) is still used.
+double fillFromCategory(FuelPlan& fp, const Aircraft& ac, const PerformanceTables* tables, int estimatedMinutes) {
+    const CategoryFuel c = categoryFuel(ac.category);
+    fp.isCategoryEstimate = true;
+    fp.sourceLabel = "Category Est.";
+    fp.taxiFuelLbs = tables ? tables->taxiFuelLbs : c.taxiLbs;
+    fp.tripFuelLbs = roundLbs(estimatedMinutes / 60.0 * c.burnLph);
+    fp.contingencyPercent = tables ? tables->contingencyPercent : 5.0;
+    fp.reserveFuelLbs = roundLbs(c.burnLph * 0.75); // 45-min reserve
+    fp.usableFuelLbs = tables ? tables->usableFuelLbs : c.usableLbs;
+    return c.burnLph;
+}
+
+} // namespace
+
+CategoryFuel categoryFuel(const QString& category) {
     if (category == "Very Light Jet") return {620.0, 60, 2600};
     if (category == "Light Jet") return {950.0, 80, 5200};
     if (category == "Midsize Jet") return {1400.0, 120, 9500};
@@ -26,53 +47,22 @@ CategoryBurn categoryBurn(const QString& category) {
     return {1100.0, 100, 7000};
 }
 
-// Strategy 1: performance tables. Returns the burn rate used for the alternate fallback.
-double fillFromTables(FuelPlan& fp, const Aircraft& ac, const PerformanceTables& tables, const FlightProfile& p) {
-    const auto& perf = ac.perf;
-    fp.sourceLabel = "Perf. Tables";
-    fp.taxiFuelLbs = perf.hasFuelProfile ? roundLbs(perf.taxiFuelLbs) : tables.taxiFuelLbs;
-    fp.extraFuelLbs = perf.hasFuelProfile ? roundLbs(perf.extraFuelLbs) : 0;
-    fp.contingencyPercent = perf.hasFuelProfile ? perf.contingencyPercent : tables.contingencyPercent;
-    fp.usableFuelLbs = perf.usableFuelLbs > 0.0 ? roundLbs(perf.usableFuelLbs) : tables.usableFuelLbs;
-    fp.tripFuelLbs = p.tripFuelLbs;
-    fp.reserveFuelLbs = perf.reserveFuelLbs > 0.0 ? roundLbs(perf.reserveFuelLbs) : p.holdingReserveLbs;
-    return tables.alternateFuelFlowLph;
+double typicalCruiseFuelFlowLph(const Aircraft& ac, const PerformanceTables* tables) {
+    if (tables && !tables->cruise.isEmpty()) {
+        const QString mode = tables->cruise.first().mode;
+        int altitude = -1;
+        double flow = 0.0;
+        for (const CruiseRow& r : tables->cruise) {
+            if (r.mode != mode || r.fuelFlowLph <= 0) continue;
+            if (r.altitudeFt > altitude) {
+                altitude = r.altitudeFt;
+                flow = r.fuelFlowLph;
+            }
+        }
+        if (flow > 0.0) return flow;
+    }
+    return categoryFuel(ac.category).burnLph;
 }
-
-// Strategy 2: Little Navmap .lnmperf fuel flows split into climb / cruise / descent.
-double fillFromLnmProfile(FuelPlan& fp, const Aircraft& ac, int estimatedMinutes) {
-    const auto& perf = ac.perf;
-    fp.sourceLabel = "LNM Profile";
-    fp.taxiFuelLbs = roundLbs(perf.taxiFuelLbs);
-    fp.extraFuelLbs = roundLbs(perf.extraFuelLbs);
-    fp.contingencyPercent = perf.contingencyPercent;
-    fp.usableFuelLbs = roundLbs(perf.usableFuelLbs);
-
-    const double tripHrs = estimatedMinutes / 60.0;
-    const double climbHrs = std::min(0.25, tripHrs * 0.35);
-    const double descentHrs = std::min(0.30, tripHrs * 0.35);
-    const double cruiseHrs = std::max(0.0, tripHrs - climbHrs - descentHrs);
-    const double climbFlow = perf.climbFuelFlowLph > 0.0 ? perf.climbFuelFlowLph : perf.cruiseFuelFlowLph;
-    const double descentFlow = perf.descentFuelFlowLph > 0.0 ? perf.descentFuelFlowLph : perf.cruiseFuelFlowLph;
-    fp.tripFuelLbs = roundLbs(climbHrs * climbFlow + cruiseHrs * perf.cruiseFuelFlowLph + descentHrs * descentFlow);
-    fp.reserveFuelLbs = roundLbs(perf.reserveFuelLbs);
-    return perf.cruiseFuelFlowLph;
-}
-
-// Strategy 3: typical burn for the aircraft category so a plan is always available.
-double fillFromCategory(FuelPlan& fp, const Aircraft& ac, int estimatedMinutes) {
-    const CategoryBurn c = categoryBurn(ac.category);
-    fp.isCategoryEstimate = true;
-    fp.sourceLabel = "Category Est.";
-    fp.taxiFuelLbs = c.taxiLbs;
-    fp.tripFuelLbs = roundLbs(estimatedMinutes / 60.0 * c.burnLph);
-    fp.contingencyPercent = 5.0;
-    fp.reserveFuelLbs = roundLbs(c.burnLph * 0.75); // 45-min reserve
-    fp.usableFuelLbs = c.usableLbs;
-    return c.burnLph;
-}
-
-} // namespace
 
 AlternateLeg planAlternateLeg(const Aircraft& ac, const PerformanceTables* tables, int alternateDistanceNm,
                               double fallbackBurnLph, bool antiIce) {
@@ -80,15 +70,9 @@ AlternateLeg planAlternateLeg(const Aircraft& ac, const PerformanceTables* table
     if (alternateDistanceNm <= 0) return leg;
     double speed = 0.0;
     double flow = 0.0;
-    if (ac.perf.hasFuelProfile && ac.perf.alternateSpeedKts > 0.0 && ac.perf.alternateFuelFlowLph > 0.0) {
-        speed = ac.perf.alternateSpeedKts;
-        flow = ac.perf.alternateFuelFlowLph;
-    } else if (tables) {
+    if (tables) {
         speed = tables->alternateKtas;
         flow = tables->alternateFuelFlowLph;
-    } else if (ac.perf.hasFuelProfile && ac.perf.cruiseFuelFlowLph > 0.0) {
-        speed = std::max(140.0, ac.cruiseSpeedKts * 0.85);
-        flow = ac.perf.cruiseFuelFlowLph * 0.85;
     } else {
         speed = std::max(140.0, ac.cruiseSpeedKts * 0.85);
         flow = fallbackBurnLph * 0.85;
@@ -112,15 +96,10 @@ FuelPlan planFuel(
 
     double altBurn = 0.0;
     const bool fromTables = tables && profile.has_value() && profile->valid;
-    if (fromTables) {
-        altBurn = fillFromTables(fp, ac, *tables, *profile);
-    } else if (ac.perf.hasFuelProfile && ac.perf.cruiseFuelFlowLph > 0.0) {
-        altBurn = fillFromLnmProfile(fp, ac, estimatedMinutes);
-    } else {
-        altBurn = fillFromCategory(fp, ac, estimatedMinutes);
-    }
+    if (fromTables) altBurn = fillFromTables(fp, *tables, *profile);
+    else altBurn = fillFromCategory(fp, ac, tables, estimatedMinutes);
 
-    const double lbsPerGal = (ac.perf.hasFuelProfile && !ac.perf.jetFuel) ? 6.0 : 6.7;
+    const double lbsPerGal = tables && tables->avgas() ? 6.0 : 6.7;
     fp.alternateFuelLbs = planAlternateLeg(ac, tables, alternateDistanceNm, altBurn, fromTables && profile->antiIce).fuelLbs;
     fp.usableFuelKg = static_cast<int>(std::lround(fp.usableFuelLbs / 2.20462));
     fp.contingencyFuelLbs = roundLbs(fp.tripFuelLbs * (fp.contingencyPercent / 100.0));

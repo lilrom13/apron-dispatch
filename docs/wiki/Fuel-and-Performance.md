@@ -9,12 +9,11 @@ The source is shown on the sheet:
 | Source | Used when |
 |---|---|
 | **Perf. Tables** | There is an [aircraft file](Aircraft-Files.md) for the aircraft's type: climb, cruise and descent from its tables at the planned cruise level. |
-| **LNM Profile** | The aircraft has a Little Navmap `.lnmperf` profile: climb, cruise and descent fuel flows, taxi, reserve and contingency from the file. |
-| **Category Est.** | Neither: a burn rate typical for the aircraft category. |
+| **Category Est.** | No aircraft file for the type, or one without climb, cruise and descent tables: a burn rate typical for the aircraft category. Usable fuel, taxi fuel and contingency still come from the aircraft file when there is one. |
 
-The wind of the [route forecast](Weather.md#along-the-route) is counted in all three. The alternate leg is without wind and includes a 9-minute missed-approach allowance. Total fuel above the usable capacity raises **INSUFFICIENT FUEL**.
+The wind of the [route forecast](Weather.md#along-the-route) is counted in both. The alternate leg is without wind and includes a 9-minute missed-approach allowance. Total fuel above the usable capacity raises **INSUFFICIENT FUEL**.
 
-Import a `.lnmperf` file with **Airline → Import Little Navmap Performance File...** or from the aircraft dialog. Importing keeps the weight and balance, limits and maintenance you already entered. An example with invented numbers is in `profiles/`.
+Fuel figures are not entered per aircraft: they come from the [aircraft file](Aircraft-Files.md) of the type. An estimate is shown in red in the aircraft window, the mission form and the fleet table, and raises **FUEL IS A CATEGORY ESTIMATE**. Gallons are worked out with the `fuelType` of the aircraft file: Jet A-1 (6.7 lb/gal) unless it says `avgas` (6.0 lb/gal).
 
 ![Aircraft dialog](../images/dialog-aircraft.png)
 

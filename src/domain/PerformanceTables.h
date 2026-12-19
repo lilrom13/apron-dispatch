@@ -174,7 +174,18 @@ struct PerformanceTables {
     QString identity() const;
 
     WeightBalanceSpec weights;
+    int maxPayloadLbs = 0;     // certified structural payload, 0 = not in the file
     int typicalTakeoffLbs = 0; // when the weight of the mission is not known
+
+    // The "aircraft" section: what a tail of this type gets unless it says otherwise. 0 / empty = not in the file.
+    QString category;
+    int maxPassengers = 0;
+    int maxRangeNm = 0;
+    int minRunwayFt = 0;
+    int cruiseKtas = 0;
+    QString fuelType = "jet";  // "jet" (Jet A-1, 6.7 lb/gal) or "avgas" (6.0 lb/gal)
+
+    bool avgas() const { return fuelType == QLatin1String("avgas"); }
 
     int usableFuelLbs = 0;
     int taxiFuelLbs = 0;

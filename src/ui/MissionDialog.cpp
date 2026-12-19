@@ -227,7 +227,8 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     m_aircraftCombo->addItem("UNASSIGNED", QString{});
     for (const auto& ac : m_aircraft) {
         m_aircraftCombo->addItem(
-            QString("%1 - %2 (%3 PAX)").arg(ac.tailNumber, ac.model).arg(ac.maxPassengers),
+            QString("%1 - %2 (%3 PAX)").arg(ac.tailNumber, ac.model)
+                .arg(effectiveAircraft(ac, m_controller ? m_controller->performanceTablesFor(&ac) : nullptr).maxPassengers),
             ac.id);
     }
     if (!m_aircraft.isEmpty()) m_aircraftCombo->setCurrentIndex(1);
@@ -1059,7 +1060,8 @@ void MissionDialog::updateLiveSummary() {
     const Airport* dep = inputs.dep;
     const Airport* arr = inputs.arr;
     const Airport* alt = inputs.alt;
-    const Aircraft* ac = inputs.ac;
+    const std::optional<Aircraft> resolvedAc = effectiveAircraft(inputs.ac, inputs.tables);
+    const Aircraft* ac = resolvedAc ? &*resolvedAc : nullptr;
     if (m_btnTables) m_btnTables->setVisible(inputs.tables != nullptr);
     refillSurfaceCombos(inputs.tables, preview.departureSurface, preview.arrivalSurface);
     refillFlapCombos(inputs.tables, preview.takeoffFlaps, preview.landingFlaps);
@@ -1133,7 +1135,12 @@ void MissionDialog::updateLiveSummary() {
                     .arg(met.fuel.reserveFuelLbs)
                     .arg(pctTank)
                     .arg(met.fuel.usableFuelLbs));
-            m_fuelLine2->setStyleSheet(met.fuel.marginLbs < 0 ? "color:#900000;" : "color:#0a246a;");
+            // Red when short of fuel, or when the figures are only an estimate for the category.
+            m_fuelLine2->setStyleSheet(met.fuel.marginLbs < 0 || met.fuel.isCategoryEstimate ? "color:#c00000;" : "color:#0a246a;");
+            m_fuelLine2->setToolTip(met.fuel.isCategoryEstimate
+                                        ? "Estimate for the aircraft category: the aircraft has no aircraft file with climb, "
+                                          "cruise and descent tables."
+                                        : QString());
 
             if (met.fuel.estimatedTowLbs > 0) {
                 const int toFuel = std::max(0, met.fuel.totalRequiredLbs - met.fuel.taxiFuelLbs);

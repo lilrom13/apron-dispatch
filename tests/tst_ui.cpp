@@ -2,6 +2,7 @@
 // returns what it was given, so opening and saving a mission never changes its plan.
 #include "app/DispatchController.h"
 #include "app/PassengerTableModel.h"
+#include "domain/AircraftSpec.h"
 #include "domain/Geo.h"
 #include "services/JsonDataStore.h"
 #include "ui/AircraftDialog.h"
@@ -202,11 +203,82 @@ private slots:
         QVERIFY(found);
     }
 
-    void aircraftDialogTakesWeightsFromTheAircraftFile() {
+    // Fields left at 0 follow the aircraft file: the dialog shows its values and saves 0.
+    void aircraftDialogShowsTheAircraftFile() {
         const Aircraft* ac = exampleJet();
         QVERIFY(ac);
-        QCOMPARE(AircraftDialog(*ac).resultAircraft().wb.mtowLbs, 0);
-        QCOMPARE(AircraftDialog(*ac, m_ctl->aircraftFiles().types).resultAircraft().wb.mtowLbs, 12500);
+        const QList<PerformanceTables> files = m_ctl->aircraftFiles().types;
+        AircraftDialog dlg(*ac, files);
+        const auto label = [&](const QString& part) {
+            for (QLabel* l : dlg.findChildren<QLabel*>()) if (l->text().contains(part)) return true;
+            return false;
+        };
+        const auto spinShowing = [&](const QString& text) {
+            for (QSpinBox* s : dlg.findChildren<QSpinBox*>()) if (s->value() == 0 && s->specialValueText() == text) return true;
+            return false;
+        };
+        const auto button = [&](const QString& text) -> QPushButton* {
+            for (QPushButton* b : dlg.findChildren<QPushButton*>()) if (b->text() == text) return b;
+            return nullptr;
+        };
+        QVERIFY(label("Example Light Jet"));
+        QVERIFY(label("matched by ICAO type EXLJ"));
+        QVERIFY(label("From the aircraft file: usable 4,200 lb"));
+        QVERIFY(!button("Import Little Navmap (.lnmperf)..."));
+        QVERIFY(spinShowing("From file: 590 kg"));
+        QVERIFY(spinShowing("From file: 4 PAX"));
+        QVERIFY(spinShowing("From file: 12,500 lb"));
+        QVERIFY(!button("Use Weights from Aircraft File"));
+        QVERIFY(!button("Fill Defaults from Aircraft File"));
+        QVERIFY(button("Reset to Aircraft File") && button("Reset to Aircraft File")->isEnabled());
+
+        const Aircraft out = dlg.resultAircraft();
+        QCOMPARE(out.wb.mtowLbs, 0);
+        QCOMPARE(out.maxPayloadKg, 0);
+        QVERIFY(out.category.isEmpty());
+        QCOMPARE(effectiveAircraft(out, m_ctl->performanceTablesFor(&out)).wb.mtowLbs, 12500);
+        QCOMPARE(effectiveAircraft(out, m_ctl->performanceTablesFor(&out)).maxPayloadKg, 590);
+
+        AircraftDialog noFile(*ac);
+        bool none = false;
+        bool redFuel = false;
+        for (QLabel* l : noFile.findChildren<QLabel*>()) {
+            if (l->text().contains("none for this type")) none = true;
+            if (l->text().contains("color:#c00000") && l->text().contains("No aircraft file: fuel is an estimate")) redFuel = true;
+        }
+        QVERIFY(none);
+        QVERIFY(redFuel);
+        for (QPushButton* b : noFile.findChildren<QPushButton*>()) {
+            if (b->text() == "Reset to Aircraft File") QVERIFY(!b->isEnabled());
+        }
+    }
+
+    void aircraftDialogResetsTheTailToTheFile() {
+        const Aircraft* jet = exampleJet();
+        QVERIFY(jet);
+        Aircraft ac = *jet;
+        ac.category = "Light Jet";
+        ac.maxPassengers = 7;
+        ac.maxPayloadKg = 800;
+        ac.wb.mtowLbs = 12000;
+        ac.wb.bowArmIn = 150.0;
+        ac.limits.maxCrosswindKts = 18;
+        AircraftDialog dlg(ac, m_ctl->aircraftFiles().types);
+        QCOMPARE(dlg.resultAircraft().maxPassengers, 7); // kept as entered
+        QCOMPARE(dlg.resultAircraft().category, QString("Light Jet"));
+
+        bool marked = false; // 12000 lb differs from the file's 12,500 lb
+        for (QSpinBox* s : dlg.findChildren<QSpinBox*>()) if (s->value() == 12000 && s->toolTip().contains("12,500")) marked = true;
+        QVERIFY(marked);
+
+        for (QPushButton* b : dlg.findChildren<QPushButton*>()) if (b->text() == "Reset to Aircraft File") b->click();
+        const Aircraft out = dlg.resultAircraft();
+        QVERIFY(out.category.isEmpty());
+        QCOMPARE(out.maxPassengers, 0);
+        QCOMPARE(out.maxPayloadKg, 0);
+        QCOMPARE(out.wb.mtowLbs, 0);
+        QCOMPARE(out.limits.maxCrosswindKts, 0);
+        QCOMPARE(out.wb.bowArmIn, 150.0); // arms are the tail's own
     }
 
     void aircraftDialogRoundTrip() {

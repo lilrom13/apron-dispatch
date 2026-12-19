@@ -29,7 +29,6 @@ FleetTab::FleetTab(DispatchController* controller, QWidget* parent)
 
     auto* addMenu = new QMenu(this);
     addMenu->addAction("New Aircraft...", this, &FleetTab::addAircraftRequested);
-    addMenu->addAction("From Little Navmap Performance File (.lnmperf)...", this, &FleetTab::importLnmPerfRequested);
     m_btnEdit = new QPushButton("Edit...", this);
     m_btnDel = new QPushButton("Delete...", this);
 

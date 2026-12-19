@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AircraftSpec.h"
 #include "Models.h"
 #include "PerformanceTables.h"
 

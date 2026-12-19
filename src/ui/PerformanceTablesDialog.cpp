@@ -474,11 +474,9 @@ void PerformanceTablesDialog::showProfile() {
         return;
     }
 
-    const AircraftPerfProfile& own = m_aircraft.perf; // entered for this aircraft: goes before the file, as in the briefing
-    const int taxi = own.hasFuelProfile ? static_cast<int>(std::lround(own.taxiFuelLbs)) : m_perf.taxiFuelLbs;
-    const double contingencyPct = own.hasFuelProfile ? own.contingencyPercent : m_perf.contingencyPercent;
-    const int contingency = static_cast<int>(std::lround(p.tripFuelLbs * (contingencyPct / 100.0)));
-    const int usable = own.usableFuelLbs > 0.0 ? static_cast<int>(std::lround(own.usableFuelLbs)) : m_perf.usableFuelLbs;
+    const int taxi = m_perf.taxiFuelLbs;
+    const int contingency = static_cast<int>(std::lround(p.tripFuelLbs * (m_perf.contingencyPercent / 100.0)));
+    const int usable = m_perf.usableFuelLbs;
     const int required = taxi + p.tripFuelLbs + contingency + m_altFuelLbs + p.holdingReserveLbs;
     const int margin = usable - required;
 
@@ -581,7 +579,7 @@ void PerformanceTablesDialog::fillLevelTable() {
         const auto forecast = routeWindAt(m_forecast, altitude);
         return forecast ? forecast->headwindKts + wind - shown : wind;
     };
-    const int usable = m_aircraft.perf.usableFuelLbs > 0.0 ? static_cast<int>(std::lround(m_aircraft.perf.usableFuelLbs)) : m_perf.usableFuelLbs;
+    const int usable = m_perf.usableFuelLbs;
     const FlightProfile now = computeFlightProfile(m_perf, std::max(1, m_distanceNm), m_altCombo->currentData().toInt(), m_towSpin->value(),
                                                    m_cruiseMode->currentText(), m_descentMode->currentText(), m_antiIce->isChecked(), wind);
     // What the tanks and the takeoff weight allow with the load of this mission, less the reserves.

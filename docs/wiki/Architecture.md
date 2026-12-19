@@ -27,7 +27,7 @@ Pure functions over plain structs; no I/O, no widgets, fully unit-tested.
 | `Geo` | Great-circle distance and track, coordinates, pressure altitude, ISA. |
 | `RunwayPlanning` | Runway ends, ident normalisation, wind components, `selectRunway`. |
 | `WeightBalance` | Station loading, zero-fuel / ramp / takeoff / landing conditions, CG envelope interpolation. |
-| `FuelPlanner` | Fuel plan from performance tables, an `.lnmperf` profile or a category estimate. |
+| `FuelPlanner` | Fuel plan from the tables of the aircraft file, or an estimate for the aircraft category. |
 | `PerformanceTables` | Takeoff, climb, cruise, descent and holding from the tables of an aircraft file. The method only: no figures are in the code. |
 | `RunwayPerformance` | Landing, weight limits, climb with one engine, cruise levels, equal time point and safe return, from the same tables. |
 | `PostFlight` | Block and flight time, logbook, airframe totals, maintenance status. |
@@ -67,7 +67,7 @@ Pure functions over plain structs; no I/O, no widgets, fully unit-tested.
 | `TrackFile` | The flown track of one mission, in a file of its own. |
 | `PassengerList` | Passenger lists from CSV files, and the people of earlier missions. |
 | `SimBriefImport` | The latest flight plan of a SimBrief pilot: the request, and the reader of the answer. |
-| `LnmPerfParser`, `LnmPlanParser` | Little Navmap aircraft performance and flight plan files. |
+| `LnmPlanParser` | Little Navmap flight plan files. |
 
 ### Application (`src/app`)
 
