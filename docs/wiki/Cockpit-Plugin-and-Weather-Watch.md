@@ -11,7 +11,7 @@ Apron Dispatch includes an optional native **X-Plane 12 cockpit plugin (`v0.6.2`
 3. Under **Cockpit Plugin**, click **Install X-Plane Plugin...** (or **Update Plugin...** / **Reinstall Plugin...**).
 4. Apron Dispatch copies `version.txt` to `<X-Plane 12>\Resources\plugins\ApronDispatch\` and `ApronDispatch.xpl` to its `win_x64\` folder.
 
-*Update Plugin...* appears only when the plugin's version number differs from the installed one. A new Apron Dispatch release with the same plugin version does not ask you to install the plugin again; see [Building](Building.md#the-x-plane-plugins-version).
+*Update Plugin...* appears only when the plugin's version number differs from the installed one. A new Apron Dispatch release with the same plugin version does not ask you to install the plugin again; see [Building](Building.md#the-x-plane-plugins-version). A plugin dev build adds a hash of the binary to its version (for example `0.6.2-dev+d3e4fb61`), so every rebuild shows as an update; see [Building](Building.md#x-plane-plugin-dev-build).
 
 When both programs are running, the plugin connects automatically to Apron Dispatch over localhost TCP (`127.0.0.1:8771`, retrying every 5 seconds). The **PLUGIN:** badge on the **Live Flight & WX Map** tab shows the connection state.
 

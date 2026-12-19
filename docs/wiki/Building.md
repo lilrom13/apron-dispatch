@@ -30,6 +30,7 @@ Up to 0.1.0-beta.2 the Windows build used MSYS2's MINGW64, which MSYS2 is phasin
 .\scripts\build.ps1 -Package                         # + the zip and the setup file in dist\
 .\scripts\build.ps1 -Package -VersionSuffix -beta.4 # version label for pre-releases
 .\scripts\build.ps1 -Msys2Root D:\msys64             # MSYS2 somewhere else (or set MSYS2_ROOT)
+.\scripts\build.ps1 -PluginDev -SkipTests           # X-Plane plugin dev build, see below
 ```
 
 `-Package`:
@@ -51,6 +52,7 @@ Up to 0.1.0-beta.2 the Windows build used MSYS2's MINGW64, which MSYS2 is phasin
 scripts/build.sh                  # Release build + tests
 scripts/build.sh --debug --no-tests
 scripts/build.sh --package        # cmake --install into dist/ and a .tar.gz
+scripts/build.sh --plugin-dev     # X-Plane plugin dev build, see below
 CMAKE_ARGS="-DCMAKE_PREFIX_PATH=$HOME/Qt/6.8.3/gcc_64" scripts/build.sh
 ```
 
@@ -94,6 +96,28 @@ The repository has a shared setup in `.vscode\`: settings, tasks, debug launcher
 | **F5** *Test suite* | Debugs one test program you pick from a list. Add a test function name to its `args` to run only that test. |
 
 The tasks and launchers put `C:\msys64\ucrt64\bin` first on the `PATH`, for the compiler and the Qt DLLs. With MSYS2 somewhere else, change that path in `.vscode\tasks.json` and `.vscode\launch.json`.
+
+### X-Plane plugin dev build
+
+The plugin in `plugin/` is built with the program, into `build\Resources\plugins\ApronDispatch\`. A dev build adds two things for testing in X-Plane:
+
+- **Developer-only tools.** Code inside `#ifdef APRON_PLUGIN_DEV` is compiled in, for example a test panel under *Plugins → Apron Dispatch*. A normal build leaves it out.
+- **A version that changes with every build.** `version.txt` gets an 8-character SHA-256 of the built `ApronDispatch.xpl`, for example `0.6.2-dev+d3e4fb61`. *File → Settings* compares it with the installed plugin's `version.txt` and offers **Update Plugin...** whenever they differ, so each new dev build can be installed without raising the plugin version. The plugin's own window shows `0.6.2-dev`, without the hash.
+
+```powershell
+.\scripts\build.ps1 -PluginDev -SkipTests     # Windows
+```
+
+```bash
+scripts/build.sh --plugin-dev --no-tests      # Linux, macOS, MSYS2 shell
+cmake -S . -B build -DAPRON_PLUGIN_DEV=ON     # plain CMake
+```
+
+Then close X-Plane, open *File → Settings* in the program you just built, and click **Update Plugin...**.
+
+The setting stays in the build folder. `build.ps1` and `build.sh` set it on every run, so the next run without the switch makes a normal plugin again; with plain CMake, pass `-DAPRON_PLUGIN_DEV=OFF` yourself. A dev plugin is never packaged: `-PluginDev -Package` and `--plugin-dev --package` stop at once, and `-Package` stops if the plugin in the build folder is a dev build.
+
+A normal build writes the plain version from `plugin/CMakeLists.txt`; when to raise it is under [The X-Plane plugin's version](#the-x-plane-plugins-version).
 
 ## Tests
 
@@ -164,7 +188,7 @@ So the plugin's version changes by hand, and only when the plugin changes:
 - **Leave it** when only the program changed: users then keep the plugin they have.
 - A change to the plugin without a bump never reaches users who already installed it, because their `version.txt` still matches.
 
-Development builds of the plugin (`APRON_PLUGIN_DEV`, never for releases; it comes with the `feature/plugin-dev-build` branch) add a hash of the `.xpl` file to the version instead, such as `0.6.2-dev+a25c35b5`, so every changed build is offered as an update while testing without bumping the number.
+[Dev builds](#x-plane-plugin-dev-build) of the plugin, never released, add a hash of the `.xpl` file to the version instead, such as `0.6.2-dev+a25c35b5`, so every changed build is offered as an update while testing, without bumping the number.
 
 ## Documentation
 
