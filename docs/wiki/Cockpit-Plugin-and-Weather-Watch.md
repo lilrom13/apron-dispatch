@@ -21,7 +21,7 @@ Open the floating window from X-Plane's **Plugins → Apron Dispatch → Show wi
 
 1. **Missions:** lists active missions synced with Apron Dispatch. Selecting one updates the tracked mission on the desktop tab.
 2. **Mission Setup (pre-flight gate):** checks every departure condition before unlocking **START MISSION**:
-   - **On ground & departure airport** (within 5 NM) and **briefed parking stand** (within 50 m, when assigned) — use **MOVE TO STAND** or **MOVE TO `<ICAO>`** to reposition.
+   - **On ground & departure airport** (within 5 NM) and **briefed parking stand** (within 50 m, when assigned) — **MOVE TO STAND** puts the aircraft on the briefed stand once the departure airport is loaded. From another airport, load the departure airport in X-Plane first: the plugin does not load airports itself, because doing so crashed or froze X-Plane with other plugins installed (such as FlyWithLua).
    - **Simulator UTC time** (within ±1 hour of ETD) — use **SET `<HH:MMZ>`** to set X-Plane 15 minutes before ETD.
    - **X-Plane Live Real Weather** — use **ENABLE LIVE WX** to switch X-Plane to real weather.
    - **Payload, fuel and CG** — use **APPLY LOAD** (or **RE-APPLY**) to load the mission's briefing weights and CG offset into the aircraft.
