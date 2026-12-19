@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0-beta.3 (2026-12-19)
+
+### Corrected
+
+- **X-Plane crash on MOVE TO STAND** (cockpit plugin `v0.6.2`): moving to the briefed departure from the plugin window could crash X-Plane while it loaded the other airport, most often with FlyWithLua installed, which reloads its scripts at that moment. The plugin now moves the aircraft on the next simulator frame instead of from inside the button click. Update the plugin from *File > Settings*.
+- **Release packages** copy only the plugin itself and its `version.txt`; test files left in the build folder can no longer end up in the zip or the setup file.
+
+### Changed
+
+- **Documentation**: the plugin's version is bumped by hand only when the plugin changes, so a new release of the program does not ask you to reinstall an unchanged plugin. Corrected where `version.txt` is installed.
+- **For developers**: CMake presets and a Visual Studio Code setup (build, test and debug tasks with gdb).
+
 ## 0.2.0-beta.2 (2026-12-19)
 
 ### Changed
