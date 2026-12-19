@@ -146,6 +146,7 @@ struct PluginContext {
     std::string savedVoiceId;
     bool draggingVolume = false;
     bool prevLowAgl = true;
+    std::string pendingPlaceAirport; // ICAO to load on the next flight loop (set by MOVE TO)
     bool pendingStandSnap = false;
     double pendingStandSnapAtSec = 0.0;
     int savedLeft = 60;
@@ -506,15 +507,29 @@ void moveToBriefedDeparture(PluginContext& ctx) {
         }
     }
 
-    // Coming from another airport: load airport scenery first, then snap onto the briefed parking stand!
-    XPLMPlaceUserAtAirport(cfg.departureIcao.c_str());
-    if (cfg.hasDepartureParkingPos && !cfg.departureParking.empty()) {
+    // Coming from another airport: the airport is loaded on the next flight loop, then the aircraft is
+    // snapped onto the briefed parking stand. Never load it here: this runs inside our window's mouse
+    // callback, and the airport load restarts other plugins (FlyWithLua closes its windows), which trips
+    // X-Plane's plugin manager while our window callback is still running and crashes the sim.
+    ctx.pendingPlaceAirport = cfg.departureIcao;
+    ctx.pendingStandSnap = false;
+    ctx.setupFeedback = "Loading " + cfg.departureIcao + "...";
+    ctx.setupFeedbackOk = true;
+}
+
+// Runs from the flight loop only, never from a window, mouse, draw or menu callback (see above).
+void placeAtPendingAirport(PluginContext& ctx) {
+    const std::string icao = std::move(ctx.pendingPlaceAirport);
+    ctx.pendingPlaceAirport.clear();
+    const AircraftConfig& cfg = ctx.linkState.aircraftConfig;
+    XPLMPlaceUserAtAirport(icao.c_str());
+    if (cfg.hasDepartureParkingPos && !cfg.departureParking.empty() && icao == cfg.departureIcao) {
         ctx.pendingStandSnap = true;
         ctx.pendingStandSnapAtSec = XPLMGetElapsedTime() + 1.0;
-        ctx.setupFeedback = "Moved to " + cfg.departureIcao + ", aligning onto stand " + cfg.departureParking + "...";
+        ctx.setupFeedback = "Moved to " + icao + ", aligning onto stand " + cfg.departureParking + "...";
     } else {
         ctx.pendingStandSnap = false;
-        ctx.setupFeedback = "Placed aircraft at " + cfg.departureIcao + ".";
+        ctx.setupFeedback = "Placed aircraft at " + icao + ".";
     }
     ctx.setupFeedbackOk = true;
 }
@@ -1581,6 +1596,13 @@ float onFlightLoop(float, float, int, void* inRefcon) {
 
     const double simSec = XPLMGetElapsedTime();
     const int64_t wallSec = static_cast<int64_t>(std::time(nullptr));
+
+    // Airport load requested by MOVE TO: done here, outside any window callback. The sim reloads the
+    // airport and other plugins now, so do nothing else this cycle.
+    if (!ctx->pendingPlaceAirport.empty()) {
+        placeAtPendingAirport(*ctx);
+        return 0.2f;
+    }
 
     // Complete deferred snap onto exact briefed parking stand after XPLMPlaceUserAtAirport loads scenery
     if (ctx->pendingStandSnap && simSec >= ctx->pendingStandSnapAtSec) {
