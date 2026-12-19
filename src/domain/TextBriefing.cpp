@@ -74,7 +74,8 @@ private:
     const MissionMetrics& m;
     const Airport* dep = in.dep;
     const Airport* arr = in.arr;
-    const Aircraft* ac = in.ac;
+    const std::optional<Aircraft> resolvedAc = effectiveAircraft(in.ac, in.tables);
+    const Aircraft* ac = resolvedAc ? &*resolvedAc : nullptr;
     const Airport* alt = in.alt;
     const QString issued = QDateTime::currentDateTimeUtc().toString("yyyy-MM-dd HH:mm") + "Z";
     QStringList lines;

@@ -157,7 +157,8 @@ private:
     const Airport* dep = inputs.dep;
     const Airport* arr = inputs.arr;
     const Airport* alt = inputs.alt;
-    const Aircraft* ac = inputs.ac;
+    const std::optional<Aircraft> resolvedAc = effectiveAircraft(inputs.ac, inputs.tables);
+    const Aircraft* ac = resolvedAc ? &*resolvedAc : nullptr;
     const QString issued = QDateTime::currentDateTimeUtc().toString("yyyy-MM-dd HH:mm") + "Z";
 
     const QColor hdrBg = QColor("#efefef");
@@ -578,7 +579,7 @@ void BriefingWriter::fuel() {
             cur,
             QString("FUEL LOADING PLAN (%1 | %2)")
                 .arg(m.fuel.sourceLabel.toUpper())
-                .arg(ac && ac->perf.hasFuelProfile && !ac->perf.jetFuel ? "AVGAS" : "JET-A1"));
+                .arg(inputs.tables && inputs.tables->avgas() ? "AVGAS" : "JET-A1"));
         const int fRows = (m.fuel.estimatedTowLbs > 0 ? 4 : 3) + (alt ? 1 : 0) + (m.fuel.extraFuelLbs > 0 ? 1 : 0);
         QTextTable* ftbl = cur.insertTable(fRows, 4, gridTableFormat({21.0, 29.0, 21.0, 29.0}, false));
         int rowIdx = 0;

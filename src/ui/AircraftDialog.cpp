@@ -1,6 +1,8 @@
 #include "AircraftDialog.h"
+#include "domain/AircraftSpec.h"
+#include "domain/AviationCalc.h"
+#include "domain/FuelPlanner.h"
 #include "domain/WeightBalance.h"
-#include "services/LnmPerfParser.h"
 
 #include <QDate>
 #include <QHeaderView>
@@ -8,17 +10,16 @@
 #include <QTableWidget>
 #include <QUuid>
 
-#include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
-#include <QFileDialog>
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -51,11 +52,15 @@ AircraftDialog::AircraftDialog(const std::optional<Aircraft>& initial, const QLi
     root->setSpacing(8);
 
     auto* topBar = new QHBoxLayout();
-    auto* btnImport = new QPushButton("Import Little Navmap (.lnmperf)...", this);
-    btnImport->setStyleSheet("font-weight:bold; color:#0a246a;");
-    connect(btnImport, &QPushButton::clicked, this, &AircraftDialog::onImportLnmPerf);
-    topBar->addWidget(btnImport);
-    topBar->addStretch();
+    m_fileStatus = new QLabel(this);
+    m_fileStatus->setWordWrap(true);
+    m_fileStatus->setTextFormat(Qt::RichText);
+    topBar->addWidget(m_fileStatus, 1);
+    m_btnReset = new QPushButton("Reset to Aircraft File", this);
+    m_btnReset->setToolTip("Clears the values entered for this tail (weights, limits, capacity, cruise, category) "
+                           "so the aircraft file gives them again. Arms, stations and maintenance are kept.");
+    connect(m_btnReset, &QPushButton::clicked, this, &AircraftDialog::resetToAircraftFile);
+    topBar->addWidget(m_btnReset);
     root->addLayout(topBar);
 
     auto* idGroup = new QGroupBox("Aircraft Registration", this);
@@ -70,7 +75,8 @@ AircraftDialog::AircraftDialog(const std::optional<Aircraft>& initial, const QLi
     m_model = new QLineEdit(this);
     m_model->setPlaceholderText("Citation CJ2");
     m_category = new QComboBox(this);
-    m_category->addItems(aircraftCategoryList());
+    m_category->addItem(QString(), QString()); // "From file (...)": text set by refreshFileHints()
+    for (const QString& c : aircraftCategoryList()) m_category->addItem(c, c);
     m_homeBase = new QLineEdit(this);
     m_homeBase->setMaxLength(4);
     m_homeBase->setPlaceholderText("LFPB");
@@ -93,29 +99,19 @@ AircraftDialog::AircraftDialog(const std::optional<Aircraft>& initial, const QLi
     auto* pg = new QGridLayout(perfGroup);
     pg->setSpacing(6);
 
-    m_maxPax = new QSpinBox(this);
-    m_maxPax->setRange(1, 60);
-    m_maxPax->setValue(4);
-
-    m_maxPayload = new QSpinBox(this);
-    m_maxPayload->setRange(0, 50000);
-    m_maxPayload->setSuffix(" kg");
-    m_maxPayload->setValue(590);
-
-    m_cruise = new QSpinBox(this);
-    m_cruise->setRange(80, 700);
-    m_cruise->setSuffix(" KTAS");
-    m_cruise->setValue(340);
-
-    m_range = new QSpinBox(this);
-    m_range->setRange(100, 12000);
-    m_range->setSuffix(" NM");
-    m_range->setValue(1150);
-
-    m_minRwy = new QSpinBox(this);
-    m_minRwy->setRange(500, 15000);
-    m_minRwy->setSuffix(" ft");
-    m_minRwy->setValue(3110);
+    // 0 = not set for this tail: the aircraft file (or an estimate) gives the value, shown as the special text.
+    const auto mkSpin = [this](int max, const QString& suffix, int step) {
+        auto* s = new QSpinBox(this);
+        s->setRange(0, max);
+        s->setSuffix(suffix);
+        s->setSingleStep(step);
+        return s;
+    };
+    m_maxPax = mkSpin(500, " PAX", 1);
+    m_maxPayload = mkSpin(50000, " kg", 10);
+    m_cruise = mkSpin(700, " KTAS", 5);
+    m_range = mkSpin(12000, " NM", 50);
+    m_minRwy = mkSpin(15000, " ft", 50);
 
     pg->addWidget(new QLabel("Max PAX:", this), 0, 0);
     pg->addWidget(m_maxPax, 0, 1);
@@ -131,57 +127,14 @@ AircraftDialog::AircraftDialog(const std::optional<Aircraft>& initial, const QLi
     pg->addWidget(m_minRwy, 2, 1);
     root->addWidget(perfGroup);
 
-    // Fuel / Little Navmap Profile Group
-    auto* fuelGroup = new QGroupBox("Fuel && Burn Profile (Little Navmap .lnmperf)", this);
-    auto* fg = new QGridLayout(fuelGroup);
-    fg->setSpacing(6);
-
-    m_hasFuelProfile = new QCheckBox("Enable fuel planning calculations on Mission Briefing", this);
-    fg->addWidget(m_hasFuelProfile, 0, 0, 1, 4);
-
-    auto makeFuelSpin = [this](double maxVal, const QString& suffix) {
-        auto* s = new QDoubleSpinBox(this);
-        s->setRange(0.0, maxVal);
-        s->setDecimals(1);
-        s->setSuffix(suffix);
-        return s;
-    };
-
-    m_usableFuel = makeFuelSpin(200000.0, " lb");
-    m_cruiseFlow = makeFuelSpin(20000.0, " lb/h");
-    m_taxiFuel = makeFuelSpin(5000.0, " lb");
-    m_reserveFuel = makeFuelSpin(50000.0, " lb");
-    m_contingencyPct = makeFuelSpin(50.0, " %");
-    m_contingencyPct->setValue(5.0);
-    m_climbFlow = makeFuelSpin(30000.0, " lb/h");
-    m_descentFlow = makeFuelSpin(20000.0, " lb/h");
-
-    fg->addWidget(new QLabel("Usable Fuel:", this), 1, 0);
-    fg->addWidget(m_usableFuel, 1, 1);
-    fg->addWidget(new QLabel("Cruise Burn:", this), 1, 2);
-    fg->addWidget(m_cruiseFlow, 1, 3);
-
-    fg->addWidget(new QLabel("Taxi Fuel:", this), 2, 0);
-    fg->addWidget(m_taxiFuel, 2, 1);
-    fg->addWidget(new QLabel("Reserve Fuel:", this), 2, 2);
-    fg->addWidget(m_reserveFuel, 2, 3);
-
-    fg->addWidget(new QLabel("Climb Burn:", this), 3, 0);
-    fg->addWidget(m_climbFlow, 3, 1);
-    fg->addWidget(new QLabel("Descent Burn:", this), 3, 2);
-    fg->addWidget(m_descentFlow, 3, 3);
-
-    fg->addWidget(new QLabel("Contingency:", this), 4, 0);
-    fg->addWidget(m_contingencyPct, 4, 1);
-
-    auto syncFuelEnabled = [this](bool on) {
-        for (auto* w : {m_usableFuel, m_cruiseFlow, m_taxiFuel, m_reserveFuel,
-                        m_contingencyPct, m_climbFlow, m_descentFlow}) {
-            w->setEnabled(on);
-        }
-    };
-    connect(m_hasFuelProfile, &QCheckBox::toggled, this, syncFuelEnabled);
-    syncFuelEnabled(false);
+    // Fuel: from the aircraft file only. Without one (or without its climb, cruise and descent tables) the plan
+    // uses typical figures for the category, and this says so in red.
+    auto* fuelGroup = new QGroupBox("Fuel && Burn", this);
+    auto* fl = new QVBoxLayout(fuelGroup);
+    m_fuelInfo = new QLabel(fuelGroup);
+    m_fuelInfo->setWordWrap(true);
+    m_fuelInfo->setTextFormat(Qt::RichText);
+    fl->addWidget(m_fuelInfo);
     root->addWidget(fuelGroup);
 
     auto* noteGroup = new QGroupBox("Remarks / Flight Planning Notes", this);
@@ -198,6 +151,12 @@ AircraftDialog::AircraftDialog(const std::optional<Aircraft>& initial, const QLi
     if (initial) {
         applyAircraftToFields(*initial);
     }
+    for (QLineEdit* e : {m_icaoType, m_model}) connect(e, &QLineEdit::textChanged, this, &AircraftDialog::refreshFileHints);
+    connect(m_category, &QComboBox::currentIndexChanged, this, &AircraftDialog::refreshFileHints);
+    for (QSpinBox* spin : overridableSpins()) {
+        connect(spin, &QSpinBox::valueChanged, this, &AircraftDialog::refreshFileHints);
+    }
+    refreshFileHints();
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     connect(buttons, &QDialogButtonBox::accepted, this, &AircraftDialog::onAccept);
@@ -251,19 +210,10 @@ QWidget* AircraftDialog::buildWeightBalancePage() {
     auto* page = new QWidget(this);
     auto* root = new QVBoxLayout(page);
 
-    auto* topRow = new QHBoxLayout();
-    auto* note = new QLabel("Weights in lb, arms in inches aft of datum. Leave arms at 0 to check weights only.", page);
+    auto* note = new QLabel("Weights in lb, arms in inches aft of datum. A weight left at 0 comes from the aircraft "
+                            "file. Leave arms at 0 to check weights only.", page);
     note->setWordWrap(true);
-    m_btnWeights = new QPushButton("Use Weights from Aircraft File", page);
-    m_btnWeights->setToolTip("Needs an aircraft file for this ICAO type (Airline > Add Aircraft File)");
-    connect(m_btnWeights, &QPushButton::clicked, this, &AircraftDialog::loadWeightsFromTables);
-    const auto follow = [this]() { m_btnWeights->setEnabled(matchingTables() != nullptr); };
-    connect(m_icaoType, &QLineEdit::textChanged, this, follow);
-    connect(m_model, &QLineEdit::textChanged, this, follow);
-    follow();
-    topRow->addWidget(note, 1);
-    topRow->addWidget(m_btnWeights);
-    root->addLayout(topRow);
+    root->addWidget(note);
 
     auto* wBox = new QGroupBox("Weights && Limits", page);
     auto* g = new QGridLayout(wBox);
@@ -338,11 +288,9 @@ QWidget* AircraftDialog::buildLimitsMaintenancePage() {
     m_maxXwind = new QSpinBox(limBox);
     m_maxXwind->setRange(0, 60);
     m_maxXwind->setSuffix(" kt");
-    m_maxXwind->setSpecialValueText("default (25 kt)");
     m_maxTwind = new QSpinBox(limBox);
     m_maxTwind->setRange(0, 30);
     m_maxTwind->setSuffix(" kt");
-    m_maxTwind->setSpecialValueText("default (10 kt)");
     lf->addRow("Max Demonstrated Crosswind:", m_maxXwind);
     lf->addRow("Max Tailwind:", m_maxTwind);
     root->addWidget(limBox);
@@ -385,14 +333,96 @@ const PerformanceTables* AircraftDialog::matchingTables() const {
     return findPerformanceTables(m_tables, &typed);
 }
 
-void AircraftDialog::loadWeightsFromTables() {
+QList<QSpinBox*> AircraftDialog::overridableSpins() const {
+    return {m_maxPax, m_maxPayload, m_cruise, m_range, m_minRwy, m_bow, m_maxRamp, m_mtow, m_mlw, m_mzfw,
+            m_maxXwind, m_maxTwind};
+}
+
+void AircraftDialog::refreshFileHints() {
     const PerformanceTables* t = matchingTables();
-    if (!t) return;
-    m_bow->setValue(t->weights.bowLbs);
-    m_maxRamp->setValue(t->weights.maxRampLbs);
-    m_mtow->setValue(t->weights.mtowLbs);
-    m_mlw->setValue(t->weights.mlwLbs);
-    m_mzfw->setValue(t->weights.mzfwLbs);
+    Aircraft typed;
+    typed.icaoType = m_icaoType->text().trimmed();
+    typed.model = m_model->text().trimmed();
+    typed.category = m_category->currentData().toString(); // a chosen category changes the estimates
+    const ResolvedAircraft file = resolveAircraft(typed, t); // every figure of typed is 0: the file's, else estimates
+    const Aircraft& f = file.aircraft;
+    const AircraftSources& s = file.sources;
+    const QLocale loc(QLocale::English);
+
+    if (t) {
+        const QString how = !typed.icaoType.isEmpty() && t->icaoTypes.contains(typed.icaoType, Qt::CaseInsensitive)
+                                ? QString("matched by ICAO type %1").arg(typed.icaoType.toUpper())
+                                : QString("matched by model name");
+        m_fileStatus->setText(QString("<b>Aircraft file:</b> %1 <span style='color:#555'>(%2, %3)</span>")
+                                  .arg(t->name.toHtmlEscaped(), t->fileName.toHtmlEscaped(), how));
+    } else {
+        m_fileStatus->setText("<b>Aircraft file:</b> none for this type. Values left at 0 are estimates for the "
+                              "category: enter them here, or add an aircraft file for the type.");
+    }
+    m_btnReset->setEnabled(t != nullptr);
+
+    // The text shown at 0, and a mark on a value of the tail that differs from the file.
+    const auto hint = [&](QSpinBox* spin, int fileValue, ValueSource source, const QString& unit,
+                          const QString& ifNone = "not set") {
+        QString text;
+        if (source == ValueSource::File) text = QString("From file: %1%2").arg(loc.toString(fileValue), unit);
+        else if (source == ValueSource::Estimate) text = QString("Estimate: %1%2").arg(loc.toString(fileValue), unit);
+        else text = ifNone;
+        spin->setSpecialValueText(text);
+        const bool differs = source == ValueSource::File && spin->value() != 0 && spin->value() != fileValue;
+        spin->setStyleSheet(differs ? "QSpinBox { font-weight: bold; color: #8a4b00; }" : QString());
+        spin->setToolTip(differs ? QString("Entered for this tail: differs from the aircraft file (%1%2). "
+                                           "Set 0 to use the file.").arg(loc.toString(fileValue), unit)
+                                 : QString());
+    };
+    hint(m_maxPax, f.maxPassengers, s.maxPassengers, " PAX");
+    hint(m_maxPayload, f.maxPayloadKg, s.maxPayloadKg, " kg");
+    hint(m_cruise, f.cruiseSpeedKts, s.cruiseSpeedKts, " KTAS");
+    hint(m_range, f.maxRangeNm, s.maxRangeNm, " NM");
+    hint(m_minRwy, f.minRunwayFt, s.minRunwayFt, " ft");
+    hint(m_bow, f.wb.bowLbs, s.bowLbs, " lb");
+    hint(m_maxRamp, f.wb.maxRampLbs, s.maxRampLbs, " lb");
+    hint(m_mtow, f.wb.mtowLbs, s.mtowLbs, " lb");
+    hint(m_mlw, f.wb.mlwLbs, s.mlwLbs, " lb");
+    hint(m_mzfw, f.wb.mzfwLbs, s.mzfwLbs, " lb");
+    hint(m_maxXwind, f.limits.maxCrosswindKts, s.maxCrosswindKts, " kt",
+         QString("default (%1 kt)").arg(kDefaultMaxCrosswindKts));
+    hint(m_maxTwind, f.limits.maxTailwindKts, s.maxTailwindKts, " kt",
+         QString("default (%1 kt)").arg(kDefaultMaxTailwindKts));
+
+    const QString category = f.category.isEmpty() ? QString("aircraft") : f.category;
+    const CategoryFuel est = categoryFuel(f.category);
+    const QString red = "<span style='color:#c00000; font-weight:bold'>%1</span>";
+    if (t) {
+        QString text = QString("From the aircraft file: usable %1 lb, taxi %2 lb, contingency %3 %, alternate %4 KTAS "
+                               "at %5 lb/h, %6.")
+                           .arg(loc.toString(t->usableFuelLbs), loc.toString(t->taxiFuelLbs))
+                           .arg(t->contingencyPercent, 0, 'f', 0)
+                           .arg(loc.toString(static_cast<int>(t->alternateKtas)),
+                                loc.toString(static_cast<int>(t->alternateFuelFlowLph)),
+                                t->avgas() ? QString("avgas") : QString("Jet A-1"));
+        if (t->hasProfile()) text += " Trip fuel and the 45 min reserve come from its climb, cruise and descent tables.";
+        else text += "<br>" + red.arg(QString("The aircraft file has no climb, cruise and descent tables: trip fuel and "
+                                              "reserve are estimates for a %1 (%2 lb/h).")
+                                          .arg(category.toHtmlEscaped(), loc.toString(static_cast<int>(est.burnLph))));
+        m_fuelInfo->setText(text);
+    } else {
+        m_fuelInfo->setText(red.arg(QString("No aircraft file: fuel is an estimate for a %1 (burn %2 lb/h, usable %3 lb, "
+                                            "taxi %4 lb, Jet A-1). Add an aircraft file for real figures.")
+                                        .arg(category.toHtmlEscaped(), loc.toString(static_cast<int>(est.burnLph)),
+                                             loc.toString(est.usableLbs), loc.toString(est.taxiLbs))));
+    }
+
+    const ResolvedAircraft fromFile = aircraftFileDefaults(typed, t);
+    m_category->setItemText(0, fromFile.sources.category == ValueSource::File
+                                   ? QString("From file (%1)").arg(fromFile.aircraft.category)
+                                   : QString("Not set"));
+}
+
+void AircraftDialog::resetToAircraftFile() {
+    for (QSpinBox* spin : overridableSpins()) spin->setValue(0);
+    m_category->setCurrentIndex(0);
+    refreshFileHints();
 }
 
 WeightBalanceSpec AircraftDialog::weightSpecFromFields() const {
@@ -449,11 +479,10 @@ QList<MaintenanceItem> AircraftDialog::maintenanceFromTable() const {
 }
 
 void AircraftDialog::applyAircraftToFields(const Aircraft& ac) {
-    m_perf = ac.perf;
     if (!ac.tailNumber.isEmpty()) m_tail->setText(ac.tailNumber);
     m_icaoType->setText(ac.icaoType);
     m_model->setText(ac.model);
-    m_category->setCurrentText(ac.category);
+    m_category->setCurrentIndex(std::max(0, m_category->findData(ac.category)));
     if (!ac.homeBaseIcao.isEmpty()) m_homeBase->setText(ac.homeBaseIcao);
     m_maxPax->setValue(ac.maxPassengers);
     m_maxPayload->setValue(ac.maxPayloadKg);
@@ -461,19 +490,11 @@ void AircraftDialog::applyAircraftToFields(const Aircraft& ac) {
     m_range->setValue(ac.maxRangeNm);
     m_minRwy->setValue(ac.minRunwayFt);
 
-    m_hasFuelProfile->setChecked(ac.perf.hasFuelProfile);
-    m_usableFuel->setValue(ac.perf.usableFuelLbs);
-    m_cruiseFlow->setValue(ac.perf.cruiseFuelFlowLph);
-    m_taxiFuel->setValue(ac.perf.taxiFuelLbs);
-    m_reserveFuel->setValue(ac.perf.reserveFuelLbs);
-    m_contingencyPct->setValue(ac.perf.contingencyPercent);
-    m_climbFlow->setValue(ac.perf.climbFuelFlowLph);
-    m_descentFlow->setValue(ac.perf.descentFuelFlowLph);
 
     m_notes->setPlainText(ac.notes);
 
-    // Weight & balance, limits and maintenance (absent from .lnmperf imports: keep what is entered)
-    if (ac.wb.hasWeights() || !ac.wb.stations.isEmpty() || !ac.wb.envelope.isEmpty() || !m_existingId.isEmpty()) {
+    // Weight & balance, limits and maintenance
+    {
         m_bow->setValue(ac.wb.bowLbs);
         m_bowArm->setValue(ac.wb.bowArmIn);
         m_maxRamp->setValue(ac.wb.maxRampLbs);
@@ -500,7 +521,6 @@ void AircraftDialog::applyAircraftToFields(const Aircraft& ac) {
             setCell(m_envelope, r, 2, num(pt.aftArmIn));
         }
     }
-    if (!ac.wb.hasWeights() && m_bow->value() == 0) loadWeightsFromTables();
 
     m_maxXwind->setValue(ac.limits.maxCrosswindKts);
     m_maxTwind->setValue(ac.limits.maxTailwindKts);
@@ -522,40 +542,13 @@ void AircraftDialog::applyAircraftToFields(const Aircraft& ac) {
     }
 }
 
-void AircraftDialog::onImportLnmPerf() {
-    const QString path = QFileDialog::getOpenFileName(
-        this,
-        "Import Little Navmap Aircraft Performance",
-        QString{},
-        "Little Navmap Performance (*.lnmperf *.xml);;All Files (*)");
-    if (path.isEmpty()) return;
-
-    QString err;
-    const auto parsed = loadLnmPerfFile(path, &err);
-    if (!parsed) {
-        QMessageBox::warning(this, "Import Failed", err);
-        return;
-    }
-
-    Aircraft merged = *parsed;
-    // .lnmperf files carry no weights, limits or maintenance: keep what is already entered.
-    const Aircraft current = resultAircraft();
-    merged.wb = current.wb;
-    merged.limits = current.limits;
-    merged.baseAirframeHours = current.baseAirframeHours;
-    merged.baseCycles = current.baseCycles;
-    merged.maintenance = current.maintenance;
-    if (!m_tail->text().trimmed().isEmpty()) merged.tailNumber = m_tail->text().trimmed();
-    if (!m_homeBase->text().trimmed().isEmpty()) merged.homeBaseIcao = m_homeBase->text().trimmed();
-    applyAircraftToFields(merged);
-}
-
 void AircraftDialog::onAccept() {
     if (m_tail->text().trimmed().isEmpty() || m_model->text().trimmed().isEmpty()) {
         QMessageBox::warning(this, "Validation Error", "Tail number and aircraft model are required.");
         return;
     }
-    const WeightBalanceSpec w = weightSpecFromFields();
+    // Checked with the weights the tail will be planned with: its own, completed by the aircraft file.
+    const WeightBalanceSpec w = effectiveWeightSpec(resultAircraft(), matchingTables());
     QStringList problems;
     if (w.mtowLbs > 0 && w.bowLbs >= w.mtowLbs) problems << "Basic operating weight must be below MTOW.";
     if (w.mlwLbs > 0 && w.mtowLbs > 0 && w.mlwLbs > w.mtowLbs) problems << "MLW cannot exceed MTOW.";
@@ -579,7 +572,7 @@ Aircraft AircraftDialog::resultAircraft() const {
     ac.tailNumber = m_tail->text().trimmed().toUpper();
     ac.icaoType = m_icaoType->text().trimmed().toUpper();
     ac.model = m_model->text().trimmed();
-    ac.category = m_category->currentText();
+    ac.category = m_category->currentData().toString();
     ac.homeBaseIcao = m_homeBase->text().trimmed().toUpper();
     ac.maxPassengers = m_maxPax->value();
     ac.maxPayloadKg = m_maxPayload->value();
@@ -588,15 +581,6 @@ Aircraft AircraftDialog::resultAircraft() const {
     ac.minRunwayFt = m_minRwy->value();
     ac.notes = m_notes->toPlainText().trimmed();
 
-    ac.perf = m_perf;
-    ac.perf.hasFuelProfile = m_hasFuelProfile->isChecked();
-    ac.perf.usableFuelLbs = m_usableFuel->value();
-    ac.perf.cruiseFuelFlowLph = m_cruiseFlow->value();
-    ac.perf.taxiFuelLbs = m_taxiFuel->value();
-    ac.perf.reserveFuelLbs = m_reserveFuel->value();
-    ac.perf.contingencyPercent = m_contingencyPct->value();
-    ac.perf.climbFuelFlowLph = m_climbFlow->value();
-    ac.perf.descentFuelFlowLph = m_descentFlow->value();
 
     ac.wb = weightSpecFromFields();
     ac.limits.maxCrosswindKts = m_maxXwind->value();

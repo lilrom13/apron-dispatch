@@ -39,6 +39,8 @@ add_library(apron_domain STATIC
     src/domain/Geo.cpp
     src/domain/RunwayPlanning.h
     src/domain/RunwayPlanning.cpp
+    src/domain/AircraftSpec.h
+    src/domain/AircraftSpec.cpp
     src/domain/WeightBalance.h
     src/domain/WeightBalance.cpp
     src/domain/FuelPlanner.h
@@ -87,8 +89,6 @@ add_library(apron_services STATIC
     src/services/AircraftTypeFile.cpp
     src/services/AirportsApiClient.h
     src/services/AirportsApiClient.cpp
-    src/services/LnmPerfParser.h
-    src/services/LnmPerfParser.cpp
     src/services/CrashReport.h
     src/services/CrashReport.cpp
     src/services/LogFile.h
@@ -321,5 +321,4 @@ install(TARGETS ApronDispatch
     BUNDLE DESTINATION .)
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/apron-dispatch)
 install(DIRECTORY licenses/ DESTINATION ${CMAKE_INSTALL_DATADIR}/apron-dispatch/licenses)
-install(DIRECTORY profiles/ DESTINATION ${CMAKE_INSTALL_DATADIR}/apron-dispatch/profiles)
 install(DIRECTORY aircraft-types/ DESTINATION ${CMAKE_INSTALL_DATADIR}/apron-dispatch/aircraft-types)

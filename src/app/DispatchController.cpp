@@ -4,7 +4,6 @@
 #include "domain/AviationCalc.h"
 #include "domain/Geo.h"
 #include "domain/RunwayPlanning.h"
-#include "services/LnmPerfParser.h"
 #include "services/LnmPlanParser.h"
 #include "services/RunwayDatabase.h"
 #include "services/WeatherService.h"
@@ -999,13 +998,6 @@ std::optional<Mission> DispatchController::attachLnmPlanToMission(
     return saved;
 }
 
-std::optional<Aircraft> DispatchController::loadLnmPerfTemplate(
-    const QString& filePath,
-    QString* errorOut
-) const {
-    return loadLnmPerfFile(filePath, errorOut);
-}
-
 // ---- Airports & runways ----------------------------------------------------------------------
 
 QString DispatchController::runwayCachePath() const {
@@ -1595,8 +1587,9 @@ RouteProgress DispatchController::currentRouteProgress() const {
     const auto m = findMission(m_trackedMissionId);
     const Airport* dep = m ? findAirport(m->departureAirportId) : nullptr;
     const Airport* arr = m ? findAirport(m->arrivalAirportId) : nullptr;
-    const Aircraft* ac = m ? findAircraft(m->aircraftId) : nullptr;
-    return computeRouteProgress(m_xplane->aircraftState(), m ? &(*m) : nullptr, dep, arr, ac);
+    const Aircraft* own = m ? findAircraft(m->aircraftId) : nullptr;
+    const std::optional<Aircraft> ac = effectiveAircraft(own, performanceTablesFor(own));
+    return computeRouteProgress(m_xplane->aircraftState(), m ? &(*m) : nullptr, dep, arr, ac ? &*ac : nullptr);
 }
 
 MissionEndCheck DispatchController::currentMissionEndCheck() const {
@@ -1947,9 +1940,10 @@ WeatherWatchJob DispatchController::buildWeatherWatchJob() const {
             in.contingencyFuelLbs = met->fuel.contingencyFuelLbs;
         }
         if (ac) {
-            in.plannedCruiseKts = ac->cruiseSpeedKts > 0 ? ac->cruiseSpeedKts : 350;
-            in.cruiseFuelFlowLph = ac->perf.cruiseFuelFlowLph;
-            in.maxCrosswindKts = ac->limits.maxCrosswindKts > 0 ? ac->limits.maxCrosswindKts : kDefaultMaxCrosswindKts;
+            const Aircraft eff = effectiveAircraft(*ac, performanceTablesFor(ac));
+            in.plannedCruiseKts = eff.cruiseSpeedKts > 0 ? eff.cruiseSpeedKts : 350;
+            in.cruiseFuelFlowLph = typicalCruiseFuelFlowLph(eff, performanceTablesFor(ac));
+            in.maxCrosswindKts = eff.limits.maxCrosswindKts > 0 ? eff.limits.maxCrosswindKts : kDefaultMaxCrosswindKts;
         } else {
             in.maxCrosswindKts = kDefaultMaxCrosswindKts;
         }

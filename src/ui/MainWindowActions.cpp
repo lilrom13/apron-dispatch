@@ -347,23 +347,6 @@ void MainWindow::onAddAircraft() {
     editAircraft(std::nullopt);
 }
 
-void MainWindow::onImportLnmPerf() {
-    const QString path = QFileDialog::getOpenFileName(
-        this,
-        "Import Little Navmap Aircraft Performance",
-        QString{},
-        "Little Navmap Performance (*.lnmperf *.xml);;All Files (*)");
-    if (path.isEmpty()) return;
-
-    QString err;
-    const auto parsed = m_controller->loadLnmPerfTemplate(path, &err);
-    if (!parsed) {
-        QMessageBox::warning(this, "Import Failed", err);
-        return;
-    }
-    if (editAircraft(*parsed)) m_tabs->setCurrentWidget(m_fleetTab);
-}
-
 void MainWindow::onImportAircraftFile() {
     const QString path = QFileDialog::getOpenFileName(this, "Add Aircraft File", QString{},
                                                       "Aircraft File (*.json);;All Files (*)");
