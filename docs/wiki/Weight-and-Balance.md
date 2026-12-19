@@ -12,9 +12,9 @@
 | Load stations | Seats, baggage and cargo compartments: name, kind (Pax, Baggage, Cargo), arm, maximum weight, seats. |
 | CG envelope | Forward and aft limits at several gross weights; limits between rows are interpolated. |
 
-**Use Weights from Aircraft File** fills in the weights when there is an [aircraft file](Aircraft-Files.md) for the type. Enter arms, stations and the envelope from your aircraft's documentation to enable the CG check.
+A weight left at 0 comes from the [aircraft file](Aircraft-Files.md#which-value-is-used) of the type; the field shows it as *From file: ...*. Enter arms, stations and the envelope from your aircraft's documentation to enable the CG check.
 
-Checks when saving: BOW below MTOW, MLW not above MTOW, max ramp not below MTOW, MZFW above BOW.
+Checks when saving, with the aircraft's own weights completed by the file: BOW below MTOW, MLW not above MTOW, max ramp not below MTOW, MZFW above BOW.
 
 Aircraft without weights still work; the weight checks are then skipped and the briefing says so.
 

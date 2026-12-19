@@ -159,7 +159,6 @@ if ($Package) {
         $list += "$short $ownerVersion", "    Licence: $licence", "    Files: $(($packages[$owner] | Sort-Object) -join ', ')", ''
     }
     $list | Set-Content -Encoding UTF8 (Join-Path $stage 'licenses\LIBRARIES.txt')
-    Copy-Item (Join-Path $root 'profiles') $stage -Recurse
     Copy-Item (Join-Path $root 'aircraft-types') $stage -Recurse
 
     $pluginBuild = Join-Path $buildPath 'Resources\plugins\ApronDispatch'

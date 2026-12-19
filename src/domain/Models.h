@@ -118,26 +118,6 @@ struct Airport {
     }
 };
 
-struct AircraftPerfProfile {
-    bool hasFuelProfile = false;
-    bool jetFuel = true;
-    QString runwayType = "HARD";
-    double usableFuelLbs = 0.0;
-    double taxiFuelLbs = 0.0;
-    double reserveFuelLbs = 0.0;
-    double extraFuelLbs = 0.0;
-    double contingencyPercent = 5.0;
-    double climbSpeedKts = 0.0;
-    double climbVertSpeedFpm = 0.0;
-    double climbFuelFlowLph = 0.0;
-    double cruiseFuelFlowLph = 0.0;
-    double descentSpeedKts = 0.0;
-    double descentVertSpeedFpm = 0.0;
-    double descentFuelFlowLph = 0.0;
-    double alternateSpeedKts = 0.0;
-    double alternateFuelFlowLph = 0.0;
-};
-
 // A loading position (seat row, baggage compartment, cargo hold) with its arm.
 struct LoadStation {
     QString name;
@@ -191,15 +171,16 @@ struct Aircraft {
     QString tailNumber;
     QString icaoType;
     QString model;
-    QString category = "Super-Midsize Jet";
-    int maxPassengers = 8;
-    int maxPayloadKg = 1000;
-    int cruiseSpeedKts = 450;
-    int maxRangeNm = 3000;
-    int minRunwayFt = 4500;
+    // 0 / empty = not set for this tail: the aircraft file of its type gives it, else an estimate
+    // (domain/AircraftSpec.h). The same for the weights of wb and for limits.
+    QString category;
+    int maxPassengers = 0;
+    int maxPayloadKg = 0;
+    int cruiseSpeedKts = 0;
+    int maxRangeNm = 0;
+    int minRunwayFt = 0;
     QString homeBaseIcao;
     QString notes;
-    AircraftPerfProfile perf;
     QString createdAt;
     QString updatedAt;
     WeightBalanceSpec wb;

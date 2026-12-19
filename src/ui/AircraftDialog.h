@@ -5,9 +5,9 @@
 #include <QDialog>
 #include <optional>
 
-class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
+class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
@@ -19,28 +19,30 @@ namespace apron {
 class AircraftDialog : public QDialog {
     Q_OBJECT
 public:
-    // The weights of an aircraft can be filled in from the aircraft file for its type.
+    // Fields left at 0 / "From file" take their value from the aircraft file of the type (domain/AircraftSpec.h):
+    // the dialog shows that value, and saves 0 so a corrected aircraft file applies to the tail at once.
     explicit AircraftDialog(const std::optional<Aircraft>& initial, const QList<PerformanceTables>& tables = {},
                             QWidget* parent = nullptr);
     Aircraft resultAircraft() const;
 
 private slots:
-    void onImportLnmPerf();
     void onAccept();
 
 private:
     void applyAircraftToFields(const Aircraft& ac);
     const PerformanceTables* matchingTables() const;
-    void loadWeightsFromTables();
+    void refreshFileHints();  // status line, "From file: ..." texts and differences, as the type is typed
+    void resetToAircraftFile();
+    QList<QSpinBox*> overridableSpins() const;
     QWidget* buildWeightBalancePage();
     QWidget* buildLimitsMaintenancePage();
     WeightBalanceSpec weightSpecFromFields() const;
     QList<MaintenanceItem> maintenanceFromTable() const;
 
     const QList<PerformanceTables> m_tables;
-    QPushButton* m_btnWeights = nullptr;
+    QLabel* m_fileStatus = nullptr;
+    QPushButton* m_btnReset = nullptr;
     QString m_existingId;
-    AircraftPerfProfile m_perf;
     QList<MaintenanceItem> m_initialMaintenance; // keeps ids of existing items
 
     QSpinBox* m_bow = nullptr;
@@ -70,14 +72,7 @@ private:
     QSpinBox* m_range = nullptr;
     QSpinBox* m_minRwy = nullptr;
 
-    QCheckBox* m_hasFuelProfile = nullptr;
-    QDoubleSpinBox* m_usableFuel = nullptr;
-    QDoubleSpinBox* m_cruiseFlow = nullptr;
-    QDoubleSpinBox* m_taxiFuel = nullptr;
-    QDoubleSpinBox* m_reserveFuel = nullptr;
-    QDoubleSpinBox* m_contingencyPct = nullptr;
-    QDoubleSpinBox* m_climbFlow = nullptr;
-    QDoubleSpinBox* m_descentFlow = nullptr;
+    QLabel* m_fuelInfo = nullptr; // where the fuel figures come from; red for an estimate
 
     QPlainTextEdit* m_notes = nullptr;
 };

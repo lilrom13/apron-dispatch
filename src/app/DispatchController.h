@@ -137,13 +137,12 @@ public:
     // aviationweather.gov. Results arrive through weatherUpdated / weatherFailed, possibly right away.
     void fetchWeather(const QString& missionId);
 
-    // Little Navmap (.lnmpln / .lnmperf) workflows
+    // Little Navmap flight plan (.lnmpln) workflows
     std::optional<PlanDraft> buildDraftMissionFromLnmPlan(const QString& filePath, QString* errorOut = nullptr);
     // Fetches the pilot's latest SimBrief plan; emits simBriefReady or simBriefFailed.
     void fetchSimBriefPlan(const QString& pilot);
     PlanDraft buildDraftMissionFromSimBrief(const SimBriefPlan& plan);
     std::optional<Mission> attachLnmPlanToMission(const QString& missionId, const QString& filePath, QString* errorOut = nullptr);
-    std::optional<Aircraft> loadLnmPerfTemplate(const QString& filePath, QString* errorOut = nullptr) const;
     // Directory record for an airport waypoint of a flight plan (not saved).
     static Airport airportFromLnmWaypoint(const RouteWaypoint& wp, const QString& importedFrom = "Little Navmap");
 

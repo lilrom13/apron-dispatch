@@ -404,6 +404,27 @@ PerformanceTables readFile(const QJsonObject& file) {
     t.weights.mzfwLbs = weights.wholeOr(0, "mzfwLbs", t.weights.bowLbs, t.weights.mtowLbs);
     t.typicalTakeoffLbs = weights.wholeOr((t.weights.bowLbs + t.weights.mtowLbs) / 2, "typicalTakeoffLbs",
                                           t.weights.bowLbs, t.weights.mtowLbs);
+    t.maxPayloadLbs = weights.wholeOr(0, "maxPayloadLbs", 1, t.weights.mtowLbs - t.weights.bowLbs);
+
+    if (file.contains("aircraft")) {
+        const Values aircraft(file, "aircraft");
+        if (aircraft.has("category")) {
+            t.category = aircraft.object.value("category").toString().trimmed();
+            if (!aircraftCategoryList().contains(t.category)) {
+                throw FileError{QString("aircraft: \"category\" must be one of: %1.").arg(aircraftCategoryList().join(", "))};
+            }
+        }
+        t.maxPassengers = aircraft.wholeOr(0, "maxPassengers", 1, 500);
+        t.maxRangeNm = aircraft.wholeOr(0, "maxRangeNm", 50, 10000);
+        t.minRunwayFt = aircraft.wholeOr(0, "minRunwayFt", 500, 15000);
+        t.cruiseKtas = aircraft.wholeOr(0, "cruiseKtas", 60, 700);
+        if (aircraft.has("fuelType")) {
+            t.fuelType = aircraft.object.value("fuelType").toString().trimmed().toLower();
+            if (t.fuelType != "jet" && t.fuelType != "avgas") {
+                throw FileError{"aircraft: \"fuelType\" must be \"jet\" or \"avgas\"."};
+            }
+        }
+    }
 
     const Values fuel(file, "fuel");
     t.usableFuelLbs = fuel.whole("usableLbs", 1, kMaxWeight);

@@ -3,4 +3,3 @@
 *.sh text eol=lf
 *.png binary
 *.bin binary
-*.lnmperf text

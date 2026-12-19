@@ -1,6 +1,8 @@
 #include "FleetTableModel.h"
+#include "domain/FuelPlanner.h"
 #include "domain/WeightBalance.h"
 
+#include <QColor>
 #include <QFont>
 #include <cmath>
 
@@ -19,13 +21,19 @@ FleetTableModel::FleetTableModel(QObject* parent) : QAbstractTableModel(parent) 
 
 void FleetTableModel::setAircraft(const QList<Aircraft>& aircraft, const QList<PerformanceTables>& tables) {
     beginResetModel();
-    m_aircraft = aircraft;
-    m_weights.clear();
+    m_aircraft.clear();
     m_tableNames.clear();
+    m_fuel.clear();
     for (const Aircraft& ac : aircraft) {
         const PerformanceTables* t = findPerformanceTables(tables, &ac);
-        m_weights << effectiveWeightSpec(ac, t);
+        m_aircraft << resolveAircraft(ac, t);
         m_tableNames << (t ? t->name : QString());
+        // Fuel from the file's tables, or an estimate for the category (shown in red).
+        FleetFuel fuel;
+        fuel.estimate = !t || !t->hasProfile();
+        fuel.usableLbs = t ? t->usableFuelLbs : categoryFuel(m_aircraft.last().aircraft.category).usableLbs;
+        fuel.burnLph = static_cast<int>(std::lround(typicalCruiseFuelFlowLph(m_aircraft.last().aircraft, t)));
+        m_fuel << fuel;
     }
     endResetModel();
 }
@@ -52,7 +60,7 @@ QVariant FleetTableModel::headerData(int section, Qt::Orientation orientation, i
         case ColRange: return "RANGE (NM)";
         case ColMinRwy: return "MIN RWY (FT)";
         case ColWeights: return "MTOW / MLW (LB)";
-        case ColFuelProfile: return "FUEL PROFILE";
+        case ColFuelProfile: return "FUEL";
         case ColTables: return "AIRCRAFT FILE";
         case ColNotes: return "NOTES";
         default: return {};
@@ -61,9 +69,41 @@ QVariant FleetTableModel::headerData(int section, Qt::Orientation orientation, i
 
 QVariant FleetTableModel::data(const QModelIndex& index, int role) const {
     if (!index.isValid() || index.row() < 0 || index.row() >= m_aircraft.size()) return {};
-    const Aircraft& ac = m_aircraft[index.row()];
+    const Aircraft& ac = m_aircraft[index.row()].aircraft;
+    const AircraftSources& src = m_aircraft[index.row()].sources;
+    // An estimate (neither the tail nor its aircraft file gives the figure) is shown as "~1000".
+    const auto shown = [](int value, ValueSource source) {
+        return (source == ValueSource::Estimate ? QStringLiteral("~") : QString()) + QString::number(value);
+    };
+    const auto sourceOf = [&](int column) {
+        switch (column) {
+            case ColCategory: return src.category;
+            case ColPax: return src.maxPassengers;
+            case ColMaxLoad: return src.maxPayloadKg;
+            case ColCruise: return src.cruiseSpeedKts;
+            case ColRange: return src.maxRangeNm;
+            case ColMinRwy: return src.minRunwayFt;
+            case ColWeights: return src.mtowLbs;
+            default: return ValueSource::None;
+        }
+    };
 
     if (role == AircraftIdRole) return ac.id;
+
+    if (role == Qt::ToolTipRole) {
+        switch (sourceOf(index.column())) {
+            case ValueSource::Tail: return "Entered for this aircraft";
+            case ValueSource::File: return "From the aircraft file " + m_tableNames[index.row()];
+            case ValueSource::Estimate: return "Estimate: set it in Edit Aircraft or in the aircraft file";
+            case ValueSource::None: break;
+        }
+        if (index.column() == ColFuelProfile) {
+            return m_fuel[index.row()].estimate
+                ? "Estimate for the aircraft category: no aircraft file with climb, cruise and descent tables"
+                : "From the aircraft file " + m_tableNames[index.row()];
+        }
+        return {};
+    }
 
     if (role == SortValueRole) {
         switch (index.column()) {
@@ -77,8 +117,8 @@ QVariant FleetTableModel::data(const QModelIndex& index, int role) const {
             case ColCruise: return ac.cruiseSpeedKts;
             case ColRange: return ac.maxRangeNm;
             case ColMinRwy: return ac.minRunwayFt;
-            case ColWeights: return m_weights[index.row()].mtowLbs;
-            case ColFuelProfile: return ac.perf.hasFuelProfile ? ac.perf.usableFuelLbs : -1.0;
+            case ColWeights: return ac.wb.mtowLbs;
+            case ColFuelProfile: return m_fuel[index.row()].usableLbs;
             case ColTables: return m_tableNames[index.row()];
             case ColNotes: return ac.notes;
             default: return {};
@@ -90,24 +130,23 @@ QVariant FleetTableModel::data(const QModelIndex& index, int role) const {
             case ColTail: return ac.tailNumber;
             case ColIcaoType: return ac.icaoType.isEmpty() ? "-" : ac.icaoType;
             case ColModel: return ac.model;
-            case ColCategory: return ac.category;
+            case ColCategory: return ac.category.isEmpty() ? "-" : ac.category;
             case ColBase: return ac.homeBaseIcao.isEmpty() ? "-" : ac.homeBaseIcao;
-            case ColPax: return QString::number(ac.maxPassengers);
-            case ColMaxLoad: return QString::number(ac.maxPayloadKg);
-            case ColCruise: return QString::number(ac.cruiseSpeedKts);
-            case ColRange: return QString::number(ac.maxRangeNm);
-            case ColMinRwy: return QString::number(ac.minRunwayFt);
+            case ColPax: return shown(ac.maxPassengers, src.maxPassengers);
+            case ColMaxLoad: return shown(ac.maxPayloadKg, src.maxPayloadKg);
+            case ColCruise: return shown(ac.cruiseSpeedKts, src.cruiseSpeedKts);
+            case ColRange: return shown(ac.maxRangeNm, src.maxRangeNm);
+            case ColMinRwy: return shown(ac.minRunwayFt, src.minRunwayFt);
             case ColWeights: {
-                const WeightBalanceSpec& wb = m_weights[index.row()];
+                const WeightBalanceSpec& wb = ac.wb;
                 if (!wb.hasWeights()) return "-";
                 return QString("%1 / %2").arg(wb.mtowLbs).arg(wb.mlwLbs > 0 ? QString::number(wb.mlwLbs) : QString("-"));
             }
-            case ColFuelProfile:
-                return ac.perf.hasFuelProfile
-                    ? QString("%1 lb | %2 lb/h")
-                          .arg(static_cast<int>(std::lround(ac.perf.usableFuelLbs)))
-                          .arg(static_cast<int>(std::lround(ac.perf.cruiseFuelFlowLph)))
-                    : "-";
+            case ColFuelProfile: {
+                const FleetFuel& f = m_fuel[index.row()];
+                return QString("%1%2 lb | %3 lb/h%4")
+                    .arg(f.estimate ? "~" : "").arg(f.usableLbs).arg(f.burnLph).arg(f.estimate ? " (est.)" : "");
+            }
             case ColTables: return m_tableNames[index.row()].isEmpty() ? "-" : m_tableNames[index.row()];
             case ColNotes: {
                 const QString first = ac.notes.section('\n', 0, 0);
@@ -115,6 +154,10 @@ QVariant FleetTableModel::data(const QModelIndex& index, int role) const {
             }
             default: return {};
         }
+    }
+
+    if (role == Qt::ForegroundRole && index.column() == ColFuelProfile && m_fuel[index.row()].estimate) {
+        return QColor("#c00000");
     }
 
     if (role == Qt::FontRole) {

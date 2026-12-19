@@ -7,7 +7,6 @@
 #include "services/AircraftTypeFile.h"
 #include "services/GribDecoder.h"
 #include "services/JsonDataStore.h"
-#include "services/LnmPerfParser.h"
 #include "services/LnmPlanParser.h"
 #include "services/PassengerList.h"
 #include "services/SimBriefImport.h"
@@ -95,7 +94,6 @@ private slots:
         row("flown track", "{\"format\":\"apron-track\",\"version\":1,\"points\":[[1000,50.1,4.2,1200,140,270,12,0.1],[1010,50.2,4.3,1500,150,270,12,0]]}", 5000,
             [](const QByteArray& d) { stateOnTrack(parseTrack(d), 1005); });
         row("passenger list", "Name;Role;Baggage\n\"A; B\";VIP;12,5\nC;Guest;3\n", 5000, [](const QByteArray& d) { QString e; parsePassengerCsv(d, &e); });
-        row("aircraft performance", fileBytes("profiles/Example-Light-Jet.lnmperf"), 2000, [](const QByteArray& d) { QString e; parseLnmPerfXml(d, &e); });
         row("runways", kCsv, 5000, [](const QByteArray& d) { QString e; parseOurAirportsRunways(d, {"LFPB"}, &e); });
         row("METAR file", kMetars, 5000, [](const QByteArray& d) {
             const auto stations = parseXPlaneMetarFile(d, {});

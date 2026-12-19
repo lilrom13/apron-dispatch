@@ -59,7 +59,7 @@ Everything the app can do is in the menus. The toolbar only has the two ways to 
 | Edit | Undo and redo, with the name of the change: "Undo Delete VA-2612-003". The last 50 changes since the program was started. |
 | Mission | New mission, open a Little Navmap flight plan, print the briefing or export it as PDF. |
 | Airports | Look up an airport online, add one by hand, download the runways or load them from a file. |
-| Airline | Airline profile and crew, add an aircraft, import a Little Navmap performance file. |
+| Airline | Airline profile and crew, add an aircraft, add an aircraft file. |
 | Live Flight | Connect to X-Plane, reload its weather, record the post-flight, iPad view, X-Plane settings. |
 | View | Go to a tab, text size (remembered). |
 | Help | Open the folder with the [log and the crash reports](Data-and-Backups.md#log-and-crash-reports), for problem reports. About. |

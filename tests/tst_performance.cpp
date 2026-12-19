@@ -1,6 +1,7 @@
 // Unit tests for aircraft files: reading and checking them, takeoff and flight profile from their tables, and the
 // mission figures that depend on them. The figures come from the invented example aircraft that ships with the program.
 #include "domain/AviationCalc.h"
+#include "domain/FuelPlanner.h"
 #include "domain/PerformanceTables.h"
 #include "domain/RunwayPerformance.h"
 #include "services/AircraftTypeFile.h"
@@ -88,6 +89,14 @@ private slots:
         QCOMPARE(m_example.flapSettings(), QStringList({"10", "UP"}));
         QCOMPARE(m_example.cruiseModes(), QStringList({"High speed", "Long range"}));
         QCOMPARE(m_example.cruiseAltitudes(), QList<int>({25000, 31000, 35000, 39000, 43000}));
+        QCOMPARE(m_example.maxPayloadLbs, 1300);
+        QCOMPARE(m_example.category, QString("Very Light Jet"));
+        QCOMPARE(m_example.maxPassengers, 4);
+        QCOMPARE(m_example.maxRangeNm, 1150);
+        QCOMPARE(m_example.minRunwayFt, 3000);
+        QCOMPARE(m_example.cruiseKtas, 340);
+        QCOMPARE(m_example.fuelType, QString("jet")); // not in the file: jet fuel
+        QVERIFY(!m_example.avgas());
     }
 
     void mistakesAreNamed_data() {
@@ -129,6 +138,26 @@ private slots:
         QTest::newRow("limit for other flaps") << with([](QJsonObject& r) { setCell(r, "takeoffLimits", 0, 0, "25"); })
                                                << "takeoffLimits, row 1: \"25\"";
         QTest::newRow("no descent") << with([](QJsonObject& r) { r.remove("descent"); }) << "belong together";
+        QTest::newRow("unknown category") << with([](QJsonObject& r) {
+            QJsonObject a = r["aircraft"].toObject();
+            a["category"] = "Jumbo";
+            r["aircraft"] = a;
+        }) << "aircraft: \"category\" must be one of";
+        QTest::newRow("payload above MTOW - BOW") << with([](QJsonObject& r) {
+            QJsonObject w = r["weights"].toObject();
+            w["maxPayloadLbs"] = 5000;
+            r["weights"] = w;
+        }) << "weights: maxPayloadLbs is 5000";
+        QTest::newRow("unknown fuel type") << with([](QJsonObject& r) {
+            QJsonObject a = r["aircraft"].toObject();
+            a["fuelType"] = "diesel";
+            r["aircraft"] = a;
+        }) << "aircraft: \"fuelType\" must be \"jet\" or \"avgas\"";
+        QTest::newRow("passengers as text") << with([](QJsonObject& r) {
+            QJsonObject a = r["aircraft"].toObject();
+            a["maxPassengers"] = "four";
+            r["aircraft"] = a;
+        }) << "aircraft: maxPassengers must be a number";
     }
 
     void mistakesAreNamed() {
@@ -147,6 +176,17 @@ private slots:
         QVERIFY2(takeoffOnly.has_value(), qPrintable(err));
         QVERIFY(computeTakeoff(*takeoffOnly, 10500, 0, 15).valid);
         QVERIFY(!computeFlightProfile(*takeoffOnly, 500, 35000, 10500).valid);
+
+        const auto noAircraftSection = readAircraftType(changed([](QJsonObject& r) {
+            r.remove("aircraft");
+            QJsonObject w = r["weights"].toObject();
+            w.remove("maxPayloadLbs");
+            r["weights"] = w;
+        }), &err);
+        QVERIFY2(noAircraftSection.has_value(), qPrintable(err));
+        QCOMPARE(noAircraftSection->maxPayloadLbs, 0);
+        QVERIFY(noAircraftSection->category.isEmpty());
+        QCOMPARE(noAircraftSection->maxPassengers, 0);
 
         const auto noRule = readAircraftType(changed([](QJsonObject& r) { r.remove("altitudeForDistance"); }), &err);
         QVERIFY2(noRule.has_value(), qPrintable(err));
@@ -674,6 +714,174 @@ private slots:
         QVERIFY(std::any_of(hot.alerts.begin(), hot.alerts.end(), [](const MissionAlert& a) {
             return a.level == AlertLevel::Danger && a.title.contains("OUTSIDE CHART");
         }));
+    }
+
+    // ---- Which value is used: the tail's, else the aircraft file's, else an estimate -------------------
+    void tailValueGoesBeforeTheFile() {
+        Aircraft ac = exampleAircraft(); // cruise 390, 6 PAX, 900 kg entered for the tail
+        ac.wb.mtowLbs = 12000;
+        const ResolvedAircraft r = resolveAircraft(ac, &m_example);
+        QCOMPARE(r.aircraft.cruiseSpeedKts, 390);
+        QCOMPARE(r.sources.cruiseSpeedKts, ValueSource::Tail);
+        QCOMPARE(r.aircraft.maxPassengers, 6);
+        QCOMPARE(r.aircraft.maxPayloadKg, 900);
+        QCOMPARE(r.aircraft.wb.mtowLbs, 12000);
+        QCOMPARE(r.sources.mtowLbs, ValueSource::Tail);
+        // Each weight on its own: the others come from the file.
+        QCOMPARE(r.aircraft.wb.bowLbs, 7600);
+        QCOMPARE(r.sources.bowLbs, ValueSource::File);
+        QCOMPARE(r.aircraft.wb.mzfwLbs, 9800);
+        QCOMPARE(effectiveWeightSpec(ac, &m_example).mtowLbs, 12000);
+        QCOMPARE(effectiveWeightSpec(ac, &m_example).mlwLbs, 11600);
+    }
+
+    void fileFillsWhatTheTailLeavesAtZero() {
+        Aircraft ac;
+        ac.icaoType = "EXLJ";
+        ac.model = "Example Light Jet";
+        const ResolvedAircraft r = resolveAircraft(ac, &m_example);
+        QCOMPARE(r.aircraft.category, QString("Very Light Jet"));
+        QCOMPARE(r.sources.category, ValueSource::File);
+        QCOMPARE(r.aircraft.maxPassengers, 4);
+        QCOMPARE(r.aircraft.maxPayloadKg, 590); // 1300 lb
+        QCOMPARE(r.sources.maxPayloadKg, ValueSource::File);
+        QCOMPARE(r.aircraft.cruiseSpeedKts, 340);
+        QCOMPARE(r.aircraft.maxRangeNm, 1150);
+        QCOMPARE(r.aircraft.minRunwayFt, 3000);
+        QCOMPARE(r.aircraft.limits.maxCrosswindKts, 25);
+        QCOMPARE(r.sources.maxCrosswindKts, ValueSource::File);
+        QCOMPARE(r.aircraft.wb.mtowLbs, 12500);
+    }
+
+    void payloadWithoutFigureIsAnEstimate() {
+        PerformanceTables t = m_example;
+        t.maxPayloadLbs = 0;
+        t.cruiseKtas = 0;
+        Aircraft ac;
+        ac.icaoType = "EXLJ";
+        const ResolvedAircraft r = resolveAircraft(ac, &t);
+        QCOMPARE(r.aircraft.maxPayloadKg, 998); // (9800 - 7600) lb
+        QCOMPARE(r.sources.maxPayloadKg, ValueSource::Estimate);
+        // Without cruiseKtas: the fastest of the first cruise mode at its highest level, still from the file.
+        QVERIFY(r.aircraft.cruiseSpeedKts > 0);
+        QCOMPARE(r.sources.cruiseSpeedKts, ValueSource::File);
+    }
+
+    void withoutFileTheCategoryGivesEstimates() {
+        Aircraft ac;
+        ac.category = "Turboprop";
+        const ResolvedAircraft r = resolveAircraft(ac, nullptr);
+        QCOMPARE(r.sources.category, ValueSource::Tail);
+        QCOMPARE(r.sources.maxPassengers, ValueSource::Estimate);
+        QCOMPARE(r.sources.maxPayloadKg, ValueSource::Estimate);
+        QCOMPARE(r.aircraft.cruiseSpeedKts, 270);
+        QCOMPARE(r.sources.maxCrosswindKts, ValueSource::None); // the common planning limit applies
+        QCOMPARE(r.aircraft.limits.maxCrosswindKts, 0);
+        QCOMPARE(r.aircraft.wb.mtowLbs, 0);
+    }
+
+    void capacityAlertsUseTheFileAndNameEstimates() {
+        const Airport dep = airport("LFPB", 48.9694, 2.4414, 218, 9000);
+        const Airport arr = airport("LFMN", 43.6653, 7.2150, 12, 9000);
+        Aircraft ac;
+        ac.id = "ac-file";
+        ac.tailNumber = "F-FILE";
+        ac.icaoType = "EXLJ";
+        ac.model = "Example Light Jet";
+        Mission m;
+        m.departureAirportId = dep.id;
+        m.arrivalAirportId = arr.id;
+        m.aircraftId = ac.id;
+        m.departureDateTimeUtc = "2026-12-20T09:00";
+        Passenger heavy;
+        heavy.weightKg = 130;
+        for (int i = 0; i < 5; ++i) m.passengers.append(heavy); // 5 PAX, 650 kg
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        in.ac = &ac;
+        in.tables = &m_example;
+        const auto alert = [](const MissionMetrics& met, const QString& title) -> QString {
+            for (const MissionAlert& a : met.alerts) if (a.title.startsWith(title)) return a.detail;
+            return {};
+        };
+
+        // Limits from the file: 4 PAX and 1300 lb (590 kg).
+        const MissionMetrics met = computeMissionMetrics(m, in);
+        QVERIFY2(alert(met, "PAX CAPACITY EXCEEDED").contains("is 4 PAX."), qPrintable(alert(met, "PAX CAPACITY EXCEEDED")));
+        QVERIFY2(alert(met, "MAX PAYLOAD EXCEEDED").contains("(590 kg)."), qPrintable(alert(met, "MAX PAYLOAD EXCEEDED")));
+
+        // The file without them: an estimate for the category (4 PAX for a very light jet) and MZFW - BOW (998 kg).
+        PerformanceTables noLimits = m_example;
+        noLimits.maxPayloadLbs = 0;
+        noLimits.maxPassengers = 0;
+        in.tables = &noLimits;
+        const MissionMetrics est = computeMissionMetrics(m, in);
+        QVERIFY(alert(est, "PAX CAPACITY EXCEEDED").contains("4 PAX, estimate"));
+        QVERIFY(alert(est, "MAX PAYLOAD EXCEEDED").isEmpty());
+
+        // A value entered for the tail goes first.
+        ac.maxPassengers = 6;
+        ac.maxPayloadKg = 700;
+        in.tables = &m_example;
+        const MissionMetrics own = computeMissionMetrics(m, in);
+        QVERIFY(alert(own, "PAX CAPACITY EXCEEDED").isEmpty());
+        QVERIFY(alert(own, "MAX PAYLOAD EXCEEDED").isEmpty());
+    }
+
+    // ---- Fuel: from the aircraft file, else an estimate for the category that says so -------------------
+    void fuelWithoutTablesIsACategoryEstimate() {
+        const Airport dep = airport("LFPB", 48.9694, 2.4414, 218, 9000);
+        const Airport arr = airport("LFMN", 43.6653, 7.2150, 12, 9000);
+        Aircraft ac;
+        ac.id = "ac-fuel";
+        ac.tailNumber = "F-FUEL";
+        ac.icaoType = "EXLJ";
+        ac.model = "Example Light Jet";
+        Mission m;
+        m.departureAirportId = dep.id;
+        m.arrivalAirportId = arr.id;
+        m.aircraftId = ac.id;
+        m.departureDateTimeUtc = "2026-12-20T09:00";
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        in.ac = &ac;
+        const auto estimateAlert = [](const MissionMetrics& met) {
+            return std::any_of(met.alerts.begin(), met.alerts.end(),
+                               [](const MissionAlert& a) { return a.title == "FUEL IS A CATEGORY ESTIMATE"; });
+        };
+
+        const MissionMetrics none = computeMissionMetrics(m, in); // no aircraft file
+        QVERIFY(none.fuel.isCategoryEstimate);
+        QCOMPARE(none.fuel.usableFuelLbs, categoryFuel("").usableLbs);
+        QVERIFY(estimateAlert(none));
+
+        in.tables = &m_example;
+        const MissionMetrics file = computeMissionMetrics(m, in);
+        QVERIFY(!file.fuel.isCategoryEstimate);
+        QCOMPARE(file.fuel.usableFuelLbs, 4200);
+        QCOMPARE(file.fuel.taxiFuelLbs, 100);
+        QVERIFY(!estimateAlert(file));
+        QCOMPARE(file.fuel.totalRequiredGal, static_cast<int>(std::lround(file.fuel.totalRequiredLbs / 6.7)));
+
+        // A file without climb, cruise and descent tables: its usable and taxi fuel, an estimated trip.
+        PerformanceTables takeoffOnly = m_example;
+        takeoffOnly.climb.clear();
+        takeoffOnly.cruise.clear();
+        takeoffOnly.descent.clear();
+        in.tables = &takeoffOnly;
+        const MissionMetrics partial = computeMissionMetrics(m, in);
+        QVERIFY(partial.fuel.isCategoryEstimate);
+        QCOMPARE(partial.fuel.usableFuelLbs, 4200);
+        QCOMPARE(partial.fuel.taxiFuelLbs, 100);
+        QVERIFY(estimateAlert(partial));
+
+        PerformanceTables piston = m_example;
+        piston.fuelType = "avgas";
+        in.tables = &piston;
+        const MissionMetrics avgas = computeMissionMetrics(m, in);
+        QCOMPARE(avgas.fuel.totalRequiredGal, static_cast<int>(std::lround(avgas.fuel.totalRequiredLbs / 6.0)));
     }
 };
 

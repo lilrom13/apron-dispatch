@@ -1,5 +1,6 @@
 #pragma once
 
+#include "domain/AircraftSpec.h"
 #include "domain/Models.h"
 #include "domain/PerformanceTables.h"
 #include <QAbstractTableModel>
@@ -42,9 +43,14 @@ public:
     QVariant headerData(int section, Qt::Orientation orientation, int role = Qt::DisplayRole) const override;
 
 private:
-    QList<Aircraft> m_aircraft;
-    QList<WeightBalanceSpec> m_weights; // one per aircraft, as the next
+    QList<ResolvedAircraft> m_aircraft; // with the figures of the aircraft file filled in; one per row, as the next
     QStringList m_tableNames;
+    struct FleetFuel {
+        int usableLbs = 0;
+        int burnLph = 0;
+        bool estimate = true;
+    };
+    QList<FleetFuel> m_fuel;
 };
 
 } // namespace apron

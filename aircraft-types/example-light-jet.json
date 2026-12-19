@@ -8,8 +8,9 @@
   "source": "Invented numbers: this aircraft does not exist. Copy the file and replace them.",
   "license": "Free to copy and change",
 
+  "aircraft": { "category": "Very Light Jet", "maxPassengers": 4, "maxRangeNm": 1150, "minRunwayFt": 3000, "cruiseKtas": 340, "fuelType": "jet" },
   "limits": { "maxTailwindKts": 10, "maxCrosswindKts": 25, "maxAltitudeFt": 43000, "maxAirportAltitudeFt": 10000 },
-  "weights": { "bowLbs": 7600, "maxRampLbs": 12600, "mtowLbs": 12500, "mlwLbs": 11600, "mzfwLbs": 9800, "typicalTakeoffLbs": 11000 },
+  "weights": { "bowLbs": 7600, "maxRampLbs": 12600, "mtowLbs": 12500, "mlwLbs": 11600, "mzfwLbs": 9800, "maxPayloadLbs": 1300, "typicalTakeoffLbs": 11000 },
   "fuel": { "usableLbs": 4200, "taxiLbs": 100, "contingencyPercent": 5, "typicalLoadLbs": 2200, "alternateKtas": 320, "alternateFuelLbsPerHour": 800 },
 
   "takeoff": {
