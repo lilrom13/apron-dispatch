@@ -64,6 +64,37 @@ ctest --test-dir build --output-on-failure
 
 `-DAPRON_BUILD_TESTS=OFF` skips the tests.
 
+### Presets
+
+`CMakePresets.json` has two presets for the MSYS2 UCRT64 toolchain in `C:\msys64`: `debug` (into `build-debug\`) and `release` (into `build\`, the folder `build.ps1` uses).
+
+```powershell
+$env:PATH = "C:\msys64\ucrt64\bin;$env:PATH"
+cmake --preset debug
+cmake --build --preset debug
+ctest --preset debug
+```
+
+With MSYS2 somewhere else, copy a preset into `CMakeUserPresets.json` (git-ignored) and change its paths.
+
+## Visual Studio Code
+
+The repository has a shared setup in `.vscode\`: settings, tasks, debug launchers and recommended extensions. Anything else you put in `.vscode\` stays local.
+
+1. Install the recommended extensions when VS Code offers them: C/C++, CMake Tools and PowerShell.
+2. For debugging, install gdb: `C:\msys64\usr\bin\pacman.exe -S mingw-w64-ucrt-x86_64-gdb`.
+3. Open the repository folder. CMake Tools configures the `debug` preset; pick another in the status bar.
+
+| | |
+|---|---|
+| **Ctrl+Shift+B** | *Build (Debug)*: configures and builds `build-debug\`. *Build (Release)* and *Full build and tests (build.ps1)* are under *Terminal → Run Task*. |
+| *Run tests (Debug)* | `ctest --preset debug`, offscreen. |
+| **F5** *Apron Dispatch (test data)* | Builds, then debugs the program with its own data file in `appdata\` (git-ignored), so your real data is never touched. |
+| **F5** *Apron Dispatch (my data)* | The same with your normal data file. |
+| **F5** *Test suite* | Debugs one test program you pick from a list. Add a test function name to its `args` to run only that test. |
+
+The tasks and launchers put `C:\msys64\ucrt64\bin` first on the `PATH`, for the compiler and the Qt DLLs. With MSYS2 somewhere else, change that path in `.vscode\tasks.json` and `.vscode\launch.json`.
+
 ## Tests
 
 | Test | Kind | Covers |
