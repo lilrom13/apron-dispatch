@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.0-beta.2 (2026-12-19)
+
+### Changed
+
+- **Unified aircraft performance defaults**: one resolution rule for every aircraft figure (tail value, then aircraft JSON file, then category estimate or `MZFW - BOW`). Added optional `aircraft` (`category`, `maxPassengers`, `maxRangeNm`, `minRunwayFt`, `cruiseKtas`, `fuelType`) and `weights.maxPayloadLbs` fields to the aircraft JSON schema. The aircraft dialog shows the matched file, displays *From file* hints for `0` fields, highlights overrides in bold, and replaces the old buttons with a single **Reset to Aircraft File** action.
+- **Removed Little Navmap `.lnmperf` import**: aircraft fuel and performance now come from the aircraft JSON file or category estimates (`jet` at 6.7 lb/gal or `avgas` at 6.0 lb/gal).
+- **X-Plane 12 cockpit plugin (`v0.6.1`)**: replaced deprecated `sim/cockpit2/controls/parking_brake_ratio` with `sim/cockpit2/controls/wheel_brake_ratio`, removed the legacy X-Plane 11 `sim/flightmodel/misc/cgz_ref_to_default` fallback, and added proper plugin version bumping so *File > Settings* prompts to update from `v0.6.0`.
+
+### Corrected
+
+- **Crashes, hangs, and safety**: fixed a narrow-rect infinite loop in `RouteProfilePainter`, an audio buffer use-after-free in `CockpitChime` (now using immutable PCM buffers, completion callbacks, and `stopAll()` on disable/stop/replay), and `TcpClient` `SIGPIPE` / send error handling.
+- **Weather Watch**: fixed destination ETA to use full-route elapsed time, fixed descent icing altitude band ordering (`std::min`/`std::max`), prevented re-evaluation storms when paused/parked/non-real-weather, and fixed `WeatherWatchRunner` race conditions with a rerun flag and generation token.
+- **Flight tracking**: fixed `atWrongAirportBeforeStart` to require `onGround`, cleared `m_flightTrack` when switching tracked mission, validated `ParkingSpot` coordinates before `evaluateMissionEnd()`, and added implied-speed / airborne-to-on-ground teleport guards.
+- **Plugin protocol & locale parsing**: plugin now respects `voice` and `acknowledged` alert fields, uses locale-independent `std::from_chars` instead of `std::atof`, and separates `abort_mission` from `complete_mission` to avoid duplicate completion chimes/speech.
+- **Documentation**: updated README, release notes, and wiki pages; added *Cockpit Plugin and Weather Watch* wiki guide; removed obsolete Weather Watch draft and moved Custom Weather RFC to `docs/rfcs/`.
+
 ## 0.2.0-beta.1 (2026-12-18)
 
 ### Added
