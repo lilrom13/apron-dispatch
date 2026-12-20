@@ -1,6 +1,6 @@
 # Cockpit Plugin & Weather Watch
 
-Apron Dispatch includes an optional native **X-Plane 12 cockpit plugin (`v0.6.0`)** and a live **Weather Watch** engine. Basic flight tracking and map radar work over UDP without the plugin; installing the plugin adds an in-cockpit mission desk, pre-flight setup and loading, an in-flight timeline, and audible Weather Watch alerts.
+Apron Dispatch includes an optional native **X-Plane 12 cockpit plugin (`v0.6.2`)** and a live **Weather Watch** engine. Basic flight tracking and map radar work over UDP without the plugin; installing the plugin adds an in-cockpit mission desk, pre-flight setup and loading, an in-flight timeline, and audible Weather Watch alerts.
 
 ## Installing or updating the plugin
 
@@ -9,7 +9,9 @@ Apron Dispatch includes an optional native **X-Plane 12 cockpit plugin (`v0.6.0`
 1. Close X-Plane 12 (X-Plane locks `.xpl` files while running).
 2. In Apron Dispatch, open **File → Settings...** and make sure your X-Plane 12 folder is detected or selected.
 3. Under **Cockpit Plugin**, click **Install X-Plane Plugin...** (or **Update Plugin...** / **Reinstall Plugin...**).
-4. Apron Dispatch copies `ApronDispatch.xpl` and `version.txt` to `<X-Plane 12>\Resources\plugins\ApronDispatch\win_x64\`.
+4. Apron Dispatch copies `version.txt` to `<X-Plane 12>\Resources\plugins\ApronDispatch\` and `ApronDispatch.xpl` to its `win_x64\` folder.
+
+*Update Plugin...* appears only when the plugin's version number differs from the installed one. A new Apron Dispatch release with the same plugin version does not ask you to install the plugin again; see [Building](Building.md#the-x-plane-plugins-version). A plugin dev build adds a hash of the binary to its version (for example `0.6.2-dev+d3e4fb61`), so every rebuild shows as an update; see [Building](Building.md#x-plane-plugin-dev-build).
 
 When both programs are running, the plugin connects automatically to Apron Dispatch over localhost TCP (`127.0.0.1:8771`, retrying every 5 seconds). The **PLUGIN:** badge on the **Live Flight & WX Map** tab shows the connection state.
 
@@ -19,12 +21,12 @@ Open the floating window from X-Plane's **Plugins → Apron Dispatch → Show wi
 
 1. **Missions:** lists active missions synced with Apron Dispatch. Selecting one updates the tracked mission on the desktop tab.
 2. **Mission Setup (pre-flight gate):** checks every departure condition before unlocking **START MISSION**:
-   - **On ground & departure airport** (within 5 NM) and **briefed parking stand** (within 50 m, when assigned) — use **MOVE TO STAND** or **MOVE TO `<ICAO>`** to reposition.
+   - **On ground & departure airport** (within 5 NM) and **briefed parking stand** (within 50 m, when assigned) — if you are elsewhere, the line says **Restart at stand**: start the flight at that stand from X-Plane's **Flight Configuration**, where the stands have the same names. X-Plane then clears the stand and puts you on it. The plugin does not move the aircraft itself: doing so crashed or froze X-Plane, or put the aircraft into another one parked at the stand.
    - **Simulator UTC time** (within ±1 hour of ETD) — use **SET `<HH:MMZ>`** to set X-Plane 15 minutes before ETD.
    - **X-Plane Live Real Weather** — use **ENABLE LIVE WX** to switch X-Plane to real weather.
    - **Payload, fuel and CG** — use **APPLY LOAD** (or **RE-APPLY**) to load the mission's briefing weights and CG offset into the aircraft.
 3. **Active Mission:** shows a 7-stage flight timeline (`START → T/O → CRZ → DES → LDG → PARK → END`), elapsed mission timer (`T+HH:MM:SS`), live Weather Watch alerts (**ACKNOWLEDGE**, `<`/`>` pager), and arrival completion status.
-   - When you park at the destination (and briefed arrival stand) with engines shut down and the parking brake set, the plugin shows *"Arrived -- waiting for Apron Dispatch to log the flight..."* until Apron Dispatch confirms completion, or lets you click **COMPLETE MISSION**.
+   - When you park at the destination, at the planned arrival stand or any other one (it can be taken, or ATC may give you another), with engines shut down and the parking brake set, the plugin shows *"Arrived -- waiting for Apron Dispatch to log the flight..."* until Apron Dispatch confirms completion, or lets you click **COMPLETE MISSION**.
    - **Plugins → Apron Dispatch → Abort active mission** aborts an unlanded flight; if a landing has already been recorded, Apron Dispatch protects the track until post-flight is saved.
 4. **Audio & Voice:** configures alert volume (0–100%, default 80%), **CHIME SOUND** (single chime for caution, double chime for warning), **VOICE READOUT** (off by default), voice selector (Windows SAPI 5 voices or *X-Plane default*), **TEST CHIME**, and **TEST VOICE**. Settings are stored in `<X-Plane 12>\Resources\plugins\ApronDispatch\settings.ini`.
 

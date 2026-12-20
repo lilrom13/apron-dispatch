@@ -257,8 +257,9 @@ void updateFlightMilestones(
     const QDateTime& nowUtc
 );
 
-// Automatic end-of-mission evaluation after landing: engines shut down, parking brake set,
-// at arrival airport, and within 50 m of the briefed arrival parking stand (when specified).
+// Automatic end-of-mission evaluation after landing: engines shut down, parking brake set, and at the
+// arrival airport. Any stand there counts, not only the briefed one: a plugin cannot keep a stand free of
+// X-Plane's parked or AI aircraft. The stand the aircraft stopped at (within 50 m) is recorded.
 struct MissionEndCheck {
     static constexpr double kArrivalAirportMaxDistanceNm = 5.0;
     static constexpr double kArrivalParkingMaxDistanceM = 50.0;
@@ -273,14 +274,17 @@ struct MissionEndCheck {
     QString arrivalIcao;
 
     bool arrivalParkingRequired = false; // Briefed arrival stand exists with coordinates on arrival airport
-    bool arrivalParkingOk = true;
+    bool arrivalParkingOk = true;        // At the briefed stand (informational: it does not block completion)
     double distanceToParkingM = 0.0;
-    QString arrivalStandName;
+    QString arrivalStandName;            // Briefed arrival stand
+    QString parkedStandName;             // Stand of the arrival airport within 50 m of the aircraft, if any
 
     bool shouldComplete() const {
-        return eligible && onGroundStopped && enginesOff && parkingBrakeSet &&
-               arrivalAirportOk && arrivalParkingOk;
+        return eligible && onGroundStopped && enginesOff && parkingBrakeSet && arrivalAirportOk;
     }
+
+    // "LSGG stand 69 (briefed 48A)", "LSGG stand 48A", "LSGG" or "destination".
+    QString parkedAt() const;
 
     QString statusSummary() const;
 };

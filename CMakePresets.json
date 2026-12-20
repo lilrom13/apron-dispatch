@@ -1,0 +1,55 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "ucrt64",
+      "hidden": true,
+      "description": "MSYS2 UCRT64 toolchain in C:/msys64. Elsewhere: copy a preset into CMakeUserPresets.json (git-ignored) and change the paths.",
+      "generator": "Ninja",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+      "environment": { "PATH": "C:/msys64/ucrt64/bin;$penv{PATH}" },
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "C:/msys64/ucrt64/bin/c++.exe",
+        "CMAKE_PREFIX_PATH": "C:/msys64/ucrt64",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
+    {
+      "name": "debug",
+      "displayName": "Debug (UCRT64)",
+      "description": "Debug build in build-debug/, for stepping through the program and the tests in VS Code.",
+      "inherits": "ucrt64",
+      "binaryDir": "${sourceDir}/build-debug",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "release",
+      "displayName": "Release (UCRT64)",
+      "description": "Release build in build/, the same folder scripts/build.ps1 uses.",
+      "inherits": "ucrt64",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "debug", "displayName": "Debug (UCRT64)", "configurePreset": "debug" },
+    { "name": "release", "displayName": "Release (UCRT64)", "configurePreset": "release" }
+  ],
+  "testPresets": [
+    {
+      "name": "debug",
+      "displayName": "Debug (UCRT64)",
+      "configurePreset": "debug",
+      "environment": { "QT_QPA_PLATFORM": "offscreen" },
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "release",
+      "displayName": "Release (UCRT64)",
+      "configurePreset": "release",
+      "environment": { "QT_QPA_PLATFORM": "offscreen" },
+      "output": { "outputOnFailure": true }
+    }
+  ]
+}

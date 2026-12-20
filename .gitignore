@@ -7,7 +7,12 @@ CMakeUserPresets.json
 
 # IDEs and editors
 .vs/
-.vscode/
+.vscode/*
+# Shared VS Code setup (see docs/wiki/Building.md); anything else in .vscode stays local
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
 .idea/
 *.user
 *.autosave

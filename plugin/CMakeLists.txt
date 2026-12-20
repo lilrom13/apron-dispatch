@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(ApronDispatchXPlanePlugin VERSION 0.6.1 LANGUAGES CXX)
+project(ApronDispatchXPlanePlugin VERSION 0.6.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -7,7 +7,15 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Strictly ZERO Qt: pure C++20 + Win32/Winsock2 + OpenGL + X-Plane XPLM400 SDK.
 set(XPLANE_SDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/sdk" CACHE PATH "Path to X-Plane SDK (CHeaders & Libraries)")
-set(APRON_PLUGIN_VERSION "${PROJECT_VERSION}")
+# Dev build: compiles the developer-only tools (code under #ifdef APRON_PLUGIN_DEV, such as the failure
+# scenario test panel) and stamps version.txt with a hash of the built .xpl, so each changed build shows as
+# an update in File > Settings without a version bump. Never for releases: build.ps1 refuses to package it.
+option(APRON_PLUGIN_DEV "Build the X-Plane plugin with its developer-only tools (never for releases)" OFF)
+if(APRON_PLUGIN_DEV)
+    set(APRON_PLUGIN_VERSION "${PROJECT_VERSION}-dev")
+else()
+    set(APRON_PLUGIN_VERSION "${PROJECT_VERSION}")
+endif()
 
 add_library(ApronDispatchPlugin MODULE
     src/Protocol.h
@@ -34,6 +42,7 @@ target_compile_definitions(ApronDispatchPlugin PRIVATE
     XPLM303=1
     XPLM400=1
     APRON_PLUGIN_VERSION="${APRON_PLUGIN_VERSION}"
+    $<$<BOOL:${APRON_PLUGIN_DEV}>:APRON_PLUGIN_DEV=1>
 )
 
 set_target_properties(ApronDispatchPlugin PROPERTIES
@@ -78,4 +87,12 @@ set_target_properties(ApronDispatchPlugin PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${APRON_PLUGIN_OUT_ROOT}/${APRON_PLUGIN_SUBDIR}"
 )
 
-file(WRITE "${APRON_PLUGIN_OUT_ROOT}/version.txt" "${APRON_PLUGIN_VERSION}\n")
+add_custom_command(TARGET ApronDispatchPlugin POST_BUILD
+    COMMAND ${CMAKE_COMMAND}
+        -DDEV=${APRON_PLUGIN_DEV}
+        -DVER=${PROJECT_VERSION}
+        "-DBIN=$<TARGET_FILE:ApronDispatchPlugin>"
+        "-DOUT=${APRON_PLUGIN_OUT_ROOT}/version.txt"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/write_version.cmake"
+    COMMENT "Updating plugin version.txt"
+)

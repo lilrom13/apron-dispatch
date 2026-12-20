@@ -815,6 +815,13 @@ private slots:
         QVERIFY(arrRight.parkingBrakeSet);
         QVERIFY(arrRight.allMet());
 
+        // Another stand of LSGG (stand 69, ~1.2 km from the briefed 48A): still complete.
+        const auto arrOtherStand = apron_plugin::evaluateArrivalReadiness(
+            pState.aircraftConfig, true, 46.237305, 6.113204, 0.0, false, true);
+        QVERIFY(arrOtherStand.airportOk);
+        QVERIFY(!arrOtherStand.parkingOk);
+        QVERIFY(arrOtherStand.allMet());
+
         const QByteArray doneLine = PluginLinkServer::encodeMissionCompleted(
             "m-end", "Mission VA-2612-009 completed at LSGG").trimmed();
         const auto doneRes = apron_plugin::applyServerMessage(pState, doneLine.toStdString(), 1797516000, false);
@@ -955,7 +962,8 @@ private slots:
         QVERIFY(!chk.shouldComplete());
         QVERIFY(chk.statusSummary().contains("set parking brake"));
 
-        // 3. Engines off + brake set, but parked at stand 69 (~1.2 km from 48A) -> NOT complete
+        // 3. Engines off + brake set at stand 69 (~1.2 km from the briefed 48A, which may be taken):
+        //    any stand of the arrival airport completes, and the stand actually used is recorded.
         st.parkingBrakeSet = true;
         st.latitude = stand69.latitude;
         st.longitude = stand69.longitude;
@@ -964,8 +972,17 @@ private slots:
         QVERIFY(chk.arrivalParkingRequired);
         QVERIFY(!chk.arrivalParkingOk);
         QVERIFY(chk.distanceToParkingM > 500.0);
-        QVERIFY(!chk.shouldComplete());
-        QVERIFY(chk.statusSummary().contains("48A"));
+        QCOMPARE(chk.parkedStandName, QString("69"));
+        QVERIFY(chk.shouldComplete());
+        QCOMPARE(chk.parkedAt(), QString("LSGG stand 69 (briefed 48A)"));
+
+        // 3b. Stopped on the apron away from any stand, still at the airport -> complete, no stand named
+        st.latitude = 46.2400;
+        st.longitude = 6.1180;
+        chk = evaluateMissionEnd(m, &lsgg, ms, st);
+        QVERIFY(chk.parkedStandName.isEmpty());
+        QVERIFY(chk.shouldComplete());
+        QCOMPARE(chk.parkedAt(), QString("LSGG"));
 
         // 4. Engines off + brake set + on briefed stand 48A -> COMPLETE!
         st.latitude = 46.245390;
@@ -976,6 +993,7 @@ private slots:
         QVERIFY(chk.enginesOff);
         QVERIFY(chk.parkingBrakeSet);
         QVERIFY(chk.shouldComplete());
+        QCOMPARE(chk.parkedAt(), QString("LSGG stand 48A"));
     }
 
     void missionTimelineAndWeatherCheckEndToEnd() {
@@ -1066,10 +1084,11 @@ private slots:
         QVERIFY(tl.stage == apron_plugin::TimelineStage::Landing);
         QVERIFY(!tl.completed);
 
-        // Stopped at wrong stand (far from 48A) -> still not completed
+        // Stopped during taxi with the engine still running -> not parked yet (any stand would do once shut down)
         apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, 3800.0, tStart + 3700,
-                                            true, 46.237305, 6.113204, 1411.0, 0.0, 0.0, 0.0, false, true);
+                                            true, 46.237305, 6.113204, 1411.0, 0.0, 0.0, 0.0, true, true);
         QVERIFY(!tl.completed);
+        QVERIFY(!tl.awaitingAppCompletion);
 
         // Stopped on stand 48A with engines OFF & parking brake SET -> PARK & awaiting Apron Dispatch confirmation
         apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, 3825.0, tStart + 3725,

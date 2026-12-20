@@ -1,0 +1,69 @@
+{
+    // Debugging needs gdb: C:\msys64\usr\bin\pacman.exe -S mingw-w64-ucrt-x86_64-gdb
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Apron Dispatch (test data)",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build-debug/ApronDispatch.exe",
+            // A data file of its own in appdata/ (git-ignored), so debugging never touches your real data.
+            "args": ["--data-file", "${workspaceFolder}/appdata/data.json"],
+            "cwd": "${workspaceFolder}",
+            "environment": [{ "name": "PATH", "value": "C:\\msys64\\ucrt64\\bin;${env:PATH}" }],
+            "MIMode": "gdb",
+            "miDebuggerPath": "C:/msys64/ucrt64/bin/gdb.exe",
+            "setupCommands": [{ "text": "-enable-pretty-printing", "ignoreFailures": true }],
+            "preLaunchTask": "Build (Debug)"
+        },
+        {
+            "name": "Apron Dispatch (my data)",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build-debug/ApronDispatch.exe",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "environment": [{ "name": "PATH", "value": "C:\\msys64\\ucrt64\\bin;${env:PATH}" }],
+            "MIMode": "gdb",
+            "miDebuggerPath": "C:/msys64/ucrt64/bin/gdb.exe",
+            "setupCommands": [{ "text": "-enable-pretty-printing", "ignoreFailures": true }],
+            "preLaunchTask": "Build (Debug)"
+        },
+        {
+            "name": "Test suite",
+            "type": "cppdbg",
+            "request": "launch",
+            "program": "${workspaceFolder}/build-debug/${input:testSuite}.exe",
+            // Add a test function name to run only that one, for example "roundTripsNewFields".
+            "args": [],
+            "cwd": "${workspaceFolder}/build-debug",
+            "environment": [
+                { "name": "PATH", "value": "C:\\msys64\\ucrt64\\bin;${env:PATH}" },
+                { "name": "QT_QPA_PLATFORM", "value": "offscreen" }
+            ],
+            "MIMode": "gdb",
+            "miDebuggerPath": "C:/msys64/ucrt64/bin/gdb.exe",
+            "setupCommands": [{ "text": "-enable-pretty-printing", "ignoreFailures": true }],
+            "preLaunchTask": "Build (Debug)"
+        }
+    ],
+    "inputs": [
+        {
+            "id": "testSuite",
+            "type": "pickString",
+            "description": "Test suite to debug",
+            "options": [
+                "tst_domain",
+                "tst_performance",
+                "tst_services",
+                "tst_weather_watch",
+                "tst_fuzz",
+                "tst_controller",
+                "tst_ui",
+                "tst_crash",
+                "apron_domain_tests"
+            ],
+            "default": "tst_services"
+        }
+    ]
+}

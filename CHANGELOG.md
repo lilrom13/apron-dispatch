@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0-beta.3 (2026-12-20)
+
+### Corrected
+
+- **X-Plane crash or freeze on MOVE TO** (cockpit plugin `v0.6.2`): the plugin's *MOVE TO STAND* and *MOVE TO `<ICAO>`* buttons could crash or freeze X-Plane while loading another airport (most often with FlyWithLua installed), or put the aircraft into another one parked at the stand. The buttons are gone and the plugin no longer moves the aircraft: when you are not at the briefed stand, it says **Restart at stand**, and you start the flight there from X-Plane's Flight Configuration, which clears the stand. Update the plugin from *File > Settings*.
+- **Release packages** copy only the plugin itself and its `version.txt`; test files left in the build folder can no longer end up in the zip or the setup file.
+
+### Changed
+
+- **Any arrival stand completes the mission**: the planned arrival stand can be taken by X-Plane's parked or AI aircraft, or ATC may send you elsewhere, and a plugin cannot keep it free. After landing, stopping at any stand of the arrival airport (engines off, parking brake set) now completes the mission, in the program and in the cockpit plugin. The logbook remarks name the stand used, such as *LSGG stand 69 (briefed 48A)*. The stand lists on the mission form start with *Any available stand*.
+- **Documentation**: the plugin's version is bumped by hand only when the plugin changes, so a new release of the program does not ask you to reinstall an unchanged plugin. Corrected where `version.txt` is installed.
+- **For developers**: CMake presets and a Visual Studio Code setup (build, test and debug tasks with gdb).
+
 ## 0.2.0-beta.2 (2026-12-19)
 
 ### Changed

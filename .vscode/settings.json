@@ -1,0 +1,19 @@
+{
+    // Configure, build and test through CMakePresets.json (CMake Tools extension).
+    "cmake.useCMakePresets": "always",
+    "cmake.configureOnOpen": true,
+    // IntelliSense takes include paths and defines from CMake.
+    "C_Cpp.default.configurationProvider": "ms-vscode.cmake-tools",
+    "C_Cpp.default.cppStandard": "c++20",
+    "files.exclude": {
+        "build/": true,
+        "build-*/": true,
+        "dist/": true
+    },
+    "search.exclude": {
+        "build/": true,
+        "build-*/": true,
+        "dist/": true,
+        "plugin/sdk/": true
+    }
+}

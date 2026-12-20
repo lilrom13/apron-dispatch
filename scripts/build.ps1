@@ -14,6 +14,8 @@
     .\scripts\build.ps1 -Package              # ... and dist\ApronDispatch-<version>-win64.zip and -setup.exe
 .EXAMPLE
     .\scripts\build.ps1 -Config Debug -SkipTests -BuildDir build-debug
+.EXAMPLE
+    .\scripts\build.ps1 -PluginDev -SkipTests    # X-Plane plugin with its developer-only tools; never packaged
 #>
 param(
     [ValidateSet('Release', 'Debug', 'RelWithDebInfo')]
@@ -23,7 +25,8 @@ param(
     [string]$VersionSuffix = '',
     [switch]$SkipTests,
     [switch]$Package,
-    [switch]$Clean
+    [switch]$Clean,
+    [switch]$PluginDev
 )
 
 $ErrorActionPreference = 'Stop'
@@ -49,6 +52,9 @@ function Invoke-Step {
 if (-not (Test-Path (Join-Path $mingw 'g++.exe'))) {
     throw "UCRT64 toolchain not found in '$mingw'. Install MSYS2 (https://www.msys2.org) and the packages listed in this script's help, or pass -Msys2Root."
 }
+if ($Package -and $PluginDev) {
+    throw "-PluginDev builds the X-Plane plugin with its developer-only tools; it is never packaged. Drop -PluginDev to package."
+}
 if ($Package -and -not (Test-Path (Join-Path $mingw 'makensis.exe'))) {
     throw "NSIS not found, it makes the setup file. Install it with: pacman -S mingw-w64-ucrt-x86_64-nsis"
 }
@@ -71,7 +77,7 @@ if (Test-Path $cache) {
     }
 }
 
-Invoke-Step 'Configure' { cmake @fresh -S $root -B $buildPath -G Ninja "-DCMAKE_BUILD_TYPE=$Config" "-DCMAKE_PREFIX_PATH=$($Msys2Root)\ucrt64" "-DAPRON_VERSION_SUFFIX=$VersionSuffix" }
+Invoke-Step 'Configure' { cmake @fresh -S $root -B $buildPath -G Ninja "-DCMAKE_BUILD_TYPE=$Config" "-DCMAKE_PREFIX_PATH=$($Msys2Root)\ucrt64" "-DAPRON_VERSION_SUFFIX=$VersionSuffix" "-DAPRON_PLUGIN_DEV=$(if ($PluginDev) { 'ON' } else { 'OFF' })" }
 Invoke-Step 'Build' { cmake --build $buildPath --parallel }
 
 if (-not $SkipTests) {
@@ -162,10 +168,19 @@ if ($Package) {
     Copy-Item (Join-Path $root 'aircraft-types') $stage -Recurse
 
     $pluginBuild = Join-Path $buildPath 'Resources\plugins\ApronDispatch'
+    $pluginVersionFile = Join-Path $pluginBuild 'version.txt'
+    if ((Test-Path $pluginVersionFile) -and ((Get-Content -Raw $pluginVersionFile) -match '-dev')) {
+        throw "The X-Plane plugin in $pluginBuild is a dev build; it is never packaged."
+    }
     if (Test-Path $pluginBuild) {
         $pluginStage = Join-Path $stage 'Resources\plugins\ApronDispatch'
-        New-Item -ItemType Directory -Force $pluginStage | Out-Null
-        Copy-Item (Join-Path $pluginBuild '*') $pluginStage -Recurse
+        New-Item -ItemType Directory -Force (Join-Path $pluginStage 'win_x64') | Out-Null
+        # Copy only the shipped files: test leftovers (scenario-dev.json etc.) stay behind.
+        foreach ($file in @('version.txt', 'win_x64\ApronDispatch.xpl')) {
+            $source = Join-Path $pluginBuild $file
+            if (-not (Test-Path $source)) { throw "Plugin build is missing $file" }
+            Copy-Item $source (Join-Path $pluginStage $file)
+        }
     }
 
     # Smoke test the packaged build: start it, render every tab to PNG, exit.
