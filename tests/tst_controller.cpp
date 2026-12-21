@@ -5,12 +5,14 @@
 #include "domain/Geo.h"
 #include "services/JsonDataStore.h"
 #include "services/TrackFile.h"
+#include "services/WeatherService.h"
 
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
+#include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QSignalSpy>
 #include <QDir>
@@ -193,6 +195,108 @@ private slots:
         QCOMPARE(m_ctl->findMission(saved->id)->weather.find(dep)->windSpeedKts, 19);
         m_ctl->disconnectXPlane();
         QVERIFY(!m_ctl->isXPlaneConnected());
+    }
+
+    // Fetch Weather finds the simulator by itself: with its clock set back, today's weather would be the wrong one.
+    void weatherFollowsTheSimulatorWithoutConnectingFirst() {
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        const QDateTime simTime = now.addSecs(-8 * 3600);
+        const QString dep = m_ctl->data().airports.at(0).icao;
+        const auto writeMetar = [&](const QDateTime& t, const QByteArray& station, const char* wind) {
+            const QString folder = m_dir->filePath("xp/Output/real weather");
+            QDir().mkpath(folder);
+            QFile f(folder + "/metar-" + t.toString("yyyy-MM-dd-HH.mm") + ".txt");
+            return f.open(QIODevice::WriteOnly) &&
+                   f.write(station + " " + t.toString("ddHHmm").toLatin1() + "Z " + wind + " 9999 BKN020 10/05 Q1013\n") > 0;
+        };
+        QVERIFY(writeMetar(now, dep.toLatin1(), "36033KT"));
+        QVERIFY(writeMetar(simTime.addSecs(-600), dep.toLatin1(), "18007KT"));
+
+        FakeSimulator sim;
+        const float seconds = static_cast<float>(QTime(0, 0).secsTo(simTime.time()));
+        sim.values = {{"sim/flightmodel/position/latitude", 48.9f}, {"sim/flightmodel/position/longitude", 0.0f},
+                      {"sim/time/zulu_time_sec", seconds}, {"sim/time/local_time_sec", seconds},
+                      {"sim/time/local_date_days", static_cast<float>(simTime.date().dayOfYear() - 1)}};
+        DispatchSettings s = m_ctl->data().settings;
+        s.xplaneHost = "127.0.0.1";
+        s.xplaneUdpPort = sim.port();
+        s.xplaneFolder = m_dir->filePath("xp");
+        QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, s));
+        const auto saved = m_ctl->saveMission(newMission("VA-WX-2"));
+        QVERIFY(saved);
+
+        QSignalSpy updated(m_ctl.get(), &DispatchController::weatherUpdated);
+        QSignalSpy failed(m_ctl.get(), &DispatchController::weatherFailed);
+        QVERIFY(!m_ctl->isXPlaneConnected());
+        m_ctl->fetchWeather(saved->id);
+        m_ctl->fetchWeather(saved->id); // a second click changes nothing
+        // The position comes first: the weather must wait for the clock and the weather setting
+        QTRY_VERIFY(m_ctl->isXPlaneConnected());
+        QTest::qWait(300);
+        QCOMPARE(updated.size(), 0);
+        sim.values["sim/weather/region/weather_source"] = 1.0f;
+        sim.values["sim/weather/region/rwx_time_source"] = 1.0f;
+        QTRY_COMPARE(updated.size(), 1);
+        WeatherBriefing wx = m_ctl->findMission(saved->id)->weather;
+        QVERIFY(wx.source.startsWith("X-Plane real weather, "));
+        QCOMPARE(wx.find(dep)->windSpeedKts, 7);
+
+        // Neither airport publishes reports: the file of the time is there, so nothing is worth waiting for
+        QVERIFY(writeMetar(simTime.addSecs(-600), "XXXX", "18007KT"));
+        QFile changed(m_dir->filePath("xp/Output/real weather/metar-" + simTime.addSecs(-600).toString("yyyy-MM-dd-HH.mm") + ".txt"));
+        QVERIFY(changed.open(QIODevice::ReadWrite));
+        QVERIFY(changed.setFileTime(now.addSecs(60), QFileDevice::FileModificationTime)); // the reader keeps files by their time
+        changed.close();
+        m_ctl->fetchWeather(saved->id);
+        QCOMPARE(updated.size(), 2);
+        QCOMPARE(failed.size(), 0);
+        QVERIFY(updated.last().at(1).toString().contains("no report in X-Plane for " + dep));
+        QVERIFY(!updated.last().at(1).toString().contains("nearest")); // no station has one
+
+        // A neighbour of the directory does: it is named, and its weather is not taken for the airport's
+        Airport neighbour = m_ctl->data().airports.at(0);
+        neighbour.id.clear();
+        neighbour.icao = "LFZZ";
+        neighbour.latitude += 0.25;
+        QVERIFY(m_ctl->saveAirport(neighbour));
+        QVERIFY(writeMetar(simTime.addSecs(-300), "LFZZ", "29015KT"));
+        m_ctl->fetchWeather(saved->id);
+        QCOMPARE(updated.size(), 3);
+        QVERIFY(updated.last().at(1).toString().contains(dep + " (nearest: LFZZ 15 NM, 290/15KT)"));
+        wx = m_ctl->findMission(saved->id)->weather;
+        QVERIFY(wx.source.startsWith("X-Plane real weather, "));
+        QVERIFY(wx.find(dep)->metarRaw.isEmpty());
+        m_ctl->disconnectXPlane();
+    }
+
+    void weatherFromTheInternetSaysSo() {
+        QUdpSocket silent; // a port where nothing answers
+        QVERIFY(silent.bind(QHostAddress::LocalHost, 0));
+        DispatchSettings s = m_ctl->data().settings;
+        s.xplaneHost = "127.0.0.1";
+        s.xplaneUdpPort = silent.localPort();
+        QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, s));
+        const auto saved = m_ctl->saveMission(newMission("VA-WX-3"));
+        QVERIFY(saved);
+        // No test uses the network: a proxy that refuses every request
+        const auto proxy = qScopeGuard([before = QNetworkProxy::applicationProxy()] { QNetworkProxy::setApplicationProxy(before); });
+        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy, "127.0.0.1", 1));
+
+        QSignalSpy updated(m_ctl.get(), &DispatchController::weatherUpdated);
+        QSignalSpy failed(m_ctl.get(), &DispatchController::weatherFailed);
+        m_ctl->fetchWeather(saved->id);
+        QVERIFY(m_ctl->xplaneClient()->linkState() == XPlaneLinkState::WaitingForSim);
+        QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 20000); // it went on to the internet
+        QVERIFY(m_ctl->xplaneClient()->linkState() == XPlaneLinkState::Disconnected); // as it was before
+
+        WeatherBriefing online;
+        online.fetchedAtUtc = "2026-12-21T20:07:12Z";
+        auto* client = m_ctl->findChild<WeatherApiClient*>();
+        QVERIFY(client);
+        emit client->weatherReady(saved->id, online, "No METAR available for LFMA");
+        QCOMPARE(updated.size(), 1);
+        QCOMPARE(updated.first().at(1).toString(),
+                 QString("No METAR available for LFMA; Latest weather from the internet: X-Plane did not answer"));
     }
 
     void webViewServesWeatherWithTheCodeOnly() {

@@ -6,12 +6,14 @@ On the **Mission Briefing** tab, **Fetch Weather** gets the weather for the depa
 
 | X-Plane | METAR | TAF |
 |---|---|---|
-| Not connected | Latest, from the [aviationweather.gov Data API](https://aviationweather.gov/data/api/) | Same |
+| Not running, or it does not answer | Latest, from the [aviationweather.gov Data API](https://aviationweather.gov/data/api/) | Same |
 | Connected, real weather of now | X-Plane's own file | aviationweather.gov |
 | Connected, real weather of another time (the simulator's clock was changed) | X-Plane's file of that time | None: the ones online are for now |
 | Connected, preset or manual weather | None. The simulator's wind, visibility, cloud, temperature and QNH are shown instead, marked `[X-PLANE WEATHER SETTING]` | None |
 
-While X-Plane is connected, the METARs online are never used. After a change of the simulator's clock, X-Plane needs about a minute to download the reports of that time. Until then fetching reports that there are none yet, and the mission keeps its previous weather. Fetch again after changing the clock: the briefing does not change by itself.
+You do not have to connect first: *Fetch Weather* looks for X-Plane for up to 2.5 seconds, and stays connected when it answers. Only without an answer does it use the latest weather online, and the status bar then says so.
+
+While X-Plane is connected, the METARs online are never used. Many small airports publish no reports: one near the aircraft gets the simulator's weather around it, marked as such; any other stays empty, and the status bar names it with the nearest airport of your directory that has a report (up to 50 NM). After a change of the simulator's clock, X-Plane needs about a minute to download the reports of that time. Until then fetching reports that there are none yet, and the mission keeps its previous weather. Fetch again after changing the clock: the briefing does not change by itself.
 
 The weather is stored with the mission together with the time it was fetched. That fetch time and its age are shown everywhere the weather appears:
 
