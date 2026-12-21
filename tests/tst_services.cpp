@@ -6,6 +6,7 @@
 #include "services/LocalHttpServer.h"
 #include "services/LogFile.h"
 #include "services/OsmTileProvider.h"
+#include "services/PluginInstaller.h"
 #include "services/RunwayDatabase.h"
 #include "services/TrackFile.h"
 #include "services/WeatherService.h"
@@ -1122,6 +1123,40 @@ private slots:
         QVERIFY(apt.findParkingSpot("d falcon 1") != nullptr);
         QCOMPARE(apt.findParkingSpot("d falcon 1")->name, QString("D Falcon 1"));
         QVERIFY(apt.findParkingSpot("nonexistent") == nullptr);
+    }
+
+    // Uses the plugin of this build, which CMake puts where the program looks for the one shipped with it.
+    void pluginInstallsForThisSystem() {
+#ifndef APRON_HAS_PLUGIN
+        QSKIP("Built without the X-Plane plugin");
+#endif
+#if defined(Q_OS_WIN)
+        const QString system = "win_x64";
+#elif defined(Q_OS_MACOS)
+        const QString system = "mac_x64";
+#else
+        const QString system = "lin_x64";
+#endif
+        const auto bytesOf = [](const QString& path) {
+            QFile f(path);
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+        };
+        const QString bundled = findBundledXPlanePluginDir();
+        QVERIFY(!bundled.isEmpty());
+
+        QTemporaryDir xp;
+        QCOMPARE(installedXPlanePluginVersion(xp.path()), QString());
+        QString error;
+        QVERIFY2(installXPlanePlugin(xp.path(), &error), qPrintable(error));
+
+        const QString installed = xp.filePath("Resources/plugins/ApronDispatch");
+        QCOMPARE(QDir(installed).entryList(QDir::Dirs | QDir::NoDotAndDotDot), QStringList{system});
+        const QByteArray plugin = bytesOf(installed + "/" + system + "/ApronDispatch.xpl");
+        QVERIFY(!plugin.isEmpty());
+        QVERIFY(plugin == bytesOf(bundled + "/" + system + "/ApronDispatch.xpl"));
+        QCOMPARE(installedXPlanePluginVersion(xp.path()), bundledXPlanePluginVersion());
+
+        QVERIFY2(installXPlanePlugin(xp.path(), &error), qPrintable(error)); // again, over the old one
     }
 };
 

@@ -12,7 +12,15 @@ namespace apron {
 namespace {
 
 constexpr const char* kPluginRelPath = "Resources/plugins/ApronDispatch";
-constexpr const char* kXplRelSubPath = "win_x64/ApronDispatch.xpl";
+// The folder X-Plane loads the plugin from on this system.
+#if defined(Q_OS_WIN)
+#define APRON_PLUGIN_SYSTEM "win_x64"
+#elif defined(Q_OS_MACOS)
+#define APRON_PLUGIN_SYSTEM "mac_x64"
+#else
+#define APRON_PLUGIN_SYSTEM "lin_x64"
+#endif
+constexpr const char* kXplRelSubPath = APRON_PLUGIN_SYSTEM "/ApronDispatch.xpl";
 
 QString readVersionFile(const QString& pluginDir) {
     QFile f(pluginDir + "/version.txt");
@@ -69,16 +77,16 @@ bool installXPlanePlugin(const QString& configuredXPlaneFolder, QString* errorOu
 
     const QString srcDir = findBundledXPlanePluginDir();
     if (srcDir.isEmpty()) {
-        return fail("The X-Plane plugin binary (win_x64/ApronDispatch.xpl) is not bundled in this build.");
+        return fail("The X-Plane plugin binary (" APRON_PLUGIN_SYSTEM "/ApronDispatch.xpl) is not bundled in this build.");
     }
     const QString srcXpl = srcDir + "/" + kXplRelSubPath;
 
     const QString dstDir = xp + "/" + kPluginRelPath;
-    const QString dstWin64 = dstDir + "/win_x64";
+    const QString dstSystemDir = dstDir + "/" APRON_PLUGIN_SYSTEM;
     const QString dstXpl = dstDir + "/" + kXplRelSubPath;
 
-    if (!QDir().mkpath(dstWin64)) {
-        return fail("Could not create plugin folder: " + QDir::toNativeSeparators(dstWin64));
+    if (!QDir().mkpath(dstSystemDir)) {
+        return fail("Could not create plugin folder: " + QDir::toNativeSeparators(dstSystemDir));
     }
 
     // If an older copy exists, verify it is not locked by a running X-Plane process.
