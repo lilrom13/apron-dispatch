@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Airport lookup**: *Airport Type* starts on *All Types* instead of *Large Airport*, so small fields, heliports and seaplane bases show without changing the filter.
+
 ## 0.2.0-beta.3 (2026-12-20)
 
 ### Corrected

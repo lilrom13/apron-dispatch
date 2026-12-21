@@ -50,7 +50,7 @@ AirportLookupDialog::AirportLookupDialog(QWidget* parent)
     for (const auto& t : airportTypeList()) {
         m_type->addItem(airportTypeLabel(t), t);
     }
-    m_type->setCurrentIndex(m_type->findData("large_airport"));
+    m_type->setCurrentIndex(0); // all types: small fields and heliports are found too
 
     m_code = new QLineEdit(filterGroup);
     m_code->setPlaceholderText("e.g. LFPB, LSGG, KJFK");
@@ -133,7 +133,7 @@ AirportLookupDialog::AirportLookupDialog(QWidget* parent)
     connect(m_api, &AirportsApiClient::airportsLoaded, this, &AirportLookupDialog::onAirportsLoaded);
     connect(m_api, &AirportsApiClient::airportsFailed, this, &AirportLookupDialog::onAirportsFailed);
 
-    // Fetch countries on open, and run an initial default search (European large airports)
+    // Fetch countries on open, then run a first search with the default filters (all types)
     m_api->fetchAllCountries();
 }
 
