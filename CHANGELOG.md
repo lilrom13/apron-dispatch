@@ -1,5 +1,15 @@
 # Changelog
 
+## Next version
+
+### Added
+
+- **Linux AppImage**: `scripts/build.sh --appimage` makes one file with the program, Qt and the X-Plane plugin in it.
+
+### Corrected
+
+- **Cockpit plugin on Linux**: *File > Settings* installs the Linux plugin (`lin_x64`). Until now it only looked for the Windows one and said that no plugin was bundled.
+
 ## 0.2.0-beta.3 (2026-12-20)
 
 ### Corrected

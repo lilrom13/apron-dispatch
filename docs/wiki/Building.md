@@ -52,9 +52,23 @@ Up to 0.1.0-beta.2 the Windows build used MSYS2's MINGW64, which MSYS2 is phasin
 scripts/build.sh                  # Release build + tests
 scripts/build.sh --debug --no-tests
 scripts/build.sh --package        # cmake --install into dist/ and a .tar.gz
+scripts/build.sh --appimage       # Linux: one file in dist/ with Qt and the plugin in it
+scripts/build.sh --appimage --version-suffix -beta.4   # version label for pre-releases
 scripts/build.sh --plugin-dev     # X-Plane plugin dev build, see below
 CMAKE_ARGS="-DCMAKE_PREFIX_PATH=$HOME/Qt/6.8.3/gcc_64" scripts/build.sh
 ```
+
+`--package` leaves Qt out: the `.tar.gz` needs Qt 6.7 or newer on the PC it runs on.
+
+`--appimage` runs `scripts/package-appimage.sh`, which:
+
+1. downloads `linuxdeploy`, its Qt plugin, `appimagetool` and the AppImage runtime into `build/appimage-tools/`, in fixed versions with a checksum,
+2. installs the program and the X-Plane plugin into `build/AppDir/` and adds Qt and the other libraries,
+3. adds the licence of every library, with a list in `LIBRARIES.txt`; stops when one is missing,
+4. makes `dist/ApronDispatch-<version>-x86_64.AppImage`,
+5. **smoke-tests it**: renders every tab to PNG with `--screenshots`, with `xvfb-run` when there is no display.
+
+An AppImage needs the glibc of the PC it was made on, or a newer one. Make the ones for others on Ubuntu 22.04, with `g++-12` (`CXX=g++-12`) and a Qt from the Qt installer or `aqtinstall`, because the Qt of Ubuntu 22.04 is too old.
 
 ### Plain CMake
 
@@ -115,7 +129,7 @@ cmake -S . -B build -DAPRON_PLUGIN_DEV=ON     # plain CMake
 
 Then close X-Plane, open *File → Settings* in the program you just built, and click **Update Plugin...**.
 
-The setting stays in the build folder. `build.ps1` and `build.sh` set it on every run, so the next run without the switch makes a normal plugin again; with plain CMake, pass `-DAPRON_PLUGIN_DEV=OFF` yourself. A dev plugin is never packaged: `-PluginDev -Package` and `--plugin-dev --package` stop at once, and `-Package` stops if the plugin in the build folder is a dev build.
+The setting stays in the build folder. `build.ps1` and `build.sh` set it on every run, so the next run without the switch makes a normal plugin again; with plain CMake, pass `-DAPRON_PLUGIN_DEV=OFF` yourself. A dev plugin is never packaged: `-PluginDev -Package`, `--plugin-dev --package` and `--plugin-dev --appimage` stop at once, and `-Package` stops if the plugin in the build folder is a dev build.
 
 A normal build writes the plain version from `plugin/CMakeLists.txt`; when to raise it is under [The X-Plane plugin's version](#the-x-plane-plugins-version).
 
@@ -125,7 +139,7 @@ A normal build writes the plain version from `plugin/CMakeLists.txt`; when to ra
 |---|---|---|
 | `tst_domain` | Qt Test | Status machine, geo and atmosphere math, runway selection and wind components, weight and balance, metrics and alerts, fingerprint and sign-off, post-flight, logbook, maintenance, route progress, forecast grids. |
 | `tst_performance` | Qt Test | Aircraft files: reading, the checks and their messages, takeoff and flight profile, and their use in a mission. Uses the invented example aircraft. |
-| `tst_services` | Qt Test | OurAirports CSV parsing, METAR/TAF parsing and flight categories, the JSON store (seed, corrupt-file quarantine, backup recovery, read-only newer schema, v1 migration, round trip, restore safety copy), X-Plane packets, METAR and GRIB2 files, map tile cache, the local web server. |
+| `tst_services` | Qt Test | OurAirports CSV parsing, METAR/TAF parsing and flight categories, the JSON store (seed, corrupt-file quarantine, backup recovery, read-only newer schema, v1 migration, round trip, restore safety copy), X-Plane packets, METAR and GRIB2 files, map tile cache, the local web server, installing the X-Plane plugin. |
 | `tst_fuzz` | Qt Test | Randomly damaged files and packets for every reader: flight plans, performance files, aircraft files, runways, METAR, TAF, GRIB, simulator packets, the data file. |
 | `tst_controller` | Qt Test | Mission codes, lifecycle rules, dispatcher requirement, release withdrawal on edit, protected fields, post-flight completion, referential integrity, pending LNM airports, runway import, metrics cache, the web view and its access code. |
 | `tst_ui` | Qt Test (offscreen) | Every dialog opens with real data and returns it unchanged; main window builds all tabs; live map drawing. |

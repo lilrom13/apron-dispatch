@@ -326,3 +326,7 @@ install(TARGETS ApronDispatch
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/apron-dispatch)
 install(DIRECTORY licenses/ DESTINATION ${CMAKE_INSTALL_DATADIR}/apron-dispatch/licenses)
 install(DIRECTORY aircraft-types/ DESTINATION ${CMAKE_INSTALL_DATADIR}/apron-dispatch/aircraft-types)
+if(UNIX AND NOT APPLE)
+    install(FILES resources/linux/apron-dispatch.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+    install(FILES resources/apron-dispatch.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps)
+endif()

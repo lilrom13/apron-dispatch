@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Apron Dispatch
+Comment=Flight dispatch and mission briefing for X-Plane 12
+Exec=ApronDispatch
+Icon=apron-dispatch
+Terminal=false
+Categories=Game;Simulation;
+StartupWMClass=ApronDispatch

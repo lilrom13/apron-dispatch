@@ -79,6 +79,9 @@ else()
     target_compile_definitions(ApronDispatchPlugin PRIVATE IBM=0 APL=0 LIN=1)
     set(APRON_PLUGIN_SUBDIR "lin_x64")
     target_link_libraries(ApronDispatchPlugin PRIVATE GL)
+    # The C++ runtime inside the .xpl, and nothing of it visible: X-Plane and other plugins may use another version.
+    set_target_properties(ApronDispatchPlugin PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+    target_link_options(ApronDispatchPlugin PRIVATE -static-libgcc -static-libstdc++ -Wl,--exclude-libs,ALL)
 endif()
 
 set(APRON_PLUGIN_OUT_ROOT "${CMAKE_BINARY_DIR}/Resources/plugins/ApronDispatch")
@@ -96,3 +99,7 @@ add_custom_command(TARGET ApronDispatchPlugin POST_BUILD
         -P "${CMAKE_CURRENT_SOURCE_DIR}/write_version.cmake"
     COMMENT "Updating plugin version.txt"
 )
+
+# Next to bin/, where the program looks for the plugin it installs into X-Plane.
+install(TARGETS ApronDispatchPlugin LIBRARY DESTINATION "Resources/plugins/ApronDispatch/${APRON_PLUGIN_SUBDIR}")
+install(FILES "${APRON_PLUGIN_OUT_ROOT}/version.txt" DESTINATION "Resources/plugins/ApronDispatch")

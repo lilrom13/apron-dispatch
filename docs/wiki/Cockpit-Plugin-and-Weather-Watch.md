@@ -4,12 +4,12 @@ Apron Dispatch includes an optional native **X-Plane 12 cockpit plugin (`v0.6.2`
 
 ## Installing or updating the plugin
 
-> The bundled plugin binary is currently Windows (`win_x64`) only. On Linux/macOS it can be built from source (`plugin/`).
+> The Windows packages and the Linux AppImage each bundle the plugin for their own system (`win_x64`, `lin_x64`). On macOS it can be built from source (`plugin/`).
 
 1. Close X-Plane 12 (X-Plane locks `.xpl` files while running).
 2. In Apron Dispatch, open **File → Settings...** and make sure your X-Plane 12 folder is detected or selected.
 3. Under **Cockpit Plugin**, click **Install X-Plane Plugin...** (or **Update Plugin...** / **Reinstall Plugin...**).
-4. Apron Dispatch copies `version.txt` to `<X-Plane 12>\Resources\plugins\ApronDispatch\` and `ApronDispatch.xpl` to its `win_x64\` folder.
+4. Apron Dispatch copies `version.txt` to `<X-Plane 12>\Resources\plugins\ApronDispatch\` and `ApronDispatch.xpl` to its `win_x64\` folder (`lin_x64/` on Linux).
 
 *Update Plugin...* appears only when the plugin's version number differs from the installed one. A new Apron Dispatch release with the same plugin version does not ask you to install the plugin again; see [Building](Building.md#the-x-plane-plugins-version). A plugin dev build adds a hash of the binary to its version (for example `0.6.2-dev+d3e4fb61`), so every rebuild shows as an update; see [Building](Building.md#x-plane-plugin-dev-build).
 
