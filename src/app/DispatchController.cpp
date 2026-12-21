@@ -18,6 +18,7 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
+#include <QThread>
 #include <QTimer>
 #include <QUuid>
 #include <algorithm>
@@ -225,6 +226,12 @@ DispatchController::DispatchController(std::unique_ptr<IDataStore> store, QObjec
 }
 
 DispatchController::~DispatchController() {
+    if (m_standsThread) {
+        m_standsThread->disconnect(this);
+        m_standsThread->requestInterruption();
+        m_standsThread->wait();
+        delete m_standsThread;
+    }
     saveLiveFlight();
     if (isReadOnly()) return; // the deletions were not saved
     for (const QString& id : std::as_const(m_deletedMissions)) {
@@ -677,6 +684,7 @@ std::optional<Mission> DispatchController::saveMissionWithAirports(
             idMap.insert(pendingIds[i], toSave[i].id);
         }
         downloadMissingRunways();
+        fillMissingStands();
     }
     auto remap = [&idMap](QString& id) {
         if (idMap.contains(id)) id = idMap.value(id);
@@ -945,6 +953,7 @@ QString DispatchController::ensureAirportFromWaypoint(const std::optional<RouteW
     fillRunwaysFromCache({&created});
     checkStore(m_store->saveAirport(created));
     downloadMissingRunways();
+    fillMissingStands();
     return created.id;
 }
 
@@ -1106,6 +1115,7 @@ std::optional<Airport> DispatchController::saveAirport(Airport airport, QString*
                                 airport.runways.isEmpty() ? QString{}
                                                           : QString(", %1 RUNWAY(S)").arg(airport.runways.size())));
     downloadMissingRunways();
+    fillMissingStands();
     return airport;
 }
 
@@ -1167,6 +1177,7 @@ AirportImportResult DispatchController::importAirportsFromApi(const QList<Airpor
                            .arg(hasRunwayCache() ? QString(", %1 WITH RUNWAY DATA").arg(result.withRunways)
                                                  : QString(" (NO RUNWAY DATABASE YET)")));
     downloadMissingRunways();
+    fillMissingStands();
     return result;
 }
 
@@ -1255,6 +1266,66 @@ void DispatchController::fillMissingRunways() {
         emit statusMessage(QString("RUNWAYS ADDED TO %1 AIRPORT(S).").arg(missing.size()));
     }
     downloadMissingRunways();
+}
+
+void DispatchController::enableAutomaticStands() {
+    m_autoStands = true;
+    fillMissingStands();
+}
+
+void DispatchController::fillMissingStands() {
+    // Airports added while a search runs are looked up when it ends.
+    if (!m_autoStands || isReadOnly() || m_standsThread) return;
+    QSet<QString> icaos;
+    for (const Airport& a : m_store->data().airports) {
+        const QString code = a.icao.trimmed().toUpper();
+        if (a.parkingSpots.isEmpty() && !code.isEmpty() && !m_withoutStands.contains(code)) icaos.insert(code);
+    }
+    if (icaos.isEmpty()) return;
+
+    struct Loaded {
+        QHash<QString, QList<ParkingSpot>> found;
+        QString error;
+    };
+    const auto loaded = std::make_shared<Loaded>();
+    const QString folder = m_store->data().settings.xplaneFolder;
+    m_standsThread = QThread::create([loaded, folder, icaos]() {
+        loaded->found = loadXPlaneParkingSpots(folder, icaos, &loaded->error);
+    });
+    connect(m_standsThread, &QThread::finished, this, [this, loaded, folder, icaos]() {
+        m_standsThread->deleteLater();
+        m_standsThread = nullptr;
+        applyLoadedStands(folder, icaos, loaded->found, loaded->error);
+    });
+    m_standsThread->start(QThread::LowPriority);
+}
+
+void DispatchController::applyLoadedStands(const QString& folder, const QSet<QString>& icaos,
+                                           const QHash<QString, QList<ParkingSpot>>& found, const QString& error) {
+    if (folder != m_store->data().settings.xplaneFolder) return fillMissingStands(); // from the wrong X-Plane
+    if (!error.isEmpty()) {
+        emit statusMessage("PARKING STANDS NOT ADDED: " + error); // tried again with the next airport
+        return;
+    }
+    for (const QString& code : icaos) {
+        if (!found.contains(code)) m_withoutStands.insert(code);
+    }
+    // The directory as it is now: an airport may have been edited or deleted in the meantime
+    QList<Airport> changed;
+    int stands = 0;
+    for (Airport a : m_store->data().airports) {
+        const auto it = found.constFind(a.icao.trimmed().toUpper());
+        if (it == found.constEnd() || !a.parkingSpots.isEmpty()) continue;
+        a.parkingSpots = *it;
+        stands += static_cast<int>(it->size());
+        changed.append(a);
+    }
+    if (!changed.isEmpty()) {
+        checkStore(m_store->saveAirports(changed));
+        syncModels();
+        emit statusMessage(QString("%1 PARKING STANDS ADDED TO %2 AIRPORT(S) FROM X-PLANE.").arg(stands).arg(changed.size()));
+    }
+    fillMissingStands();
 }
 
 void DispatchController::downloadMissingRunways() {
@@ -1421,6 +1492,8 @@ bool DispatchController::saveSettings(const QString& defaultCaptain, const Dispa
     }
     m_watchRunner->setXPlaneFolder(settings.xplaneFolder);
     emit statusMessage("SETTINGS SAVED.");
+    m_withoutStands.clear(); // it may be another X-Plane now
+    fillMissingStands();
     return true;
 }
 
@@ -1459,6 +1532,7 @@ bool DispatchController::importBackup(const QString& filePath, QString* errorOut
     syncModels();
     emit statusMessage("RESTORED BACKUP FROM: " + filePath + " (PREVIOUS DATA SAVED IN BACKUPS FOLDER).");
     fillMissingRunways();
+    fillMissingStands();
     return true;
 }
 
@@ -1507,6 +1581,7 @@ bool DispatchController::reverse(bool undo) {
     const QString error = std::visit([&](const auto& what) { return restore(what, undo); }, change->what);
     if (error.isEmpty()) m_history.keep(std::move(*change), undo);
     syncModels();
+    fillMissingStands(); // an airport may be back as it was before its stands were read
     const QString label = undo ? "UNDO" : "REDO";
     emit statusMessage(error.isEmpty() ? QString("%1: %2.").arg(label, text.toUpper()) : QString("%1 NOT POSSIBLE (%2): %3").arg(label, text.toUpper(), error));
     return error.isEmpty();

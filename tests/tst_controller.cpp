@@ -636,6 +636,67 @@ private slots:
         QTRY_COMPARE(m_ctl->findAirportByIcao("LFPB")->runways.size(), 1);
     }
 
+    // An airport brings its stands with it, whichever way it is added
+    void automaticStandsFillAirports() {
+        const QString scenery = m_dir->filePath("xp/Global Scenery/Global Airports/Earth nav data");
+        QVERIFY(QDir().mkpath(scenery));
+        const auto writeStands = [&](const QByteArray& airports) {
+            QFile f(scenery + "/apt.dat");
+            return f.open(QIODevice::WriteOnly) && f.write("I\n1200 Version\n\n" + airports + "99\n") > 0;
+        };
+        QVERIFY(writeStands("1 218 0 0 LFPB Le Bourget\n1300 48.94 2.43 114 tie_down jets Alpha 1\n1300 48.95 2.44 206 gate jets Alpha 2\n"
+                            "1 538 0 0 LFPN Toussus\n1300 48.75 2.11 70 tie_down props Grass 1\n"
+                            "1 600 0 0 LFPK Coulommiers\n1300 48.83 3.01 90 tie_down props Ramp K\n"));
+        const auto stands = [&](const QString& icao) {
+            const Airport* a = m_ctl->findAirportByIcao(icao);
+            return a ? static_cast<int>(a->parkingSpots.size()) : -1;
+        };
+        const auto added = [](const QString& icao) {
+            Airport a;
+            a.icao = icao;
+            a.name = icao;
+            return a;
+        };
+        QSignalSpy messages(m_ctl.get(), &DispatchController::statusMessage);
+        const auto said = [&](const QString& text) {
+            return std::any_of(messages.cbegin(), messages.cend(), [&](const auto& m) { return m.first().toString().contains(text); });
+        };
+        DispatchSettings s = m_ctl->data().settings;
+        s.xplaneFolder = m_dir->filePath("xp");
+        QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, s));
+        QCOMPARE(stands("LFPB"), 0); // nothing is read before it is turned on
+
+        // Airports that are in the directory already, but not over stands of the user's own
+        Airport own = added("LFPK");
+        ParkingSpot mine;
+        mine.name = "MY HANGAR";
+        own.parkingSpots = {mine};
+        QVERIFY(m_ctl->saveAirport(own));
+        m_ctl->enableAutomaticStands();
+        QVERIFY(m_ctl->saveAirport(added("lfpn"))); // while the search is running
+        QTRY_COMPARE(stands("LFPB"), 2);
+        QTRY_COMPARE(stands("LFPN"), 1);
+        QCOMPARE(m_ctl->findAirportByIcao("LFPK")->parkingSpots.first().name, QString("MY HANGAR"));
+        QVERIFY(said("2 PARKING STANDS ADDED TO 1 AIRPORT(S)"));
+
+        // Deleted and brought back, or added by a lookup
+        QVERIFY(m_ctl->deleteAirport(m_ctl->findAirportByIcao("LFPN")->id).ok);
+        QCOMPARE(m_ctl->importAirportsFromApi({added("LFPN")}).added, 1);
+        QTRY_COMPARE(stands("LFPN"), 1);
+
+        // Not known to X-Plane: no stands, until the settings are saved with new scenery
+        QVERIFY(m_ctl->saveAirport(added("LFZZ")));
+        QTest::qWait(200);
+        QCOMPARE(stands("LFZZ"), 0);
+        QVERIFY(writeStands("1 100 0 0 LFZZ Strip\n1300 48.0 2.0 70 tie_down props Strip 1\n"));
+        QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, s));
+        QTRY_COMPARE(stands("LFZZ"), 1);
+
+        // Closing the program does not wait for a search, nor crash on one
+        QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, s));
+        m_ctl.reset();
+    }
+
     void metricsCacheFollowsChanges() {
         const auto saved = m_ctl->saveMission(newMission("VA-T-010"));
         QVERIFY(saved);
