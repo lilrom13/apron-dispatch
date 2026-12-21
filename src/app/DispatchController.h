@@ -23,6 +23,7 @@
 
 #include <QDate>
 #include <QHash>
+#include <QSet>
 #include <QObject>
 #include <QUrl>
 #include <QStringList>
@@ -30,6 +31,7 @@
 #include <optional>
 
 class QFileSystemWatcher;
+class QThread;
 class QTimer;
 
 namespace apron {
@@ -163,6 +165,9 @@ public:
     // list first, then a background download) and again whenever airports are added or restored.
     // Off until called, so tests and tools never touch the network. A source URL replaces OurAirports.
     void enableAutomaticRunways(const QUrl& source = {});
+    // The same for parking stands, read from X-Plane's scenery in the background. Airports that have
+    // stands (possibly hand-edited) stay as they are. Off until called, as the files are large.
+    void enableAutomaticStands();
 
     // Fleet commands
     std::optional<Aircraft> saveAircraft(Aircraft aircraft, QString* errorOut = nullptr);
@@ -299,6 +304,9 @@ private:
     void fillRunwaysFromCache(QList<Airport*> airports) const;
     void fillMissingRunways();
     void downloadMissingRunways();
+    void fillMissingStands();
+    void applyLoadedStands(const QString& folder, const QSet<QString>& icaos,
+                           const QHash<QString, QList<ParkingSpot>>& found, const QString& error);
     QString ensureAirportFromWaypoint(const std::optional<RouteWaypoint>& wp);
     std::optional<Mission> persistMission(Mission mission, const QString& message);
     void onXPlaneStateUpdated(const XPlaneAircraftState& state);
@@ -327,6 +335,9 @@ private:
     RunwayDataClient* m_runwayClient = nullptr;
     bool m_autoRunways = false;
     bool m_runwayDownloadIsAutomatic = false;
+    bool m_autoStands = false;
+    QThread* m_standsThread = nullptr;     // reads X-Plane's scenery, one at a time
+    QSet<QString> m_withoutStands;         // airports X-Plane has no stands for: not looked up again
     XPlaneClient* m_xplane = nullptr;
     OsmTileProvider* m_osmTiles = nullptr;
     PluginLinkServer* m_pluginLink = nullptr;

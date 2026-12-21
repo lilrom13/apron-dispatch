@@ -25,9 +25,9 @@ The **Runway** column of the directory shows the longest runway and the number o
 
 ## Airport parking stands
 
-Apron Dispatch can import ramp and gate parking stands (`1300` rows) directly from your X-Plane 12 scenery (`Custom Scenery/*/Earth nav data/apt.dat`, then `Global Scenery/Global Airports/Earth nav data/apt.dat`):
+Apron Dispatch reads the ramp and gate parking stands (`1300` rows) from your X-Plane 12 scenery (`Custom Scenery/*/Earth nav data/apt.dat`, then `Global Scenery/Global Airports/Earth nav data/apt.dat`). An airport without stands gets them by itself, in the background: when you add it, when it comes with a flight plan or a lookup, and when the program starts. The status bar shows how many were added. Stands that an airport already has, such as your own, are not touched.
 
-- **Import XP Parking** on the **Airports Directory** tab imports stands for all airports in your directory.
+- **Import XP Parking** on the **Airports Directory** tab reads the stands of all airports in your directory again and replaces them, for example after installing new scenery.
 - Inside an airport's **Edit...** dialog, **Import from X-Plane...** loads stands for that airport, and you can add or edit stands manually (name, type, latitude, longitude, heading).
 
 Stands can be assigned as Departure/Arrival stands on the mission form, appear on the briefing and desktop/iPad maps, and are checked by the [X-Plane cockpit plugin](Cockpit-Plugin-and-Weather-Watch.md) and automatic end-of-mission detection.

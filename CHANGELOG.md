@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Corrected
+
+- **Parking stands of new airports**: adding an airport filled in its runways but left its stands empty until you pressed *Import XP Parking*. They now come from X-Plane's scenery by themselves, in the background, for every way of adding an airport and for airports already in the directory without any.
+
 ## 0.2.0-beta.3 (2026-12-20)
 
 ### Corrected

@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QThread>
 #include <algorithm>
 #include <cmath>
 
@@ -86,6 +87,7 @@ QHash<QString, QList<ParkingSpot>> parseAptDatParkingSpots(QIODevice& device, co
                     break;
                 }
             }
+            if (QThread::currentThread()->isInterruptionRequested()) return {}; // the program is closing
             const QString icao = QString::fromLatin1(tokenAt(line, 4)).trimmed().toUpper();
             collecting = !icao.isEmpty() && (filterAll || wanted.contains(icao)) && !result.contains(icao);
             activeIcao = collecting ? icao : QString();
