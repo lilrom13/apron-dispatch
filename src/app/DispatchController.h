@@ -338,6 +338,13 @@ private:
     bool m_watchTriggeredForSession = false;
     mutable XPlaneWeatherReader m_xplaneWxReader;
     mutable XPlaneForecastReader m_xplaneForecastReader;
+    // Fetching looks for X-Plane first: its clock and weather setting decide which weather is right.
+    bool xplaneWeatherTimeKnown() const;
+    void finishWeatherWait();
+    void fetchWeatherNow(const QString& missionId);
+    QStringList m_weatherWaiting; // missions to fetch for once X-Plane has answered, or has not in time
+    QTimer* m_weatherWait = nullptr;
+    bool m_weatherWaitOpenedLink = false;
     void fetchWeatherFromXPlane(const Mission& mission, const QStringList& icaos);
     void applyWeather(const QString& missionId, const WeatherBriefing& briefing, const QString& note);
     QString m_trackedMissionId;

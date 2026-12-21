@@ -430,6 +430,13 @@ void XPlaneClient::connectToSim(const QString& host, quint16 port) {
     m_hasXp12Temp = false;
     m_hasXp12Wind = false;
     m_hasXp12Qnh = false;
+    // The clock and the weather setting of an earlier connection may have changed since
+    m_state.weatherSource = -1;
+    m_state.weatherFollowsSimTime = false;
+    m_state.weatherTimeSourceKnown = false;
+    m_state.simZuluSec = -1.0;
+    m_state.simLocalSec = -1.0;
+    m_state.simLocalDayOfYear = -1;
     m_lastPacketMs = 0;
     m_lastResubscribeMs = QDateTime::currentMSecsSinceEpoch();
 
@@ -597,7 +604,10 @@ void XPlaneClient::applyDatarefValue(qint32 id, float v) {
             m_state.bumpG = m_bumps.peakG();
             break;
         case DrefXp12WxSource:     m_state.weatherSource = static_cast<int>(std::lround(v)); break;
-        case DrefXp12WxTimeSource: m_state.weatherFollowsSimTime = (v > 0.5f); break;
+        case DrefXp12WxTimeSource:
+            m_state.weatherFollowsSimTime = (v > 0.5f);
+            m_state.weatherTimeSourceKnown = true;
+            break;
         case DrefSeaLevelTempC: m_state.seaLevelTempC = v; break;
         case DrefLowWindAlt0: case DrefLowWindAlt0 + 1: case DrefLowWindAlt0 + 2: case DrefLowWindAlt0 + 3:
             m_state.lowWindAltitudeMslFt[id - DrefLowWindAlt0] = v * kMetersToFeet;

@@ -79,6 +79,7 @@ struct XPlaneAircraftState {
     // Where the simulator's weather comes from, and its clock
     int weatherSource = -1;              // -1 unknown, 0 preset, 1 real weather, 2 controlpad, 3 plugin
     bool weatherFollowsSimTime = false;  // real weather of the simulator's date instead of right now
+    bool weatherTimeSourceKnown = false; // the simulator has sent weatherFollowsSimTime
     double simZuluSec = -1.0;            // seconds since midnight, -1 unknown
     double simLocalSec = -1.0;
     int simLocalDayOfYear = -1;          // 0 = 1 January

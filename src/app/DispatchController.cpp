@@ -21,6 +21,7 @@
 #include <QTimer>
 #include <QUuid>
 #include <algorithm>
+#include <utility>
 
 namespace apron {
 
@@ -177,7 +178,21 @@ DispatchController::DispatchController(std::unique_ptr<IDataStore> store, QObjec
         emit xplaneTrackingUpdated();
     });
 
-    connect(m_weather, &WeatherApiClient::weatherReady, this, &DispatchController::applyWeather);
+    connect(m_weather, &WeatherApiClient::weatherReady, this,
+            [this](const QString& missionId, const WeatherBriefing& briefing, const QString& note) {
+                QStringList notes;
+                if (!note.isEmpty()) notes << note;
+                // Without a source it is the online weather of right now, whatever time the simulator is set to
+                if (briefing.source.isEmpty()) notes << "Latest weather from the internet: X-Plane did not answer";
+                applyWeather(missionId, briefing, notes.join("; "));
+            });
+    m_weatherWait = new QTimer(this);
+    m_weatherWait->setSingleShot(true);
+    m_weatherWait->setInterval(2500);
+    connect(m_weatherWait, &QTimer::timeout, this, &DispatchController::finishWeatherWait);
+    connect(m_xplane, &XPlaneClient::aircraftStateUpdated, this, [this]() {
+        if (m_weatherWait->isActive() && xplaneWeatherTimeKnown()) finishWeatherWait();
+    });
     connect(m_weather, &WeatherApiClient::weatherFailed, this,
             [this](const QString& missionId, const QString& error) {
                 emit statusMessage("WEATHER FETCH FAILED: " + error);
@@ -791,7 +806,33 @@ std::optional<Mission> DispatchController::recordPostFlight(
 
 // ---- Weather ----------------------------------------------------------------------------------
 
+bool DispatchController::xplaneWeatherTimeKnown() const {
+    const XPlaneAircraftState& st = m_xplane->aircraftState();
+    return isXPlaneConnected() && st.weatherSource >= 0 && st.weatherTimeSourceKnown && st.simZuluSec >= 0.0 &&
+           st.simLocalSec >= 0.0 && st.simLocalDayOfYear >= 0;
+}
+
 void DispatchController::fetchWeather(const QString& missionId) {
+    if (!findMission(missionId)) return;
+    if (xplaneWeatherTimeKnown()) return fetchWeatherNow(missionId);
+    if (!m_weatherWaiting.contains(missionId)) m_weatherWaiting << missionId;
+    if (m_weatherWait->isActive()) return;
+    emit statusMessage("FETCHING WEATHER: LOOKING FOR X-PLANE ...");
+    m_weatherWaitOpenedLink = !m_xplane->isActive();
+    if (!isXPlaneConnected()) connectXPlane(); // also asks again at once while it waits for the simulator
+    m_weatherWait->start();
+}
+
+void DispatchController::finishWeatherWait() {
+    m_weatherWait->stop();
+    // Keep the connection when the simulator answered: the charts and the forecast follow its clock too
+    if (m_weatherWaitOpenedLink && !isXPlaneConnected()) disconnectXPlane();
+    m_weatherWaitOpenedLink = false;
+    const QStringList missions = std::exchange(m_weatherWaiting, {});
+    for (const QString& id : missions) fetchWeatherNow(id);
+}
+
+void DispatchController::fetchWeatherNow(const QString& missionId) {
     const auto m = findMission(missionId);
     if (!m) return;
     QStringList icaos;
@@ -807,6 +848,25 @@ void DispatchController::fetchWeather(const QString& missionId) {
     m_weather->fetch(missionId, icaos);
 }
 
+// The closest station of the report with an observation, for an airport that has none: "LFML 21 NM, 290/15KT".
+static QString nearestReport(const XPlaneRouteWeatherReport& report, const QString& icao) {
+    const auto at = std::find_if(report.stations.cbegin(), report.stations.cend(),
+                                 [&](const RouteWeatherStation& s) { return s.icao.compare(icao, Qt::CaseInsensitive) == 0; });
+    if (at == report.stations.cend()) return {};
+    constexpr double kUsefulNm = 50.0;
+    const RouteWeatherStation* best = nullptr;
+    double bestNm = kUsefulNm;
+    for (const RouteWeatherStation& s : report.stations) {
+        if (!s.fromXPlaneRealWeather || s.weather.metarRaw.isEmpty()) continue;
+        const double nm = geo::greatCircleNm(at->latitude, at->longitude, s.latitude, s.longitude);
+        if (nm <= bestNm) {
+            best = &s;
+            bestNm = nm;
+        }
+    }
+    return best ? QString("%1 %2 NM, %3").arg(best->icao).arg(std::lround(bestNm)).arg(formatWind(best->weather)) : QString();
+}
+
 void DispatchController::fetchWeatherFromXPlane(const Mission& mission, const QStringList& icaos) {
     m_weather->cancel(mission.id);
     const XPlaneRouteWeatherReport report = resolveXPlaneRouteWeather(mission.id);
@@ -814,7 +874,8 @@ void DispatchController::fetchWeatherFromXPlane(const Mission& mission, const QS
     for (const RouteWeatherStation& s : report.stations) {
         if (s.fromXPlaneRealWeather && icaos.contains(s.icao, Qt::CaseInsensitive)) metars << s.weather;
     }
-    if (metars.isEmpty()) {
+    // With a file for this time, an airport that is not in it publishes no reports: waiting would not help
+    if (metars.isEmpty() && report.metarFilePath.isEmpty()) {
         const QString error = report.sourceDescription +
             ". After a change of time X-Plane needs a minute to download the reports; then fetch again.";
         emit statusMessage("WEATHER FETCH FAILED: " + error);
@@ -832,10 +893,13 @@ void DispatchController::fetchWeatherFromXPlane(const Mission& mission, const QS
     }
     WeatherBriefing briefing = buildWeatherBriefing(icaos, metars, {}, now);
     briefing.source = report.sourceDescription;
-    const QString missing = stationsWithoutReport(briefing);
-    applyWeather(mission.id, briefing,
-                 "No TAF: the simulator does not use the current weather" +
-                     (missing.isEmpty() ? QString() : "; no report in X-Plane for " + missing));
+    QStringList notes{"No TAF: the simulator does not use the current weather"};
+    for (const StationWeather& s : std::as_const(briefing.stations)) {
+        if (!s.metarRaw.isEmpty()) continue;
+        const QString nearest = nearestReport(report, s.icao);
+        notes << "no report in X-Plane for " + s.icao + (nearest.isEmpty() ? QString() : " (nearest: " + nearest + ")");
+    }
+    applyWeather(mission.id, briefing, notes.join("; "));
 }
 
 void DispatchController::applyWeather(const QString& missionId, const WeatherBriefing& briefing, const QString& note) {

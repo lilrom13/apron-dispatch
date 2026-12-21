@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Corrected
+
+- **Weather of the simulator's time**: with X-Plane's clock set back, *Fetch Weather* used the latest weather online unless you had connected to X-Plane first or started the mission. It now looks for X-Plane by itself, waits until its clock and weather setting are known, and says so when it had to use the internet.
+- **Airports without weather reports**: when X-Plane has the reports of the time but none for the mission's airports, the status bar names them, with the nearest one that has a report, instead of asking you to wait and fetch again.
+
 ### Changed
 
 - **Airport lookup**: *Airport Type* starts on *All Types* instead of *Large Airport*, so small fields, heliports and seaplane bases show without changing the filter.
