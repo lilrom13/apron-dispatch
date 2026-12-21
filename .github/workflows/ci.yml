@@ -51,22 +51,10 @@ jobs:
           retention-days: 14
 
   linux:
-    name: Linux (Qt 6.8 LTS, GCC)
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install Qt
-        uses: jurplel/install-qt-action@v4
-        with:
-          version: '6.8.*'
-          cache: true
-
-      - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y ninja-build libgl1-mesa-dev libegl1 libxkbcommon0 libfontconfig1 libopenjp2-7-dev
-
-      - name: Build and test
-        run: scripts/build.sh
+    name: Linux
+    uses: ./.github/workflows/linux.yml
+    with:
+      version-suffix: -ci.${{ github.run_number }}
 
   memory:
     name: Memory checks (Linux, address and undefined-behaviour sanitizers)

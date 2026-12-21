@@ -4,7 +4,7 @@
 
 ### Added
 
-- **Linux AppImage**: `scripts/build.sh --appimage` makes one file with the program, Qt and the X-Plane plugin in it.
+- **Linux AppImage**: `scripts/build.sh --appimage` makes one file with the program, Qt and the X-Plane plugin in it. Releases have it next to the Windows files.
 
 ### Corrected
 

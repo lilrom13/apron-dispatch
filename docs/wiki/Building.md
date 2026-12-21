@@ -169,7 +169,7 @@ A report names the calls as addresses. With the symbols of exactly that version,
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request:
 
 - **Windows**: MSYS2 UCRT64 + Qt 6, `scripts/build.ps1 -Package` and `scripts/test-setup.ps1`, uploads the zip and the setup file as a workflow artifact (kept 14 days).
-- **Linux**: Qt 6.8 LTS from `install-qt-action`, `scripts/build.sh`.
+- **Linux**: `.github/workflows/linux.yml`, in an Ubuntu 22.04 container with GCC 12 and Qt 6.8 LTS from `aqtinstall`: `scripts/build.sh --appimage`, uploads the AppImage as a workflow artifact (kept 14 days).
 - **Memory checks**: the same tests on Linux with `-DAPRON_SANITIZE=ON`, which stops on reads outside the data, use after free and undefined behaviour.
 
 ## Logo
@@ -190,11 +190,11 @@ A release is made on its release branch, see [Branches and releases](Branches-an
    git push origin v0.1.0-beta.4
    ```
 
-`.github/workflows/release.yml` checks the tag against the CMake version, builds and tests, packages, and publishes a GitHub release with the setup file, the zip and the symbols for crash reports. Tags with a suffix (`-beta.2`, `-rc.1`) become pre-releases.
+`.github/workflows/release.yml` checks the tag against the CMake version, then builds, tests and packages for Windows and, with the same `linux.yml` as above, for Linux. When both are done it publishes a GitHub release with the setup file, the zip, the AppImage and the symbols for crash reports of the Windows version. When one fails, nothing is published. Tags with a suffix (`-beta.2`, `-rc.1`) become pre-releases.
 
 ### The X-Plane plugin's version
 
-Every build, and so every release, builds the plugin again and ships it in the zip and the setup file. Users are not asked to install it again for that: *File > Settings* compares only the text of `version.txt` in the package with the one in X-Plane, and offers *Update Plugin...* when they differ. A rebuilt plugin with the same version is not offered.
+Every build, and so every release, builds the plugin again and ships it in the zip, the setup file and the AppImage. Users are not asked to install it again for that: *File > Settings* compares only the text of `version.txt` in the package with the one in X-Plane, and offers *Update Plugin...* when they differ. A rebuilt plugin with the same version is not offered.
 
 So the plugin's version changes by hand, and only when the plugin changes:
 

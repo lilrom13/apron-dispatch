@@ -1,0 +1,57 @@
+name: Linux package
+
+# Called by ci.yml and release.yml, so that a release is built the way every pull request was.
+on:
+  workflow_call:
+    inputs:
+      version-suffix:
+        description: Added to the version number, for example -beta.1
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  appimage:
+    name: AppImage (Ubuntu 22.04, Qt 6.8 LTS, GCC 12)
+    runs-on: ubuntu-latest
+    # An AppImage needs the glibc it was made with, or a newer one. The container keeps it at 2.35 when GitHub's own
+    # Ubuntu 22.04 machines are gone.
+    container: ubuntu:22.04
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      LC_ALL: C.UTF-8
+      CXX: g++-12
+      CMAKE_PREFIX_PATH: /opt/Qt/6.8.3/gcc_64
+    steps:
+      - name: Install build tools
+        run: >-
+          apt-get update -qq && apt-get install -y -qq
+          g++-12 cmake ninja-build file curl ca-certificates git python3-pip patchelf desktop-file-utils xvfb xauth fonts-liberation
+          libgl1-mesa-dev libegl1 libopenjp2-7-dev libfontconfig1 libfreetype6 libdbus-1-3 libcups2
+          libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0
+          libxcb-render-util0 libxcb-shape0 libxcb-sync1 libxcb-util1 libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1
+
+      - name: Install Qt
+        run: |
+          pip3 install -q aqtinstall==3.3.0
+          aqt install-qt linux desktop 6.8.3 linux_gcc_64 -O /opt/Qt
+
+      - uses: actions/checkout@v7
+
+      - name: Build, test and package
+        env:
+          VERSION_SUFFIX: ${{ inputs.version-suffix }}
+        run: scripts/build.sh --appimage --version-suffix "$VERSION_SUFFIX"
+
+      - name: Upload package
+        uses: actions/upload-artifact@v7
+        with:
+          name: ApronDispatch-linux-x86_64
+          path: dist/*.AppImage
+          if-no-files-found: error
+          retention-days: 14

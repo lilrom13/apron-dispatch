@@ -49,10 +49,12 @@ More screenshots and a full user guide: **[documentation](docs/wiki/Home.md)**.
 
 ## Download
 
-Get the Windows build from the [Releases](../../releases) page. Two files, the same program:
+Get it from the [Releases](../../releases) page. For Windows there are two files, the same program:
 
 - `ApronDispatch-<version>-setup.exe` installs it for you, with an entry in the Start menu and an uninstaller. No administrator is needed.
 - `ApronDispatch-<version>-win64.zip` runs without installing: unzip it anywhere and start `ApronDispatch.exe`.
+
+Releases after 0.2.0-beta.3 also have a Linux file, `ApronDispatch-<version>-x86_64.AppImage`, for Ubuntu 22.04, Debian 12 and newer systems (64-bit). Make it executable (`chmod +x`) and start it, there is nothing to install.
 
 Windows may warn about an unknown publisher, because the program is not signed: *More info*, then *Run anyway*.
 
