@@ -62,10 +62,15 @@ https://dispatch.simbrief.com/options/custom?orig=LFML&dest=LFPO&altn=LFPG&type=
 | `orig`, `dest`, `altn` | Kept: LFML, LFPO, LFPG |
 | `date`, `deph`, `depm` | Kept: 22 Dec 2026, 12:30 |
 | `type` | Kept: A320, with SimBrief's default profiles for it (climb, cost index, descent) |
-| `reg`, `route`, `fl`, `pax`, `cargo`, `origrwy`, `destrwy`, `units` | Not checked yet |
+| `origrwy`, `destrwy` | Kept: 31R, 06 |
+| `fl` | Kept: FL350 |
+| `pax` | Kept: 120 |
+| `cargo` | Kept as 2500: the value is sent in **thousands** of the unit (2.5 → 2,500) |
+| — | SimBrief worked out a scheduled block time itself (1:35); payload and zero-fuel weight stay on *auto* |
+| `reg`, `route`, `units` | Not checked yet |
 | `static_id` | Not checked yet: needs a generated plan, then `xml.fetcher.php?username=…&static_id=APRONTEST1` |
 
-So route **A** works for the main fields. The rest is checked while step 2 is built, and `static_id` once a test plan may be generated.
+So route **A** works for every field that matters. The rest is checked while step 2 is built, and `static_id` once a test plan may be generated.
 
 ## Fields sent
 
@@ -82,7 +87,7 @@ From the mission to SimBrief's parameters (names as in the documented API, to be
 | `route` | `proposedRoute.routeString` without the airports | Empty = SimBrief's own route |
 | `fl` | Planned cruise level | |
 | `origrwy`, `destrwy` | Planned runways | Not sent when the runway is Auto or not a runway number |
-| `pax`, `cargo` | Passenger count, cargo | In the units sent with `units` |
+| `pax`, `cargo` | Passenger count, cargo | Cargo in thousands of the unit sent with `units` (2.5 = 2,500) |
 | `cpt` | Captain's name | |
 | `units` | `LBS` or `KGS`, as the app's settings | |
 | `static_id` | The mission's id | Only if SimBrief accepts it (see above) |
@@ -113,7 +118,7 @@ A mission already **Briefed** or later loses its signature when the route change
 
 ## Steps
 
-1. ~~**Try A by hand.**~~ Done: the dispatch page takes the main fields (see *Test of the dispatch page*). Still to check: the other fields, and `static_id` with one generated test plan.
+1. ~~**Try A by hand.**~~ Done: the dispatch page takes the fields (see *Test of the dispatch page*). Still to check: `reg`, `route`, `units`, and `static_id` with one generated test plan.
 2. Build the address in `domain`, with tests.
 3. Add the button and open the browser.
 4. Take the plan back into the mission, with the checks, undo and tests.
@@ -122,7 +127,7 @@ A mission already **Briefed** or later loses its signature when the route change
 
 ## Open questions
 
-- Does the dispatch page keep the other fields and `static_id`? The airports, flight, time and type are kept.
+- Does the dispatch page keep the other fields and `static_id`? Airports, flight, time, type, runways, level, passengers and cargo are kept.
 - May an open-source desktop program use the API key route at all? Only matters if A fails.
 - Should **Get the SimBrief plan** run by itself when the app regains focus after **Plan in SimBrief**, or only when pressed?
 - Should SimBrief's fuel replace the app's own fuel plan when the pilot asks, or stay a comparison only?
