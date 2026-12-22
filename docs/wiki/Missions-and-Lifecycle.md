@@ -40,6 +40,14 @@ You can also load a plan into an existing mission from the briefing tab (under *
 - Passengers and cargo are not taken over.
 - Only the ID goes to `www.simbrief.com`, and only when you ask for the import.
 
+## Planning a mission in Little Navmap
+
+**More → Plan in Little Navmap** on the briefing tab opens Little Navmap with the mission's departure and destination, and the runways of the briefing: the planned ones, else those of the flight plan, else the best ones for the wind. A route already attached to the mission comes along. In Little Navmap, calculate the route, choose the procedures, and save the plan; then bring it back with **Attach Little Navmap Route**.
+
+- A Little Navmap that is already open gets the plan; otherwise it is started.
+- Little Navmap is looked for in its usual place (`C:\Program Files\Little Navmap`). Elsewhere, you are asked once where `littlenavmap.exe` is, and it is remembered.
+- The plan opened this way is not saved until you save it in Little Navmap.
+
 ## Planning a mission in SimBrief
 
 **More → Plan in SimBrief...** on the briefing tab opens SimBrief in your browser, filled in from the mission. Check the options there and press **Generate**. Do it before you brief, so the plan matches the mission.

@@ -149,6 +149,11 @@ public:
     QUrl simBriefDispatchUrlFor(const QString& missionId, QString* error = nullptr) const;
     // The SimBrief ID of the default captain in the crew list, else of the first crew member who has one.
     QString defaultSimBriefPilot() const;
+    // Little Navmap's route description for the mission, with the briefing's runways. Empty with `error` when the
+    // mission has no departure or destination.
+    QString littleNavmapRouteFor(const QString& missionId, QString* error = nullptr) const;
+    // The saved littlenavmap.exe when it is still there, else the usual place; empty when not found.
+    QString littleNavmapPath() const;
     // Fetches the pilot's latest SimBrief plan and puts it into the mission (simBriefApplied, else simBriefFailed).
     void fetchSimBriefPlanForMission(const QString& missionId, const QString& pilot);
     // Puts the plan's route, level, runways, alternate and departure time into the mission, and its figures into the

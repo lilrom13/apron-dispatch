@@ -4,6 +4,7 @@
 #include "domain/AviationCalc.h"
 #include "domain/Geo.h"
 #include "domain/RunwayPlanning.h"
+#include "domain/LittleNavmapLink.h"
 #include "domain/SimBriefLink.h"
 #include "services/LnmPlanParser.h"
 #include "services/RunwayDatabase.h"
@@ -995,6 +996,29 @@ QUrl DispatchController::simBriefDispatchUrlFor(const QString& missionId, QStrin
     const SimBriefRequest request = simBriefRequestFor(*m, findAirport(m->departureAirportId), findAirport(m->arrivalAirportId),
                                                        findAirport(m->alternateAirportId), findAircraft(m->aircraftId), met);
     return simBriefDispatchUrl(request, error);
+}
+
+QString DispatchController::littleNavmapRouteFor(const QString& missionId, QString* error) const {
+    const auto m = findMission(missionId);
+    if (!m) {
+        if (error) *error = "No mission selected.";
+        return {};
+    }
+    const MissionMetrics* met = metricsFor(m->id);
+    MissionMetrics computed;
+    if (!met) {
+        computed = computeMetrics(*m);
+        met = &computed;
+    }
+    const QString route = littleNavmapRouteDescription(*m, findAirport(m->departureAirportId), findAirport(m->arrivalAirportId), met);
+    if (route.isEmpty() && error) *error = "Little Navmap needs the departure airport and the destination.";
+    return route;
+}
+
+QString DispatchController::littleNavmapPath() const {
+    const QString saved = data().settings.littleNavmapPath;
+    if (!saved.isEmpty() && QFileInfo(saved).isExecutable()) return saved;
+    return defaultLittleNavmapPath();
 }
 
 QString DispatchController::defaultSimBriefPilot() const {

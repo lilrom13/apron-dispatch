@@ -15,6 +15,7 @@
 #include "app/DispatchController.h"
 #include "app/WeatherWebServer.h"
 #include "domain/AppInfo.h"
+#include "domain/LittleNavmapLink.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -28,6 +29,7 @@
 #include <QLineEdit>
 #include <QFileInfo>
 #include <QMessageBox>
+#include <QProcess>
 #include <QProgressDialog>
 #include <QPushButton>
 #include <QStandardPaths>
@@ -107,6 +109,29 @@ void MainWindow::onGetSimBriefPlan(const QString& missionId) {
         if (!ok || pilot.isEmpty()) return;
     }
     m_controller->fetchSimBriefPlanForMission(missionId, pilot);
+}
+
+void MainWindow::onPlanInLittleNavmap(const QString& missionId) {
+    QString error;
+    const QString route = m_controller->littleNavmapRouteFor(missionId, &error);
+    if (route.isEmpty()) {
+        QMessageBox::information(this, "Plan in Little Navmap", error);
+        return;
+    }
+    QString exe = m_controller->littleNavmapPath();
+    if (exe.isEmpty()) {
+        exe = QFileDialog::getOpenFileName(this, "Where is Little Navmap? (littlenavmap.exe)", QString(),
+                                           "Little Navmap (littlenavmap.exe littlenavmap);;All Files (*)");
+        if (exe.isEmpty()) return;
+        DispatchSettings settings = m_controller->data().settings;
+        settings.littleNavmapPath = QDir::toNativeSeparators(exe);
+        m_controller->saveSettings(m_controller->data().defaultCaptain, settings);
+    }
+    if (!QProcess::startDetached(exe, littleNavmapArguments(route), QFileInfo(exe).absolutePath())) {
+        QMessageBox::warning(this, "Plan in Little Navmap", QString("Little Navmap could not be started:\n%1").arg(exe));
+        return;
+    }
+    setStatusMsg(QString("LITTLE NAVMAP: %1").arg(route));
 }
 
 void MainWindow::onLoadLnmRouteForMission(const QString& missionId) {

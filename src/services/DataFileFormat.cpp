@@ -379,6 +379,7 @@ constexpr auto settingsFields = [](auto& io, auto& s) {
     io("xplaneHost", s.xplaneHost);
     io("xplaneUdpPort", s.xplaneUdpPort);
     io.filled("xplaneFolder", s.xplaneFolder);
+    io.filled("littleNavmapPath", s.littleNavmapPath);
     io("webServerPort", s.webServerPort);
     io.filled("webServerCode", s.webServerCode);
     io("webServerAutoStart", s.webServerAutoStart);
@@ -405,6 +406,7 @@ DispatchSettings checkedSettings(DispatchSettings s) {
     if (s.xplaneHost.isEmpty()) s.xplaneHost = defaults.xplaneHost;
     if (s.xplaneUdpPort <= 0 || s.xplaneUdpPort > 65535) s.xplaneUdpPort = defaults.xplaneUdpPort;
     s.xplaneFolder = s.xplaneFolder.trimmed();
+    s.littleNavmapPath = s.littleNavmapPath.trimmed();
     if (s.webServerPort < 1024 || s.webServerPort > 65535) s.webServerPort = defaults.webServerPort;
     s.webServerCode = s.webServerCode.trimmed();
     return s;

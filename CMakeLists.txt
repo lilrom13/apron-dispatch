@@ -59,6 +59,8 @@ add_library(apron_domain STATIC
     src/domain/RunwayPerformance.cpp
     src/domain/Scheduling.h
     src/domain/Scheduling.cpp
+    src/domain/LittleNavmapLink.h
+    src/domain/LittleNavmapLink.cpp
     src/domain/SimBriefLink.h
     src/domain/SimBriefLink.cpp
     src/domain/RouteWeather.h

@@ -10,6 +10,7 @@
 #include "domain/RunwayPlanning.h"
 #include "domain/Scheduling.h"
 #include "domain/SignificantWeather.h"
+#include "domain/LittleNavmapLink.h"
 #include "domain/SimBriefLink.h"
 #include "domain/WeatherForecast.h"
 #include "domain/WeatherLayers.h"
@@ -1473,6 +1474,28 @@ private slots:
         QVERIFY(!q.hasQueryItem("cargo"));
         QCOMPARE(q.queryItemValue("units"), QString("KGS"));
         QCOMPARE(q.queryItemValue("cpt", QUrl::FullyDecoded), QString("J. Pilot"));
+    }
+
+    void littleNavmapRouteFromAMission() {
+        Airport dep, arr;
+        dep.icao = "lfml";
+        arr.icao = "LFPO";
+        Mission m;
+        m.departureRunway = "AUTO";
+        MissionMetrics met;
+        RunwayEnd wind;
+        wind.ident = "31R";
+        met.depRunway.end = wind; // the briefing's choice for the wind
+        wind.ident = "06";
+        met.arrRunway.end = wind;
+        QCOMPARE(littleNavmapRouteDescription(m, &dep, &arr, &met), QString("LFML/31R LFPO/06"));
+        m.arrivalRunway = "rwy 7"; // planned: before the wind
+        m.proposedRoute.hasRoute = true;
+        m.proposedRoute.routeString = "LFML DCT MTL UN852 BADAM DCT LFPO";
+        QCOMPARE(littleNavmapRouteDescription(m, &dep, &arr, &met), QString("LFML/31R MTL UN852 BADAM LFPO/07"));
+        QCOMPARE(littleNavmapRouteDescription(Mission{}, &dep, &arr, nullptr), QString("LFML LFPO"));
+        QVERIFY(littleNavmapRouteDescription(m, &dep, nullptr, &met).isEmpty());
+        QCOMPARE(littleNavmapArguments("LFML LFPO"), (QStringList{"--flight-plan-descr", "LFML LFPO"}));
     }
 
     void simBriefLinkFromABareMission() {

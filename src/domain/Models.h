@@ -402,6 +402,7 @@ struct DispatchSettings {
     QString xplaneHost = "127.0.0.1";
     int xplaneUdpPort = 49000;
     QString xplaneFolder; // Optional X-Plane 12 root folder (auto-detected when empty)
+    QString littleNavmapPath; // littlenavmap.exe; empty = the usual place, else asked once
     // Web view for a tablet
     int webServerPort = 8770;
     QString webServerCode; // created on the first start
