@@ -6,12 +6,13 @@ In the mission form (new mission, or **Edit**), **Fetch Weather** saves the miss
 
 | X-Plane | METAR | TAF |
 |---|---|---|
-| Not running, or it does not answer | Latest, from the [aviationweather.gov Data API](https://aviationweather.gov/data/api/) | Same |
+| Not running, or it does not answer (no flight loaded), with a weather file within 2 hours of the departure time | X-Plane's file nearest the departure time | aviationweather.gov when that file is within an hour of now, else none |
+| Not running, or it does not answer, and no such file | Latest, from the [aviationweather.gov Data API](https://aviationweather.gov/data/api/) | Same |
 | Connected, real weather of now | X-Plane's own file | aviationweather.gov |
 | Connected, real weather of another time (the simulator's clock was changed) | X-Plane's file of that time | None: the ones online are for now |
 | Connected, preset or manual weather | None. The simulator's wind, visibility, cloud, temperature and QNH are shown instead, marked `[X-PLANE WEATHER SETTING]` | None |
 
-You do not have to connect first: *Fetch Weather* looks for X-Plane for up to 2.5 seconds, and stays connected when it answers. Only without an answer does it use the latest weather online, and the status bar then says so.
+You do not have to connect first: *Fetch Weather* looks for X-Plane for up to 2.5 seconds, and stays connected when it answers. Without an answer (X-Plane closed, or still at its menu with no flight loaded) it reads X-Plane's downloaded weather files for the mission's departure time; only when there is none near that time does it use the latest weather online. The status bar says which.
 
 While X-Plane is connected, the METARs online are never used. Many small airports publish no reports: one near the aircraft gets the simulator's weather around it, marked as such; any other stays empty, and the status bar names it with the nearest airport of your directory that has a report (up to 50 NM). After a change of the simulator's clock, X-Plane needs about a minute to download the reports of that time. Until then fetching reports that there are none yet, and the mission keeps its previous weather. Fetch again after changing the clock: the briefing does not change by itself.
 
