@@ -1053,7 +1053,7 @@ void FlightWeatherMapWidget::drawWeatherStations(QPainter& p) const {
     const bool lightBg = isLightMapBackground();
     const double nmPx = currentNmPerPixel();
     const QFont titleFont = mapMonoFont(8.5, true);
-    const QFont detailFont = mapMonoFont(8.0, false);
+    const QFont detailFont = mapMonoFont(8.5, false);
 
     // Labels already placed. Each station label takes the first side of its dot that is free and on the map.
     QList<QRectF> taken;
@@ -1132,7 +1132,7 @@ void FlightWeatherMapWidget::drawWeatherStations(QPainter& p) const {
 
         if (!line2.isEmpty()) {
             p.setFont(detailFont);
-            p.setPen(lightBg ? QColor("#1e3a8a") : QColor("#93c5fd"));
+            p.setPen(lightBg ? QColor("#0f172a") : QColor("#e2e8f0"));
             p.drawText(QPointF(tagRect.left() + 5, tagRect.top() + 24), line2);
         }
     }
@@ -1300,7 +1300,7 @@ void FlightWeatherMapWidget::drawHudOverlays(QPainter& p) const {
 
     p.setFont(mapMonoFont(8.5, true));
     const QFontMetrics fmB(p.font());
-    const QFont subFont = mapMonoFont(8.0, false);
+    const QFont subFont = mapMonoFont(8.5, false);
     const QFontMetrics fmS(subFont);
     const int maxTextW = width() - 36;
     QStringList lines{sub};
@@ -1323,7 +1323,7 @@ void FlightWeatherMapWidget::drawHudOverlays(QPainter& p) const {
     p.setPen(lightBg ? QColor("#0a246a") : QColor("#f8fafc"));
     p.drawText(QPointF(hudRect.left() + 8, hudRect.top() + 14), hdr);
     p.setFont(subFont);
-    p.setPen(lightBg ? QColor("#334155") : QColor("#93c5fd"));
+    p.setPen(lightBg ? QColor("#0f172a") : QColor("#e2e8f0"));
     for (int i = 0; i < lines.size(); ++i) p.drawText(QPointF(hudRect.left() + 8, hudRect.top() + 27 + 13 * i), lines[i]);
 
     // Top-right Live Aircraft Wind & Atmosphere Box

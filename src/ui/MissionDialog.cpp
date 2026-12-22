@@ -63,7 +63,7 @@ namespace {
 constexpr int kDetailsPage = 0;
 constexpr int kPlanningPage = 1;
 constexpr int kPlanningColumnWidth = 600; // the sections beside the map
-constexpr auto kInfoStyle = "font-family:'Courier New',monospace; font-size:10px; color:#0a246a;";
+constexpr auto kInfoStyle = "font-family:'Courier New',monospace; font-size:12px; color:#000000;";
 
 QString runwayEndLabel(const RunwayEnd& e) {
     return QString("%1  (%2 ft%3, %4°T%5)")
@@ -1385,7 +1385,7 @@ void MissionDialog::updateRouteBanner() {
     if (!m_proposedRoute.hasRoute) {
         m_btnClearLnm->setEnabled(false);
         m_routeSummary->setText("No Little Navmap route attached (using great-circle direct).");
-        m_routeSummary->setStyleSheet("background:#ffffff; color:#444444; font-family:'Courier New',monospace; font-size:10px; padding:2px 6px;");
+        m_routeSummary->setStyleSheet("background:#ffffff; color:#000000; font-family:'Courier New',monospace; font-size:12px; padding:2px 6px;");
         return;
     }
     m_btnClearLnm->setEnabled(true);
@@ -1402,7 +1402,7 @@ void MissionDialog::updateRouteBanner() {
     m_routeSummary->setToolTip(
         (m_proposedRoute.sourceFilePath.isEmpty() ? "" : m_proposedRoute.sourceFilePath + "\n") +
         m_proposedRoute.routeString);
-    m_routeSummary->setStyleSheet("background:#eef5ff; color:#0a246a; font-family:'Courier New',monospace; font-size:10px; font-weight:bold; padding:2px 6px;");
+    m_routeSummary->setStyleSheet("background:#eef5ff; color:#0a246a; font-family:'Courier New',monospace; font-size:12px; font-weight:bold; padding:2px 6px;");
 }
 
 void MissionDialog::addPassengerRow() {
@@ -1565,7 +1565,7 @@ void MissionDialog::updateLiveSummary() {
     m_performanceInfo->setText(performanceText());
     const bool noFit = (met.takeoff && met.takeoff->valid && (met.takeoff->exceedsLimit || met.takeoff->runwayMarginFt < 0)) ||
                        (met.landing && met.landing->valid && (!met.landing->hasFigures() || met.landing->tooLong()));
-    m_performanceInfo->setStyleSheet(QString("font-family:'Courier New',monospace; font-size:10px; color:%1;").arg(noFit ? "#900000" : "#0a246a"));
+    m_performanceInfo->setStyleSheet(QString("font-family:'Courier New',monospace; font-size:12px; color:%1;").arg(noFit ? "#900000" : "#000000"));
 
     if (m_runwayInfo) {
         m_runwayInfo->setText(QString("DEP %1 %2  |  ARR %3 %4")
