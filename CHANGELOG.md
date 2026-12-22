@@ -8,6 +8,7 @@
 
 ### Corrected
 
+- **Plan in Little Navmap with Little Navmap open**: an open Little Navmap received the plan but first asked whether to save the one it showed, sometimes behind other windows, so nothing seemed to happen. The plan now replaces the open one without asking.
 - **Weather with X-Plane at its menu**: when X-Plane did not answer (closed, or no flight loaded), *Fetch Weather* went to the latest weather online. It now reads X-Plane's own weather files for the mission's departure time first. A departure later today, for which X-Plane has no file yet, takes its newest one.
 - **Weather of the simulator's time**: with X-Plane's clock set back, *Fetch Weather* used the latest weather online unless you had connected to X-Plane first or started the mission. It now looks for X-Plane by itself, waits until its clock and weather setting are known, and says so when it had to use the internet.
 - **Airports without weather reports**: when X-Plane has the reports of the time but none for the mission's airports, the status bar names them, with the nearest one that has a report, instead of asking you to wait and fetch again.

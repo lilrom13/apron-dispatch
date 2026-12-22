@@ -1495,7 +1495,7 @@ private slots:
         QCOMPARE(littleNavmapRouteDescription(m, &dep, &arr, &met), QString("LFML/31R MTL UN852 BADAM LFPO/07"));
         QCOMPARE(littleNavmapRouteDescription(Mission{}, &dep, &arr, nullptr), QString("LFML LFPO"));
         QVERIFY(littleNavmapRouteDescription(m, &dep, nullptr, &met).isEmpty());
-        QCOMPARE(littleNavmapArguments("LFML LFPO"), (QStringList{"--flight-plan-descr", "LFML LFPO"}));
+        QCOMPARE(littleNavmapArguments("LFML LFPO"), (QStringList{"--force", "--flight-plan-descr", "LFML LFPO"}));
     }
 
     void simBriefLinkFromABareMission() {

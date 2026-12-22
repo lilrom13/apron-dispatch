@@ -42,7 +42,8 @@ QString littleNavmapRouteDescription(const Mission& mission, const Airport* dep,
 }
 
 QStringList littleNavmapArguments(const QString& routeDescription) {
-    return {"--flight-plan-descr", routeDescription};
+    // --force: an open Little Navmap would first ask, maybe behind other windows, to save the plan it shows
+    return {"--force", "--flight-plan-descr", routeDescription};
 }
 
 QString defaultLittleNavmapPath() {
