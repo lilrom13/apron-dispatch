@@ -32,7 +32,7 @@ SimBrief offers two routes. What follows comes from the SimBrief pages on develo
 Apron Dispatch opens the pilot's browser on SimBrief's dispatch page, with the mission's values in the address. The pilot checks the options, presses **Generate**, and comes back. Apron Dispatch then fetches the plan with the fetch service it already uses.
 
 - No API key, no web server, no password in the app. The pilot signs in to SimBrief in their own browser.
-- **Not documented** in the pages above. The address that other tools use (`https://dispatch.simbrief.com/options/custom?orig=…&dest=…&type=…`) and the parameter names have to be tried before anything is built. The parameter names of the documented API (below) are the likely ones.
+- **Not documented** in the pages above, but it works (tried on 22 Dec 2026, see *Test of the dispatch page*). The address is `https://dispatch.simbrief.com/options/custom?orig=…&dest=…&type=…`, with the parameter names of the documented API (below).
 - If SimBrief changes the page, only the address changes; the fetch back keeps working.
 
 ### B. The documented API (with a key)
@@ -45,6 +45,27 @@ SimBrief's API is made for **web sites**. A page holds a form (`sbapiform`) and 
 - Its one real advantage is `static_id`: a name the app gives the plan, so the plan can be fetched exactly, later, even after the pilot made other plans (`xml.fetcher.php?userid=…&static_id=…`).
 
 **Proposal:** build **A**. Try whether the dispatch page accepts `static_id` too; if it does, A gets B's advantage without a key. Ask SimBrief for a key only if A turns out not to work.
+
+## Test of the dispatch page
+
+Tried on 22 Dec 2026 in the pilot's own Chrome, signed in to SimBrief, without pressing **Generate**. The built-in browser of the Claude app could not keep the Navigraph sign-in, so the page stayed on *Signed Out* there: the pilot's normal browser is the one to open.
+
+Address:
+
+```
+https://dispatch.simbrief.com/options/custom?orig=LFML&dest=LFPO&altn=LFPG&type=A320&reg=FTEST&airline=AFR&fltnum=123&date=22DEC26&deph=12&depm=30&route=DCT&fl=FL350&pax=120&cargo=2.5&origrwy=31R&destrwy=06&units=KGS&static_id=APRONTEST1
+```
+
+| Parameter | Result |
+| --- | --- |
+| `airline`, `fltnum` | Kept: AFR 123 |
+| `orig`, `dest`, `altn` | Kept: LFML, LFPO, LFPG |
+| `date`, `deph`, `depm` | Kept: 22 Dec 2026, 12:30 |
+| `type` | Kept: A320, with SimBrief's default profiles for it (climb, cost index, descent) |
+| `reg`, `route`, `fl`, `pax`, `cargo`, `origrwy`, `destrwy`, `units` | Not checked yet |
+| `static_id` | Not checked yet: needs a generated plan, then `xml.fetcher.php?username=…&static_id=APRONTEST1` |
+
+So route **A** works for the main fields. The rest is checked while step 2 is built, and `static_id` once a test plan may be generated.
 
 ## Fields sent
 
@@ -92,7 +113,7 @@ A mission already **Briefed** or later loses its signature when the route change
 
 ## Steps
 
-1. **Try A by hand:** open the dispatch page with a few parameters, see which are taken, and whether `static_id` is kept. Write the result here. *Everything after this depends on it.*
+1. ~~**Try A by hand.**~~ Done: the dispatch page takes the main fields (see *Test of the dispatch page*). Still to check: the other fields, and `static_id` with one generated test plan.
 2. Build the address in `domain`, with tests.
 3. Add the button and open the browser.
 4. Take the plan back into the mission, with the checks, undo and tests.
@@ -101,7 +122,7 @@ A mission already **Briefed** or later loses its signature when the route change
 
 ## Open questions
 
-- Does the dispatch page accept the parameters and `static_id` (step 1)?
+- Does the dispatch page keep the other fields and `static_id`? The airports, flight, time and type are kept.
 - May an open-source desktop program use the API key route at all? Only matters if A fails.
 - Should **Get the SimBrief plan** run by itself when the app regains focus after **Plan in SimBrief**, or only when pressed?
 - Should SimBrief's fuel replace the app's own fuel plan when the pilot asks, or stay a comparison only?
