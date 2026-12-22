@@ -7,6 +7,7 @@
 #include "RouteProfilePainter.h"
 #include "WeatherChartPainter.h"
 #include "domain/AviationCalc.h"
+#include "domain/FlightRecorder.h"
 #include "domain/FlightTracking.h"
 #include "domain/Models.h"
 #include "domain/PostFlight.h"
@@ -214,8 +215,8 @@ public:
     QString trackedMissionId() const { return m_trackedMissionId; }
     void setAutoTransitionFromSim(bool enabled) { m_autoTransitionFromSim = enabled; }
     bool autoTransitionFromSim() const { return m_autoTransitionFromSim; }
-    const QList<TrackPoint>& flightTrack() const { return m_flightTrack; }
-    const LiveFlightMilestones& flightMilestones() const { return m_flightMilestones; }
+    const QList<TrackPoint>& flightTrack() const { return m_recorder.track(); }
+    const LiveFlightMilestones& flightMilestones() const { return m_recorder.milestones(); }
     void clearFlightTrackAndMilestones();
     // The track of a finished flight; saved when its post-flight record is made.
     bool hasSavedTrack(const QString& missionId) const;
@@ -322,13 +323,15 @@ private:
                                           QString* errorOut) const;
     std::optional<Mission> persistMission(Mission mission, const QString& message);
     void onXPlaneStateUpdated(const XPlaneAircraftState& state);
+    void saveLiveFlightWhenDue(bool trackGrew);
+    void completeMissionAtTheStand(const XPlaneAircraftState& state, const QDateTime& nowUtc);
+    void connectPluginLink();
     QString chooseDefaultTrackedMissionId() const;
     WeatherWatchJob buildWeatherWatchJob() const;
     void onWeatherWatchFinished(const WeatherWatchJobResult& result);
     void syncPluginLinkState();
     void syncPluginMissionList();
     void clearWatchForMissionEnd();
-    void resetFlightRecord(); // track and times, in memory
 
     std::unique_ptr<IDataStore> m_store;
     AircraftTypes m_aircraftFiles;
@@ -375,11 +378,7 @@ private:
     void applyWeather(const QString& missionId, const WeatherBriefing& briefing, const QString& note);
     QString m_trackedMissionId;
     bool m_autoTransitionFromSim = true;
-    std::optional<XPlaneAircraftState> m_prevXPlaneState;
-    QList<TrackPoint> m_flightTrack;
-    LiveFlightMilestones m_flightMilestones;
-    bool m_landingEstimated = false; // the landing was not seen
-    QString m_autoCompletedLanding;  // the landing after which the mission was completed by itself: once only
+    FlightRecorder m_recorder;
     LiveFlightMilestones m_savedMilestones; // as last written by saveLiveFlight
     QDateTime m_liveSavedUtc;
     QHash<QString, MissionMetrics> m_metrics;

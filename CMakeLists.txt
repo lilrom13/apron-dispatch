@@ -49,6 +49,8 @@ add_library(apron_domain STATIC
     src/domain/PostFlight.cpp
     src/domain/FlightTracking.h
     src/domain/FlightTracking.cpp
+    src/domain/FlightRecorder.h
+    src/domain/FlightRecorder.cpp
     src/domain/WeatherForecast.h
     src/domain/WeatherForecast.cpp
     src/domain/WeatherLayers.h

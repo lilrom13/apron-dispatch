@@ -1,6 +1,7 @@
 // Unit tests for the domain layer: lifecycle, runways & wind, weight & balance,
 // post-flight records, logbook and maintenance.
 #include "domain/AviationCalc.h"
+#include "domain/FlightRecorder.h"
 #include "domain/FlightTracking.h"
 #include "domain/Geo.h"
 #include "domain/MissionStatus.h"
@@ -1497,6 +1498,65 @@ private slots:
         QCOMPARE(empty.missing, (QStringList{"storms", "turbulence", "icing"}));
         QVERIFY(empty.areas.isEmpty());
         QVERIFY(wx.hasForecast() && !empty.hasForecast());
+    }
+
+    void flightRecorderFollowsOneFlight() {
+        Airport dep, arr;
+        dep.id = "d";
+        dep.latitude = 48.0;
+        dep.longitude = 2.0;
+        arr.id = "a";
+        arr.latitude = 45.0;
+        arr.longitude = 2.0;
+        const QDateTime t0(QDate(2026, 12, 20), QTime(9, 0), QTimeZone::utc());
+        FlightRecorder rec;
+        rec.reset("m-1");
+        XPlaneAircraftState st;
+        st.valid = true;
+        st.longitude = 2.0;
+        st.fuelTotalLbs = 5000;
+        st.engineRunning = true;
+        const auto at = [&](double lat, bool onGround, double kts, int sec) {
+            st.latitude = lat;
+            st.onGround = onGround;
+            st.groundSpeedKts = kts;
+            st.receivedAtUtc = t0.addSecs(sec);
+            return rec.update(st, st.receivedAtUtc, &dep, &arr);
+        };
+        QVERIFY(!at(46.5, true, 5, 0).recorded); // parked somewhere else
+        QVERIFY(rec.track().isEmpty() && !rec.milestones().hasAnyMilestone());
+        QVERIFY(at(48.0, true, 10, 60).recorded);
+        QCOMPARE(rec.milestones().offBlockUtc, QString("2026-12-20T09:01"));
+        QVERIFY(at(48.0, false, 140, 600).tookOff);
+        QVERIFY(!at(47.95, false, 300, 640).tookOff);
+        // The link is lost at 46.0, and back when the aircraft is parked at the arrival
+        for (int i = 1; i <= 39; ++i) at(47.95 - i * 0.05, false, 360, 640 + i * 30);
+        const qsizetype points = rec.track().size();
+        st.engineRunning = false;
+        st.parkingBrakeSet = true;
+        const auto step = at(45.0, true, 0, 1810 + 1800);
+        QVERIFY(step.landingEstimated && !step.startedAgain && step.trackGrew);
+        QCOMPARE(rec.track().size(), points + 1);
+        QCOMPARE(rec.milestones().landings, 1);
+        QCOMPARE(rec.milestones().takeoffUtc, QString("2026-12-20T09:10"));
+        QCOMPARE(rec.milestones().landingUtc, QString("2026-12-20T09:40")); // 60 NM at 360 kt after 09:30
+        QCOMPARE(rec.milestones().onBlockUtc, QString("2026-12-20T10:00"));
+
+        // Completed by itself once for this landing
+        QVERIFY(rec.canCompleteByItself());
+        const PostFlightRecord done = rec.finish(Mission{}, "Capt. Test", st, st.receivedAtUtc, "LFML");
+        QVERIFY(validatePostFlight(done).isEmpty());
+        QVERIFY(done.remarks.contains("LFML") && done.remarks.contains("an estimate"));
+        QVERIFY(!rec.canCompleteByItself());
+        rec.allowCompletionAgain();
+        QVERIFY(rec.canCompleteByItself());
+
+        // Put into the air elsewhere, then on a ramp: each is a new start
+        QVERIFY(at(10.0, false, 300, 3700).startedAgain);
+        QCOMPARE(rec.milestones().landings, 0);
+        QVERIFY(at(48.0, true, 0, 3701).startedAgain);
+        QVERIFY(!rec.milestones().airborneSeen);
+        QCOMPARE(rec.milestones().missionId, QString("m-1"));
     }
 
     void landingThatWasNotSeen() {

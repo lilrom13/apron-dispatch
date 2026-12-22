@@ -65,107 +65,7 @@ DispatchController::DispatchController(std::unique_ptr<IDataStore> store, QObjec
 
     connect(m_watchRunner, &WeatherWatchRunner::checkDue, this, &DispatchController::triggerWeatherWatchNow);
     connect(m_watchRunner, &WeatherWatchRunner::evaluationFinished, this, &DispatchController::onWeatherWatchFinished);
-    connect(m_pluginLink, &PluginLinkServer::alertAcknowledged, this, [this](const QString& id, int rev) {
-        acknowledgeWeatherWatchAlert(id, rev);
-    });
-    connect(m_pluginLink, &PluginLinkServer::missionSelectionRequested, this, [this](const QString& id) {
-        if (const auto m = findMission(id)) {
-            setTrackedMissionId(m->id);
-            emit statusMessage("TRACKED MISSION SELECTED FROM X-PLANE: " + m->missionCode);
-            if (m_watchRunner->isRunning()) triggerWeatherWatchNow();
-        }
-    });
-    connect(m_pluginLink, &PluginLinkServer::missionStartRequested, this,
-            [this](const QString& id, bool aircraftConfigured, const QString& airportIcao, const QString& simUtc) {
-                const auto m = findMission(id);
-                if (!m || !isActiveStatus(m->status)) {
-                    m_pluginLink->sendMissionStarted(id, false, "Mission is not active in Apron Dispatch.");
-                    return;
-                }
-                if (m_trackedMissionId != m->id) {
-                    setTrackedMissionId(m->id);
-                }
-                m_flightTrack.clear();
-                m_flightMilestones = LiveFlightMilestones{};
-                m_flightMilestones.missionId = m->id;
-                m_prevXPlaneState.reset();
-                saveLiveFlight();
-                m_startedMissionId = m->id;
-                if (!m_xplane->isActive()) connectXPlane();
-                syncPluginMissionList();
-                const QString msg = QString("Mission %1 started -- ready in Apron Dispatch").arg(m->missionCode);
-                m_pluginLink->sendMissionStarted(m->id, true, msg);
-                emit statusMessage(QString("MISSION %1 STARTED FROM X-PLANE (%2, %3%4) -- READY TO TRACK.")
-                                       .arg(m->missionCode,
-                                            airportIcao.isEmpty() ? QStringLiteral("DEP") : airportIcao,
-                                            simUtc.isEmpty() ? QStringLiteral("SIM UTC") : simUtc,
-                                            aircraftConfigured ? QStringLiteral(", ACFT CONFIGURED") : QString()));
-                if (m_watchRunner->isRunning()) triggerWeatherWatchNow();
-                emit xplaneTrackingUpdated();
-                emit weatherWatchUpdated();
-            });
-    auto clearMissionSession = [this](const QString& id, const QString& label) {
-        if (m_startedMissionId == id) m_startedMissionId.clear();
-        if (id == m_trackedMissionId) { // the recording of another mission goes on
-            resetFlightRecord();
-            clearWatchForMissionEnd();
-            saveLiveFlight();
-        }
-        syncPluginLinkState();
-        syncPluginMissionList();
-        if (const auto m = findMission(id)) {
-            emit statusMessage(QString("MISSION %1 %2 FROM X-PLANE.").arg(m->missionCode, label));
-        }
-        emit xplaneTrackingUpdated();
-        emit weatherWatchUpdated();
-    };
-    connect(m_pluginLink, &PluginLinkServer::missionEndRequested, this, [clearMissionSession](const QString& id) {
-        clearMissionSession(id, QStringLiteral("ENDED"));
-    });
-    connect(m_pluginLink, &PluginLinkServer::missionAbortRequested, this, [this, clearMissionSession](const QString& id) {
-        const auto m = findMission(id);
-        const bool hasUnloggedLanding = (m_trackedMissionId == id) &&
-                                        !m_flightMilestones.landingUtc.isEmpty() &&
-                                        m && m->status != MissionStatus::Completed;
-        if (hasUnloggedLanding) {
-            emit statusMessage(QString("MISSION %1 HAS A LANDING -- RECORD POST-FLIGHT IN APRON DISPATCH BEFORE ENDING.")
-                                   .arg(m->missionCode));
-            return;
-        }
-        clearMissionSession(id, QStringLiteral("ABORTED"));
-    });
-    connect(m_pluginLink, &PluginLinkServer::missionCompleteRequested, this, [this, clearMissionSession](const QString& id) {
-        const auto m = findMission(id);
-        if (m && m->status == MissionStatus::Completed) {
-            clearMissionSession(id, QStringLiteral("COMPLETED"));
-            return;
-        }
-        if (m_trackedMissionId == id && m && !m_flightMilestones.landingUtc.isEmpty() && m_xplane->aircraftState().valid) {
-            // Re-run telemetry handler once so auto-completion logs the flight if criteria are met.
-            m_autoCompletedLanding.clear();
-            onXPlaneStateUpdated(m_xplane->aircraftState());
-            if (const auto after = findMission(id); after && after->status == MissionStatus::Completed) {
-                clearMissionSession(id, QStringLiteral("COMPLETED"));
-                return;
-            }
-            emit statusMessage(QString("MISSION %1 CANNOT AUTO-COMPLETE YET -- RECORD POST-FLIGHT IN APRON DISPATCH.")
-                                   .arg(m->missionCode));
-            return;
-        }
-        clearMissionSession(id, QStringLiteral("ENDED"));
-    });
-    m_pluginLink->setAlertClock([this]() { return xplaneWeatherTimeUtc(); });
-    connect(m_pluginLink, &PluginLinkServer::pluginConnected, this, [this](const QString& ver) {
-        emit statusMessage(QString("X-PLANE PLUGIN CONNECTED (%1).").arg(ver.isEmpty() ? QStringLiteral("v?") : ver));
-        emit weatherWatchUpdated();
-    });
-    connect(m_pluginLink, &PluginLinkServer::pluginDisconnected, this, [this]() {
-        emit statusMessage("X-PLANE PLUGIN DISCONNECTED.");
-        emit weatherWatchUpdated();
-    });
-    connect(m_pluginLink, &PluginLinkServer::protocolMismatch, this, [this](int proto) {
-        emit statusMessage(QString("X-PLANE PLUGIN PROTOCOL MISMATCH (v%1): PLEASE UPDATE THE X-PLANE PLUGIN.").arg(proto));
-    });
+    connectPluginLink();
 
     connect(m_xplane, &XPlaneClient::aircraftStateUpdated,
             this, &DispatchController::onXPlaneStateUpdated);
@@ -1675,7 +1575,7 @@ QString DispatchController::chooseDefaultTrackedMissionId() const {
 void DispatchController::connectXPlane() {
     if (m_trackedMissionId.isEmpty() || !findMission(m_trackedMissionId).has_value()) {
         m_trackedMissionId = chooseDefaultTrackedMissionId();
-        m_flightMilestones.missionId = m_trackedMissionId;
+        m_recorder.setMissionId(m_trackedMissionId);
     }
     const DispatchSettings& st = m_store->data().settings;
     const QString host = st.xplaneHost.trimmed().isEmpty() ? QStringLiteral("127.0.0.1") : st.xplaneHost.trimmed();
@@ -1689,20 +1589,11 @@ void DispatchController::disconnectXPlane() {
     m_xplane->disconnectFromSim();
 }
 
-void DispatchController::resetFlightRecord() {
-    m_flightTrack.clear();
-    m_flightMilestones = LiveFlightMilestones{};
-    m_flightMilestones.missionId = m_trackedMissionId;
-    m_landingEstimated = false;
-    m_autoCompletedLanding.clear();
-    m_prevXPlaneState.reset();
-}
-
 void DispatchController::setTrackedMissionId(const QString& missionId) {
     if (m_trackedMissionId == missionId) return;
     clearWatchForMissionEnd();
     m_trackedMissionId = missionId;
-    resetFlightRecord();
+    m_recorder.reset(m_trackedMissionId);
     m_watchState.missionId = missionId;
     saveLiveFlight();
     syncPluginLinkState();
@@ -1713,7 +1604,7 @@ void DispatchController::setTrackedMissionId(const QString& missionId) {
 
 void DispatchController::clearFlightTrackAndMilestones() {
     clearWatchForMissionEnd();
-    resetFlightRecord();
+    m_recorder.reset(m_trackedMissionId);
     m_watchState.missionId = m_trackedMissionId;
     saveLiveFlight();
     syncPluginLinkState();
@@ -1737,14 +1628,8 @@ QList<TrackPoint> DispatchController::savedTrack(const QString& missionId) const
 
 void DispatchController::saveTrackOf(const QString& missionId) {
     const QString path = trackFilePath(missionId);
-    if (path.isEmpty() || isReadOnly() || missionId != m_trackedMissionId || !m_flightMilestones.airborneSeen) return;
-    // The map keeps the whole session; this flight starts when the aircraft leaves its stand.
-    const QDateTime offBlock = parseUtcDateTime(m_flightMilestones.offBlockUtc);
-    const qint64 start = offBlock.isValid() ? offBlock.toSecsSinceEpoch() - 60 : 0;
-    QList<TrackPoint> flight;
-    for (const TrackPoint& p : std::as_const(m_flightTrack)) {
-        if (p.epochSec >= start) flight << p;
-    }
+    if (path.isEmpty() || isReadOnly() || missionId != m_trackedMissionId || !m_recorder.milestones().airborneSeen) return;
+    const QList<TrackPoint> flight = m_recorder.flownTrack();
     QString error;
     if (flight.size() >= 2 && !saveTrackFile(path, flight, &error)) emit statusMessage("FLOWN TRACK NOT SAVED: " + error);
 }
@@ -1758,15 +1643,15 @@ void DispatchController::saveLiveFlight() {
     const auto mission = findMission(m_trackedMissionId);
     const bool hasWatchAlerts = std::any_of(m_watchState.alerts.cbegin(), m_watchState.alerts.cend(),
                                             [](const WatchAlert& a) { return a.lifecycle != WatchAlertLifecycle::Candidate; });
-    if (!mission || !isActiveStatus(mission->status) || (!m_flightMilestones.hasAnyMilestone() && !hasWatchAlerts)) {
+    if (!mission || !isActiveStatus(mission->status) || (!m_recorder.milestones().hasAnyMilestone() && !hasWatchAlerts)) {
         QFile::remove(liveRecordingPath());
         m_savedMilestones = {};
         return;
     }
-    m_savedMilestones = m_flightMilestones;
+    m_savedMilestones = m_recorder.milestones();
     m_liveSavedUtc = QDateTime::currentDateTimeUtc();
     QString error;
-    if (!saveLiveRecording(liveRecordingPath(), {m_flightMilestones, m_flightTrack, m_liveSavedUtc, m_watchState}, &error)) {
+    if (!saveLiveRecording(liveRecordingPath(), {m_recorder.milestones(), m_recorder.track(), m_liveSavedUtc, m_watchState}, &error)) {
         emit statusMessage("FLIGHT RECORDING NOT SAVED: " + error);
     }
 }
@@ -1782,11 +1667,9 @@ void DispatchController::restoreLiveFlight() {
     const LiveFlightMilestones& ms = recording->milestones;
     const qint64 age = recording->savedUtc.secsTo(QDateTime::currentDateTimeUtc());
     if (ms.landingUtc.isEmpty() && age > (ms.airborneSeen ? kFlightSec : kTaxiSec)) return;
-    const Airport* dep = findAirport(mission->departureAirportId);
     m_trackedMissionId = ms.missionId;
-    m_flightMilestones = m_savedMilestones = ms;
-    // Never restore a ground/pre-takeoff path across restarts; sanitize any teleport jumps on airborne tracks.
-    m_flightTrack = ms.airborneSeen ? sanitizeFlightTrack(recording->track, dep, true) : QList<TrackPoint>{};
+    m_savedMilestones = ms;
+    m_recorder.restore(ms, recording->track, findAirport(mission->departureAirportId));
     m_liveSavedUtc = recording->savedUtc;
     if (recording->weatherWatch.missionId == ms.missionId) {
         m_watchState = recording->weatherWatch;
@@ -1810,7 +1693,7 @@ MissionEndCheck DispatchController::currentMissionEndCheck() const {
     const auto m = findMission(m_trackedMissionId);
     if (!m) return {};
     const Airport* arr = findAirport(m->arrivalAirportId);
-    return evaluateMissionEnd(*m, arr, m_flightMilestones, m_xplane->aircraftState());
+    return evaluateMissionEnd(*m, arr, m_recorder.milestones(), m_xplane->aircraftState());
 }
 
 XPlaneRouteWeatherReport DispatchController::resolveXPlaneRouteWeather(const QString& missionId) const {
@@ -1934,160 +1817,61 @@ WeatherForecastPtr DispatchController::xplaneForecast(QString* note) const {
     return forecast;
 }
 
+// At once for a new time, else now and then for the track and the fuel.
+void DispatchController::saveLiveFlightWhenDue(bool trackGrew) {
+    const LiveFlightMilestones& now = m_recorder.milestones();
+    if (!now.hasAnyMilestone()) return;
+    LiveFlightMilestones lastSaved = m_savedMilestones;
+    lastSaved.missionId = now.missionId;
+    lastSaved.fuelInLbs = now.fuelInLbs;
+    constexpr qint64 kSaveEverySec = 30;
+    const bool due = !m_liveSavedUtc.isValid() || std::abs(m_liveSavedUtc.secsTo(QDateTime::currentDateTimeUtc())) >= kSaveEverySec;
+    const bool changed = trackGrew || m_savedMilestones.fuelInLbs != now.fuelInLbs;
+    if (lastSaved != now || (due && changed)) saveLiveFlight();
+}
+
+// Automatic end-of-mission detection: after landing, stopped at any stand of the destination with all engines shut
+// down AND parking brake set.
+void DispatchController::completeMissionAtTheStand(const XPlaneAircraftState& state, const QDateTime& nowUtc) {
+    if (!m_autoTransitionFromSim) return;
+    const auto tracked = findMission(m_trackedMissionId);
+    if (!tracked || (tracked->status != MissionStatus::InFlight && tracked->status != MissionStatus::Released)) return;
+    const MissionEndCheck end = evaluateMissionEnd(*tracked, findAirport(tracked->arrivalAirportId), m_recorder.milestones(), state);
+    if (!end.shouldComplete() || !m_recorder.canCompleteByItself()) return;
+
+    const PostFlightRecord rec = m_recorder.finish(*tracked, m_store->data().defaultCaptain, state, nowUtc, end.parkedAt());
+    QString err;
+    const auto done = recordPostFlight(m_trackedMissionId, rec, &err);
+    if (!done) {
+        emit statusMessage(QString("MISSION %1 NOT COMPLETED BY ITSELF: %2 RECORD THE POST-FLIGHT.").arg(tracked->missionCode, err));
+        return;
+    }
+    const auto blk = blockMinutes(rec);
+    const QString summary = QString("Mission %1 completed at %2 (block %3, fuel %4 lb)")
+                                .arg(done->missionCode, end.parkedAt(), blk ? formatDuration(*blk) : QString("--"),
+                                     QString::number(fuelUsedLbs(rec)));
+    if (m_pluginLink) m_pluginLink->sendMissionCompleted(done->id, summary);
+    emit missionAutoCompleted(done->id, summary);
+}
+
 void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) {
     if (!state.valid) return;
 
     const QDateTime nowUtc = state.receivedAtUtc.isValid() ? state.receivedAtUtc : QDateTime::currentDateTimeUtc();
-    const bool prevAirborne = m_flightMilestones.airborneSeen;
-    const bool watchModeChanged = !m_prevXPlaneState.has_value() ||
-                                  m_prevXPlaneState->simPaused != state.simPaused ||
-                                  m_prevXPlaneState->weatherSource != state.weatherSource ||
-                                  m_prevXPlaneState->onGround != state.onGround;
-
     const auto trackedMission = findMission(m_trackedMissionId);
-    const Airport* dep = trackedMission ? findAirport(trackedMission->departureAirportId) : nullptr;
-    const bool depHasCoords = dep && (std::abs(dep->latitude) > 1e-5 || std::abs(dep->longitude) > 1e-5);
-
-    // Last seen in the air, now on the ground: a landing, seen or not (the link was lost, or the program closed), or the
-    // simulator was put on a ramp elsewhere.
-    const qint64 nowSec = nowUtc.toSecsSinceEpoch();
-    std::optional<TrackPoint> lastInFlight;
-    if (state.onGround && m_prevXPlaneState && m_prevXPlaneState->valid) {
-        if (!m_prevXPlaneState->onGround) {
-            TrackPoint p;
-            p.latitude = m_prevXPlaneState->latitude;
-            p.longitude = m_prevXPlaneState->longitude;
-            p.groundSpeedKts = m_prevXPlaneState->groundSpeedKts;
-            p.epochSec = m_prevXPlaneState->receivedAtUtc.isValid() ? m_prevXPlaneState->receivedAtUtc.toSecsSinceEpoch() : nowSec;
-            lastInFlight = p;
-        }
-    } else if (state.onGround && !m_flightTrack.isEmpty() && m_flightMilestones.airborneSeen && m_flightMilestones.landingUtc.isEmpty()) {
-        lastInFlight = m_flightTrack.last(); // of the recording that was restored
-    }
-    const Airport* arrival = trackedMission ? findAirport(trackedMission->arrivalAirportId) : nullptr;
-    const bool landed = lastInFlight && landedSince(*lastInFlight, state, nowSec, dep, arrival);
-
-    // If the simulator teleports across airports/locations, discard the stale pre-teleport track & milestones.
-    if ((lastInFlight && !landed) ||
-        (!landed && !m_flightTrack.isEmpty() && isTrackTeleportJump(m_flightTrack.last(), state.latitude, state.longitude, nowSec))) {
-        resetFlightRecord();
-        saveLiveFlight();
-    }
-    if (landed) {
-        m_prevXPlaneState = state; // touchdown here
-        m_prevXPlaneState->onGround = false;
-    }
-
-    // Do not record any path or departure milestones while parked/taxiing at an unrelated airport before start.
-    // If tracking begins while already airborne, record immediately.
-    const bool atWrongAirportBeforeStart = state.onGround &&
-                                           depHasCoords &&
-                                           m_flightTrack.isEmpty() &&
-                                           !m_flightMilestones.airborneSeen &&
-                                           (geo::greatCircleNm(state.latitude, state.longitude, dep->latitude, dep->longitude) >
-                                            kDepartureTrackRadiusNm);
-
-    if (atWrongAirportBeforeStart) {
-        m_prevXPlaneState = state;
-    } else {
-        updateFlightMilestones(m_flightMilestones, m_prevXPlaneState, state, nowUtc);
-        m_prevXPlaneState = state;
-        if (landed) {
-            constexpr qint64 kUnseenSec = 60;
-            m_landingEstimated = nowSec - lastInFlight->epochSec > kUnseenSec;
-            if (m_landingEstimated) {
-                m_flightMilestones.landingUtc = QDateTime::fromSecsSinceEpoch(estimatedLandingSec(*lastInFlight, state, nowSec), QTimeZone::utc())
-                                                    .toString("yyyy-MM-ddTHH:mm");
-                emit statusMessage("LANDED WHILE X-PLANE WAS NOT CONNECTED: THE LANDING TIME IS AN ESTIMATE.");
-            }
-        }
-
-        // Record breadcrumb trail when moved >= 0.15 NM or every 15s while moving
-        bool shouldSample = m_flightTrack.isEmpty();
-        if (!shouldSample) {
-            const TrackPoint& last = m_flightTrack.last();
-            const double movedNm = geo::greatCircleNm(last.latitude, last.longitude, state.latitude, state.longitude);
-            const qint64 elapsedSec = nowUtc.toSecsSinceEpoch() - last.epochSec;
-            shouldSample = (movedNm >= 0.15) || (state.groundSpeedKts >= 5.0 && elapsedSec >= 15);
-        }
-        if (shouldSample) {
-            TrackPoint tp;
-            tp.latitude = state.latitude;
-            tp.longitude = state.longitude;
-            tp.altitudeMslFt = state.altitudeMslFt;
-            tp.groundSpeedKts = state.groundSpeedKts;
-            tp.windDirDeg = state.windDirTrueDeg;
-            tp.windSpeedKts = state.windSpeedKts;
-            tp.precipRatio = std::max(state.precipOnAircraftRatio, state.regionRainRatio);
-            tp.epochSec = nowUtc.toSecsSinceEpoch();
-            m_flightTrack.append(tp);
-            constexpr int kMaxTrackPoints = 3500;
-            thinTrack(m_flightTrack, kMaxTrackPoints);
-        }
-
-        // At once for a new time, else now and then for the track and the fuel
-        LiveFlightMilestones lastSaved = m_savedMilestones;
-        lastSaved.missionId = m_flightMilestones.missionId;
-        lastSaved.fuelInLbs = m_flightMilestones.fuelInLbs;
-        constexpr qint64 kSaveEverySec = 30;
-        const bool due = !m_liveSavedUtc.isValid() || std::abs(m_liveSavedUtc.secsTo(QDateTime::currentDateTimeUtc())) >= kSaveEverySec;
-        const bool changed = shouldSample || m_savedMilestones.fuelInLbs != m_flightMilestones.fuelInLbs;
-        if (m_flightMilestones.hasAnyMilestone() && (lastSaved != m_flightMilestones || (due && changed))) saveLiveFlight();
-
+    const FlightRecorder::Step step = m_recorder.update(
+        state, nowUtc,
+        trackedMission ? findAirport(trackedMission->departureAirportId) : nullptr,
+        trackedMission ? findAirport(trackedMission->arrivalAirportId) : nullptr);
+    if (step.landingEstimated) emit statusMessage("LANDED WHILE X-PLANE WAS NOT CONNECTED: THE LANDING TIME IS AN ESTIMATE.");
+    if (step.startedAgain) saveLiveFlight();
+    if (step.recorded) {
+        saveLiveFlightWhenDue(step.trackGrew);
         // Auto-transition a Released mission to In Flight once airborne in X-Plane
-        if (m_autoTransitionFromSim && !prevAirborne && m_flightMilestones.airborneSeen && !m_trackedMissionId.isEmpty()) {
-            if (const auto tracked = findMission(m_trackedMissionId);
-                tracked.has_value() && tracked->status == MissionStatus::Released) {
-                transitionMissionStatus(m_trackedMissionId, MissionStatus::InFlight);
-            }
+        if (m_autoTransitionFromSim && step.tookOff && trackedMission && trackedMission->status == MissionStatus::Released) {
+            transitionMissionStatus(m_trackedMissionId, MissionStatus::InFlight);
         }
-        // Automatic end-of-mission detection: after landing, stopped at destination (and briefed arrival
-        // parking stand when specified) with all engines shut down AND parking brake set.
-        if (m_autoTransitionFromSim && !m_trackedMissionId.isEmpty()) {
-            if (const auto tracked = findMission(m_trackedMissionId);
-                tracked.has_value() &&
-                (tracked->status == MissionStatus::InFlight || tracked->status == MissionStatus::Released)) {
-                const Airport* arr = findAirport(tracked->arrivalAirportId);
-                const MissionEndCheck endChk = evaluateMissionEnd(*tracked, arr, m_flightMilestones, state);
-                // Once for each landing: not again when that was undone, or when it failed.
-                const QString landing = QString("%1|%2").arg(m_flightMilestones.landingUtc).arg(m_flightMilestones.landings);
-                if (endChk.shouldComplete() && m_autoCompletedLanding != landing) {
-                    m_autoCompletedLanding = landing;
-                    const QString stamp = nowUtc.toUTC().toString("yyyy-MM-ddTHH:mm");
-                    if (m_flightMilestones.onBlockUtc.isEmpty() ||
-                        parseUtcDateTime(m_flightMilestones.onBlockUtc) < parseUtcDateTime(m_flightMilestones.landingUtc)) {
-                        m_flightMilestones.onBlockUtc = stamp;
-                        if (parseUtcDateTime(m_flightMilestones.onBlockUtc) < parseUtcDateTime(m_flightMilestones.landingUtc)) {
-                            m_flightMilestones.onBlockUtc = m_flightMilestones.landingUtc;
-                        }
-                    }
-                    m_flightMilestones.fuelInLbs = static_cast<int>(std::lround(std::max(0.0, state.fuelTotalLbs)));
-
-                    PostFlightRecord rec = m_flightMilestones.toPostFlightRecord(*tracked, m_store->data().defaultCaptain);
-                    if (rec.actualPic.trimmed().isEmpty()) rec.actualPic = "PIC";
-                    if (rec.fuelOutLbs <= 0) rec.fuelOutLbs = rec.fuelInLbs;
-                    if (rec.fuelInLbs > rec.fuelOutLbs) rec.fuelInLbs = rec.fuelOutLbs;
-                    rec.remarks = QString("Auto-completed on arrival at %1 (engines off, parking brake set).")
-                                      .arg(endChk.parkedAt());
-                    if (m_landingEstimated) rec.remarks += " The landing was not seen: its time is an estimate.";
-
-                    QString err;
-                    if (const auto done = recordPostFlight(m_trackedMissionId, rec, &err)) {
-                        const auto blk = blockMinutes(rec);
-                        const QString where = endChk.parkedAt();
-                        const QString summary = QString("Mission %1 completed at %2 (block %3, fuel %4 lb)")
-                                                    .arg(done->missionCode,
-                                                         where,
-                                                         blk ? formatDuration(*blk) : QString("--"),
-                                                         QString::number(fuelUsedLbs(rec)));
-                        if (m_pluginLink) m_pluginLink->sendMissionCompleted(done->id, summary);
-                        emit missionAutoCompleted(done->id, summary);
-                    } else {
-                        emit statusMessage(QString("MISSION %1 NOT COMPLETED BY ITSELF: %2 RECORD THE POST-FLIGHT.").arg(tracked->missionCode, err));
-                    }
-                }
-            }
-        }
+        completeMissionAtTheStand(state, nowUtc);
     }
 
     emit xplaneTrackingUpdated();
@@ -2098,7 +1882,7 @@ void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) 
         const QDateTime wxTime = xplaneWeatherTimeUtc();
         const bool simJumped = m_watchState.lastCheckedUtc.isValid() && wxTime.isValid() &&
                                std::abs(m_watchState.lastCheckedUtc.secsTo(wxTime)) >= m_watchSettings.simAcceleratedCheckSec;
-        if (!m_watchTriggeredForSession || watchModeChanged || simJumped) {
+        if (!m_watchTriggeredForSession || step.modeChanged || simJumped) {
             m_watchTriggeredForSession = true;
             triggerWeatherWatchNow();
         }
@@ -2106,6 +1890,107 @@ void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) 
 }
 
 // ---- Live Weather Watch & Cockpit Plugin Link -------------------------------------------------
+
+void DispatchController::connectPluginLink() {
+    connect(m_pluginLink, &PluginLinkServer::alertAcknowledged, this, [this](const QString& id, int rev) {
+        acknowledgeWeatherWatchAlert(id, rev);
+    });
+    connect(m_pluginLink, &PluginLinkServer::missionSelectionRequested, this, [this](const QString& id) {
+        if (const auto m = findMission(id)) {
+            setTrackedMissionId(m->id);
+            emit statusMessage("TRACKED MISSION SELECTED FROM X-PLANE: " + m->missionCode);
+            if (m_watchRunner->isRunning()) triggerWeatherWatchNow();
+        }
+    });
+    connect(m_pluginLink, &PluginLinkServer::missionStartRequested, this,
+            [this](const QString& id, bool aircraftConfigured, const QString& airportIcao, const QString& simUtc) {
+                const auto m = findMission(id);
+                if (!m || !isActiveStatus(m->status)) {
+                    m_pluginLink->sendMissionStarted(id, false, "Mission is not active in Apron Dispatch.");
+                    return;
+                }
+                if (m_trackedMissionId != m->id) {
+                    setTrackedMissionId(m->id);
+                }
+                m_recorder.reset(m->id);
+                saveLiveFlight();
+                m_startedMissionId = m->id;
+                if (!m_xplane->isActive()) connectXPlane();
+                syncPluginMissionList();
+                const QString msg = QString("Mission %1 started -- ready in Apron Dispatch").arg(m->missionCode);
+                m_pluginLink->sendMissionStarted(m->id, true, msg);
+                emit statusMessage(QString("MISSION %1 STARTED FROM X-PLANE (%2, %3%4) -- READY TO TRACK.")
+                                       .arg(m->missionCode,
+                                            airportIcao.isEmpty() ? QStringLiteral("DEP") : airportIcao,
+                                            simUtc.isEmpty() ? QStringLiteral("SIM UTC") : simUtc,
+                                            aircraftConfigured ? QStringLiteral(", ACFT CONFIGURED") : QString()));
+                if (m_watchRunner->isRunning()) triggerWeatherWatchNow();
+                emit xplaneTrackingUpdated();
+                emit weatherWatchUpdated();
+            });
+    auto clearMissionSession = [this](const QString& id, const QString& label) {
+        if (m_startedMissionId == id) m_startedMissionId.clear();
+        if (id == m_trackedMissionId) { // the recording of another mission goes on
+            m_recorder.reset(m_trackedMissionId);
+            clearWatchForMissionEnd();
+            saveLiveFlight();
+        }
+        syncPluginLinkState();
+        syncPluginMissionList();
+        if (const auto m = findMission(id)) {
+            emit statusMessage(QString("MISSION %1 %2 FROM X-PLANE.").arg(m->missionCode, label));
+        }
+        emit xplaneTrackingUpdated();
+        emit weatherWatchUpdated();
+    };
+    connect(m_pluginLink, &PluginLinkServer::missionEndRequested, this, [clearMissionSession](const QString& id) {
+        clearMissionSession(id, QStringLiteral("ENDED"));
+    });
+    connect(m_pluginLink, &PluginLinkServer::missionAbortRequested, this, [this, clearMissionSession](const QString& id) {
+        const auto m = findMission(id);
+        const bool hasUnloggedLanding = (m_trackedMissionId == id) &&
+                                        !m_recorder.milestones().landingUtc.isEmpty() &&
+                                        m && m->status != MissionStatus::Completed;
+        if (hasUnloggedLanding) {
+            emit statusMessage(QString("MISSION %1 HAS A LANDING -- RECORD POST-FLIGHT IN APRON DISPATCH BEFORE ENDING.")
+                                   .arg(m->missionCode));
+            return;
+        }
+        clearMissionSession(id, QStringLiteral("ABORTED"));
+    });
+    connect(m_pluginLink, &PluginLinkServer::missionCompleteRequested, this, [this, clearMissionSession](const QString& id) {
+        const auto m = findMission(id);
+        if (m && m->status == MissionStatus::Completed) {
+            clearMissionSession(id, QStringLiteral("COMPLETED"));
+            return;
+        }
+        if (m_trackedMissionId == id && m && !m_recorder.milestones().landingUtc.isEmpty() && m_xplane->aircraftState().valid) {
+            // Re-run telemetry handler once so auto-completion logs the flight if criteria are met.
+            m_recorder.allowCompletionAgain();
+            onXPlaneStateUpdated(m_xplane->aircraftState());
+            if (const auto after = findMission(id); after && after->status == MissionStatus::Completed) {
+                clearMissionSession(id, QStringLiteral("COMPLETED"));
+                return;
+            }
+            emit statusMessage(QString("MISSION %1 CANNOT AUTO-COMPLETE YET -- RECORD POST-FLIGHT IN APRON DISPATCH.")
+                                   .arg(m->missionCode));
+            return;
+        }
+        clearMissionSession(id, QStringLiteral("ENDED"));
+    });
+    m_pluginLink->setAlertClock([this]() { return xplaneWeatherTimeUtc(); });
+    connect(m_pluginLink, &PluginLinkServer::pluginConnected, this, [this](const QString& ver) {
+        emit statusMessage(QString("X-PLANE PLUGIN CONNECTED (%1).").arg(ver.isEmpty() ? QStringLiteral("v?") : ver));
+        emit weatherWatchUpdated();
+    });
+    connect(m_pluginLink, &PluginLinkServer::pluginDisconnected, this, [this]() {
+        emit statusMessage("X-PLANE PLUGIN DISCONNECTED.");
+        emit weatherWatchUpdated();
+    });
+    connect(m_pluginLink, &PluginLinkServer::protocolMismatch, this, [this](int proto) {
+        emit statusMessage(QString("X-PLANE PLUGIN PROTOCOL MISMATCH (v%1): PLEASE UPDATE THE X-PLANE PLUGIN.").arg(proto));
+    });
+}
 
 bool DispatchController::startPluginLink(quint16 port, QString* errorOut) {
     QString err;
