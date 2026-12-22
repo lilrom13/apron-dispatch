@@ -40,6 +40,29 @@ You can also load a plan into an existing mission from the briefing tab (under *
 - Passengers and cargo are not taken over.
 - Only the ID goes to `www.simbrief.com`, and only when you ask for the import.
 
+## Planning a mission in SimBrief
+
+**More → Plan in SimBrief...** on the briefing tab opens SimBrief in your browser, filled in from the mission. Check the options there and press **Generate**. Do it before you brief, so the plan matches the mission.
+
+What is filled in:
+
+- Departure, destination and alternate, aircraft type and registration, departure date and time (UTC).
+- The route and cruise level of the mission's flight plan. Without a flight plan, SimBrief puts in its own route.
+- The planned runways. A runway left on *Auto* is not sent, and SimBrief chooses.
+- The number of passengers, and the zero-fuel weight of the weight and balance. Without a weight and balance, the cargo is sent instead (SimBrief ignores cargo when it gets a zero-fuel weight).
+- The captain's name. Weights are sent in kilograms.
+
+You must be signed in to SimBrief in your browser. Nothing is sent until you press the button, and it goes only to your browser.
+
+Once the plan is generated, **More → Get the SimBrief Plan** takes your latest SimBrief plan into the same mission:
+
+- The route and navlog, the cruise level, the runways, the alternate and the departure time come from SimBrief.
+- SimBrief's flight time, fuel and weights replace the figures of an earlier SimBrief plan in the notes. Your own notes stay. The program still makes its own fuel plan, and the briefing shows both.
+- A plan for other airports is refused. A different date or aircraft is taken, and you are told.
+- **Edit → Undo** takes it back. A signed mission loses its sign-off, as with any planning change.
+
+The pilot ID of the default captain in the [crew list](Airline-and-Crew.md) is used; without one, it is asked.
+
 ## Statuses
 
 | Status | Meaning | Next |

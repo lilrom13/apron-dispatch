@@ -190,7 +190,7 @@ void MainWindow::connectController() {
         runMissionDialog(draft.mission, draft.pendingAirports, true);
     }, Qt::QueuedConnection);
     connect(m_controller, &DispatchController::simBriefFailed, this, [this](const QString& error) {
-        QMessageBox::warning(this, "SimBrief Import Failed", error);
+        QMessageBox::warning(this, "SimBrief", error);
     }, Qt::QueuedConnection);
     connect(m_controller, &DispatchController::weatherFailed, this, [this](const QString&, const QString& err) {
         setStatusMsg("WEATHER FETCH FAILED: " + err);
@@ -235,6 +235,12 @@ void MainWindow::connectTabs() {
 
     connect(m_briefingTab, &BriefingTab::editMissionRequested, this, &MainWindow::onEditMission);
     connect(m_briefingTab, &BriefingTab::loadLnmRouteRequested, this, &MainWindow::onLoadLnmRouteForMission);
+    connect(m_briefingTab, &BriefingTab::planInSimBriefRequested, this, &MainWindow::onPlanInSimBrief);
+    connect(m_briefingTab, &BriefingTab::getSimBriefPlanRequested, this, &MainWindow::onGetSimBriefPlan);
+    connect(m_controller, &DispatchController::simBriefApplied, this, [this](const QString& missionId, const QStringList& warnings) {
+        m_briefingTab->selectMission(missionId);
+        if (!warnings.isEmpty()) QMessageBox::information(this, "SimBrief Plan Taken", warnings.join("\n"));
+    });
     connect(m_briefingTab, &BriefingTab::statusChangeRequested, this, &MainWindow::onStatusChange);
     connect(m_briefingTab, &BriefingTab::postFlightRequested, this, &MainWindow::onPostFlight);
     connect(m_briefingTab, &BriefingTab::openRouteWeatherRequested, this, &MainWindow::onOpenRouteWeather);
