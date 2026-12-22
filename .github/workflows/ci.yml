@@ -63,10 +63,18 @@ jobs:
           cache: true
 
       - name: Install build tools
-        run: sudo apt-get update && sudo apt-get install -y ninja-build libgl1-mesa-dev libegl1 libxkbcommon0 libfontconfig1 libopenjp2-7-dev
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libgl1-mesa-dev libegl1 libxkbcommon0 libfontconfig1 libopenjp2-7-dev libxcb-cursor0
 
-      - name: Build and test
-        run: scripts/build.sh
+      - name: Build, test and package
+        run: scripts/build.sh --package --version-suffix "-ci.${{ github.run_number }}"
+
+      # The .tar.gz keeps the AppImage executable; the artifact's own zip would not
+      - name: Upload package
+        uses: actions/upload-artifact@v7
+        with:
+          name: ApronDispatch-linux-x86_64
+          path: dist/*.tar.gz
+          retention-days: 14
 
   memory:
     name: Memory checks (Linux, address and undefined-behaviour sanitizers)

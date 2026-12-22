@@ -51,10 +51,19 @@ Up to 0.1.0-beta.2 the Windows build used MSYS2's MINGW64, which MSYS2 is phasin
 ```bash
 scripts/build.sh                  # Release build + tests
 scripts/build.sh --debug --no-tests
-scripts/build.sh --package        # cmake --install into dist/ and a .tar.gz
+scripts/build.sh --package        # + a .tar.gz in dist/
+scripts/build.sh --package --version-suffix -beta.4
 scripts/build.sh --plugin-dev     # X-Plane plugin dev build, see below
 CMAKE_ARGS="-DCMAKE_PREFIX_PATH=$HOME/Qt/6.8.3/gcc_64" scripts/build.sh
 ```
+
+`--package` on Linux makes `dist/ApronDispatch-<version>-linux-x86_64.tar.gz` with:
+
+- `ApronDispatch-<version>-x86_64.AppImage`: the program with Qt and its other libraries inside, made with [linuxdeploy](https://github.com/linuxdeploy/linuxdeploy) and its Qt plugin, which the script downloads into the build folder the first time. It is started once with `--version` to check that it runs;
+- `Resources/plugins/ApronDispatch/` with the X-Plane plugin (`lin_x64/ApronDispatch.xpl`) and `version.txt`, to copy into X-Plane's `Resources/plugins/`. A dev plugin stops the packaging;
+- the README, the changelog, `LICENSE` and `licenses/`.
+
+The `qmake` of the Qt to bundle is found on the `PATH` (`qmake6`, then `qmake`), or set `QMAKE`. Qt's xcb platform plugin needs `libxcb-cursor0` on the build machine. On macOS, `--package` is a plain `cmake --install` into `dist/`.
 
 ### Plain CMake
 
@@ -155,7 +164,7 @@ A report names the calls as addresses. With the symbols of exactly that version,
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request:
 
 - **Windows**: MSYS2 UCRT64 + Qt 6, `scripts/build.ps1 -Package` and `scripts/test-setup.ps1`, uploads the zip and the setup file as a workflow artifact (kept 14 days).
-- **Linux**: Qt 6.8 LTS from `install-qt-action`, `scripts/build.sh`.
+- **Linux**: Qt 6.8 LTS from `install-qt-action`, `scripts/build.sh --package`, uploads the `.tar.gz` (AppImage and X-Plane plugin) as a workflow artifact (kept 14 days). The `.tar.gz` keeps the AppImage executable, which the artifact's zip alone would not.
 - **Memory checks**: the same tests on Linux with `-DAPRON_SANITIZE=ON`, which stops on reads outside the data, use after free and undefined behaviour.
 
 ## Logo
