@@ -349,6 +349,9 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     m_weatherState = new QLabel(routeGroup);
     m_weatherState->setTextFormat(Qt::PlainText);
     m_weatherState->setStyleSheet("font-family:'Courier New',monospace; font-size:10px; color:#0a246a;");
+    // A long message must not widen the form: it is cut, and shown whole in the tooltip
+    m_weatherState->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    m_weatherState->setMinimumWidth(0);
     auto* planRow = new QHBoxLayout();
     planRow->setSpacing(6);
     planRow->addWidget(m_btnWeather);
@@ -1049,6 +1052,7 @@ void MissionDialog::onFetchWeather() {
         m_btnWeather->setEnabled(true);
         if (const auto m = m_controller->findMission(id)) m_initial->weather = m->weather;
         m_weatherState->setText(text);
+        m_weatherState->setToolTip(text);
         updateLiveSummary();
     };
     connect(m_controller, &DispatchController::weatherUpdated, ctx, [done](const QString& missionId, const QString& note) {

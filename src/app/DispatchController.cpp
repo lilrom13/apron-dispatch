@@ -855,8 +855,10 @@ void DispatchController::fetchWeatherNow(const QString& missionId) {
     if (isXPlaneConnected()) return fetchWeatherFromXPlane(*m, icaos, resolveXPlaneRouteWeather(m->id));
     // X-Plane not answering (not started, or no flight loaded): its weather files for the departure time
     if (const QDateTime etd = parseUtcDateTime(m->departureDateTimeUtc); etd.isValid()) {
+        // A departure later today has no file yet: X-Plane's newest one is the weather it would fly in now
+        const QDateTime when = std::min(etd, QDateTime::currentDateTimeUtc());
         const XPlaneRouteWeatherReport files = m_xplaneWxReader.resolveRouteAndVicinityWeather(
-            m_store->data().settings.xplaneFolder, &*m, m_store->data().airports, nullptr, false, etd);
+            m_store->data().settings.xplaneFolder, &*m, m_store->data().airports, nullptr, false, when);
         const bool hasOne = std::any_of(files.stations.cbegin(), files.stations.cend(), [&](const RouteWeatherStation& s) {
             return s.fromXPlaneRealWeather && icaos.contains(s.icao, Qt::CaseInsensitive);
         });

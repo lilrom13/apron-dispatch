@@ -333,6 +333,39 @@ private slots:
         QVERIFY(wx.find(dep)->metarRaw.contains("27012KT"));
     }
 
+    // A departure later today: X-Plane has no file for it yet, so its newest one is used.
+    void laterDepartureTakesXPlanesNewestFile() {
+        QUdpSocket silent;
+        QVERIFY(silent.bind(QHostAddress::LocalHost, 0));
+        DispatchSettings s = m_ctl->data().settings;
+        s.xplaneHost = "127.0.0.1";
+        s.xplaneUdpPort = silent.localPort();
+        s.xplaneFolder = m_dir->filePath("xp2");
+        QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, s));
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        Mission m = newMission("VA-WX-5");
+        m.departureDateTimeUtc = now.addSecs(3 * 3600).toString("yyyy-MM-ddTHH:mm");
+        const QString dep = m_ctl->findAirport(m.departureAirportId)->icao;
+        const QDateTime fileTime = now.addSecs(-1800);
+        const QString folder = m_dir->filePath("xp2/Output/real weather");
+        QDir().mkpath(folder);
+        QFile f(folder + "/metar-" + fileTime.toString("yyyy-MM-dd-HH.mm") + ".txt");
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        QVERIFY(f.write((dep + " " + fileTime.toString("ddHHmm") + "Z 09008KT 9999 FEW030 12/04 Q1020\n").toLatin1()) > 0);
+        f.close();
+        const auto saved = m_ctl->saveMission(m);
+        QVERIFY(saved);
+        const auto proxy = qScopeGuard([before = QNetworkProxy::applicationProxy()] { QNetworkProxy::setApplicationProxy(before); });
+        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy, "127.0.0.1", 1));
+
+        QSignalSpy updated(m_ctl.get(), &DispatchController::weatherUpdated);
+        m_ctl->fetchWeather(saved->id);
+        QTRY_VERIFY_WITH_TIMEOUT(updated.size() >= 1, 20000);
+        const WeatherBriefing wx = m_ctl->findMission(saved->id)->weather;
+        QVERIFY2(wx.source.startsWith("X-Plane real weather, "), qPrintable(updated.first().at(1).toString()));
+        QVERIFY(wx.find(dep)->metarRaw.contains("09008KT"));
+    }
+
     void webViewServesWeatherWithTheCodeOnly() {
         Mission m = newMission("VA-WEB-1");
         const auto saved = m_ctl->saveMission(m);
