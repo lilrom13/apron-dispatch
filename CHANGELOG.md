@@ -4,8 +4,7 @@
 
 ### Added
 
-- **Plan in Little Navmap**: *More → Plan in Little Navmap* on the briefing tab opens Little Navmap with the mission's airports and the briefing's runways (planned, else for the wind), ready to calculate the route.
-- **Plan in SimBrief**: *More → Plan in SimBrief...* on the briefing tab opens SimBrief in the browser, filled in from the mission: airports, aircraft, time, route, level, runways, passengers and zero-fuel weight. *More → Get the SimBrief Plan* then takes the generated plan into the same mission (route, level, runways, alternate, time and SimBrief's figures), refuses a plan for other airports, and can be undone.
+- **Planning in the mission form**: the departure, arrival and alternate can be typed, with the matching airports suggested. The form has *Fetch Weather*, *Plan in Little Navmap* (the airports and the runways for the wind, ready to calculate the route), *Plan in SimBrief* (SimBrief filled in from the form) and *Get SimBrief Plan* (the generated plan back into the form). *Save* is now *Generate Mission*, and asks before saving a mission without aircraft, weather or route.
 
 ### Corrected
 
@@ -15,6 +14,7 @@
 
 ### Changed
 
+- **The briefing does not change the mission**: *Fetch Weather* and *Attach Little Navmap Route* left the Mission Briefing tab; they are in the mission form (*Edit*).
 - **Airport lookup**: *Airport Type* starts on *All Types* instead of *Large Airport*, so small fields, heliports and seaplane bases show without changing the filter.
 
 ## 0.2.0-beta.3 (2026-12-20)

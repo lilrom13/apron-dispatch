@@ -144,23 +144,13 @@ public:
     // Fetches the pilot's latest SimBrief plan; emits simBriefReady or simBriefFailed.
     void fetchSimBriefPlan(const QString& pilot);
     PlanDraft buildDraftMissionFromSimBrief(const SimBriefPlan& plan);
-    // SimBrief's dispatch page filled in from the mission, to open in the browser. Empty with `error` when the
-    // mission lacks what SimBrief needs.
-    QUrl simBriefDispatchUrlFor(const QString& missionId, QString* error = nullptr) const;
     // The SimBrief ID of the default captain in the crew list, else of the first crew member who has one.
     QString defaultSimBriefPilot() const;
-    // Little Navmap's route description for the mission, with the briefing's runways. Empty with `error` when the
-    // mission has no departure or destination.
-    QString littleNavmapRouteFor(const QString& missionId, QString* error = nullptr) const;
     // The saved littlenavmap.exe when it is still there, else the usual place; empty when not found.
     QString littleNavmapPath() const;
-    // Fetches the pilot's latest SimBrief plan and puts it into the mission (simBriefApplied, else simBriefFailed).
-    void fetchSimBriefPlanForMission(const QString& missionId, const QString& pilot);
-    // Puts the plan's route, level, runways, alternate and departure time into the mission, and its figures into the
-    // notes, in one change that can be undone. Refused when the plan is for other airports. `warnings` lists what
-    // differs but is taken anyway (date, aircraft).
-    std::optional<Mission> applySimBriefPlanToMission(const QString& missionId, const SimBriefPlan& plan,
-                                                      QString* errorOut = nullptr, QStringList* warnings = nullptr);
+    // The pilot's latest SimBrief plan, to `done` (once), for a form that is not saved yet.
+    void fetchLatestSimBriefPlan(const QString& pilot,
+                                 std::function<void(const std::optional<SimBriefPlan>&, const QString& error)> done);
     std::optional<Mission> attachLnmPlanToMission(const QString& missionId, const QString& filePath, QString* errorOut = nullptr);
     // Directory record for an airport waypoint of a flight plan (not saved).
     static Airport airportFromLnmWaypoint(const RouteWaypoint& wp, const QString& importedFrom = "Little Navmap");
@@ -293,7 +283,6 @@ signals:
     void aircraftFilesChanged(); // found by watchAircraftFiles, after dataChanged
     void simBriefReady(const SimBriefPlan& plan);
     void simBriefFailed(const QString& error);
-    void simBriefApplied(const QString& missionId, const QStringList& warnings);
     void weatherUpdated(const QString& missionId, const QString& note);
     void weatherFailed(const QString& missionId, const QString& error);
     void runwayDownloadProgress(qint64 received, qint64 total);

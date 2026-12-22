@@ -234,14 +234,6 @@ void MainWindow::connectTabs() {
     }
 
     connect(m_briefingTab, &BriefingTab::editMissionRequested, this, &MainWindow::onEditMission);
-    connect(m_briefingTab, &BriefingTab::loadLnmRouteRequested, this, &MainWindow::onLoadLnmRouteForMission);
-    connect(m_briefingTab, &BriefingTab::planInSimBriefRequested, this, &MainWindow::onPlanInSimBrief);
-    connect(m_briefingTab, &BriefingTab::getSimBriefPlanRequested, this, &MainWindow::onGetSimBriefPlan);
-    connect(m_briefingTab, &BriefingTab::planInLittleNavmapRequested, this, &MainWindow::onPlanInLittleNavmap);
-    connect(m_controller, &DispatchController::simBriefApplied, this, [this](const QString& missionId, const QStringList& warnings) {
-        m_briefingTab->selectMission(missionId);
-        if (!warnings.isEmpty()) QMessageBox::information(this, "SimBrief Plan Taken", warnings.join("\n"));
-    });
     connect(m_briefingTab, &BriefingTab::statusChangeRequested, this, &MainWindow::onStatusChange);
     connect(m_briefingTab, &BriefingTab::postFlightRequested, this, &MainWindow::onPostFlight);
     connect(m_briefingTab, &BriefingTab::openRouteWeatherRequested, this, &MainWindow::onOpenRouteWeather);

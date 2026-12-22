@@ -2,7 +2,7 @@
 
 ## Fetching
 
-On the **Mission Briefing** tab, **Fetch Weather** gets the weather for the departure, arrival and alternate. Where from depends on X-Plane:
+In the mission form (new mission, or **Edit**), **Fetch Weather** saves the mission and gets the weather for the departure, arrival and alternate. Where from depends on X-Plane:
 
 | X-Plane | METAR | TAF |
 |---|---|---|
@@ -25,7 +25,7 @@ The weather is stored with the mission together with the time it was fetched. Th
 | Raw teletype / copied text | `WX FETCH     : FETCHED 2026-12-15 08:05Z (12 MIN AGO)` |
 | Operations Board, selected mission | `fetched 2026-12-15 08:05Z, 12 min ago` |
 | Status bar after a fetch | `WEATHER UPDATED FOR VA-2612-001 AT 08:05Z (3 STATIONS).` |
-| *Fetch Weather* button tooltip | `Weather fetched 2026-12-15 08:05Z, 12 min ago.` |
+| Briefing state line tooltip | `Weather fetched 2026-12-15 08:05Z, 12 min ago.` |
 
 Each station also shows when its METAR was observed (`OBS 07:50Z` under the station on the sheet, `[OBS 07:50Z]` in the text version), which can be older than the fetch.
 

@@ -843,51 +843,6 @@ private slots:
         QCOMPARE(met.cruiseAltitudeFt, 36000);
     }
 
-    void simBriefPlanGoesIntoItsMission() {
-        const auto plan = parseSimBriefPlan(simBriefSample());
-        QVERIFY(plan);
-        const PlanDraft draft = m_ctl->buildDraftMissionFromSimBrief(*plan);
-        auto mission = m_ctl->saveMissionWithAirports(draft.mission, draft.pendingAirports);
-        QVERIFY(mission);
-        Mission bare = *mission; // planned in Apron Dispatch, before SimBrief
-        bare.proposedRoute = {};
-        bare.departureRunway.clear();
-        bare.arrivalRunway = "AUTO";
-        bare.alternateAirportId.clear();
-        bare.departureDateTimeUtc = "2026-12-19T08:00";
-        bare.operationalNotes = "Catering on board\nSIMBRIEF: ETE 1h, TRIP 1 LB";
-        mission = m_ctl->saveMission(bare);
-        QVERIFY(mission);
-
-        const qsizetype missions = m_ctl->data().missions.size();
-        QString err;
-        QStringList warnings;
-        const auto taken = m_ctl->applySimBriefPlanToMission(mission->id, *plan, &err, &warnings);
-        QVERIFY2(taken, qPrintable(err));
-        QCOMPARE(taken->id, mission->id); // the same mission, no new one
-        QCOMPARE(m_ctl->data().missions.size(), missions);
-        QVERIFY(taken->proposedRoute.hasRoute);
-        QCOMPARE(taken->departureRunway, QString("04L"));
-        QCOMPARE(taken->arrivalRunway, QString("24"));
-        QCOMPARE(m_ctl->findAirport(taken->alternateAirportId)->icao, QString("EGHH"));
-        QCOMPARE(taken->departureDateTimeUtc, QString("2026-12-20T09:00"));
-        QCOMPARE(warnings.size(), 2);
-        QCOMPARE(warnings.first(), QString("The departure date changes from 2026-12-19 to 2026-12-20."));
-        QVERIFY2(warnings.last().startsWith("SimBrief planned FTEST, the mission flies "), qPrintable(warnings.last()));
-        // The new figures replace the old ones; the pilot's own notes stay.
-        QVERIFY(taken->operationalNotes.startsWith("Catering on board\nSIMBRIEF TST42: "));
-        QCOMPARE(taken->operationalNotes.count("SIMBRIEF"), 1);
-
-        QVERIFY(m_ctl->undo());
-        QVERIFY(!m_ctl->findMission(mission->id)->proposedRoute.hasRoute);
-
-        SimBriefPlan other = *plan;
-        other.plan.destinationAirport->ident = "LFPO";
-        QVERIFY(!m_ctl->applySimBriefPlanToMission(mission->id, other, &err));
-        QVERIFY2(err.startsWith("Your latest SimBrief plan is LFMN to LFPO, but mission "), qPrintable(err));
-        QVERIFY(!m_ctl->findMission(mission->id)->proposedRoute.hasRoute);
-    }
-
     void changedAircraftFileIsReportedAfterSigning() {
         const QString example = QStringLiteral(APRON_SOURCE_DIR) + "/aircraft-types/example-light-jet.json";
         QVERIFY(m_ctl->importAircraftFile(example));

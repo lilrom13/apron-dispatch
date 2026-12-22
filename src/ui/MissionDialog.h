@@ -2,6 +2,7 @@
 
 #include "domain/AviationCalc.h"
 #include "domain/Models.h"
+#include "services/SimBriefImport.h"
 #include <QDialog>
 #include <optional>
 
@@ -16,6 +17,10 @@ class QSpinBox;
 class QTableView;
 
 namespace apron {
+
+// The airport an airport field means by what was typed: a whole label, else an ICAO or IATA code, else the
+// first label that starts with it, else the first that contains it (name, city). -1 when none.
+int matchTypedAirport(const QStringList& labels, const QString& typed);
 
 class DispatchController;
 class PassengerTableModel;
@@ -41,6 +46,10 @@ signals:
 private slots:
     void onLoadLnmPlan();
     void onClearLnmPlan();
+    void onFetchWeather();
+    void onPlanInLittleNavmap();
+    void onPlanInSimBrief();
+    void onGetSimBriefPlan();
     void addPassengerRow();
     void addRandomPassenger();
     void importPassengers();
@@ -55,6 +64,10 @@ private:
     const Airport* findAirportByIcao(const QString& icao) const;
     int ensureAirportInCombos(const RouteWaypoint& wp);
     void updateRouteBanner();
+    // Saves the form as it is and keeps it open (weather belongs to a saved mission). False when it cannot.
+    bool saveInPlace();
+    void applySimBriefPlan(const SimBriefPlan& plan);
+    void selectRunway(QComboBox* combo, const QString& ident);
 
     QWidget* buildRoutingGroup(QWidget* parent);
     QWidget* buildPassengerGroup(QWidget* parent);
@@ -106,6 +119,8 @@ private:
     QLabel* m_runwayInfo = nullptr;
     QPushButton* m_btnLoadLnm = nullptr;
     QPushButton* m_btnClearLnm = nullptr;
+    QPushButton* m_btnWeather = nullptr;
+    QLabel* m_weatherState = nullptr;
     QLabel* m_routeSummary = nullptr;
     QDateTimeEdit* m_etd = nullptr;
     QComboBox* m_aircraftCombo = nullptr;

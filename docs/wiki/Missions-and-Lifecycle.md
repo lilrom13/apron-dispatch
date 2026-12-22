@@ -29,7 +29,7 @@ New missions start as **Draft** or **Scheduled**; they can never be created alre
 - The plan's runways become the mission's planned runways.
 - The great-circle distance is replaced by the route distance of the plan.
 
-You can also load a plan into an existing mission from the briefing tab (under **More**).
+You can also load a plan into an existing mission: **Edit**, then **Open LNM Flight Plan**.
 
 ## Starting from a SimBrief plan
 
@@ -40,36 +40,17 @@ You can also load a plan into an existing mission from the briefing tab (under *
 - Passengers and cargo are not taken over.
 - Only the ID goes to `www.simbrief.com`, and only when you ask for the import.
 
-## Planning a mission in Little Navmap
+## Planning in the mission form
 
-**More → Plan in Little Navmap** on the briefing tab opens Little Navmap with the mission's departure and destination, and the runways of the briefing: the planned ones, else those of the flight plan, else the best ones for the wind. A route already attached to the mission comes along. In Little Navmap, calculate the route, choose the procedures, and save the plan; then bring it back with **Attach Little Navmap Route**.
+Everything the flight needs is planned in the mission form (**New Mission**, or **Edit** from the operations board), and **Generate Mission** saves it. The briefing then shows the mission as it is: to change it, go back to **Edit**.
 
-- A Little Navmap that is already open gets the plan; otherwise it is started.
-- Little Navmap is looked for in its usual place (`C:\Program Files\Little Navmap`). Elsewhere, you are asked once where `littlenavmap.exe` is, and it is remembered.
-- The plan opened this way is not saved until you save it in Little Navmap.
+- **Departure, arrival and alternate** can be typed: an ICAO or IATA code, a name or a city. The airports of the directory that match are suggested as you type; what matches nothing goes back to the airport chosen before.
+- **Fetch Weather** saves the mission as it is, then gets the weather (see [Weather](Weather.md)). The runways left on *Auto* are then chosen for the wind.
+- **Plan in Little Navmap** opens Little Navmap with the departure, the destination, the runways of the form (planned, else for the wind) and the route when there is one. Calculate the route there, save it, then bring it in with **Open LNM Flight Plan**. Little Navmap is looked for in `C:\Program Files\Little Navmap`; elsewhere you are asked once where `littlenavmap.exe` is.
+- **Plan in SimBrief** opens SimBrief in your browser, filled in from the form: airports, aircraft type and registration, departure time (UTC), route and level, planned runways (not *Auto*), passengers, and the zero-fuel weight of the weight and balance (else the cargo: SimBrief ignores cargo when it gets a zero-fuel weight). Weights are in kilograms. You must be signed in to SimBrief there. Generate the plan, then:
+- **Get SimBrief Plan** takes your latest SimBrief plan into the form: route, level, runways, alternate, departure time, and SimBrief's flight time, fuel and weights in the notes (replacing those of an earlier plan). A plan for other airports is refused.
 
-## Planning a mission in SimBrief
-
-**More → Plan in SimBrief...** on the briefing tab opens SimBrief in your browser, filled in from the mission. Check the options there and press **Generate**. Do it before you brief, so the plan matches the mission.
-
-What is filled in:
-
-- Departure, destination and alternate, aircraft type and registration, departure date and time (UTC).
-- The route and cruise level of the mission's flight plan. Without a flight plan, SimBrief puts in its own route.
-- The planned runways. A runway left on *Auto* is not sent, and SimBrief chooses.
-- The number of passengers, and the zero-fuel weight of the weight and balance. Without a weight and balance, the cargo is sent instead (SimBrief ignores cargo when it gets a zero-fuel weight).
-- The captain's name. Weights are sent in kilograms.
-
-You must be signed in to SimBrief in your browser. Nothing is sent until you press the button, and it goes only to your browser.
-
-Once the plan is generated, **More → Get the SimBrief Plan** takes your latest SimBrief plan into the same mission:
-
-- The route and navlog, the cruise level, the runways, the alternate and the departure time come from SimBrief.
-- SimBrief's flight time, fuel and weights replace the figures of an earlier SimBrief plan in the notes. Your own notes stay. The program still makes its own fuel plan, and the briefing shows both.
-- A plan for other airports is refused. A different date or aircraft is taken, and you are told.
-- **Edit → Undo** takes it back. A signed mission loses its sign-off, as with any planning change.
-
-The pilot ID of the default captain in the [crew list](Airline-and-Crew.md) is used; without one, it is asked.
+**Generate Mission** asks before saving a mission without an aircraft, without weather or without a route.
 
 ## Statuses
 

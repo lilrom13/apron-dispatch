@@ -91,6 +91,6 @@ ApronDispatch.exe [--data-file <path>] [--screenshots <dir>] [--help] [--version
 1. Runways are downloaded automatically at the first start (about 4 MB). **Airports → Download Runways for Every Airport...** refreshes them any time.
 2. **Fleet Registry**: open `F-HVLD`, check the weights on the *Weight & Balance* page.
 3. **New Mission**: pick departure, arrival and aircraft, add passengers with their weights, set the ETD. Or **Open Flight Plan** to start from a Little Navmap flight plan.
-4. **Mission Briefing → Fetch Weather** (from X-Plane while it is connected). Read the alerts on the state line and the sheet.
+4. **Fetch Weather** in the mission form (from X-Plane while it is connected), before **Generate Mission**. Read the alerts on the state line and the sheet.
 5. **Status → Briefed**, then **Released**. Print or export the PDF.
 6. After the flight: **More → Post-Flight...** on the briefing tab to record actual times and fuel. The mission becomes **Completed** and appears in the logbook.

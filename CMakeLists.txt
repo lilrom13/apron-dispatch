@@ -215,6 +215,8 @@ add_library(apron_ui STATIC
     src/ui/AirportLookupDialog.cpp
     src/ui/FleetTab.h
     src/ui/FleetTab.cpp
+    src/ui/PlanningLaunch.h
+    src/ui/PlanningLaunch.cpp
     src/ui/MissionDialog.h
     src/ui/MissionDialog.cpp
     src/ui/PassengerItemDelegate.h

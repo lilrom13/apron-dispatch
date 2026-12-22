@@ -33,6 +33,8 @@
 #include <QBuffer>
 #include <QClipboard>
 #include <QComboBox>
+#include <QCompleter>
+#include <QLineEdit>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -185,6 +187,42 @@ private slots:
         model.addPassenger(filled);
         QVERIFY(model.setData(model.index(1, PassengerTableModel::ColName), "Ann Berg"));
         QCOMPARE(model.passengers().last().notes, QString("Keep this"));
+    }
+
+    void typedAirportIsMatched() {
+        const QStringList labels{"EGLF/FAB - Farnborough (Farnborough, GB)", "LFML/MRS - Marseille Provence (Marseille, FR)",
+                                 "LFMA - Aix Les Milles (Aix-en-Provence, FR)"};
+        QCOMPARE(matchTypedAirport(labels, "lfma"), 2);    // ICAO
+        QCOMPARE(matchTypedAirport(labels, "MRS"), 1);     // IATA
+        QCOMPARE(matchTypedAirport(labels, "LFM"), 1);     // start of a code: the first one
+        QCOMPARE(matchTypedAirport(labels, "milles"), 2);  // name
+        QCOMPARE(matchTypedAirport(labels, "marseille"), 1);
+        QCOMPARE(matchTypedAirport(labels, "zzzz"), -1);
+        QCOMPARE(matchTypedAirport(labels, " "), -1);
+    }
+
+    void departureCanBeTyped() {
+        const Airport* lfpb = m_ctl->findAirportByIcao("LFPB");
+        QVERIFY(lfpb);
+        MissionDialog dlg(std::nullopt, m_ctl.get());
+        QComboBox* dep = nullptr;
+        for (auto* c : dlg.findChildren<QComboBox*>()) {
+            if (c->isEditable() && c->findData(lfpb->id) >= 0 && c->itemText(0) != "None (No Alternate)") {
+                dep = c;
+                break;
+            }
+        }
+        QVERIFY(dep);
+        QVERIFY(dep->completer());
+        QCOMPARE(dep->completer()->filterMode(), Qt::MatchContains);
+        dep->setEditText("lfpb");
+        emit dep->lineEdit()->editingFinished();
+        QCOMPARE(dlg.resultMission().departureAirportId, lfpb->id);
+        QVERIFY(dep->currentText().startsWith("LFPB"));
+        dep->setEditText("no such airport");
+        emit dep->lineEdit()->editingFinished();
+        QCOMPARE(dlg.resultMission().departureAirportId, lfpb->id); // unchanged
+        QVERIFY(dep->currentText().startsWith("LFPB"));
     }
 
     void missionDialogListsRunwaysOfTheDeparture() {
