@@ -4,6 +4,7 @@
 #include "app/PassengerTableModel.h"
 #include "domain/AircraftSpec.h"
 #include "domain/Geo.h"
+#include "domain/RouteWeather.h"
 #include "services/JsonDataStore.h"
 #include "ui/AircraftDialog.h"
 #include "ui/AirlineDialog.h"
@@ -31,6 +32,7 @@
 #include <QApplication>
 #include <QAbstractButton>
 #include <QBuffer>
+#include <QGroupBox>
 #include <QClipboard>
 #include <QComboBox>
 #include <QCompleter>
@@ -242,6 +244,63 @@ private slots:
             if (c->findData(QString("07")) >= 0 && c->findData(QString("25")) >= 0) found = true;
         }
         QVERIFY(found);
+    }
+
+    // Section 5: where the weather came from, the runway for the wind, where the hazards are, the cruise level.
+    void missionDialogShowsTheWeatherSection() {
+        QVERIFY(m_ctl->importRunwayDatabase(kRunwaysCsv, false).ok);
+        const Airport* lfpb = m_ctl->findAirportByIcao("LFPB");
+        QVERIFY(lfpb);
+        Mission m = m_ctl->data().missions.first();
+        m.departureAirportId = lfpb->id;
+        m.departureRunway.clear();
+        StationWeather st;
+        st.icao = "LFPB";
+        st.metarRaw = "LFPB 221400Z 25015KT 9999 FEW030 08/02 Q1012";
+        st.windDirDegTrue = 250;
+        st.windSpeedKts = 15;
+        st.flightCategory = "VFR";
+        m.weather.fetchedAtUtc = "2026-12-22T14:05:00Z";
+        m.weather.source = "X-Plane real weather, 22 Dec 14:00Z";
+        m.weather.stations = {st};
+        m.weather.route.validUtc = "2026-12-22T14:00Z";
+        m.weather.route.routeKey = routeKeyOf(m);
+        m.weather.route.winds = {{3000, 0, {}}, {41000, 0, {}}};
+        RouteHazard storm;
+        storm.kind = RouteHazard::kStorm;
+        storm.fromNm = 5;
+        storm.toNm = 15;
+        storm.topFt = 45000;
+        storm.value = 30;
+        m.weather.route.hazards = {storm};
+
+        MissionDialog dlg(m, m_ctl.get());
+        dlg.show();
+        const auto shown = [&](const QString& part) {
+            for (QLabel* l : dlg.findChildren<QLabel*>()) if (l->text().contains(part)) return l;
+            return static_cast<QLabel*>(nullptr);
+        };
+        QStringList groups;
+        for (QGroupBox* g : dlg.findChildren<QGroupBox*>()) groups << g->title();
+        QVERIFY2(groups.indexOf("5. Weather") == groups.indexOf("4. Crew, FBO && Dispatch Notes") + 1, qPrintable(groups.join(" | ")));
+        QVERIFY(groups.contains("6. Routing && Planning"));
+        QVERIFY(shown("X-Plane real weather, 22 Dec 14:00Z, fetched 14:05"));
+        QLabel* stations = shown("DEP LFPB  VFR ");
+        QVERIFY(stations);
+        QVERIFY2(stations->text().contains("RWY 25  head 15 kt"), qPrintable(stations->text()));
+        QVERIFY(shown("Storms 5-15 NM after LFPB"));
+        QVERIFY(shown("recommended"));
+        int fetchButtons = 0;
+        for (QPushButton* b : dlg.findChildren<QPushButton*>()) {
+            if (b->text() == "Fetch X-Plane Weather" || b->text() == "Fetch Real-World Weather") ++fetchButtons;
+            QVERIFY(b->text() != "Fetch Weather");
+        }
+        QCOMPARE(fetchButtons, 2);
+        // Long weather lines do not widen the form
+        const int width = dlg.width();
+        stations->setText(stations->text() + QString(400, 'X'));
+        QApplication::processEvents();
+        QCOMPARE(dlg.width(), width);
     }
 
     // Fields left at 0 follow the aircraft file: the dialog shows its values and saves 0.

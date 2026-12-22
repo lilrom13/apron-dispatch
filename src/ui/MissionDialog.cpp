@@ -9,6 +9,9 @@
 #include "domain/RunwayPlanning.h"
 #include "domain/SimBriefLink.h"
 #include "domain/AviationCalc.h"
+#include "domain/PerformanceTables.h"
+#include "domain/RouteWeather.h"
+#include "domain/WeatherSection.h"
 #include "services/LnmPlanParser.h"
 
 #include <QAbstractItemView>
@@ -153,6 +156,7 @@ MissionDialog::MissionDialog(
     body->addWidget(buildPassengerGroup(container));
     body->addWidget(buildLoadGroup(container));
     body->addWidget(buildCrewGroup(container));
+    body->addWidget(buildWeatherGroup(container));
     body->addWidget(m_routingGroup);
     scroll->setWidget(container);
     outer->addWidget(scroll, 1);
@@ -189,7 +193,7 @@ void MissionDialog::setPayloadEnabled(bool on) {
 QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     auto* routeGroup = new QGroupBox("1. Mission Identification", parent);
     // Runways, stands, route and planning come last, once the load is known
-    m_routingGroup = new QGroupBox("5. Routing && Planning", parent);
+    m_routingGroup = new QGroupBox("6. Routing && Planning", parent);
     auto* rt = new QGridLayout(m_routingGroup);
     rt->setSpacing(6);
     auto* rg = new QGridLayout(routeGroup);
@@ -333,10 +337,7 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     rt->addWidget(new QLabel("Proposed Route:", m_routingGroup), 4, 0);
     rt->addLayout(lnmRow, 4, 1, 1, 5);
 
-    // Planning: the weather first (it picks the runways), then the route in Little Navmap or SimBrief
-    m_btnWeather = new QPushButton("Fetch Weather", routeGroup);
-    m_btnWeather->setToolTip("Saves the mission as it is, then fetches the weather of X-Plane's time (else the latest online).\n"
-                             "The runways on Auto are then chosen for the wind.");
+    // Planning: the route in Little Navmap or SimBrief (the weather has its own section, before this one)
     auto* btnLnm = new QPushButton("Plan in Little Navmap", routeGroup);
     btnLnm->setToolTip("Opens Little Navmap with the airports, the runways below and the route. Calculate the route\n"
                        "there, save it, then bring it here with Open LNM Flight Plan.");
@@ -346,22 +347,20 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     auto* btnGetSimBrief = new QPushButton("Get SimBrief Plan", routeGroup);
     btnGetSimBrief->setToolTip("Takes your latest SimBrief plan into this form: route, level, runways, alternate,\n"
                                "departure time and SimBrief's figures. Refused when it is for other airports.");
-    m_weatherState = new QLabel(routeGroup);
-    m_weatherState->setTextFormat(Qt::PlainText);
-    m_weatherState->setStyleSheet("font-family:'Courier New',monospace; font-size:10px; color:#0a246a;");
+    m_planState = new QLabel(routeGroup);
+    m_planState->setTextFormat(Qt::PlainText);
+    m_planState->setStyleSheet("font-family:'Courier New',monospace; font-size:10px; color:#0a246a;");
     // A long message must not widen the form: it is cut, and shown whole in the tooltip
-    m_weatherState->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    m_weatherState->setMinimumWidth(0);
+    m_planState->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    m_planState->setMinimumWidth(0);
     auto* planRow = new QHBoxLayout();
     planRow->setSpacing(6);
-    planRow->addWidget(m_btnWeather);
     planRow->addWidget(btnLnm);
     planRow->addWidget(btnSimBrief);
     planRow->addWidget(btnGetSimBrief);
-    planRow->addWidget(m_weatherState, 1);
+    planRow->addWidget(m_planState, 1);
     rt->addWidget(new QLabel("Planning:", m_routingGroup), 5, 0);
     rt->addLayout(planRow, 5, 1, 1, 5);
-    connect(m_btnWeather, &QPushButton::clicked, this, &MissionDialog::onFetchWeather);
     connect(btnLnm, &QPushButton::clicked, this, &MissionDialog::onPlanInLittleNavmap);
     connect(btnSimBrief, &QPushButton::clicked, this, &MissionDialog::onPlanInSimBrief);
     connect(btnGetSimBrief, &QPushButton::clicked, this, &MissionDialog::onGetSimBriefPlan);
@@ -652,6 +651,109 @@ QWidget* MissionDialog::buildCrewGroup(QWidget* parent) {
     og->addWidget(new QLabel("Ops / Dispatch Notes:", opsGroup), 4, 0);
     og->addWidget(m_opsNotes, 4, 1, 1, 3);
     return opsGroup;
+}
+
+QWidget* MissionDialog::buildWeatherGroup(QWidget* parent) {
+    auto* wxGroup = new QGroupBox("5. Weather", parent);
+    auto* wg = new QGridLayout(wxGroup);
+    wg->setSpacing(6);
+    wg->setColumnStretch(1, 1);
+
+    m_btnWxXPlane = new QPushButton("Fetch X-Plane Weather", wxGroup);
+    m_btnWxXPlane->setToolTip("Saves the mission as it is, then takes the weather X-Plane flies in, for its time.\n"
+                              "When X-Plane does not answer: its weather files for the departure time.\n"
+                              "The runways on Auto are then chosen for the wind.");
+    m_btnWxReal = new QPushButton("Fetch Real-World Weather", wxGroup);
+    m_btnWxReal->setToolTip("Saves the mission as it is, then takes the real METARs and TAFs of now from\n"
+                            "aviationweather.gov, whatever X-Plane is set to.");
+    connect(m_btnWxXPlane, &QPushButton::clicked, this, &MissionDialog::onFetchWeather);
+    connect(m_btnWxReal, &QPushButton::clicked, this, &MissionDialog::onFetchRealWorldWeather);
+
+    const auto infoLabel = [wxGroup]() {
+        auto* l = new QLabel(wxGroup);
+        l->setTextFormat(Qt::PlainText);
+        l->setStyleSheet("font-family:'Courier New',monospace; font-size:10px; color:#0a246a;");
+        // Long lines must not widen the form: they are cut, and shown whole in the tooltip. Every line shows.
+        l->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
+        l->setMinimumWidth(0);
+        l->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        return l;
+    };
+    m_wxStatus = infoLabel();
+    m_wxSource = infoLabel();
+    m_wxStations = infoLabel();
+    m_wxHazards = infoLabel();
+    m_wxLevel = infoLabel();
+
+    auto* fetchRow = new QHBoxLayout();
+    fetchRow->setSpacing(6);
+    fetchRow->addWidget(m_btnWxXPlane);
+    fetchRow->addWidget(m_btnWxReal);
+    fetchRow->addWidget(m_wxStatus, 1);
+    wg->addLayout(fetchRow, 0, 0, 1, 2);
+
+    wg->addWidget(new QLabel("Source:", wxGroup), 1, 0);
+    wg->addWidget(m_wxSource, 1, 1);
+    wg->addWidget(new QLabel("Airports:", wxGroup), 2, 0, Qt::AlignTop);
+    wg->addWidget(m_wxStations, 2, 1);
+    wg->addWidget(new QLabel("Hazards:", wxGroup), 3, 0, Qt::AlignTop);
+    wg->addWidget(m_wxHazards, 3, 1);
+    wg->addWidget(new QLabel("Cruise Level:", wxGroup), 4, 0);
+    wg->addWidget(m_wxLevel, 4, 1);
+    return wxGroup;
+}
+
+void MissionDialog::updateWeatherSection(const Mission& preview, const MissionInputs& inputs, const MissionMetrics& met) {
+    if (!m_wxSource) return;
+    const auto show = [](QLabel* label, const QStringList& lines) {
+        const QString text = lines.join('\n');
+        label->setText(text);
+        label->setToolTip(text);
+    };
+    const WeatherBriefing& wx = preview.weather;
+    show(m_wxSource, {weatherSourceLine(wx)});
+
+    const std::optional<Aircraft> ac = effectiveAircraft(inputs.ac, inputs.tables);
+    const int minRwy = ac ? ac->minRunwayFt : 0;
+    const auto plannedIdent = [](const RunwayPlan& rp) {
+        const bool chosen = rp.source == RunwaySource::Planned || rp.source == RunwaySource::FlightPlan;
+        return chosen && rp.end ? rp.end->ident : QString();
+    };
+    QStringList stations;
+    const struct { const char* role; const Airport* apt; bool landing; QString planned; } rows[] = {
+        {"DEP", inputs.dep, false, plannedIdent(met.depRunway)},
+        {"ARR", inputs.arr, true, plannedIdent(met.arrRunway)},
+        {"ALT", inputs.alt, true, QString()},
+    };
+    for (const auto& r : rows) {
+        if (!r.apt) continue;
+        const StationWeather* st = wx.find(r.apt->icao);
+        stations << stationWeatherLine(r.role, *r.apt, st, recommendedRunwayText(*r.apt, st, r.landing, minRwy, r.planned));
+    }
+    show(m_wxStations, stations.isEmpty() ? QStringList{"Choose the departure and the arrival."} : stations);
+
+    QStringList hazards;
+    if (!wx.route.isValid()) {
+        hazards << (wx.stations.isEmpty() ? "Not fetched." : "No route forecast: X-Plane's forecast files are needed for the hazards.");
+    } else if (met.routeHazards.isEmpty()) {
+        hazards << "None along the planned path.";
+    } else {
+        for (const RouteHazard& h : met.routeHazards) {
+            hazards << hazardLocationText(h, inputs.dep ? inputs.dep->icao : QString(), preview.proposedRoute.waypoints);
+        }
+    }
+    show(m_wxHazards, hazards);
+
+    int maxAltitude = 0;
+    if (inputs.tables) {
+        const QList<int> levels = inputs.tables->cruiseAltitudes();
+        if (!levels.isEmpty()) maxAltitude = *std::max_element(levels.cbegin(), levels.cend());
+    }
+    const auto advice = recommendCruiseLevel(wx.route, met.path, met.initialBearing, maxAltitude);
+    show(m_wxLevel, {advice ? levelAdviceText(*advice)
+                            : (wx.route.isValid() ? QString("No level: choose the departure and the arrival.")
+                                                  : QString("Planned %1. A recommendation needs X-Plane's wind forecast.")
+                                                        .arg(formatLevel(met.cruiseAltitudeFt)))});
 }
 
 void MissionDialog::showMission(const Mission& m) {
@@ -1014,7 +1116,7 @@ bool MissionDialog::saveInPlace() {
     const QString code = m_code->text().trimmed().toUpper();
     if (code.isEmpty() || m_controller->isMissionCodeTaken(code, m_existingId) ||
         m_depAirport->currentData().toString().isEmpty() || m_arrAirport->currentData().toString().isEmpty()) {
-        QMessageBox::information(this, "Fetch Weather", "Fill in a free mission code, the departure and the arrival first.");
+        QMessageBox::information(this, "Weather", "Fill in a free mission code, the departure and the arrival first.");
         return false;
     }
     QString err;
@@ -1040,19 +1142,25 @@ bool MissionDialog::saveInPlace() {
     return true;
 }
 
-void MissionDialog::onFetchWeather() {
+void MissionDialog::onFetchWeather() { fetchWeatherFrom(false); }
+void MissionDialog::onFetchRealWorldWeather() { fetchWeatherFrom(true); }
+
+void MissionDialog::fetchWeatherFrom(bool realWorld) {
     if (!saveInPlace()) return;
     const QString id = m_existingId;
-    m_btnWeather->setEnabled(false);
-    m_weatherState->setText("Fetching the weather...");
+    m_btnWxXPlane->setEnabled(false);
+    m_btnWxReal->setEnabled(false);
+    m_wxStatus->setText(realWorld ? "Fetching the real-world weather..." : "Fetching X-Plane's weather...");
+    m_wxStatus->setToolTip({});
     auto* ctx = new QObject(this); // one answer, then the connections go
     const auto done = [this, ctx, id](const QString& missionId, const QString& text) {
         if (missionId != id) return;
         ctx->deleteLater();
-        m_btnWeather->setEnabled(true);
+        m_btnWxXPlane->setEnabled(true);
+        m_btnWxReal->setEnabled(true);
         if (const auto m = m_controller->findMission(id)) m_initial->weather = m->weather;
-        m_weatherState->setText(text);
-        m_weatherState->setToolTip(text);
+        m_wxStatus->setText(text);
+        m_wxStatus->setToolTip(text);
         updateLiveSummary();
     };
     connect(m_controller, &DispatchController::weatherUpdated, ctx, [done](const QString& missionId, const QString& note) {
@@ -1061,7 +1169,8 @@ void MissionDialog::onFetchWeather() {
     connect(m_controller, &DispatchController::weatherFailed, ctx, [done](const QString& missionId, const QString& error) {
         done(missionId, "Weather not fetched: " + error);
     });
-    m_controller->fetchWeather(id);
+    if (realWorld) m_controller->fetchRealWorldWeather(id);
+    else m_controller->fetchWeather(id);
 }
 
 void MissionDialog::onPlanInLittleNavmap() {
@@ -1071,7 +1180,7 @@ void MissionDialog::onPlanInLittleNavmap() {
     const MissionMetrics met = computeMissionMetrics(preview, inputs);
     const QString route = littleNavmapRouteDescription(preview, inputs.dep, inputs.arr, &met);
     if (openInLittleNavmap(this, m_controller, route, "Choose the departure and the arrival first.")) {
-        m_weatherState->setText("Little Navmap: " + route + ". Save the plan there, then Open LNM Flight Plan.");
+        m_planState->setText("Little Navmap: " + route + ". Save the plan there, then Open LNM Flight Plan.");
     }
 }
 
@@ -1088,12 +1197,12 @@ void MissionDialog::onGetSimBriefPlan() {
     if (!m_controller) return;
     const QString pilot = askSimBriefPilot(this, m_controller);
     if (pilot.isEmpty()) return;
-    m_weatherState->setText("Fetching your SimBrief plan...");
+    m_planState->setText("Fetching your SimBrief plan...");
     QPointer<MissionDialog> self(this);
     m_controller->fetchLatestSimBriefPlan(pilot, [self](const std::optional<SimBriefPlan>& plan, const QString& error) {
         if (!self) return;
         if (!plan) {
-            self->m_weatherState->clear();
+            self->m_planState->clear();
             QMessageBox::warning(self, "SimBrief", error);
             return;
         }
@@ -1120,7 +1229,7 @@ void MissionDialog::applySimBriefPlan(const SimBriefPlan& plan) {
     const QString planDep = plan.plan.departureAirport ? plan.plan.departureAirport->ident.toUpper() : QString();
     const QString planArr = plan.plan.destinationAirport ? plan.plan.destinationAirport->ident.toUpper() : QString();
     if (planDep != icaoOf(m_depAirport) || planArr != icaoOf(m_arrAirport)) {
-        m_weatherState->clear();
+        m_planState->clear();
         QMessageBox::warning(this, "SimBrief",
                              QString("Your latest SimBrief plan is %1 to %2, but this mission is %3 to %4.\n"
                                      "Generate the plan for this mission in SimBrief first.")
@@ -1146,7 +1255,7 @@ void MissionDialog::applySimBriefPlan(const SimBriefPlan& plan) {
     m_opsNotes->setPlainText(lines.join('\n').trimmed());
     updateRouteBanner();
     updateLiveSummary();
-    m_weatherState->setText(QString("SimBrief plan taken: %1 NM.").arg(plan.plan.route.routeDistanceNm));
+    m_planState->setText(QString("SimBrief plan taken: %1 NM.").arg(plan.plan.route.routeDistanceNm));
 }
 
 void MissionDialog::updateRouteBanner() {
@@ -1313,6 +1422,7 @@ void MissionDialog::updateLiveSummary() {
     refillSurfaceCombos(inputs.tables, preview.departureSurface, preview.arrivalSurface);
     refillFlapCombos(inputs.tables, preview.takeoffFlaps, preview.landingFlaps);
     const MissionMetrics met = computeMissionMetrics(preview, inputs);
+    updateWeatherSection(preview, inputs, met);
 
     const auto performanceText = [&met]() -> QString {
         QStringList parts;
@@ -1486,7 +1596,7 @@ void MissionDialog::onAccept() {
     // The briefing does not change the mission: what it needs is planned here
     QStringList missing;
     if (m_aircraftCombo->currentData().toString().isEmpty()) missing << "no aircraft is assigned";
-    if (!m_initial || m_initial->weather.stations.isEmpty()) missing << "the weather is not fetched (Fetch Weather)";
+    if (!m_initial || m_initial->weather.stations.isEmpty()) missing << "the weather is not fetched (section 5, Weather)";
     if (!m_proposedRoute.hasRoute) missing << "there is no route (Little Navmap or SimBrief)";
     if (!missing.isEmpty() &&
         QMessageBox::question(this, "Generate Mission",

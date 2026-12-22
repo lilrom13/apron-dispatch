@@ -69,6 +69,8 @@ add_library(apron_domain STATIC
     src/domain/SignificantWeather.cpp
     src/domain/WeatherWatch.h
     src/domain/WeatherWatch.cpp
+    src/domain/WeatherSection.h
+    src/domain/WeatherSection.cpp
     src/domain/QrCode.h
     src/domain/QrCode.cpp
     src/domain/AviationCalc.h

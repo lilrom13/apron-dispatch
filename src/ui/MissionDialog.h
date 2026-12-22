@@ -46,7 +46,8 @@ signals:
 private slots:
     void onLoadLnmPlan();
     void onClearLnmPlan();
-    void onFetchWeather();
+    void onFetchWeather();          // X-Plane's weather (its files when it does not answer)
+    void onFetchRealWorldWeather(); // aviationweather.gov, now
     void onPlanInLittleNavmap();
     void onPlanInSimBrief();
     void onGetSimBriefPlan();
@@ -73,6 +74,9 @@ private:
     QWidget* buildPassengerGroup(QWidget* parent);
     QWidget* buildLoadGroup(QWidget* parent);
     QWidget* buildCrewGroup(QWidget* parent);
+    QWidget* buildWeatherGroup(QWidget* parent);
+    void fetchWeatherFrom(bool realWorld);
+    void updateWeatherSection(const Mission& preview, const MissionInputs& inputs, const MissionMetrics& met);
     QWidget* m_routingGroup = nullptr; // built with the identification group, shown last
     QLayout* buildFooter();
     void showMission(const Mission& m);
@@ -120,8 +124,14 @@ private:
     QLabel* m_runwayInfo = nullptr;
     QPushButton* m_btnLoadLnm = nullptr;
     QPushButton* m_btnClearLnm = nullptr;
-    QPushButton* m_btnWeather = nullptr;
-    QLabel* m_weatherState = nullptr;
+    QLabel* m_planState = nullptr;     // what Little Navmap and SimBrief did
+    QPushButton* m_btnWxXPlane = nullptr;
+    QPushButton* m_btnWxReal = nullptr;
+    QLabel* m_wxStatus = nullptr;
+    QLabel* m_wxSource = nullptr;
+    QLabel* m_wxStations = nullptr;
+    QLabel* m_wxHazards = nullptr;
+    QLabel* m_wxLevel = nullptr;
     QLabel* m_routeSummary = nullptr;
     QDateTimeEdit* m_etd = nullptr;
     QComboBox* m_aircraftCombo = nullptr;

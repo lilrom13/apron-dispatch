@@ -138,6 +138,8 @@ public:
     // METARs from X-Plane while it is connected, for the time of its weather; otherwise METARs and TAFs from
     // aviationweather.gov. Results arrive through weatherUpdated / weatherFailed, possibly right away.
     void fetchWeather(const QString& missionId);
+    // METARs and TAFs of the real world now, from aviationweather.gov, whatever X-Plane flies in.
+    void fetchRealWorldWeather(const QString& missionId);
 
     // Little Navmap flight plan (.lnmpln) workflows
     std::optional<PlanDraft> buildDraftMissionFromLnmPlan(const QString& filePath, QString* errorOut = nullptr);
@@ -360,6 +362,8 @@ private:
     bool xplaneWeatherTimeKnown() const;
     void finishWeatherWait();
     void fetchWeatherNow(const QString& missionId);
+    QStringList weatherIcaos(const Mission& mission) const; // departure, arrival, alternate
+    QSet<QString> m_realWorldAsked; // missions whose real-world weather was asked for, not X-Plane's
     QStringList m_weatherWaiting; // missions to fetch for once X-Plane has answered, or has not in time
     QTimer* m_weatherWait = nullptr;
     bool m_weatherWaitOpenedLink = false;

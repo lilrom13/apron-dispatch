@@ -159,7 +159,7 @@ void TextBriefing::weather() {
     lines << "";
     if (mission.weather.stations.isEmpty()) {
         lines << "--- WEATHER ------------------------------------------------------------"
-              << "WEATHER      : NOT FETCHED -- use Fetch Weather in the mission form (Edit).";
+              << "WEATHER      : NOT FETCHED -- fetch it in the Weather section of the mission form (Edit).";
     } else {
         lines << QString("--- WEATHER (%1) ").arg(mission.weather.source.isEmpty() ? QString("AVIATIONWEATHER.GOV") : mission.weather.source.toUpper()).leftJustified(72, '-')
               << QString("WX FETCH     : %1%2")

@@ -14,6 +14,7 @@
 #include "domain/SimBriefLink.h"
 #include "domain/WeatherForecast.h"
 #include "domain/WeatherLayers.h"
+#include "domain/WeatherSection.h"
 #include "domain/WeightBalance.h"
 
 #include <QPoint>
@@ -1000,6 +1001,110 @@ private slots:
         QVERIFY(hazardText(storm).startsWith("Storms from ") && hazardText(storm).contains("tops FL380"));
         for (const RouteHazard& h : hazardsAlong(f, level(43000))) QVERIFY(h.kind != RouteHazard::kStorm); // above them
         QVERIFY(std::none_of(f.hazards.begin(), f.hazards.end(), [](const RouteHazard& h) { return h.kind == RouteHazard::kTurbulence && h.topFt < 30000; }));
+    }
+
+    void weatherSectionSaysWhereTheWeatherCameFrom() {
+        WeatherBriefing wx;
+        QCOMPARE(weatherSourceLine(wx), QString("Not fetched"));
+        wx.stations = {StationWeather{}};
+        wx.fetchedAtUtc = "2026-12-22T14:05:00Z";
+        QVERIFY(weatherSourceLine(wx).startsWith("Real world (aviationweather.gov), fetched "));
+        QVERIFY(weatherSourceLine(wx).contains("14:05"));
+        wx.source = "X-Plane real weather, 22 Dec 14:00Z";
+        QVERIFY(weatherSourceLine(wx).startsWith("X-Plane real weather, 22 Dec 14:00Z"));
+        wx.source = "Weather of the mission briefing";
+        QVERIFY(weatherSourceLine(wx).startsWith("X-Plane: Weather of the mission briefing"));
+    }
+
+    void weatherSectionRecommendsTheRunwayForTheWind() {
+        const Airport a = lfpb();
+        StationWeather wx;
+        wx.icao = "LFPB";
+        wx.metarRaw = "LFPB 221400Z 25015KT 9999 FEW030 08/02 Q1012";
+        wx.windDirDegTrue = 250;
+        wx.windSpeedKts = 15;
+        wx.flightCategory = "VFR";
+        const QString rwy = recommendedRunwayText(a, &wx, false, 0, {});
+        QVERIFY2(rwy.startsWith("RWY 25  head 15 kt"), qPrintable(rwy));
+        QVERIFY(!rwy.contains("planned"));
+        QVERIFY(recommendedRunwayText(a, &wx, false, 0, "03").endsWith("(planned 03)"));
+        QVERIFY(!recommendedRunwayText(a, &wx, false, 0, "25").contains("planned"));
+        QVERIFY(recommendedRunwayText(a, nullptr, false, 0, {}).contains("(no wind: longest)"));
+
+        const QString line = stationWeatherLine("DEP", a, &wx, rwy);
+        QVERIFY2(line.startsWith("DEP LFPB  VFR "), qPrintable(line));
+        QVERIFY(line.contains("250/15KT"));
+        QVERIFY(line.endsWith(rwy));
+        QVERIFY(stationWeatherLine("ALT", a, nullptr, "x").contains("---   no report"));
+    }
+
+    void weatherSectionPlacesTheHazards() {
+        const auto wp = [](const QString& ident, const QString& type, double lon) {
+            RouteWaypoint w;
+            w.ident = ident;
+            w.type = type;
+            w.longitude = lon; // on the equator: 60 NM a degree
+            return w;
+        };
+        const QList<RouteWaypoint> route = {wp("AAAA", "AIRPORT", 0), wp("ONE", "WAYPOINT", 1), wp("TWO", "VOR", 2),
+                                            wp("BBBB", "AIRPORT", 3)};
+        RouteHazard storm;
+        storm.kind = RouteHazard::kStorm;
+        storm.fromNm = 110;
+        storm.toNm = 130;
+        storm.topFt = 34000;
+        storm.value = 40;
+        QCOMPARE(hazardLocationText(storm, "AAAA", route),
+                 QString("Storms 110-130 NM after AAAA, near TWO, tops FL340, up to 40 % of the area"));
+        RouteHazard turb;
+        turb.kind = RouteHazard::kTurbulence;
+        turb.fromNm = turb.toNm = 175; // past the last waypoint, by the arrival airport
+        turb.baseFt = 9000;
+        turb.topFt = 11000;
+        turb.severe = true;
+        QCOMPARE(hazardLocationText(turb, "AAAA", route), QString("SEVERE turbulence 175 NM after AAAA, 9000 FT to 11000 FT"));
+        QCOMPARE(hazardLocationText(turb, "AAAA", {}), QString("SEVERE turbulence 175 NM after AAAA, 9000 FT to 11000 FT"));
+    }
+
+    void weatherSectionRecommendsACruiseLevel() {
+        RouteForecast f;
+        f.winds = {{10000, 5, {}}, {20000, 30, {}}, {30000, 50, {}}};
+        const FlightPath planned{25000, 400.0, 80.0, 100.0};
+        QVERIFY(!recommendCruiseLevel(RouteForecast{}, planned, 90, 0));
+
+        // The wind grows with height: the lowest level of the direction of flight
+        auto east = recommendCruiseLevel(f, planned, 90, 0);
+        QVERIFY(east);
+        QCOMPARE(east->altitudeFt, 11000);
+        QCOMPARE(east->plannedFt, 25000);
+        QCOMPARE(east->plannedHeadwindKts, 40);
+        QVERIFY(east->headwindKts < 10);
+        QCOMPARE(levelAdviceText(*east),
+                 QString("11000 FT recommended: headwind %1 kt, no hazards (planned FL250: headwind 40 kt, no hazards).")
+                     .arg(east->headwindKts));
+        QCOMPARE(recommendCruiseLevel(f, planned, 270, 0)->altitudeFt, 10000); // even levels westbound
+
+        // Severe turbulence low along the whole route: crossing it beats cruising in it
+        RouteHazard turb;
+        turb.kind = RouteHazard::kTurbulence;
+        turb.fromNm = 0;
+        turb.toNm = 400;
+        turb.baseFt = turb.topFt = 11000;
+        turb.severe = true;
+        f.hazards = {turb};
+        east = recommendCruiseLevel(f, planned, 90, 0);
+        QVERIFY2(east->altitudeFt >= 15000 && east->altitudeFt < 25000, qPrintable(QString::number(east->altitudeFt)));
+        QCOMPARE(east->altitudeFt % 2000, 1000);
+
+        // A tailwind higher up: no higher than the aircraft goes, and the planned level when nothing is better
+        f.hazards.clear();
+        f.winds = {{10000, 20, {}}, {20000, 0, {}}, {30000, -30, {}}};
+        QCOMPARE(recommendCruiseLevel(f, planned, 90, 0)->altitudeFt, 25000);
+        QVERIFY(recommendCruiseLevel(f, planned, 90, 0)->isPlanned());
+        QVERIFY(levelAdviceText(*recommendCruiseLevel(f, planned, 90, 0)).startsWith("FL250 (planned) recommended: tailwind"));
+        QCOMPARE(recommendCruiseLevel(f, planned, 90, 31000)->altitudeFt, 29000);
+        // A short route does not reach the high levels
+        QCOMPARE(recommendCruiseLevel(f, FlightPath{25000, 60.0, 30.0, 30.0}, 90, 31000)->altitudeFt, 25000);
     }
 
     void hazardsOfClimbAndDescentAreFound() {

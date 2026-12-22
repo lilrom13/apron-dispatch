@@ -279,7 +279,7 @@ void OperationsTab::updateInspector() {
                                 : (alertLines.isEmpty() ? "color:#005c1c;" : "color:#8a5a00;"));
 
     if (sel->weather.stations.isEmpty()) {
-        m_inspWeather->setText("Not fetched (Edit > Fetch Weather)");
+        m_inspWeather->setText("Not fetched (Edit > Weather)");
     } else {
         QStringList wx;
         for (const auto& st : sel->weather.stations) {

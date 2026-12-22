@@ -300,6 +300,51 @@ private slots:
                  QString("No METAR available for LFMA; Latest weather from the internet: X-Plane did not answer and has no weather files for the departure time"));
     }
 
+    // Fetch Real-World Weather: aviationweather.gov at once, even with X-Plane's files there, and said so.
+    void realWorldWeatherSkipsXPlane() {
+        QUdpSocket silent;
+        QVERIFY(silent.bind(QHostAddress::LocalHost, 0));
+        DispatchSettings s = m_ctl->data().settings;
+        s.xplaneHost = "127.0.0.1";
+        s.xplaneUdpPort = silent.localPort();
+        s.xplaneFolder = m_dir->filePath("xp3");
+        QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, s));
+        const Mission m = newMission("VA-WX-6"); // departs 2026-12-20 09:00Z
+        const QString dep = m_ctl->findAirport(m.departureAirportId)->icao;
+        const QString folder = m_dir->filePath("xp3/Output/real weather");
+        QDir().mkpath(folder);
+        QFile f(folder + "/metar-2026-12-20-08.45.txt");
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        QVERIFY(f.write((dep + " 200845Z 27012KT 9999 BKN020 10/05 Q1013\n").toLatin1()) > 0);
+        f.close();
+        const auto saved = m_ctl->saveMission(m);
+        QVERIFY(saved);
+        const auto proxy = qScopeGuard([before = QNetworkProxy::applicationProxy()] { QNetworkProxy::setApplicationProxy(before); });
+        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy, "127.0.0.1", 1));
+
+        QSignalSpy updated(m_ctl.get(), &DispatchController::weatherUpdated);
+        QSignalSpy failed(m_ctl.get(), &DispatchController::weatherFailed);
+        m_ctl->fetchRealWorldWeather(saved->id);
+        QVERIFY(m_ctl->xplaneClient()->linkState() == XPlaneLinkState::Disconnected); // X-Plane is not asked
+        QTRY_COMPARE_WITH_TIMEOUT(failed.size(), 1, 20000); // the proxy refuses: online, not the files
+        QCOMPARE(updated.size(), 0);
+
+        m_ctl->fetchRealWorldWeather(saved->id);
+        WeatherBriefing online;
+        online.fetchedAtUtc = "2026-12-22T14:05:00Z";
+        auto* client = m_ctl->findChild<WeatherApiClient*>();
+        QVERIFY(client);
+        client->cancel(saved->id);
+        emit client->weatherReady(saved->id, online, {});
+        QCOMPARE(updated.size(), 1);
+        QCOMPARE(updated.first().at(1).toString(), QString("Real-world weather, as asked"));
+
+        // The next X-Plane fetch is not taken for a real-world one
+        m_ctl->fetchWeather(saved->id);
+        QTRY_VERIFY_WITH_TIMEOUT(updated.size() == 2, 20000);
+        QVERIFY2(updated.last().at(1).toString().startsWith("X-Plane did not answer"), qPrintable(updated.last().at(1).toString()));
+    }
+
     // X-Plane open at its menu (or not started): its weather files for the departure time, not today's online weather.
     void weatherFromXPlaneFilesWhenItDoesNotAnswer() {
         QUdpSocket silent;

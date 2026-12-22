@@ -185,7 +185,9 @@ DispatchController::DispatchController(std::unique_ptr<IDataStore> store, QObjec
                 QStringList notes;
                 if (!note.isEmpty()) notes << note;
                 // Without a source it is the online weather of right now, whatever time the simulator is set to
-                if (briefing.source.isEmpty()) notes << "Latest weather from the internet: X-Plane did not answer and has no weather files for the departure time";
+                const bool asked = m_realWorldAsked.remove(missionId);
+                if (asked) notes << "Real-world weather, as asked";
+                else if (briefing.source.isEmpty()) notes << "Latest weather from the internet: X-Plane did not answer and has no weather files for the departure time";
                 applyWeather(missionId, briefing, notes.join("; "));
             });
     m_weatherWait = new QTimer(this);
@@ -197,6 +199,7 @@ DispatchController::DispatchController(std::unique_ptr<IDataStore> store, QObjec
     });
     connect(m_weather, &WeatherApiClient::weatherFailed, this,
             [this](const QString& missionId, const QString& error) {
+                m_realWorldAsked.remove(missionId);
                 emit statusMessage("WEATHER FETCH FAILED: " + error);
                 emit weatherFailed(missionId, error);
             });
@@ -823,6 +826,7 @@ bool DispatchController::xplaneWeatherTimeKnown() const {
 
 void DispatchController::fetchWeather(const QString& missionId) {
     if (!findMission(missionId)) return;
+    m_realWorldAsked.remove(missionId);
     if (xplaneWeatherTimeKnown()) return fetchWeatherNow(missionId);
     if (!m_weatherWaiting.contains(missionId)) m_weatherWaiting << missionId;
     if (m_weatherWait->isActive()) return;
@@ -841,13 +845,32 @@ void DispatchController::finishWeatherWait() {
     for (const QString& id : missions) fetchWeatherNow(id);
 }
 
+QStringList DispatchController::weatherIcaos(const Mission& m) const {
+    QStringList icaos;
+    for (const QString& id : {m.departureAirportId, m.arrivalAirportId, m.alternateAirportId}) {
+        if (const Airport* a = findAirport(id)) icaos << a->icao;
+    }
+    return icaos;
+}
+
+void DispatchController::fetchRealWorldWeather(const QString& missionId) {
+    const auto m = findMission(missionId);
+    if (!m) return;
+    m_weatherWaiting.removeAll(missionId); // a wait for X-Plane would answer after this one
+    const QStringList icaos = weatherIcaos(*m);
+    if (icaos.isEmpty()) {
+        emit weatherFailed(missionId, "The mission has no airports to fetch weather for.");
+        return;
+    }
+    m_realWorldAsked.insert(missionId);
+    emit statusMessage("FETCHING REAL-WORLD METAR/TAF FOR " + icaos.join(", ") + " ...");
+    m_weather->fetch(missionId, icaos);
+}
+
 void DispatchController::fetchWeatherNow(const QString& missionId) {
     const auto m = findMission(missionId);
     if (!m) return;
-    QStringList icaos;
-    for (const QString& id : {m->departureAirportId, m->arrivalAirportId, m->alternateAirportId}) {
-        if (const Airport* a = findAirport(id)) icaos << a->icao;
-    }
+    const QStringList icaos = weatherIcaos(*m);
     if (icaos.isEmpty()) {
         emit weatherFailed(missionId, "The mission has no airports to fetch weather for.");
         return;

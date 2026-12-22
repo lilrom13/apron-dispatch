@@ -338,7 +338,7 @@ void WeatherChartsDialog::refresh() {
         const QList<RouteHazard> hazards = hazardsAlong(forecast, metrics.path);
         for (const RouteHazard& h : hazards) lines << hazardText(h);
         if (hazards.isEmpty()) lines << "No storms or turbulence on the way.";
-        if (!metrics.cruiseWind) lines << "Use Fetch Weather to count this wind in the flight time and the fuel.";
+        if (!metrics.cruiseWind) lines << "Fetch the weather in the mission form (Weather) to count this wind in the flight time and the fuel.";
         m_profileSummary->setText(lines.join("\n"));
     }
 
