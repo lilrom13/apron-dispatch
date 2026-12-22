@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **Plan in SimBrief**: *More → Plan in SimBrief...* on the briefing tab opens SimBrief in the browser, filled in from the mission: airports, aircraft, time, route, level, runways, passengers and zero-fuel weight.
+
 ### Corrected
 
 - **Weather of the simulator's time**: with X-Plane's clock set back, *Fetch Weather* used the latest weather online unless you had connected to X-Plane first or started the mission. It now looks for X-Plane by itself, waits until its clock and weather setting are known, and says so when it had to use the internet.

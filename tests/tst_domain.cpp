@@ -10,12 +10,14 @@
 #include "domain/RunwayPlanning.h"
 #include "domain/Scheduling.h"
 #include "domain/SignificantWeather.h"
+#include "domain/SimBriefLink.h"
 #include "domain/WeatherForecast.h"
 #include "domain/WeatherLayers.h"
 #include "domain/WeightBalance.h"
 
 #include <QPoint>
 #include <QTimeZone>
+#include <QUrlQuery>
 #include <QtTest>
 
 using namespace apron;
@@ -1420,6 +1422,81 @@ private slots:
         QVERIFY(chk.arrivalAirportOk);
         QVERIFY(!chk.arrivalParkingRequired);
         QVERIFY(chk.shouldComplete());
+    }
+
+    // The values below are the ones SimBrief's dispatch page was seen to keep (docs/rfcs/simbrief-flight-plan-creation.md).
+    void simBriefLinkFromAFullMission() {
+        Airport dep, arr, altn;
+        dep.icao = "lfml";
+        arr.icao = "LFPO";
+        altn.icao = "LFPG";
+        Aircraft ac;
+        ac.icaoType = "A320";
+        ac.tailNumber = "F-HBXA";
+        Mission m;
+        m.id = "msn-12ab";
+        m.departureDateTimeUtc = "2026-12-22T09:05";
+        m.departureRunway = "31r";
+        m.arrivalRunway = "AUTO";
+        m.captainName = "J. Pilot";
+        m.proposedRoute.hasRoute = true;
+        m.proposedRoute.routeString = "LFML MTL UN852 BADAM LFPO";
+        m.proposedRoute.cruisingAltFt = 35000;
+        MissionMetrics met;
+        met.paxCount = 120;
+        met.cargoWeightKg = 2500;
+        met.wb.available = true;
+        met.wb.zeroFuel.weightLbs = 132277; // 60,000 kg
+
+        const SimBriefRequest r = simBriefRequestFor(m, &dep, &arr, &altn, &ac, &met);
+        QCOMPARE(r.route, QString("MTL UN852 BADAM"));
+        QCOMPARE(r.destRwy, QString()); // AUTO is no runway
+        QCOMPARE(r.staticId, QString("AD_msn_12ab"));
+        QString error;
+        const QUrlQuery q(simBriefDispatchUrl(r, &error));
+        QVERIFY(error.isEmpty());
+        QCOMPARE(q.queryItemValue("orig"), QString("LFML"));
+        QCOMPARE(q.queryItemValue("dest"), QString("LFPO"));
+        QCOMPARE(q.queryItemValue("altn"), QString("LFPG"));
+        QCOMPARE(q.queryItemValue("type"), QString("A320"));
+        QCOMPARE(q.queryItemValue("reg"), QString("F-HBXA"));
+        QCOMPARE(q.queryItemValue("date"), QString("22DEC26"));
+        QCOMPARE(q.queryItemValue("deph"), QString("9"));
+        QCOMPARE(q.queryItemValue("depm"), QString("5"));
+        QCOMPARE(q.queryItemValue("route", QUrl::FullyDecoded), QString("MTL UN852 BADAM"));
+        QCOMPARE(q.queryItemValue("fl"), QString("35000"));
+        QCOMPARE(q.queryItemValue("origrwy"), QString("31R"));
+        QVERIFY(!q.hasQueryItem("destrwy"));
+        QCOMPARE(q.queryItemValue("pax"), QString("120"));
+        // With a zero-fuel weight the cargo is not sent: SimBrief would ignore it and warn.
+        QCOMPARE(q.queryItemValue("manualzfw"), QString("60"));
+        QVERIFY(!q.hasQueryItem("cargo"));
+        QCOMPARE(q.queryItemValue("units"), QString("KGS"));
+        QCOMPARE(q.queryItemValue("cpt", QUrl::FullyDecoded), QString("J. Pilot"));
+    }
+
+    void simBriefLinkFromABareMission() {
+        Airport dep, arr;
+        dep.icao = "LFMA";
+        arr.icao = "LFMA";
+        Aircraft ac;
+        ac.icaoType = "C172";
+        Mission m;
+        m.proposedRoute.hasRoute = true;
+        m.proposedRoute.routeString = "LFMA DCT LFMA"; // only direct: SimBrief chooses
+        MissionMetrics met;
+        met.cargoWeightKg = 25;
+        const QUrlQuery q(simBriefDispatchUrl(simBriefRequestFor(m, &dep, &arr, nullptr, &ac, &met)));
+        QVERIFY(!q.hasQueryItem("route"));
+        QVERIFY(!q.hasQueryItem("fl"));
+        QVERIFY(!q.hasQueryItem("date"));
+        QVERIFY(!q.hasQueryItem("altn"));
+        QVERIFY(!q.hasQueryItem("manualzfw"));
+        QCOMPARE(q.queryItemValue("cargo"), QString("0.025"));
+
+        QString error;
+        QVERIFY(simBriefDispatchUrl(simBriefRequestFor(m, &dep, nullptr, nullptr, nullptr, nullptr), &error).isEmpty());
+        QCOMPARE(error, QString("SimBrief needs the destination and the aircraft type."));
     }
 };
 

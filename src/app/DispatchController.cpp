@@ -4,6 +4,7 @@
 #include "domain/AviationCalc.h"
 #include "domain/Geo.h"
 #include "domain/RunwayPlanning.h"
+#include "domain/SimBriefLink.h"
 #include "services/LnmPlanParser.h"
 #include "services/RunwayDatabase.h"
 #include "services/WeatherService.h"
@@ -977,6 +978,23 @@ void DispatchController::fetchSimBriefPlan(const QString& pilot) {
             emit simBriefFailed(error);
         }
     });
+}
+
+QUrl DispatchController::simBriefDispatchUrlFor(const QString& missionId, QString* error) const {
+    const auto m = findMission(missionId);
+    if (!m) {
+        if (error) *error = "No mission selected.";
+        return {};
+    }
+    const MissionMetrics* met = metricsFor(m->id);
+    MissionMetrics computed;
+    if (!met) {
+        computed = computeMetrics(*m);
+        met = &computed;
+    }
+    const SimBriefRequest request = simBriefRequestFor(*m, findAirport(m->departureAirportId), findAirport(m->arrivalAirportId),
+                                                       findAirport(m->alternateAirportId), findAircraft(m->aircraftId), met);
+    return simBriefDispatchUrl(request, error);
 }
 
 PlanDraft DispatchController::buildDraftMissionFromSimBrief(const SimBriefPlan& plan) {

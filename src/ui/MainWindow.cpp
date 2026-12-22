@@ -235,6 +235,7 @@ void MainWindow::connectTabs() {
 
     connect(m_briefingTab, &BriefingTab::editMissionRequested, this, &MainWindow::onEditMission);
     connect(m_briefingTab, &BriefingTab::loadLnmRouteRequested, this, &MainWindow::onLoadLnmRouteForMission);
+    connect(m_briefingTab, &BriefingTab::planInSimBriefRequested, this, &MainWindow::onPlanInSimBrief);
     connect(m_briefingTab, &BriefingTab::statusChangeRequested, this, &MainWindow::onStatusChange);
     connect(m_briefingTab, &BriefingTab::postFlightRequested, this, &MainWindow::onPostFlight);
     connect(m_briefingTab, &BriefingTab::openRouteWeatherRequested, this, &MainWindow::onOpenRouteWeather);

@@ -144,6 +144,9 @@ public:
     // Fetches the pilot's latest SimBrief plan; emits simBriefReady or simBriefFailed.
     void fetchSimBriefPlan(const QString& pilot);
     PlanDraft buildDraftMissionFromSimBrief(const SimBriefPlan& plan);
+    // SimBrief's dispatch page filled in from the mission, to open in the browser. Empty with `error` when the
+    // mission lacks what SimBrief needs.
+    QUrl simBriefDispatchUrlFor(const QString& missionId, QString* error = nullptr) const;
     std::optional<Mission> attachLnmPlanToMission(const QString& missionId, const QString& filePath, QString* errorOut = nullptr);
     // Directory record for an airport waypoint of a flight plan (not saved).
     static Airport airportFromLnmWaypoint(const RouteWaypoint& wp, const QString& importedFrom = "Little Navmap");

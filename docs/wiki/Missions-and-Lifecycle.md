@@ -40,6 +40,20 @@ You can also load a plan into an existing mission from the briefing tab (under *
 - Passengers and cargo are not taken over.
 - Only the ID goes to `www.simbrief.com`, and only when you ask for the import.
 
+## Planning a mission in SimBrief
+
+**More → Plan in SimBrief...** on the briefing tab opens SimBrief in your browser, filled in from the mission. Check the options there and press **Generate**. Do it before you brief, so the plan matches the mission.
+
+What is filled in:
+
+- Departure, destination and alternate, aircraft type and registration, departure date and time (UTC).
+- The route and cruise level of the mission's flight plan. Without a flight plan, SimBrief puts in its own route.
+- The planned runways. A runway left on *Auto* is not sent, and SimBrief chooses.
+- The number of passengers, and the zero-fuel weight of the weight and balance. Without a weight and balance, the cargo is sent instead (SimBrief ignores cargo when it gets a zero-fuel weight).
+- The captain's name. Weights are sent in kilograms.
+
+You must be signed in to SimBrief in your browser. Nothing is sent until you press the button, and it goes only to your browser. Taking the generated plan back into the mission is not built yet: use **Mission → Import from SimBrief...** for now, which starts a new mission.
+
 ## Statuses
 
 | Status | Meaning | Next |

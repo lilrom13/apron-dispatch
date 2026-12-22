@@ -89,6 +89,18 @@ void MainWindow::onNewMissionFromSimBrief() {
     if (ok && !pilot.isEmpty()) m_controller->fetchSimBriefPlan(pilot);
 }
 
+void MainWindow::onPlanInSimBrief(const QString& missionId) {
+    QString error;
+    const QUrl url = m_controller->simBriefDispatchUrlFor(missionId, &error);
+    if (url.isEmpty()) {
+        QMessageBox::information(this, "Plan in SimBrief", error);
+        return;
+    }
+    if (!QDesktopServices::openUrl(url)) {
+        QMessageBox::warning(this, "Plan in SimBrief", "The browser could not be opened. The address is:\n\n" + url.toString());
+    }
+}
+
 void MainWindow::onLoadLnmRouteForMission(const QString& missionId) {
     const QString path = QFileDialog::getOpenFileName(
         this,
