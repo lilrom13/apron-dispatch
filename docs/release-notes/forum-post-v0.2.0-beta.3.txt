@@ -1,0 +1,52 @@
+Apron Dispatch 0.2.0 beta 3: free flight dispatch, weather charts and a cockpit plugin for X-Plane 12
+
+Hi everyone,
+
+Apron Dispatch 0.2.0 beta 3 is out. It's a free, open-source desktop program (Windows) for running your own virtual airline in X-Plane 12: you plan the mission, it checks runways, weather, weight and balance, fuel and maintenance, prints a dispatch release, and then follows the flight live in the sim.
+
+The 0.2.0 betas are the biggest update so far. Here is what's new since 0.1.0.
+
+COCKPIT PLUGIN FOR X-PLANE 12 (NEW)
+An optional plugin, installed in one click from File > Settings. Inside the cockpit you get:
+- your missions, synced with the desktop program
+- pre-flight checks: right airport, right stand, time window, real weather, with one-click fixes for the time and the weather
+- payload, fuel and CG loaded into the aircraft from the briefing
+- an in-flight mission timeline
+- cockpit chimes and optional voice call-outs for alerts, with a volume slider
+
+WEATHER WATCH (NEW)
+Watches the X-Plane weather and forecasts ahead of you during the flight, and warns of storms, icing, turbulence and the destination getting worse.
+
+WEATHER CHARTS (NEW)
+On the mission briefing: the route on a map, significant weather (storms, turbulence, icing), wind and temperature at any level, and the route seen from the side. Print them or export them as a PDF. They use X-Plane's own forecast files.
+
+PARKING STANDS (NEW)
+Imported from X-Plane's apt.dat. You pick the departure and arrival stand for each mission. They show on the briefing, the live map and the iPad view, and the plugin checks them.
+
+AUTOMATIC END OF MISSION (NEW)
+After landing, once you're stopped at a stand of the destination with the engines off and the parking brake set, the flight completes on its own and goes into the logbook.
+
+BETTER PLANNING
+- Flaps and anti-ice for each mission, counted in the takeoff and landing data, the highest takeoff weight, the one-engine climb and the fuel.
+- Icing alerts: precipitation or fog at 10 °C or colder with anti-ice off.
+- Aircraft figures now follow one simple rule: your own value for the tail, then the aircraft file, then an estimate for the category.
+- Turbulence on the live map now comes from the aircraft's real load factor, with the forecast turbulence next to it.
+
+FIXED IN BETA 3
+- X-Plane could crash or freeze when you pressed MOVE TO STAND, or the aircraft could end up inside another one parked at the stand. The plugin no longer moves the aircraft: when you're not at the briefed stand, it tells you to restart there. Start the flight at that stand from X-Plane's Flight Configuration (the stand names match), and X-Plane clears it for you.
+- The planned arrival stand no longer has to be free. Park at any stand of the destination (ATC's, or whichever is free) and the mission completes, with the stand you used in the logbook.
+
+DOWNLOAD (free, GPL v3, Windows 10/11 64-bit)
+https://github.com/lilrom13/apron-dispatch/releases/tag/v0.2.0-beta.3
+
+Take either the setup file or the zip; it's the same program. Your missions and settings carry over from earlier betas. After updating, close X-Plane, open File > Settings and click Update Plugin... to get plugin v0.6.2.
+
+Windows may warn about an unknown publisher because the program isn't signed. Click More info, then Run anyway.
+
+Documentation: https://github.com/lilrom13/apron-dispatch/blob/v0.2.0-beta.3/docs/wiki/Home.md
+
+This is a beta: expect rough edges, and back up your data now and then (File > Back Up Data). Bug reports and ideas are very welcome, either here or as an issue on GitHub. I'd especially like to hear how the pre-flight checks work for you.
+
+For flight simulation only. Not for real-world flight planning.
+
+Happy flying!
