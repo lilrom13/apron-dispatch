@@ -4,6 +4,7 @@
 
 #include <QList>
 #include <QString>
+#include <QStringList>
 #include <optional>
 
 namespace apron {
@@ -49,6 +50,9 @@ struct RunwaySelection {
 
 // "RW27", "27 ", "rwy 09l" -> "27", "09L"
 QString normalizeRunwayIdent(const QString& ident);
+
+// The parts of a route between its airports, in upper case: "LFML/31R MTL UN852 LFPO" -> MTL, UN852.
+QStringList routeWithoutAirports(const QString& route, const QString& departureIcao, const QString& arrivalIcao);
 
 // All directions of all open runways. Headings are estimated from the ident when missing.
 QList<RunwayEnd> runwayEnds(const Airport& airport);

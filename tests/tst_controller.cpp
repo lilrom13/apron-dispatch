@@ -1452,6 +1452,26 @@ private slots:
         QVERIFY(m_ctl->findMission(id));
     }
 
+    void refusedMissionLeavesNoAirportBehind() {
+        QVERIFY(m_ctl->saveMission(newMission("VA-PEND-1")));
+        Airport fresh;
+        fresh.id = QString(kPendingAirportPrefix) + "ZZZX";
+        fresh.icao = "ZZZX";
+        fresh.name = "Test Field";
+        fresh.latitude = fresh.longitude = 10.0;
+        Mission m = newMission("VA-PEND-1"); // taken
+        m.departureAirportId = fresh.id;
+        QString err;
+        QVERIFY(!m_ctl->saveMissionWithAirports(m, {fresh}, &err));
+        QVERIFY(err.contains("already used"));
+        QVERIFY(!m_ctl->findAirportByIcao("ZZZX"));
+        m.missionCode = "VA-PEND-2";
+        const auto saved = m_ctl->saveMissionWithAirports(m, {fresh}, &err);
+        QVERIFY2(saved, qPrintable(err));
+        QVERIFY(m_ctl->findAirportByIcao("ZZZX"));
+        QCOMPARE(saved->departureAirportId, m_ctl->findAirportByIcao("ZZZX")->id);
+    }
+
     void undoNeverBreaksTheDirectory() {
         Aircraft a = m_ctl->data().aircraft.first();
         a.id.clear();

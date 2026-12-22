@@ -31,9 +31,7 @@ QString littleNavmapRouteDescription(const Mission& mission, const Airport* dep,
 
     QStringList parts{depRwy.isEmpty() ? from : from + "/" + depRwy};
     if (mission.proposedRoute.hasRoute) {
-        QStringList middle = mission.proposedRoute.routeString.toUpper().split(' ', Qt::SkipEmptyParts);
-        if (!middle.isEmpty() && middle.first() == from) middle.removeFirst();
-        if (!middle.isEmpty() && middle.last() == to) middle.removeLast();
+        QStringList middle = routeWithoutAirports(mission.proposedRoute.routeString, from, to);
         middle.removeAll("DCT");
         parts << middle;
     }

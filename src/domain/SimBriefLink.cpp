@@ -21,11 +21,9 @@ QString runwayNumber(const QString& ident) {
     return number.match(r).hasMatch() ? r : QString();
 }
 
-// "LFML SID1 MTL UN852 LFPO" -> "SID1 MTL UN852"; a route that is only DCT is no route.
+// "LFML/31R SID1 MTL UN852 LFPO" -> "SID1 MTL UN852"; a route that is only DCT is no route.
 QString routeBetween(const QString& route, const QString& orig, const QString& dest) {
-    QStringList parts = route.toUpper().split(' ', Qt::SkipEmptyParts);
-    if (!parts.isEmpty() && parts.first() == orig) parts.removeFirst();
-    if (!parts.isEmpty() && parts.last() == dest) parts.removeLast();
+    QStringList parts = routeWithoutAirports(route, orig, dest);
     if (parts.size() == 1 && parts.first() == "DCT") parts.clear();
     return parts.join(' ');
 }

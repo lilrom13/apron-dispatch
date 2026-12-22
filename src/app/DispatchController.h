@@ -317,6 +317,9 @@ private:
     void applyLoadedStands(const QString& folder, const QSet<QString>& icaos,
                            const QHash<QString, QList<ParkingSpot>>& found, const QString& error);
     QString ensureAirportFromWaypoint(const std::optional<RouteWaypoint>& wp);
+    // The mission as it would be saved, or why not. Its airports may be among the pending ones.
+    std::optional<Mission> checkedMission(Mission mission, const QList<Airport>& pendingAirports, QString* message,
+                                          QString* errorOut) const;
     std::optional<Mission> persistMission(Mission mission, const QString& message);
     void onXPlaneStateUpdated(const XPlaneAircraftState& state);
     QString chooseDefaultTrackedMissionId() const;

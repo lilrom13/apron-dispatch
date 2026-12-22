@@ -588,10 +588,15 @@ std::optional<Mission> DispatchController::persistMission(Mission mission, const
     return mission;
 }
 
-std::optional<Mission> DispatchController::saveMission(Mission mission, QString* errorOut) {
+std::optional<Mission> DispatchController::checkedMission(Mission mission, const QList<Airport>& pendingAirports,
+                                                         QString* message, QString* errorOut) const {
     auto fail = [errorOut](const QString& e) -> std::optional<Mission> {
         if (errorOut) *errorOut = e;
         return std::nullopt;
+    };
+    const auto known = [&](const QString& id) {
+        return id.isEmpty() || findAirport(id) ||
+               std::any_of(pendingAirports.cbegin(), pendingAirports.cend(), [&](const Airport& a) { return a.id == id; });
     };
 
     mission.missionCode = mission.missionCode.trimmed().toUpper();
@@ -599,13 +604,13 @@ std::optional<Mission> DispatchController::saveMission(Mission mission, QString*
     if (isMissionCodeTaken(mission.missionCode, mission.id)) {
         return fail(QString("Mission code %1 is already used by another mission.").arg(mission.missionCode));
     }
-    if (!mission.departureAirportId.isEmpty() && !findAirport(mission.departureAirportId)) {
+    if (!known(mission.departureAirportId)) {
         return fail("The departure airport is not in the directory.");
     }
-    if (!mission.arrivalAirportId.isEmpty() && !findAirport(mission.arrivalAirportId)) {
+    if (!known(mission.arrivalAirportId)) {
         return fail("The arrival airport is not in the directory.");
     }
-    if (!mission.alternateAirportId.isEmpty() && !findAirport(mission.alternateAirportId)) {
+    if (!known(mission.alternateAirportId)) {
         return fail("The alternate airport is not in the directory.");
     }
     if (!mission.aircraftId.isEmpty() && !findAircraft(mission.aircraftId)) {
@@ -650,9 +655,15 @@ std::optional<Mission> DispatchController::saveMission(Mission mission, QString*
         }
     }
 
-    const QString message = QString("%1 MISSION %2.%3")
-                                .arg(existing ? "UPDATED" : "CREATED", mission.missionCode, note);
-    return persistMission(std::move(mission), message);
+    if (message) *message = QString("%1 MISSION %2.%3").arg(existing ? "UPDATED" : "CREATED", mission.missionCode, note);
+    return mission;
+}
+
+std::optional<Mission> DispatchController::saveMission(Mission mission, QString* errorOut) {
+    QString message;
+    auto checked = checkedMission(std::move(mission), {}, &message, errorOut);
+    if (!checked) return std::nullopt;
+    return persistMission(std::move(*checked), message);
 }
 
 std::optional<Mission> DispatchController::saveMissionWithAirports(
@@ -660,6 +671,8 @@ std::optional<Mission> DispatchController::saveMissionWithAirports(
     const QList<Airport>& pendingAirports,
     QString* errorOut
 ) {
+    // Before anything is saved: a mission that is refused leaves no airports behind
+    if (!checkedMission(mission, pendingAirports, nullptr, errorOut)) return std::nullopt;
     // Save only the pending airports the mission still uses, reusing directory entries when an
     // airport with the same ICAO now exists.
     QHash<QString, QString> idMap;

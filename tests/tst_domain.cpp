@@ -1658,6 +1658,12 @@ private slots:
         m.proposedRoute.routeString = "LFML DCT MTL UN852 BADAM DCT LFPO";
         QCOMPARE(littleNavmapRouteDescription(m, &dep, &arr, &met), QString("LFML/31R MTL UN852 BADAM LFPO/07"));
         QCOMPARE(littleNavmapRouteDescription(Mission{}, &dep, &arr, nullptr), QString("LFML LFPO"));
+        // As imported from a plan with runways: the airports are not sent twice
+        m.proposedRoute.routeString = "LFML/31R SID1 MTL LFPO/06";
+        QCOMPARE(littleNavmapRouteDescription(m, &dep, &arr, nullptr).count("LFML"), 1);
+        QCOMPARE(littleNavmapRouteDescription(m, &dep, &arr, nullptr).count("LFPO"), 1);
+        QCOMPARE(simBriefRequestFor(m, &dep, &arr, nullptr, nullptr, nullptr).route, QString("SID1 MTL"));
+        QCOMPARE(routeWithoutAirports("LFMLX MTL LFPO", "LFML", "LFPO"), (QStringList{"LFMLX", "MTL"}));
         QVERIFY(littleNavmapRouteDescription(m, &dep, nullptr, &met).isEmpty());
         QCOMPARE(littleNavmapArguments("LFML LFPO"), (QStringList{"--force", "--flight-plan-descr", "LFML LFPO"}));
     }

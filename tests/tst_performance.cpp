@@ -422,6 +422,7 @@ private slots:
 
         QCOMPARE(decisionPoints(calm, 800, 4000).equalTimeNm, 400);
         QVERIFY(decisionPoints(head, 800, 4000, 60).equalTimeNm > 400); // against the wind going back is faster
+        QCOMPARE(decisionPoints(calm, 800, 0).safeReturnNm, 0); // no fuel, no way out and back
         const DecisionPoints p = decisionPoints(calm, 800, 1500);
         QVERIFY(p.safeReturnNm > 0 && p.safeReturnNm < 800);
         QVERIFY(p.safeReturnMin > 0);
