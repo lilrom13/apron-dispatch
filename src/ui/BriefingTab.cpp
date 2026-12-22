@@ -71,6 +71,9 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
     m_actSimBrief = addMissionAction("Plan in SimBrief...", &BriefingTab::planInSimBriefRequested);
     m_actSimBrief->setToolTip("Opens SimBrief in your browser, filled in from this mission: airports, aircraft, time,\n"
                               "route, level, runways, passengers and zero-fuel weight. Check it and generate the plan there.");
+    m_actGetSimBrief = addMissionAction("Get the SimBrief Plan", &BriefingTab::getSimBriefPlanRequested);
+    m_actGetSimBrief->setToolTip("Takes your latest SimBrief plan into this mission: route, level, runways, alternate and\n"
+                                 "departure time, with SimBrief's figures in the notes. Refused when it is for other airports.");
     m_actCopy = addAction("Copy as Text", [this]() { copyPlainText(); });
     auto* teletype = new QAction("Show as Teletype / ACARS Text", this);
     teletype->setCheckable(true);
@@ -80,7 +83,7 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
     });
 
     auto* more = new QMenu(this);
-    more->addActions({m_actPostFlight, m_actTables, m_actSimBrief, m_actLoadLnm});
+    more->addActions({m_actPostFlight, m_actTables, m_actSimBrief, m_actGetSimBrief, m_actLoadLnm});
     more->addSeparator();
     more->addActions({m_actCopy, teletype});
     more->addAction("Larger Text", this, [this]() { m_viewer->zoomIn(1); });
@@ -211,6 +214,7 @@ void BriefingTab::renderBriefing() {
     const bool has = m.has_value();
     m_actLoadLnm->setEnabled(has);
     m_actSimBrief->setEnabled(has);
+    m_actGetSimBrief->setEnabled(has);
     m_actCharts->setEnabled(has);
     m_actEdit->setEnabled(has);
     m_actCopy->setEnabled(has);

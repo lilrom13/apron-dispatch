@@ -77,11 +77,7 @@ void MainWindow::onNewMissionFromLnmPlan() {
 }
 
 void MainWindow::onNewMissionFromSimBrief() {
-    const AppData& data = m_controller->data();
-    QString pilot;
-    for (const CrewMember& c : data.crew) {
-        if (!c.simbriefId.isEmpty() && (pilot.isEmpty() || c.name == data.defaultCaptain)) pilot = c.simbriefId;
-    }
+    QString pilot = m_controller->defaultSimBriefPilot();
     bool ok = false;
     pilot = QInputDialog::getText(this, "Import from SimBrief",
                                   "SimBrief Pilot ID or user name.\nThe latest flight plan of this pilot starts a new mission.",
@@ -99,6 +95,18 @@ void MainWindow::onPlanInSimBrief(const QString& missionId) {
     if (!QDesktopServices::openUrl(url)) {
         QMessageBox::warning(this, "Plan in SimBrief", "The browser could not be opened. The address is:\n\n" + url.toString());
     }
+}
+
+void MainWindow::onGetSimBriefPlan(const QString& missionId) {
+    QString pilot = m_controller->defaultSimBriefPilot();
+    if (pilot.isEmpty()) {
+        bool ok = false;
+        pilot = QInputDialog::getText(this, "Get the SimBrief Plan",
+                                      "SimBrief Pilot ID or user name.\nAdd it to the crew list (Airline...) to skip this question.",
+                                      QLineEdit::Normal, QString(), &ok).trimmed();
+        if (!ok || pilot.isEmpty()) return;
+    }
+    m_controller->fetchSimBriefPlanForMission(missionId, pilot);
 }
 
 void MainWindow::onLoadLnmRouteForMission(const QString& missionId) {

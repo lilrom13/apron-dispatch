@@ -35,6 +35,7 @@ signals:
     void editMissionRequested(const QString& missionId);
     void loadLnmRouteRequested(const QString& missionId);
     void planInSimBriefRequested(const QString& missionId);
+    void getSimBriefPlanRequested(const QString& missionId);
     void statusChangeRequested(const QString& missionId, apron::MissionStatus to);
     void postFlightRequested(const QString& missionId);
     void openRouteWeatherRequested(const QString& missionId);
@@ -61,6 +62,7 @@ private:
     QAction* m_actEdit = nullptr;
     QAction* m_actLoadLnm = nullptr;
     QAction* m_actSimBrief = nullptr;
+    QAction* m_actGetSimBrief = nullptr;
     QAction* m_actTables = nullptr;
     QAction* m_actWeather = nullptr;
     QAction* m_actCharts = nullptr;

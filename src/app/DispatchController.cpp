@@ -997,6 +997,87 @@ QUrl DispatchController::simBriefDispatchUrlFor(const QString& missionId, QStrin
     return simBriefDispatchUrl(request, error);
 }
 
+QString DispatchController::defaultSimBriefPilot() const {
+    QString pilot;
+    for (const CrewMember& c : data().crew) {
+        if (!c.simbriefId.isEmpty() && (pilot.isEmpty() || c.name == data().defaultCaptain)) pilot = c.simbriefId;
+    }
+    return pilot;
+}
+
+void DispatchController::fetchSimBriefPlanForMission(const QString& missionId, const QString& pilot) {
+    emit statusMessage("FETCHING THE SIMBRIEF FLIGHT PLAN...");
+    m_simBrief->fetch(pilot, [this, missionId](const std::optional<SimBriefPlan>& plan, const QString& error) {
+        QString why = error;
+        QStringList warnings;
+        if (plan && applySimBriefPlanToMission(missionId, *plan, &why, &warnings)) {
+            emit simBriefApplied(missionId, warnings);
+            return;
+        }
+        emit statusMessage("SIMBRIEF PLAN NOT TAKEN.");
+        emit simBriefFailed(why);
+    });
+}
+
+std::optional<Mission> DispatchController::applySimBriefPlanToMission(const QString& missionId, const SimBriefPlan& plan,
+                                                                      QString* errorOut, QStringList* warnings) {
+    const auto found = findMission(missionId);
+    if (!found) {
+        if (errorOut) *errorOut = "Mission not found.";
+        return std::nullopt;
+    }
+    const auto icao = [this](const QString& id) {
+        const Airport* a = findAirport(id);
+        return a ? a->icao.toUpper() : QString("----");
+    };
+    const QString planDep = plan.plan.departureAirport ? plan.plan.departureAirport->ident.toUpper() : QString();
+    const QString planArr = plan.plan.destinationAirport ? plan.plan.destinationAirport->ident.toUpper() : QString();
+    const QString misDep = icao(found->departureAirportId), misArr = icao(found->arrivalAirportId);
+    if (planDep != misDep || planArr != misArr) {
+        if (errorOut) {
+            *errorOut = QString("Your latest SimBrief plan is %1 to %2, but mission %3 is %4 to %5.\n"
+                                "Generate the plan for this mission in SimBrief first.")
+                            .arg(planDep, planArr, found->missionCode, misDep, misArr);
+        }
+        return std::nullopt;
+    }
+
+    Mission target = *found;
+    QStringList notes;
+    const QString oldDate = found->departureDateTimeUtc.left(10);
+    if (!plan.departureTimeUtc.isEmpty()) {
+        if (!oldDate.isEmpty() && plan.departureTimeUtc.left(10) != oldDate) {
+            notes << QString("The departure date changes from %1 to %2.").arg(oldDate, plan.departureTimeUtc.left(10));
+        }
+        target.departureDateTimeUtc = plan.departureTimeUtc;
+    }
+    if (const Aircraft* ac = findAircraft(found->aircraftId)) {
+        const auto plain = [](QString reg) { return reg.remove('-').toUpper(); };
+        if (!plan.aircraftReg.isEmpty() && plain(plan.aircraftReg) != plain(ac->tailNumber)) {
+            notes << QString("SimBrief planned %1, the mission flies %2.").arg(plan.aircraftReg, ac->tailNumber);
+        } else if (!plan.aircraftIcaoType.isEmpty() && plan.aircraftIcaoType.compare(ac->icaoType, Qt::CaseInsensitive) != 0) {
+            notes << QString("SimBrief planned a %1, the mission flies a %2.").arg(plan.aircraftIcaoType, ac->icaoType);
+        }
+    }
+    target.proposedRoute = plan.plan.route;
+    if (!plan.plan.route.departureRunway.isEmpty()) target.departureRunway = normalizeRunwayIdent(plan.plan.route.departureRunway);
+    if (!plan.plan.route.destinationRunway.isEmpty()) target.arrivalRunway = normalizeRunwayIdent(plan.plan.route.destinationRunway);
+    if (const QString altId = ensureAirportFromWaypoint(plan.plan.alternateAirport); !altId.isEmpty()) target.alternateAirportId = altId;
+    // The figures of the last SimBrief plan replace those of an earlier one.
+    QStringList lines = target.operationalNotes.split('\n');
+    lines.removeIf([](const QString& l) { return l.startsWith("SIMBRIEF"); });
+    while (!lines.isEmpty() && lines.last().trimmed().isEmpty()) lines.removeLast();
+    lines << plan.summary();
+    target.operationalNotes = lines.join('\n').trimmed();
+
+    const auto saved = saveMission(std::move(target), errorOut);
+    if (saved) {
+        emit statusMessage(QString("SIMBRIEF PLAN TAKEN INTO MISSION %1 (%2 NM).").arg(saved->missionCode).arg(plan.plan.route.routeDistanceNm));
+        if (warnings) *warnings = notes;
+    }
+    return saved;
+}
+
 PlanDraft DispatchController::buildDraftMissionFromSimBrief(const SimBriefPlan& plan) {
     PlanDraft draft = draftFromPlan(plan.plan, "SimBrief");
     Mission& m = draft.mission;

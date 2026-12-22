@@ -128,7 +128,7 @@ A mission already **Briefed** or later loses its signature when the route change
 1. ~~**Try A by hand.**~~ Done: the dispatch page takes the fields (see *Test of the dispatch page*). Still to check: `reg`, a real route string from a mission, and `static_id` with one generated test plan.
 2. ~~Build the address in `domain`, with tests.~~ Done: `domain/SimBriefLink`, tests in `tst_domain`. `fltnum`, `airline` and `acdata` are not sent yet: a mission code is not a flight number.
 3. ~~Add the button and open the browser.~~ Done: briefing tab, **More → Plan in SimBrief...**.
-4. Take the plan back into the mission, with the checks, undo and tests.
+4. ~~Take the plan back into the mission, with the checks, undo and tests.~~ Done: **More → Get the SimBrief Plan**, `applySimBriefPlanToMission`. It takes the latest plan; fetching by `static_id` waits for the test of `static_id`.
 5. Add the airframe ID to aircraft.
 6. Wiki and changelog.
 

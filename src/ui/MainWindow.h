@@ -50,6 +50,7 @@ private:
     void onNewMissionFromSimBrief();
     void onLoadLnmRouteForMission(const QString& missionId);
     void onPlanInSimBrief(const QString& missionId);
+    void onGetSimBriefPlan(const QString& missionId);
     void onEditMission(const QString& missionId);
     void onNextLeg(const QString& missionId);
     void onDuplicateMission(const QString& missionId);
