@@ -29,6 +29,14 @@ QString normalizeRunwayIdent(const QString& ident) {
     return s;
 }
 
+QStringList routeWithoutAirports(const QString& route, const QString& departureIcao, const QString& arrivalIcao) {
+    QStringList parts = route.toUpper().split(' ', Qt::SkipEmptyParts);
+    const auto isAirport = [](const QString& part, const QString& icao) { return part == icao || part.startsWith(icao + '/'); };
+    if (!parts.isEmpty() && isAirport(parts.first(), departureIcao)) parts.removeFirst();
+    if (!parts.isEmpty() && isAirport(parts.last(), arrivalIcao)) parts.removeLast();
+    return parts;
+}
+
 namespace {
 
 double headingFromIdent(const QString& ident) {

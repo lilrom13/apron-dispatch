@@ -6,6 +6,8 @@
 #include <QList>
 #include <QObject>
 #include <QString>
+#include <functional>
+#include <utility>
 
 class QTcpServer;
 class QTcpSocket;
@@ -92,6 +94,8 @@ public:
     void sendMissionCompleted(const QString& missionId, const QString& message);
     void sendAlert(const WatchAlert& alert, bool forceSilent = false);
     void sendClear(const QString& id, const QString& reason);
+    // The clock that the times of the alerts are in: X-Plane's own when its weather follows it. Without one: the PC's.
+    void setAlertClock(std::function<QDateTime()> nowUtc) { m_alertClock = std::move(nowUtc); }
 
     // Pure serialization helpers (for unit tests)
     static QByteArray encodeHello(const QString& appVersion);
@@ -100,7 +104,7 @@ public:
     static QByteArray encodeAircraftConfig(const PluginAircraftConfig& config);
     static QByteArray encodeMissionStarted(const QString& missionId, bool ok, const QString& message);
     static QByteArray encodeMissionCompleted(const QString& missionId, const QString& message);
-    static QByteArray encodeAlert(const WatchAlert& alert, bool forceSilent = false);
+    static QByteArray encodeAlert(const WatchAlert& alert, bool forceSilent = false, const QDateTime& nowUtc = {});
     static QByteArray encodeClear(const QString& id, const QString& reason);
     static QByteArray encodePing();
 
@@ -125,6 +129,9 @@ private:
     void writeLine(const QByteArray& line);
     void dropClient();
 
+    QDateTime alertNowUtc() const { return m_alertClock ? m_alertClock() : QDateTime::currentDateTimeUtc(); }
+
+    std::function<QDateTime()> m_alertClock;
     QString m_appVersion;
     QTcpServer* m_server = nullptr;
     QTcpSocket* m_client = nullptr;

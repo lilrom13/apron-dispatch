@@ -1,10 +1,12 @@
 # Cockpit Plugin & Weather Watch
 
-Apron Dispatch includes an optional native **X-Plane 12 cockpit plugin (`v0.6.2`)** and a live **Weather Watch** engine. Basic flight tracking and map radar work over UDP without the plugin; installing the plugin adds an in-cockpit mission desk, pre-flight setup and loading, an in-flight timeline, and audible Weather Watch alerts.
+Apron Dispatch includes an optional native **X-Plane 12 cockpit plugin (`v0.6.3`)** and a live **Weather Watch** engine. Basic flight tracking and map radar work over UDP without the plugin; installing the plugin adds an in-cockpit mission desk, pre-flight setup and loading, an in-flight timeline, and audible Weather Watch alerts.
 
 ## Installing or updating the plugin
 
-> The bundled plugin binary is currently Windows (`win_x64`) only. On Linux/macOS it can be built from source (`plugin/`).
+> These steps are for Windows. On **Linux**, copy the folder `Resources/plugins/ApronDispatch` of the download into X-Plane's `Resources/plugins/` yourself, also for an update. On macOS the plugin can be built from source (`plugin/`).
+
+![Settings with the cockpit plugin](../images/dialog-settings.png)
 
 1. Close X-Plane 12 (X-Plane locks `.xpl` files while running).
 2. In Apron Dispatch, open **File → Settings...** and make sure your X-Plane 12 folder is detected or selected.
@@ -54,5 +56,7 @@ While a mission is active and X-Plane is flying in Real Weather, Weather Watch r
 ### Alert lifecycle & desktop bar
 
 - Alerts move through `Candidate → Active → Acknowledged → Cleared`. Two consecutive checks confirm or clear an alert (urgent warnings within 10 minutes fire immediately).
-- Hazards that were already on the signed briefing and have not significantly worsened stay silent.
+- Hazards that were already on the signed briefing and have not significantly worsened stay silent. One that is gone is reported as cleared, but only within the part of the route that is searched.
+- A hazard that grows is announced again, also when it grows slowly: it is compared with what you were last told.
+- Spoken times follow the clock of X-Plane's weather, also when it differs from the PC's.
 - The **Weather Watch bar** on the **Live Flight & WX Map** tab displays the `WATCH:` status, `PLUGIN:` status, active/nearby hazard summary, and an **Acknowledge** button. Open alerts are persisted in `live-flight.json` so restarts do not repeat acknowledged alerts.

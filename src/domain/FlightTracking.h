@@ -211,6 +211,14 @@ struct LiveFlightMilestones {
     bool operator==(const LiveFlightMilestones&) const = default;
 };
 
+// The aircraft was last seen in the air and stands on the ground now. True when it landed in between, also when that was
+// not seen because the program or its link was closed; false when the simulator was put somewhere else. `departure` and
+// `arrival` can be null.
+bool landedSince(const TrackPoint& lastInFlight, const XPlaneAircraftState& now, qint64 nowEpochSec,
+                 const Airport* departure, const Airport* arrival);
+// When that landing was, from the distance and the ground speed. Between the two times.
+qint64 estimatedLandingSec(const TrackPoint& lastInFlight, const XPlaneAircraftState& now, qint64 nowEpochSec);
+
 struct CorridorMatch {
     bool matched = false;
     bool nearRoute = false;

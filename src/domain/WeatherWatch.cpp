@@ -558,7 +558,7 @@ BriefingMatch compareWithBriefing(const WatchHazard& h, const WeatherWatchInput&
                             h.kind, bh.fromNm, bh.toNm, bh.baseFt, bh.topFt, {}, cfg.sameHazardDistanceNm)) {
                 continue;
             }
-            out.known = true;
+            // Turbulence is briefed for each level apart: known is what one of them covers
             const WatchAlertLevel briefedLevel =
                 h.kind == WatchHazardKind::Storm
                     ? (bh.value >= cfg.stormWarningCoverPct ? WatchAlertLevel::Warning : WatchAlertLevel::Caution)
@@ -569,14 +569,10 @@ BriefingMatch compareWithBriefing(const WatchHazard& h, const WeatherWatchInput&
             const bool grew = (newLen - briefedLen) >= cfg.growthMinDeltaNm &&
                               (briefedLen <= 0.0 || newLen >= briefedLen * (1.0 + cfg.growthRatioThreshold));
             const bool topsReached = h.kind == WatchHazardKind::Storm && bh.topFt < h.baseFt && h.topFt >= h.baseFt;
-            if (escalated || grew || topsReached) {
-                out.significantChange = true;
-                out.note = "Worse than briefed";
-            } else {
-                out.significantChange = false;
-                out.note = "In the briefing";
-            }
-            return out;
+            out.known = true;
+            out.significantChange = escalated || grew || topsReached;
+            out.note = out.significantChange ? "Worse than briefed" : "In the briefing";
+            if (!out.significantChange) return out;
         }
         return out;
     }
@@ -1179,10 +1175,20 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
         }
     }
 
+    // The route was searched up to here: beyond it a hazard is neither there nor gone.
+    double searchedToNm = aircraftNm;
+    for (const AheadPoint& ap : std::as_const(ahead)) {
+        if (ap.minutesAhead <= cfg.lookaheadMin + 1e-3) searchedToNm = std::max(searchedToNm, ap.sample.nm);
+    }
+
+    const auto goesOnBeyond = [&](const WatchHazard& h) {
+        return searchedToNm < totalNm - 0.5 && h.toNm >= searchedToNm - 0.5;
+    };
+
     // Check which briefed hazards are now cleared (no alert, app shows "cleared")
     if (in.releasedBriefing.route.isValid() && in.releasedBriefing.route.routeKey == in.missionRouteKey) {
         for (const RouteHazard& bh : in.releasedBriefing.route.hazards) {
-            if (bh.toNm <= aircraftNm) continue; // already passed
+            if (bh.toNm <= aircraftNm || bh.toNm > searchedToNm + 0.5) continue; // already passed, or not reached yet
             const WatchHazardKind k = bh.kind == RouteHazard::kStorm ? WatchHazardKind::Storm : WatchHazardKind::Turbulence;
             const bool stillThere = std::any_of(clearablePresence.cbegin(), clearablePresence.cend(), [&](const WatchHazard& c) {
                 return sameHazard(k, bh.fromNm, bh.toNm, bh.baseFt, bh.topFt, {},
@@ -1240,6 +1246,8 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
             a.topFt = h.topFt;
             a.airportIcao = h.airportIcao;
             a.peakValue = h.value;
+            a.announcedLengthNm = std::max(0.0, h.toNm - h.fromNm);
+            a.endNotSeen = goesOnBeyond(h);
             a.voiceAllowed = !nearGround;
 
             const bool urgentSkip = (a.level == WatchAlertLevel::Warning && minAhead < cfg.urgentWarningMin);
@@ -1266,8 +1274,15 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
         a.clearCount = 0;
 
         const bool escalated = static_cast<int>(h.level) > static_cast<int>(a.level);
-        const double oldLen = std::max(0.0, a.toNm - a.fromNm);
+        // Against what the crew was told, so that slow growth counts too. A hazard that reaches the end of the searched
+        // part only comes into view with the aircraft's own movement: that is no growth.
         const double newLen = std::max(0.0, h.toNm - h.fromNm);
+        const bool endNotSeen = goesOnBeyond(h);
+        if (a.lifecycle == WatchAlertLifecycle::Candidate || a.endNotSeen || endNotSeen) {
+            a.announcedLengthNm = std::max(a.announcedLengthNm, newLen);
+        }
+        a.endNotSeen = endNotSeen;
+        const double oldLen = a.announcedLengthNm;
         const bool grew = (newLen - oldLen) >= cfg.growthMinDeltaNm &&
                           (oldLen <= 0.0 || newLen >= oldLen * (1.0 + cfg.growthRatioThreshold));
         const bool movedSignificantly = std::abs(h.distanceAheadNm - a.distanceNm) >= 15.0 ||
@@ -1298,6 +1313,7 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
         } else if (a.lifecycle == WatchAlertLifecycle::Acknowledged) {
             if (escalated || grew) {
                 a.level = std::max(a.level, h.level);
+                a.announcedLengthNm = newLen;
                 a.lifecycle = WatchAlertLifecycle::Active;
                 a.acknowledged = false;
                 a.revision++;
@@ -1312,6 +1328,7 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
             bool playSound = false;
             if (escalated || grew) {
                 a.level = std::max(a.level, h.level);
+                a.announcedLengthNm = newLen;
                 a.revision++;
                 playSound = true;
             } else if (a.level == WatchAlertLevel::Warning && !a.repeatSent && minAhead <= cfg.repeatWarningMin) {

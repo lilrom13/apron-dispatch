@@ -2,7 +2,12 @@
 
 ## Fetching
 
-In the mission form (new mission, or **Edit**), **Fetch Weather** saves the mission and gets the weather for the departure, arrival and alternate. Where from depends on X-Plane:
+The *Weather* section of the mission form (new mission, or **Edit**) has two buttons. Both save the mission first, then get the weather for the departure, arrival and alternate:
+
+- **Fetch X-Plane Weather**: the weather that X-Plane flies in, for its time.
+- **Fetch Real-World Weather**: the real METARs and TAFs of now from aviationweather.gov, whatever X-Plane is set to.
+
+For *Fetch X-Plane Weather*, where it comes from depends on X-Plane:
 
 | X-Plane | METAR | TAF |
 |---|---|---|
@@ -12,9 +17,24 @@ In the mission form (new mission, or **Edit**), **Fetch Weather** saves the miss
 | Connected, real weather of another time (the simulator's clock was changed) | X-Plane's file of that time | None: the ones online are for now |
 | Connected, preset or manual weather | None. The simulator's wind, visibility, cloud, temperature and QNH are shown instead, marked `[X-PLANE WEATHER SETTING]` | None |
 
-You do not have to connect first: *Fetch Weather* looks for X-Plane for up to 2.5 seconds, and stays connected when it answers. Without an answer (X-Plane closed, or still at its menu with no flight loaded) it reads X-Plane's downloaded weather files for the mission's departure time; only when there is none near that time does it use the latest weather online. The status bar says which.
+You do not have to connect first: *Fetch X-Plane Weather* looks for X-Plane for up to 2.5 seconds, and stays connected when it answers. Without an answer (X-Plane closed, or still at its menu with no flight loaded) it reads X-Plane's downloaded weather files for the mission's departure time; only when there is none near that time does it use the latest weather online. The status bar says which.
 
-While X-Plane is connected, the METARs online are never used. Many small airports publish no reports: one near the aircraft gets the simulator's weather around it, marked as such; any other stays empty, and the status bar names it with the nearest airport of your directory that has a report (up to 50 NM). After a change of the simulator's clock, X-Plane needs about a minute to download the reports of that time. Until then fetching reports that there are none yet, and the mission keeps its previous weather. Fetch again after changing the clock: the briefing does not change by itself.
+While X-Plane is connected, *Fetch X-Plane Weather* never uses the METARs online. Many small airports publish no reports: one near the aircraft gets the simulator's weather around it, marked as such; any other stays empty, and the status bar names it with the nearest airport of your directory that has a report (up to 50 NM). After a change of the simulator's clock, X-Plane needs about a minute to download the reports of that time. Until then fetching reports that there are none yet, and the mission keeps its previous weather. Fetch again after changing the clock: the briefing does not change by itself.
+
+### The Weather section of the form
+
+![The Weather section](../images/dialog-mission-weather.png)
+
+| Line | Shows |
+|---|---|
+| Source | Where the weather is from, the time it is for, and when it was fetched. |
+| Airports | For each airport the flight category, the wind, and the runway for that wind with its head- and crosswind. |
+| Hazards | Storms and turbulence on the planned path: how far from the departure, near which waypoint, and at what altitude. |
+| Cruise Level | The level with the least headwind and the fewest hazards for the direction of flight (odd levels eastbound, even westbound), within 6,000 ft of the planned one. The planned level stays unless another is better by 5 kt or more. |
+
+Hazards and the cruise level need X-Plane's forecast files, see [below](#along-the-route). After a change of the route they are for the wrong one: the section then asks you to fetch the weather again. The recommended level is advice, the mission keeps the planned one.
+
+### Time and age
 
 The weather is stored with the mission together with the time it was fetched. That fetch time and its age are shown everywhere the weather appears:
 
@@ -61,11 +81,11 @@ Gusts are used for the crosswind check: a 15 kt wind gusting 25 is checked at 25
 
 ## Along the route
 
-When X-Plane has downloaded its real weather, *Fetch Weather* also reads its forecast along the planned route and keeps a short summary with the mission: the average head- or tailwind and the temperature at each altitude, and the stretches with storms or turbulence. It does not need a connection to the simulator, only its folder. The files must be for a time within three hours of now, or of the simulator's clock when its weather follows it.
+When X-Plane has downloaded its real weather, fetching the weather also reads its forecast along the planned route and keeps a short summary with the mission: the average head- or tailwind and the temperature at each altitude, and the stretches with storms or turbulence. It does not need a connection to the simulator, only its folder. The files must be for a time within three hours of now, or of the simulator's clock when its weather follows it.
 
 - The wind at the cruise level is counted in the flight time and the trip fuel. A flight time that you enter yourself is left alone. Without an attached flight plan the program assumes a usual level for the distance and the aircraft.
 - The briefing has a line for it: `FL350: HEADWIND 42 KT, -54 °C (ISA +3)`.
-- **STORMS ON THE ROUTE** appears when storm clouds reach the flight path on 10 % of the area or more, **TURBULENCE ON THE ROUTE** for moderate or severe turbulence within 2,000 ft of it. The flight path is the climb, the cruise and the descent, from the aircraft file or with usual rates.
+- **STORMS ON THE ROUTE** appears when storm clouds reach the flight path on 10 % of the area or more, **TURBULENCE ON THE ROUTE** for moderate or severe turbulence within 2,000 ft of it. Turbulence is read every 1,000 ft from FL100 to FL450. The flight path is the climb, the cruise and the descent, from the aircraft file or with usual rates.
 - A change of the route makes the summary invalid until the weather is fetched again.
 
 ## Weather charts

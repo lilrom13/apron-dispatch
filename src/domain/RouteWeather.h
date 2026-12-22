@@ -41,6 +41,8 @@ struct RouteCrossSection {
     QList<int> altitudesFt; // ascending
     QList<float> headwindKts;
     QList<float> tempC;
+    // The same, at the levels of the turbulence files: every 1,000 ft, closer than the winds
+    QList<int> turbulenceAltitudesFt; // ascending
     QList<float> turbulenceEdr;
     // By point
     QList<CloudSpan> lowCloud;
@@ -56,9 +58,10 @@ struct RouteCrossSection {
         if (points.size() < 2 || altitudesFt.isEmpty()) return false;
         const qsizetype nPts = points.size();
         const qsizetype nCells = altitudesFt.size() * nPts;
+        if (turbulenceEdr.size() != turbulenceAltitudesFt.size() * nPts) return false;
         auto ok2d = [nCells](const auto& v) { return v.isEmpty() || v.size() == nCells; };
         auto ok1d = [nPts](const auto& v) { return v.isEmpty() || v.size() == nPts; };
-        return ok2d(headwindKts) && ok2d(tempC) && ok2d(turbulenceEdr) && ok2d(windDirDeg) && ok2d(windSpeedKts) &&
+        return ok2d(headwindKts) && ok2d(tempC) && ok2d(windDirDeg) && ok2d(windSpeedKts) &&
                ok1d(lowCloud) && ok1d(midCloud) && ok1d(highCloud) && ok1d(storms) && ok1d(rainMmPerHour);
     }
     double totalNm() const { return points.isEmpty() ? 0.0 : points.last().nm; }

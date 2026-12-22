@@ -4,22 +4,34 @@
 
 ### Added
 
-- **Planning in the mission form**: the departure, arrival and alternate can be typed, with the matching airports suggested. The form has *Fetch Weather*, *Plan in Little Navmap* (the airports and the runways for the wind, ready to calculate the route), *Plan in SimBrief* (SimBrief filled in from the form) and *Get SimBrief Plan* (the generated plan back into the form). *Save* is now *Generate Mission*, and asks before saving a mission without aircraft, weather or route.
+- **Planning in the mission form**: the departure, arrival and alternate can be typed, with the matching airports suggested. The form has *Plan in Little Navmap* (the airports and the runways for the wind, ready to calculate the route), *Plan in SimBrief* (SimBrief filled in from the form) and *Get SimBrief Plan* (the generated plan back into the form). *Save* is now *Generate Mission*, and asks before saving a mission without aircraft, weather or route.
+- **Weather in the mission form**: a section of its own with *Fetch X-Plane Weather* (the weather X-Plane flies in, for its time) and *Fetch Real-World Weather* (the real reports of now, whatever X-Plane is set to). It shows the source, each airport's wind with the runway for it, the storms and turbulence on the route with the nearest waypoint, and the cruise level with the least headwind and the fewest hazards, within 6,000 ft of the planned one.
 - **Linux package**: every release and every CI build now also has a Linux download next to the Windows one: an AppImage with Qt inside, which runs without installing Qt, and the X-Plane plugin for Linux (`lin_x64`), to copy into X-Plane's `Resources/plugins/`.
 
 ### Corrected
 
+- **Flight recording over a lost link**: when X-Plane's link was lost, or the program was closed, over the landing, the takeoff and the track were deleted or the landing was never recorded. It now counts as the landing of the same flight. When it was not seen, its time is an estimate from the distance and the ground speed, and the logbook remarks say so. Starting again at the departure is still a new flight.
+- **Undo of an automatic completion**: the mission completed itself again a second later. It now completes by itself once for each landing.
+- **Ending another mission in the cockpit** deleted the recording of the mission being flown.
+- **Turbulence between the wind levels**: the briefing looked for turbulence only at the 13 levels of the wind forecast and missed it at FL210, FL270 or FL410. It now reads all levels of X-Plane's turbulence file, every 1,000 ft.
+- **Weather Watch**: a briefed storm more than 60 minutes ahead was called cleared, and a storm that grew slowly was never announced again.
+- **Weather section of the mission form**: after a change of the route, the hazards and the cruise level were still judged with the forecast of the route before. It now asks for the weather to be fetched again.
+- **Cockpit plugin `v0.6.3`**: spoken times were wrong when X-Plane's clock differs from the PC's, and acknowledged alerts came back after a reconnect. Update it from *File > Settings*.
+- **Plan in Little Navmap and SimBrief** sent the airports twice when the route names their runways (`LFPB/25 ... LSGG/22`).
+- **A mission that is refused**, for example for a code already in use, no longer leaves its new airports in the directory.
+- **Best cruise level** of the mission form is looked for within 6,000 ft of the planned one: a jet could be sent down to 4,000 ft to avoid a little turbulence in the descent.
+- **Point of safe return** was up to half the climb and descent distance away with too little fuel for either.
 - **Plan in Little Navmap with Little Navmap open**: an open Little Navmap received the plan but first asked whether to save the one it showed, sometimes behind other windows, so nothing seemed to happen. The plan now replaces the open one without asking.
-- **Weather with X-Plane at its menu**: when X-Plane did not answer (closed, or no flight loaded), *Fetch Weather* went to the latest weather online. It now reads X-Plane's own weather files for the mission's departure time first. A departure later today, for which X-Plane has no file yet, takes its newest one.
-- **Weather of the simulator's time**: with X-Plane's clock set back, *Fetch Weather* used the latest weather online unless you had connected to X-Plane first or started the mission. It now looks for X-Plane by itself, waits until its clock and weather setting are known, and says so when it had to use the internet.
+- **Weather with X-Plane at its menu**: when X-Plane did not answer (closed, or no flight loaded), fetching the weather went to the latest weather online. *Fetch X-Plane Weather* now reads X-Plane's own weather files for the mission's departure time first. A departure later today, for which X-Plane has no file yet, takes its newest one.
+- **Weather of the simulator's time**: with X-Plane's clock set back, fetching the weather used the latest weather online unless you had connected to X-Plane first or started the mission. It now looks for X-Plane by itself, waits until its clock and weather setting are known, and says so when it had to use the internet.
 - **Airports without weather reports**: when X-Plane has the reports of the time but none for the mission's airports, the status bar names them, with the nearest one that has a report, instead of asking you to wait and fetch again.
 - **Parking stands of new airports**: adding an airport filled in its runways but left its stands empty until you pressed *Import XP Parking*. They now come from X-Plane's scenery by themselves, in the background, for every way of adding an airport and for airports already in the directory without any.
 
 ### Changed
 
-- **Mission form order**: identification first (airports, ETD, aircraft), then passengers, payload and fuel, crew and notes, and last *Routing & Planning*: runways, stands, surfaces, flaps, the proposed route and the planning buttons.
+- **Mission form order**: identification first (airports, ETD, aircraft), then passengers, payload and fuel, crew and notes, weather, and last *Routing & Planning*: runways, stands, surfaces, flaps, the proposed route and the planning buttons.
 - **A new mission departs now**: its departure time starts at the current date and time (UTC) instead of tomorrow, so the weather fetched is today's.
-- **The briefing does not change the mission**: *Fetch Weather* and *Attach Little Navmap Route* left the Mission Briefing tab; they are in the mission form (*Edit*).
+- **The briefing does not change the mission**: fetching the weather and *Attach Little Navmap Route* left the Mission Briefing tab; they are in the mission form (*Edit*).
 - **Airport lookup**: *Airport Type* starts on *All Types* instead of *Large Airport*, so small fields, heliports and seaplane bases show without changing the filter.
 
 ## 0.2.0-beta.3 (2026-12-20)

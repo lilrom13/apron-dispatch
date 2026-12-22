@@ -566,7 +566,11 @@ DecisionPoints decisionPoints(const FlightProfile& p, int distanceNm, int fuelWi
     d.equalTimeNm = roundInt(distanceNm * back / (on + back));
     // Out and back: one climb and one descent, the rest at cruise speed.
     const double cruiseHours = std::max(0, fuelWithoutReserveLbs - p.climbFuelLbs - p.descentFuelLbs) / static_cast<double>(p.cruiseFuelFlowLph);
-    const double farthest = cruiseHours * on * back / (on + back) + (p.climbNm + p.descentNm) / 2.0;
+    // Less than that takes: a shorter climb and descent
+    const int climbAndDescentLbs = p.climbFuelLbs + p.descentFuelLbs;
+    const double share = climbAndDescentLbs > 0 ? std::clamp(fuelWithoutReserveLbs / static_cast<double>(climbAndDescentLbs), 0.0, 1.0)
+                                                : (fuelWithoutReserveLbs > 0 ? 1.0 : 0.0);
+    const double farthest = cruiseHours * on * back / (on + back) + share * (p.climbNm + p.descentNm) / 2.0;
     d.safeReturnNm = std::min(distanceNm, roundInt(farthest));
     const auto minutesTo = [&](int nm) {
         if (nm <= p.climbNm) return p.climbNm > 0 ? roundInt(p.climbMin * static_cast<double>(nm) / p.climbNm) : 0;

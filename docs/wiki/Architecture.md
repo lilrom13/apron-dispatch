@@ -32,6 +32,7 @@ Pure functions over plain structs; no I/O, no widgets, fully unit-tested.
 | `RunwayPerformance` | Landing, weight limits, climb with one engine, cruise levels, equal time point and safe return, from the same tables. |
 | `PostFlight` | Block and flight time, logbook, airframe totals, maintenance status. |
 | `FlightTracking` | Live aircraft state, flight phase, progress along the route, off/out/on/in times, the simulator's weather time. |
+| `FlightRecorder` | The track and the times of the flight in progress, a landing that was not seen, and the one automatic completion of each landing. |
 | `WeatherForecast` | World-wide forecast grids with bilinear lookup. |
 | `WeatherLayers` | The map's weather layers: levels, colours and units, shared by the app and the web view. |
 | `Scheduling` | What depends on other missions and the crew list: double bookings, where the aircraft is, expiry dates, landing currency; the check before a release; the next leg. |
@@ -72,6 +73,17 @@ Pure functions over plain structs; no I/O, no widgets, fully unit-tested.
 ### Application (`src/app`)
 
 `DispatchController` is the only object that changes data. The UI calls it and reacts to its signals.
+
+It is one class in six files:
+
+| File | What is in it |
+|---|---|
+| `DispatchController.cpp` | Start-up, lookups, the lifecycle of a mission, settings and backup, undo. |
+| `DispatchControllerDirectory.cpp` | Airports, runways, stands, the fleet, its maintenance and the aircraft files. |
+| `DispatchControllerFlight.cpp` | Following a flight in X-Plane, its recording, and the end of the mission. |
+| `DispatchControllerPlans.cpp` | Missions from Little Navmap and SimBrief plans. |
+| `DispatchControllerPlugin.cpp` | The cockpit plugin and the Weather Watch. |
+| `DispatchControllerWeather.cpp` | The weather of a mission, and X-Plane's forecast. |
 
 - All saves return `std::optional<T>` plus an error message; nothing is written when validation fails.
 - **Lifecycle rules**: allowed transitions, dispatcher required for Briefed/Released, Completed only through `recordPostFlight`, release withdrawn when the fingerprint changes, controller-owned fields (status, sign-off, release code, weather, post-flight) cannot be overwritten by a generic save.

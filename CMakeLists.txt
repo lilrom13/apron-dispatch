@@ -49,6 +49,8 @@ add_library(apron_domain STATIC
     src/domain/PostFlight.cpp
     src/domain/FlightTracking.h
     src/domain/FlightTracking.cpp
+    src/domain/FlightRecorder.h
+    src/domain/FlightRecorder.cpp
     src/domain/WeatherForecast.h
     src/domain/WeatherForecast.cpp
     src/domain/WeatherLayers.h
@@ -154,6 +156,11 @@ target_link_libraries(apron_services PRIVATE ${OPENJPEG_LIBRARY})
 add_library(apron_app STATIC
     src/app/DispatchController.h
     src/app/DispatchController.cpp
+    src/app/DispatchControllerDirectory.cpp
+    src/app/DispatchControllerFlight.cpp
+    src/app/DispatchControllerPlans.cpp
+    src/app/DispatchControllerPlugin.cpp
+    src/app/DispatchControllerWeather.cpp
     src/app/MissionTableModel.h
     src/app/MissionTableModel.cpp
     src/app/MissionFilterProxyModel.h

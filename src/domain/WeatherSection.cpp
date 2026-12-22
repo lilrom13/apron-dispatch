@@ -123,8 +123,10 @@ std::optional<LevelAdvice> recommendCruiseLevel(const RouteForecast& forecast, c
 
     // The levels of the direction of flight, within the forecast, with some cruise left on the route
     const bool eastbound = ((initialBearingTrue % 360) + 360) % 360 < 180;
-    const int lowest = std::max(3000, forecast.winds.first().altitudeFt);
-    const int highest = std::min(std::max(maxAltitudeFt, planned.cruiseFt), forecast.winds.last().altitudeFt);
+    // Further from the planned level the speed and the fuel flow change more than the wind
+    constexpr int kSearchFt = 6000;
+    const int lowest = std::max({3000, forecast.winds.first().altitudeFt, planned.cruiseFt - kSearchFt});
+    const int highest = std::min({std::max(maxAltitudeFt, planned.cruiseFt), forecast.winds.last().altitudeFt, planned.cruiseFt + kSearchFt});
     const double climbAndDescentPerFt = (planned.climbNm + planned.descentNm) / planned.cruiseFt;
     constexpr int kWorthKts = 5;
     int bestScore = atPlanned.score() - kWorthKts + 1; // another level must be better by kWorthKts

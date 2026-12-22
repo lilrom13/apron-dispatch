@@ -303,6 +303,45 @@ private slots:
         QCOMPARE(dlg.width(), width);
     }
 
+    void weatherOfAnotherRouteIsNotShownAsThisOne() {
+        Mission m = m_ctl->data().missions.first();
+        m.proposedRoute = {};
+        m.weather.fetchedAtUtc = "2026-12-22T14:05:00Z";
+        StationWeather st;
+        st.icao = "LFPB";
+        st.metarRaw = "LFPB 221400Z 25015KT";
+        m.weather.stations = {st};
+        m.weather.route.validUtc = "2026-12-22T14:00Z";
+        m.weather.route.routeKey = routeKeyOf(m);
+        m.weather.route.winds = {{3000, 120, {}}, {41000, -20, {}}};
+        RouteHazard h;
+        h.kind = RouteHazard::kStorm;
+        h.toNm = 4000;
+        h.topFt = 45000;
+        h.value = 30;
+        m.weather.route.hazards = {h};
+        MissionDialog dlg(m, m_ctl.get());
+        const auto shows = [&](const QString& text) {
+            for (QLabel* l : dlg.findChildren<QLabel*>()) if (l->text().contains(text)) return true;
+            return false;
+        };
+        QVERIFY(shows("Storms "));
+        QVERIFY(!shows("before your change"));
+        for (auto* c : dlg.findChildren<QComboBox*>()) {
+            if (c->currentData().toString() != m.arrivalAirportId) continue;
+            for (int i = 0; i < c->count(); ++i) {
+                const QString id = c->itemData(i).toString();
+                if (id.isEmpty() || id == m.arrivalAirportId || id == m.departureAirportId) continue;
+                c->setCurrentIndex(i);
+                break;
+            }
+            break;
+        }
+        QVERIFY(shows("before your change"));
+        QVERIFY(!shows("None along the planned path"));
+        QVERIFY(!shows(" recommended"));
+    }
+
     // Fields left at 0 follow the aircraft file: the dialog shows its values and saves 0.
     void aircraftDialogShowsTheAircraftFile() {
         const Aircraft* ac = exampleJet();
@@ -948,6 +987,7 @@ private slots:
         section.windDirDeg = QList<float>(nCells, 270.0f);
         section.windSpeedKts = QList<float>(nCells, 65.0f);
         section.tempC = QList<float>(nCells, -42.0f);
+        section.turbulenceAltitudesFt = section.altitudesFt;
         section.turbulenceEdr = QList<float>(nCells, 0.05f);
         section.lowCloud = section.midCloud = section.highCloud = section.storms = QList<CloudSpan>(section.points.size());
         section.rainMmPerHour = QList<float>(section.points.size(), 0.0f);
@@ -1061,6 +1101,7 @@ private slots:
         const qsizetype nCells = s.altitudesFt.size() * s.points.size();
         s.headwindKts = QList<float>(nCells, -15.0f);
         s.tempC = QList<float>(nCells, -30.0f);
+        s.turbulenceAltitudesFt = s.altitudesFt;
         s.turbulenceEdr = QList<float>(nCells, 0.05f);
         s.lowCloud = s.midCloud = s.highCloud = s.storms = QList<CloudSpan>(s.points.size());
         s.rainMmPerHour = QList<float>(s.points.size(), 0.0f);

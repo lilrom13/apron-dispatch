@@ -238,6 +238,93 @@ private slots:
         QVERIFY(!st.nearbyHazards.isEmpty());
     }
 
+    void briefedStormBeyondTheLookaheadIsNotCleared() {
+        const QDateTime t0(QDate(2026, 12, 15), QTime(18, 0), QTimeZone::utc());
+        const QDateTime t1 = t0.addSecs(3 * 3600);
+        WeatherWatchInput in = baseInput(t0, 0.0, 420.0);
+        in.forecastKey = "a|b";
+        in.releasedBriefing.route.routeKey = in.missionRouteKey;
+        in.releasedBriefing.route.winds = {{3000, 0, {}}, {41000, 0, {}}};
+        in.releasedBriefing.route.validUtc = "2026-12-15T18:00Z";
+        RouteHazard storm;
+        storm.kind = RouteHazard::kStorm;
+        storm.fromNm = 520; // 74 minutes ahead
+        storm.toNm = 560;
+        storm.baseFt = 4000;
+        storm.topFt = 38000;
+        storm.value = 40;
+        in.releasedBriefing.route.hazards = {storm};
+        const auto notes = [&](double stormLon) {
+            in.forecastBefore = {t0, makeSource(t0, makeStormField(t0, 0.0, stormLon, 0.30, 40.0f))};
+            in.forecastAfter = {t1, makeSource(t1, makeStormField(t1, 0.0, stormLon, 0.30, 40.0f))};
+            return evaluateWeatherWatch(in, {}).state.clearedBriefedNotes;
+        };
+        QVERIFY(notes(9.0).isEmpty());
+        in.aircraft.longitude = 6.0; // now 23 minutes ahead
+        QVERIFY(notes(9.0).isEmpty());
+        QCOMPARE(notes(-20.0).size(), 1); // gone indeed
+    }
+
+    void slowGrowthIsAnnounced() {
+        const QDateTime t0(QDate(2026, 12, 15), QTime(18, 0), QTimeZone::utc());
+        const QDateTime t1 = t0.addSecs(3 * 3600);
+        WeatherWatchState st;
+        QList<double> announced;
+        const auto check = [&](int i, double lon, double radius, double aircraftLon) {
+            WeatherWatchInput in = baseInput(t0, aircraftLon, 420.0);
+            in.forecastBefore = {t0, makeSource(t0, makeStormField(t0, 0.0, lon, radius, 15.0f))};
+            in.forecastAfter = {t1, makeSource(t1, makeStormField(t1, 0.0, lon, radius, 15.0f))};
+            in.forecastKey = "a|b";
+            in.nowUtc = t0.addSecs(i * 60);
+            const auto out = evaluateWeatherWatch(in, st);
+            st = out.state;
+            for (const WatchAlert& a : out.toSend) {
+                if (a.sound) announced << a.toNm - a.fromNm;
+            }
+        };
+        for (int i = 0; i < 12; ++i) check(i, 4.0, 0.2 + 0.09 * i, 0.0);
+        QVERIFY2(announced.size() >= 2 && announced.size() <= 5, qPrintable(QString::number(announced.size())));
+        QVERIFY(announced.last() >= announced.first() + 20.0);
+
+        // A large storm that only comes into view with the flight is announced once
+        st = {};
+        announced.clear();
+        for (int i = 0; i < 14; ++i) check(i, 8.0, 1.0, i * 7.0 / 60.0);
+        QCOMPARE(announced.size(), 1);
+    }
+
+    void cockpitAlertsFollowTheAppsClockAndStayAcknowledged() {
+        WatchAlert a;
+        a.id = "storm-1";
+        a.lifecycle = WatchAlertLifecycle::Active;
+        a.level = WatchAlertLevel::Warning;
+        a.title = "Storm on route";
+        a.sound = true;
+        const QDateTime pc(QDate(2026, 12, 22), QTime(0, 0), QTimeZone::utc());
+        const QDateTime simulator = pc.addSecs(5 * 3600);
+        a.reachedUtc = simulator.addSecs(20 * 60);
+        const auto line = [&](const WatchAlert& alert) {
+            return PluginLinkServer::encodeAlert(alert, false, simulator).trimmed().toStdString();
+        };
+        apron_plugin::PluginLinkState st;
+        const auto r = apron_plugin::applyServerMessage(st, line(a), pc.toSecsSinceEpoch(), false);
+        QVERIFY2(r.speakText.find("in 20 minutes") != std::string::npos, r.speakText.c_str());
+
+        WatchAlert second = a, third = a;
+        second.id = "storm-2";
+        third.id = "storm-3";
+        apron_plugin::applyServerMessage(st, line(second), pc.toSecsSinceEpoch(), false);
+        apron_plugin::applyServerMessage(st, line(third), pc.toSecsSinceEpoch(), false);
+        QCOMPARE(st.currentIndex, size_t(2));
+        a.acknowledged = true; // as sent for a change of its distance, or again after a reconnect
+        const auto again = apron_plugin::applyServerMessage(st, line(a), pc.toSecsSinceEpoch(), false);
+        QVERIFY(!again.openWindow && !again.newAlertArrived && again.chimeLevel == 0);
+        QCOMPARE(st.alerts.size(), size_t(2));
+        QCOMPARE(st.alerts[st.currentIndex].id, std::string("storm-3")); // still the same one on show
+        apron_plugin::applyServerMessage(st, line(a), pc.toSecsSinceEpoch(), false);
+        QCOMPARE(st.alerts.size(), size_t(2));
+    }
+
     // Case 4: Storm already in briefing, unchanged -> no alert
     void case04_briefedStormUnchangedNoAlert() {
         const QDateTime t0(QDate(2026, 12, 15), QTime(18, 0), QTimeZone::utc());

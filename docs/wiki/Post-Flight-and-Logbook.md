@@ -16,9 +16,9 @@ The dialog shows block time, flight time and fuel used against the plan, and lis
 
 The briefing gets a *Post-flight (actuals)* section with the times, fuel used and the difference from the plan.
 
-If you flew the mission in X-Plane with the [live map](Live-Flight-Map.md) connected, you can either let **automatic end-of-mission detection** complete the flight when you shut down engines and set the parking brake at the destination (at any of its stands), or use **Record Post-Flight...** on the live tab with the times and fuel already filled in.
+If you flew the mission in X-Plane with the [live map](Live-Flight-Map.md) connected, you can either let **automatic end-of-mission detection** complete the flight when you shut down engines and set the parking brake at the destination (at any of its stands), or use **Record Post-Flight...** on the live tab with the times and fuel already filled in. A mission completes by itself once for each landing: after an **Undo**, it is yours to complete.
 
-The recording is kept when the program closes or crashes during the flight, and goes on when you open the program and connect again. The status bar says that it was restored. What happens while the program is closed is not recorded: if the aircraft lands in that time, enter the landing and on-block times by hand. An unfinished recording is dropped after a day. To start a flight over, use **Clear Flown Track** on the live map.
+The recording is kept when the program closes or crashes during the flight, and goes on when you open the program and connect again. The status bar says that it was restored. If the aircraft lands while the program is closed or X-Plane's link is lost, the landing counts once both are connected again at the arrival. Its time is then an estimate from the distance and the last ground speed, and the logbook remarks say so: correct it with **More → Post-Flight...** if you know better. An unfinished recording is dropped after a day. To start a flight over, use **Clear Flown Track** on the live map.
 
 ## Pilot logbook
 

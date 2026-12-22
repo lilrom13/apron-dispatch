@@ -31,9 +31,8 @@ QPair<double, double> strip(const RouteCrossSection& s, qsizetype i) {
 }
 
 // Between the two nearest altitudes; nothing when the files have none.
-std::optional<double> valueAt(const RouteCrossSection& s, const QList<float>& values, qsizetype point, double ft) {
-    const auto& alt = s.altitudesFt;
-    if (values.size() != alt.size() * s.points.size()) return std::nullopt;
+std::optional<double> valueAt(const RouteCrossSection& s, const QList<int>& alt, const QList<float>& values, qsizetype point, double ft) {
+    if (alt.isEmpty() || values.size() != alt.size() * s.points.size()) return std::nullopt;
     qsizetype above = std::lower_bound(alt.cbegin(), alt.cend(), static_cast<int>(ft)) - alt.cbegin();
     above = std::min(above, alt.size() - 1);
     const qsizetype below = alt[above] > ft && above > 0 ? above - 1 : above;
@@ -57,7 +56,7 @@ void paintClouds(QPainter& p, const Frame& f, const RouteCrossSection& s, bool d
             const int alpha = 30 + static_cast<int>(c.coverPct * 1.6);
             for (double ft = c.baseFt; ft < c.topFt; ft += kSliceFt) {
                 const double top = std::min<double>(ft + kSliceFt, c.topFt);
-                const bool ice = c.coverPct >= 50.0f && icingPossible(valueAt(s, s.tempC, i, (ft + top) / 2.0));
+                const bool ice = c.coverPct >= 50.0f && icingPossible(valueAt(s, s.altitudesFt, s.tempC, i, (ft + top) / 2.0));
                 QColor color = ice ? QColor(56, 189, 248) : dark ? QColor(148, 163, 184) : QColor(100, 116, 139);
                 color.setAlpha(alpha);
                 p.fillRect(QRectF(QPointF(f.x(from), f.y(top)), QPointF(f.x(to) + 0.5, f.y(ft))), color);
@@ -67,11 +66,12 @@ void paintClouds(QPainter& p, const Frame& f, const RouteCrossSection& s, bool d
 }
 
 void paintTurbulence(QPainter& p, const Frame& f, const RouteCrossSection& s) {
-    if (s.turbulenceEdr.isEmpty()) return;
-    for (qsizetype a = 0; a < s.altitudesFt.size(); ++a) {
-        const double ft = s.altitudesFt[a];
-        const double low = a > 0 ? (ft + s.altitudesFt[a - 1]) / 2.0 : ft;
-        const double high = a + 1 < s.altitudesFt.size() ? (ft + s.altitudesFt[a + 1]) / 2.0 : ft + 1000.0;
+    const QList<int>& alt = s.turbulenceAltitudesFt;
+    if (s.turbulenceEdr.size() != alt.size() * s.points.size()) return;
+    for (qsizetype a = 0; a < alt.size(); ++a) {
+        const double ft = alt[a];
+        const double low = a > 0 ? (ft + alt[a - 1]) / 2.0 : ft;
+        const double high = a + 1 < alt.size() ? (ft + alt[a + 1]) / 2.0 : ft + 500.0;
         for (qsizetype i = 0; i < s.points.size(); ++i) {
             const float edr = s.turbulenceEdr[s.index(a, i)];
             if (std::isnan(edr) || edr < kModerateEdr) continue;
@@ -278,10 +278,10 @@ QString describeRouteProfile(const QPointF& at, const QRectF& area, const RouteC
     const qsizetype i = std::clamp<qsizetype>(static_cast<qsizetype>(std::lround(nm / f.totalNm * (s.points.size() - 1))),
                                               0, s.points.size() - 1);
     QStringList lines{QString("%1 NM, %2").arg(std::lround(nm)).arg(formatLevel(static_cast<int>(std::lround(ft / 100.0)) * 100).replace(" FT", " ft"))};
-    if (const auto wind = valueAt(s, s.headwindKts, i, ft)) {
+    if (const auto wind = valueAt(s, s.altitudesFt, s.headwindKts, i, ft)) {
         lines << QString("%1 %2 kt").arg(*wind >= 0 ? "Headwind" : "Tailwind").arg(std::lround(std::abs(*wind)));
     }
-    if (const auto temp = valueAt(s, s.tempC, i, ft)) lines << QString("%1 °C").arg(std::lround(*temp));
+    if (const auto temp = valueAt(s, s.altitudesFt, s.tempC, i, ft)) lines << QString("%1 °C").arg(std::lround(*temp));
     for (const QList<CloudSpan>* layer : {&s.lowCloud, &s.midCloud, &s.highCloud}) {
         if (layer->size() != s.points.size()) continue;
         const CloudSpan& c = (*layer)[i];
@@ -295,7 +295,7 @@ QString describeRouteProfile(const QPointF& at, const QRectF& area, const RouteC
             lines << QString("Storms on %1 % of the area, tops %2").arg(std::lround(c.coverPct)).arg(formatLevel(static_cast<int>(c.topFt)));
         }
     }
-    if (const auto edr = valueAt(s, s.turbulenceEdr, i, ft); edr && *edr >= kModerateEdr) {
+    if (const auto edr = valueAt(s, s.turbulenceAltitudesFt, s.turbulenceEdr, i, ft); edr && *edr >= kModerateEdr) {
         lines << QString("%1 turbulence").arg(*edr >= kSevereEdr ? "Severe" : "Moderate");
     }
     return lines.join("\n");

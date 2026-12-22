@@ -1,6 +1,7 @@
 // Unit tests for the domain layer: lifecycle, runways & wind, weight & balance,
 // post-flight records, logbook and maintenance.
 #include "domain/AviationCalc.h"
+#include "domain/FlightRecorder.h"
 #include "domain/FlightTracking.h"
 #include "domain/Geo.h"
 #include "domain/MissionStatus.h"
@@ -1003,6 +1004,33 @@ private slots:
         QVERIFY(std::none_of(f.hazards.begin(), f.hazards.end(), [](const RouteHazard& h) { return h.kind == RouteHazard::kTurbulence && h.topFt < 30000; }));
     }
 
+    void turbulenceBetweenTheWindLevelsIsFound() {
+        RouteNode from, to;
+        from.latitude = to.latitude = 48.0;
+        to.longitude = 10.0;
+        to.cumulativeNm = geo::greatCircleNm(48.0, 0.0, 48.0, 10.0);
+        for (const int cruise : {21000, 27000, 35000, 41000}) {
+            // Severe at the cruise level and 1,000 ft around it only
+            const auto section = buildRouteCrossSection({from, to}, [&](WeatherLayer layer, int level) {
+                if (layer != WeatherLayer::Turbulence) return sampleField(layer, level);
+                WeatherField f;
+                f.layer = layer;
+                f.level = level;
+                const float edr = std::abs(10000 + level * 1000 - cruise) <= 1000 ? 0.6f : 0.0f;
+                f.values = worldGrid([edr](double, double) { return edr; });
+                return WeatherFieldPtr::create(f);
+            });
+            QVERIFY(section.isValid());
+            const RouteForecast f = summarizeRoute(section, "key");
+            const auto severe = [&](int ft) {
+                const QList<RouteHazard> met = hazardsAlong(f, FlightPath{ft, section.totalNm(), 0.0, 0.0});
+                return std::any_of(met.begin(), met.end(), [](const RouteHazard& h) { return h.kind == RouteHazard::kTurbulence && h.severe; });
+            };
+            QVERIFY2(severe(cruise), qPrintable(QString::number(cruise)));
+            QVERIFY(!severe(cruise - 4000));
+        }
+    }
+
     void weatherSectionSaysWhereTheWeatherCameFrom() {
         WeatherBriefing wx;
         QCOMPARE(weatherSourceLine(wx), QString("Not fetched"));
@@ -1072,29 +1100,38 @@ private slots:
         const FlightPath planned{25000, 400.0, 80.0, 100.0};
         QVERIFY(!recommendCruiseLevel(RouteForecast{}, planned, 90, 0));
 
-        // The wind grows with height: the lowest level of the direction of flight
+        // The wind grows with height: the lowest level of the direction of flight, not far from the planned one
         auto east = recommendCruiseLevel(f, planned, 90, 0);
         QVERIFY(east);
-        QCOMPARE(east->altitudeFt, 11000);
+        QCOMPARE(east->altitudeFt, 19000);
         QCOMPARE(east->plannedFt, 25000);
         QCOMPARE(east->plannedHeadwindKts, 40);
-        QVERIFY(east->headwindKts < 10);
+        QVERIFY(east->headwindKts < 30);
         QCOMPARE(levelAdviceText(*east),
-                 QString("11000 FT recommended: headwind %1 kt, no hazards (planned FL250: headwind 40 kt, no hazards).")
+                 QString("FL190 recommended: headwind %1 kt, no hazards (planned FL250: headwind 40 kt, no hazards).")
                      .arg(east->headwindKts));
-        QCOMPARE(recommendCruiseLevel(f, planned, 270, 0)->altitudeFt, 10000); // even levels westbound
+        QCOMPARE(recommendCruiseLevel(f, planned, 270, 0)->altitudeFt, 20000); // even levels westbound
 
         // Severe turbulence low along the whole route: crossing it beats cruising in it
         RouteHazard turb;
         turb.kind = RouteHazard::kTurbulence;
         turb.fromNm = 0;
         turb.toNm = 400;
-        turb.baseFt = turb.topFt = 11000;
+        turb.baseFt = turb.topFt = 17000;
         turb.severe = true;
         f.hazards = {turb};
         east = recommendCruiseLevel(f, planned, 90, 0);
-        QVERIFY2(east->altitudeFt >= 15000 && east->altitudeFt < 25000, qPrintable(QString::number(east->altitudeFt)));
-        QCOMPARE(east->altitudeFt % 2000, 1000);
+        QCOMPARE(east->altitudeFt, 21000);
+
+        // A jet does not go down to 4,000 ft for a little turbulence in the descent
+        RouteForecast calm;
+        calm.winds = {{3200, 3, {}}, {18300, 11, {}}, {34000, 18, {}}, {44600, 9, {}}};
+        turb.fromNm = 797;
+        turb.toNm = 807;
+        turb.baseFt = turb.topFt = 13800;
+        turb.severe = false;
+        calm.hazards = {turb};
+        QVERIFY(recommendCruiseLevel(calm, FlightPath{39000, 841.0, 89.0, 102.0}, 316, 43000)->altitudeFt >= 33000);
 
         // A tailwind higher up: no higher than the aircraft goes, and the planned level when nothing is better
         f.hazards.clear();
@@ -1472,6 +1509,97 @@ private slots:
         QVERIFY(wx.hasForecast() && !empty.hasForecast());
     }
 
+    void flightRecorderFollowsOneFlight() {
+        Airport dep, arr;
+        dep.id = "d";
+        dep.latitude = 48.0;
+        dep.longitude = 2.0;
+        arr.id = "a";
+        arr.latitude = 45.0;
+        arr.longitude = 2.0;
+        const QDateTime t0(QDate(2026, 12, 20), QTime(9, 0), QTimeZone::utc());
+        FlightRecorder rec;
+        rec.reset("m-1");
+        XPlaneAircraftState st;
+        st.valid = true;
+        st.longitude = 2.0;
+        st.fuelTotalLbs = 5000;
+        st.engineRunning = true;
+        const auto at = [&](double lat, bool onGround, double kts, int sec) {
+            st.latitude = lat;
+            st.onGround = onGround;
+            st.groundSpeedKts = kts;
+            st.receivedAtUtc = t0.addSecs(sec);
+            return rec.update(st, st.receivedAtUtc, &dep, &arr);
+        };
+        QVERIFY(!at(46.5, true, 5, 0).recorded); // parked somewhere else
+        QVERIFY(rec.track().isEmpty() && !rec.milestones().hasAnyMilestone());
+        QVERIFY(at(48.0, true, 10, 60).recorded);
+        QCOMPARE(rec.milestones().offBlockUtc, QString("2026-12-20T09:01"));
+        QVERIFY(at(48.0, false, 140, 600).tookOff);
+        QVERIFY(!at(47.95, false, 300, 640).tookOff);
+        // The link is lost at 46.0, and back when the aircraft is parked at the arrival
+        for (int i = 1; i <= 39; ++i) at(47.95 - i * 0.05, false, 360, 640 + i * 30);
+        const qsizetype points = rec.track().size();
+        st.engineRunning = false;
+        st.parkingBrakeSet = true;
+        const auto step = at(45.0, true, 0, 1810 + 1800);
+        QVERIFY(step.landingEstimated && !step.startedAgain && step.trackGrew);
+        QCOMPARE(rec.track().size(), points + 1);
+        QCOMPARE(rec.milestones().landings, 1);
+        QCOMPARE(rec.milestones().takeoffUtc, QString("2026-12-20T09:10"));
+        QCOMPARE(rec.milestones().landingUtc, QString("2026-12-20T09:40")); // 60 NM at 360 kt after 09:30
+        QCOMPARE(rec.milestones().onBlockUtc, QString("2026-12-20T10:00"));
+
+        // Completed by itself once for this landing
+        QVERIFY(rec.canCompleteByItself());
+        const PostFlightRecord done = rec.finish(Mission{}, "Capt. Test", st, st.receivedAtUtc, "LFML");
+        QVERIFY(validatePostFlight(done).isEmpty());
+        QVERIFY(done.remarks.contains("LFML") && done.remarks.contains("an estimate"));
+        QVERIFY(!rec.canCompleteByItself());
+        rec.allowCompletionAgain();
+        QVERIFY(rec.canCompleteByItself());
+
+        // Put into the air elsewhere, then on a ramp: each is a new start
+        QVERIFY(at(10.0, false, 300, 3700).startedAgain);
+        QCOMPARE(rec.milestones().landings, 0);
+        QVERIFY(at(48.0, true, 0, 3701).startedAgain);
+        QVERIFY(!rec.milestones().airborneSeen);
+        QCOMPARE(rec.milestones().missionId, QString("m-1"));
+    }
+
+    void landingThatWasNotSeen() {
+        Airport dep, arr;
+        dep.id = "d";
+        dep.latitude = 48.0;
+        dep.longitude = 2.0;
+        arr.id = "a";
+        arr.latitude = 45.0;
+        arr.longitude = 2.0;
+        TrackPoint last;
+        last.latitude = 46.0; // 60 NM from the arrival, 120 NM from the departure
+        last.longitude = 2.0;
+        last.groundSpeedKts = 360.0;
+        last.epochSec = 10000;
+        XPlaneAircraftState st;
+        st.valid = st.onGround = true;
+        st.longitude = 2.0;
+        const auto landed = [&](double lat, qint64 afterSec, const Airport* to) {
+            st.latitude = lat;
+            return landedSince(last, st, last.epochSec + afterSec, &dep, to);
+        };
+        QVERIFY(landed(45.99, 1, &arr));      // seen
+        QVERIFY(!landed(45.0, 1, &arr));      // put there
+        QVERIFY(!landed(45.0, 60, &arr));     // too fast
+        QVERIFY(landed(45.0, 900, &arr));
+        QVERIFY(landed(45.5, 900, &arr));     // a diversion
+        QVERIFY(!landed(48.0, 7200, &arr));   // started again at the departure
+        QVERIFY(landed(48.0, 7200, &dep));    // a round trip
+        st.latitude = 45.0;
+        QVERIFY(std::abs(estimatedLandingSec(last, st, last.epochSec + 5000) - (last.epochSec + 600)) < 10);
+        QCOMPARE(estimatedLandingSec(last, st, last.epochSec + 300), last.epochSec + 300);
+    }
+
     void teleportResetAndZeroCoordStandRules() {
         // H4: 15 NM jump in 1 s is a teleport, and airborne->onGround with >2 NM jump must not log landingUtc
         TrackPoint prev;
@@ -1599,6 +1727,12 @@ private slots:
         m.proposedRoute.routeString = "LFML DCT MTL UN852 BADAM DCT LFPO";
         QCOMPARE(littleNavmapRouteDescription(m, &dep, &arr, &met), QString("LFML/31R MTL UN852 BADAM LFPO/07"));
         QCOMPARE(littleNavmapRouteDescription(Mission{}, &dep, &arr, nullptr), QString("LFML LFPO"));
+        // As imported from a plan with runways: the airports are not sent twice
+        m.proposedRoute.routeString = "LFML/31R SID1 MTL LFPO/06";
+        QCOMPARE(littleNavmapRouteDescription(m, &dep, &arr, nullptr).count("LFML"), 1);
+        QCOMPARE(littleNavmapRouteDescription(m, &dep, &arr, nullptr).count("LFPO"), 1);
+        QCOMPARE(simBriefRequestFor(m, &dep, &arr, nullptr, nullptr, nullptr).route, QString("SID1 MTL"));
+        QCOMPARE(routeWithoutAirports("LFMLX MTL LFPO", "LFML", "LFPO"), (QStringList{"LFMLX", "MTL"}));
         QVERIFY(littleNavmapRouteDescription(m, &dep, nullptr, &met).isEmpty());
         QCOMPARE(littleNavmapArguments("LFML LFPO"), (QStringList{"--force", "--flight-plan-descr", "LFML LFPO"}));
     }
