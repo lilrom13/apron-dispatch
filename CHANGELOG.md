@@ -15,6 +15,7 @@
 
 ### Changed
 
+- **Mission form order**: identification first (airports, ETD, aircraft), then passengers, payload and fuel, crew and notes, and last *Routing & Planning*: runways, stands, surfaces, flaps, the proposed route and the planning buttons.
 - **A new mission departs now**: its departure time starts at the current date and time (UTC) instead of tomorrow, so the weather fetched is today's.
 - **The briefing does not change the mission**: *Fetch Weather* and *Attach Little Navmap Route* left the Mission Briefing tab; they are in the mission form (*Edit*).
 - **Airport lookup**: *Airport Type* starts on *All Types* instead of *Large Airport*, so small fields, heliports and seaplane bases show without changing the filter.

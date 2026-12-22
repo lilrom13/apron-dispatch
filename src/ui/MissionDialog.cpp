@@ -153,6 +153,7 @@ MissionDialog::MissionDialog(
     body->addWidget(buildPassengerGroup(container));
     body->addWidget(buildLoadGroup(container));
     body->addWidget(buildCrewGroup(container));
+    body->addWidget(m_routingGroup);
     scroll->setWidget(container);
     outer->addWidget(scroll, 1);
     outer->addLayout(buildFooter());
@@ -186,7 +187,11 @@ void MissionDialog::setPayloadEnabled(bool on) {
 }
 
 QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
-    auto* routeGroup = new QGroupBox("1. Mission Identification && Routing", parent);
+    auto* routeGroup = new QGroupBox("1. Mission Identification", parent);
+    // Runways, stands, route and planning come last, once the load is known
+    m_routingGroup = new QGroupBox("5. Routing && Planning", parent);
+    auto* rt = new QGridLayout(m_routingGroup);
+    rt->setSpacing(6);
     auto* rg = new QGridLayout(routeGroup);
     rg->setSpacing(6);
 
@@ -325,8 +330,8 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     lnmRow->addWidget(m_btnLoadLnm);
     lnmRow->addWidget(m_btnClearLnm);
     lnmRow->addWidget(m_routeSummary, 1);
-    rg->addWidget(new QLabel("Proposed Route:", routeGroup), 5, 0);
-    rg->addLayout(lnmRow, 5, 1, 1, 5);
+    rt->addWidget(new QLabel("Proposed Route:", m_routingGroup), 4, 0);
+    rt->addLayout(lnmRow, 4, 1, 1, 5);
 
     // Planning: the weather first (it picks the runways), then the route in Little Navmap or SimBrief
     m_btnWeather = new QPushButton("Fetch Weather", routeGroup);
@@ -351,8 +356,8 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     planRow->addWidget(btnSimBrief);
     planRow->addWidget(btnGetSimBrief);
     planRow->addWidget(m_weatherState, 1);
-    rg->addWidget(new QLabel("Planning:", routeGroup), 6, 0);
-    rg->addLayout(planRow, 6, 1, 1, 5);
+    rt->addWidget(new QLabel("Planning:", m_routingGroup), 5, 0);
+    rt->addLayout(planRow, 5, 1, 1, 5);
     connect(m_btnWeather, &QPushButton::clicked, this, &MissionDialog::onFetchWeather);
     connect(btnLnm, &QPushButton::clicked, this, &MissionDialog::onPlanInLittleNavmap);
     connect(btnSimBrief, &QPushButton::clicked, this, &MissionDialog::onPlanInSimBrief);
@@ -378,8 +383,8 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     rwyRow->addWidget(new QLabel("Arrival Runway:", routeGroup));
     rwyRow->addWidget(m_arrRunway);
     rwyRow->addWidget(m_runwayInfo, 1);
-    rg->addWidget(new QLabel("Departure Runway:", routeGroup), 7, 0);
-    rg->addLayout(rwyRow, 7, 1, 1, 5);
+    rt->addWidget(new QLabel("Departure Runway:", m_routingGroup), 0, 0);
+    rt->addLayout(rwyRow, 0, 1, 1, 5);
 
     m_depParking = new QComboBox(routeGroup);
     m_arrParking = new QComboBox(routeGroup);
@@ -402,8 +407,8 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     parkRow->addWidget(new QLabel("Arrival Stand:", routeGroup));
     parkRow->addWidget(m_arrParking, 1);
     parkRow->addWidget(m_btnLoadParking);
-    rg->addWidget(new QLabel("Departure Stand:", routeGroup), 8, 0);
-    rg->addLayout(parkRow, 8, 1, 1, 5);
+    rt->addWidget(new QLabel("Departure Stand:", m_routingGroup), 1, 0);
+    rt->addLayout(parkRow, 1, 1, 1, 5);
 
     m_depSurface = new QComboBox(routeGroup);
     m_arrSurface = new QComboBox(routeGroup);
@@ -421,8 +426,8 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     surfaceRow->addWidget(new QLabel("Arrival Surface:", routeGroup));
     surfaceRow->addWidget(m_arrSurface);
     surfaceRow->addWidget(m_performanceInfo, 1);
-    rg->addWidget(new QLabel("Departure Surface:", routeGroup), 9, 0);
-    rg->addLayout(surfaceRow, 9, 1, 1, 5);
+    rt->addWidget(new QLabel("Departure Surface:", m_routingGroup), 2, 0);
+    rt->addLayout(surfaceRow, 2, 1, 1, 5);
 
     m_takeoffFlaps = new QComboBox(routeGroup);
     m_landingFlaps = new QComboBox(routeGroup);
@@ -441,8 +446,8 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     flapsRow->addWidget(m_landingFlaps);
     flapsRow->addWidget(m_antiIce);
     flapsRow->addStretch(1);
-    rg->addWidget(new QLabel("Takeoff Flaps:", routeGroup), 10, 0);
-    rg->addLayout(flapsRow, 10, 1, 1, 5);
+    rt->addWidget(new QLabel("Takeoff Flaps:", m_routingGroup), 3, 0);
+    rt->addLayout(flapsRow, 3, 1, 1, 5);
     return routeGroup;
 }
 

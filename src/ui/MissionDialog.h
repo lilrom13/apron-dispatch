@@ -73,6 +73,7 @@ private:
     QWidget* buildPassengerGroup(QWidget* parent);
     QWidget* buildLoadGroup(QWidget* parent);
     QWidget* buildCrewGroup(QWidget* parent);
+    QWidget* m_routingGroup = nullptr; // built with the identification group, shown last
     QLayout* buildFooter();
     void showMission(const Mission& m);
     void connectInputs();
