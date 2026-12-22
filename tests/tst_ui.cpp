@@ -164,6 +164,9 @@ private slots:
         const Mission out = dlg.resultMission();
         QVERIFY(out.status == MissionStatus::Draft);
         QCOMPARE(out.missionCode, m_ctl->nextMissionCode());
+        // It departs now, not tomorrow
+        const QDateTime etd = parseUtcDateTime(out.departureDateTimeUtc);
+        QVERIFY(std::abs(etd.secsTo(QDateTime::currentDateTimeUtc())) < 120);
         bool statusComboOk = false;
         for (auto* c : dlg.findChildren<QComboBox*>()) {
             if (c->count() == 2 && c->itemText(0) == "Draft" && c->itemText(1) == "Scheduled") statusComboOk = true;

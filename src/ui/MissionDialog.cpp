@@ -284,7 +284,9 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     m_etd->setDisplayFormat("yyyy-MM-dd HH:mm");
     m_etd->setCalendarPopup(true);
     m_etd->setTimeZone(QTimeZone::utc());
-    m_etd->setDateTime(QDateTime::currentDateTimeUtc().addDays(1));
+    // A new mission departs now: X-Plane's weather files and the weather online are for today
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    m_etd->setDateTime(QDateTime(now.date(), QTime(now.time().hour(), now.time().minute()), QTimeZone::utc()));
 
     m_aircraftCombo = new QComboBox(routeGroup);
     m_aircraftCombo->addItem("UNASSIGNED", QString{});
