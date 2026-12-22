@@ -2,7 +2,7 @@
 
 ## Install
 
-Download one of the two files from the repository's **Releases** page. They hold the same program, for Windows 10 and 11 (64-bit).
+Download Apron Dispatch from the repository's **Releases** page. For Windows 10 and 11 (64-bit) there are two files with the same program, for Linux there is [one](#linux).
 
 **Setup file**, `ApronDispatch-<version>-setup.exe`
 
@@ -20,6 +20,13 @@ Both keep your data in the same place (see below), so you can change from one to
 
 **"Windows protected your PC"** appears because the program is not signed. Choose *More info*, then *Run anyway*. Download it from the Releases page only.
 
+### Linux
+
+`ApronDispatch-<version>-linux-x86_64.tar.gz`, for 64-bit PCs:
+
+1. Unpack it to any folder and start the `.AppImage` in it. Qt is inside, there is nothing to install. If it does not start, allow it to run as a program in its file properties, or with `chmod +x`.
+2. For the [cockpit plugin](Cockpit-Plugin-and-Weather-Watch.md), copy the folder `Resources/plugins/ApronDispatch` next to it into X-Plane's `Resources/plugins/`.
+
 To build it yourself, see [Building](Building.md).
 
 ## First launch
@@ -31,6 +38,8 @@ Your data lives in one JSON file:
 ```
 %APPDATA%\ApronDispatch\apron-dispatch-data.json
 ```
+
+On Linux it is `~/.local/share/ApronDispatch/apron-dispatch-data.json`.
 
 See [Data and backups](Data-and-Backups.md) for backups and recovery.
 
@@ -91,6 +100,8 @@ ApronDispatch.exe [--data-file <path>] [--screenshots <dir>] [--help] [--version
 1. Runways are downloaded automatically at the first start (about 4 MB). **Airports → Download Runways for Every Airport...** refreshes them any time.
 2. **Fleet Registry**: open `F-HVLD`, check the weights on the *Weight & Balance* page.
 3. **New Mission**: pick departure, arrival and aircraft, add passengers with their weights, set the ETD. Or **Open Flight Plan** to start from a Little Navmap flight plan.
-4. **Fetch Weather** in the mission form (from X-Plane while it is connected), before **Generate Mission**. Read the alerts on the state line and the sheet.
-5. **Status → Briefed**, then **Released**. Print or export the PDF.
-6. After the flight: **More → Post-Flight...** on the briefing tab to record actual times and fuel. The mission becomes **Completed** and appears in the logbook.
+4. In the form's *Weather* section, **Fetch X-Plane Weather**. It shows the runways for the wind, the hazards on the route and the best cruise level.
+5. Optional: **Plan in Little Navmap** or **Plan in SimBrief** for a real route, then bring it back into the form.
+6. **Generate Mission**. Read the alerts on the state line and the sheet of the briefing.
+7. **Status → Briefed**, then **Released**. Print or export the PDF.
+8. After the flight: **More → Post-Flight...** on the briefing tab to record actual times and fuel, unless X-Plane was connected: then the mission completes by itself at the stand. The mission becomes **Completed** and appears in the logbook.

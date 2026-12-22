@@ -6,7 +6,7 @@
 
 <p align="center"><b>Flight dispatch, mission briefing and live weather map for your own virtual airline in X-Plane 12</b></p>
 
-It plans charter, cargo and owner flights, then checks runways, weather, weight and balance, fuel and maintenance. It prints a dispatch release and keeps a pilot logbook and airframe hours from the actual times you record after each flight.
+For Windows and Linux. It plans charter, cargo and owner flights, on its own or together with Little Navmap and SimBrief, then checks runways, weather, weight and balance, fuel and maintenance. It prints a dispatch release and keeps a pilot logbook and airframe hours from the actual times you record after each flight.
 
 Built with C++20, Qt 6 Widgets and CMake, in a classic Win32 operations-terminal look.
 
@@ -22,7 +22,8 @@ Built with C++20, Qt 6 Widgets and CMake, in a classic Win32 operations-terminal
 |---|---|
 | **Your airline** | Name, code and callsign of your airline, and a crew list with licences. They appear on the briefings, the mission codes and the mission form. |
 | **Missions** | Draft → Scheduled → Briefed → Released → In Flight → Completed lifecycle, with Cancelled. Signed releases are withdrawn automatically when the plan changes. Mission codes are unique. |
-| **Weather** | METAR and TAF for departure, arrival and alternate: from X-Plane while it is connected, for the simulator's time, otherwise from aviationweather.gov. Flight category, wind, ceiling and visibility are shown on the briefing. |
+| **Planning** | One [mission form](docs/wiki/Missions-and-Lifecycle.md#planning-in-the-mission-form) for the whole flight: type an airport and pick it, open the flight in Little Navmap or SimBrief already filled in, and take the finished plan back. |
+| **Weather** | METAR and TAF for departure, arrival and alternate: X-Plane's own, for the simulator's time, or the real ones of now from aviationweather.gov. The form shows the runway for the wind, the storms and turbulence on the route, and the best cruise level. |
 | **Runways & parking** | Fills in runways automatically from the OurAirports list (or from a local file) and imports airport parking stands from X-Plane `apt.dat`. Takes the runway from the Little Navmap plan, picks the best-wind runway, or lets you choose one. Shows head- and crosswind and checks crosswind/tailwind limits per aircraft. |
 | **Live map** | Follows the flight in X-Plane 12 on OpenStreetMap: route, track, parking stands, telemetry, METARs, live weather radar around the aircraft and world-wide forecast layers: rain, cloud cover, tops and bases, storm clouds, turbulence, visibility, wind and temperature by altitude. |
 | **Weather charts** | Route map, SIGWX-style significant weather (storms, turbulence, icing), wind and temperature at any level, and vertical route profile with print and PDF export. Cruise wind counts in flight time and fuel, and the briefing warns of route hazards. |
@@ -39,6 +40,8 @@ Built with C++20, Qt 6 Widgets and CMake, in a classic Win32 operations-terminal
 | **Briefing sheet** | Dispatch form or raw teletype with your logo and a diagram of the runways and the wind, print and PDF export, dispatcher and PIC sign-off block. |
 | **Data** | One JSON file with automatic daily backups, corrupt-file recovery, undo and redo, schema migration and manual backup/restore. |
 
+![Mission form](docs/images/dialog-mission.png)
+
 | Wind at FL340 | Cloud cover | Turbulence |
 |---|---|---|
 | ![Wind layer](docs/images/live-wind.png) | ![Cloud cover layer](docs/images/live-cloud-cover.png) | ![Turbulence layer](docs/images/live-turbulence.png) |
@@ -49,7 +52,7 @@ More screenshots and a full user guide: **[documentation](docs/wiki/Home.md)**.
 
 ## Download
 
-Get Apron Dispatch from the [Releases](../../releases) page. For Windows, two files, the same program:
+Get Apron Dispatch from the [Releases](../../releases) page. For Windows 10 and 11 there are two files with the same program:
 
 - `ApronDispatch-<version>-setup.exe` installs it for you, with an entry in the Start menu and an uninstaller. No administrator is needed.
 - `ApronDispatch-<version>-win64.zip` runs without installing: unzip it anywhere and start `ApronDispatch.exe`.
@@ -57,6 +60,8 @@ Get Apron Dispatch from the [Releases](../../releases) page. For Windows, two fi
 Windows may warn about an unknown publisher, because the program is not signed: *More info*, then *Run anyway*.
 
 On Linux, take `ApronDispatch-<version>-linux-x86_64.tar.gz`, unpack it and start the `.AppImage` in it: Qt is inside, nothing to install. The X-Plane plugin is next to it, in `Resources/plugins/ApronDispatch`: copy that folder into X-Plane's `Resources/plugins/`.
+
+[Getting started](docs/wiki/Getting-Started.md) goes through the installation, the settings and a first mission.
 
 ## Build from source
 
@@ -92,6 +97,7 @@ src/printing   briefing sheet (QTextDocument)
 src/ui         Qt Widgets windows, tabs and dialogs
 tests          Qt Test suites (domain, services, controller, UI) and smoke tests
 scripts        build and packaging scripts
+plugin         the X-Plane 12 cockpit plugin (no Qt)
 aircraft-types an example aircraft file with invented numbers
 docs/wiki      user and developer documentation
 ```
@@ -100,7 +106,7 @@ The layers and their rules are described in [Architecture](docs/wiki/Architectur
 
 ## Data sources
 
-- Flight plans, only when you import one: [SimBrief](https://www.simbrief.com).
+- Flight plans, only when you plan or import one there: [SimBrief](https://www.simbrief.com).
 - Weather: [aviationweather.gov Data API](https://aviationweather.gov/data/api/) (NOAA).
 - Runways: [OurAirports](https://ourairports.com/data/) `runways.csv` (public domain).
 - Map: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL).
@@ -112,4 +118,4 @@ The layers and their rules are described in [Architecture](docs/wiki/Architectur
 
 Copyright (C) 2026 Apron Dispatch. Free software under the [GNU General Public License, version 3](LICENSE): you may use, study, share and change it. If you pass on a changed version, its source code must be available under the same license. There is no warranty.
 
-Your own missions, briefings and aircraft files are yours; the license covers the program only. The Windows package contains Qt and other libraries under their own licenses, listed with their texts in its `licenses` folder.
+Your own missions, briefings and aircraft files are yours; the license covers the program only. The packages contain Qt and other libraries under their own licenses, listed with their texts in the `licenses` folder.

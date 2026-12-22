@@ -2,7 +2,7 @@
 
 An aircraft file gives Apron Dispatch the performance tables of one aircraft type: takeoff and landing speeds and distances, climb, cruise, descent and holding. The program comes with the method and **no tables of real aircraft**. You add the file for your aircraft, made by you or by someone who shares theirs.
 
-Without a file everything else works. The fuel plan then uses the aircraft's Little Navmap profile, or an estimate for its category, and the briefing has no takeoff speeds.
+Without a file everything else works. The fuel plan then uses an estimate for the aircraft's category, and the briefing has no takeoff speeds.
 
 ![Performance tables](../images/dialog-performance.png)
 
