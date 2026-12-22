@@ -185,7 +185,7 @@ A release is made on its release branch, see [Branches and releases](Branches-an
    git push origin v0.1.0-beta.4
    ```
 
-`.github/workflows/release.yml` checks the tag against the CMake version, builds and tests, packages, and publishes a GitHub release with the setup file, the zip and the symbols for crash reports. Tags with a suffix (`-beta.2`, `-rc.1`) become pre-releases.
+`.github/workflows/release.yml` checks the tag against the CMake version, then builds, tests and packages Windows and Linux side by side. Only when both are packaged does it publish a GitHub release, with the setup file, the zip, the symbols for crash reports and the Linux `.tar.gz` (AppImage and X-Plane plugin). Tags with a suffix (`-beta.2`, `-rc.1`) become pre-releases.
 
 ### The X-Plane plugin's version
 

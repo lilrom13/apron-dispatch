@@ -49,12 +49,14 @@ More screenshots and a full user guide: **[documentation](docs/wiki/Home.md)**.
 
 ## Download
 
-Get the Windows build from the [Releases](../../releases) page. Two files, the same program:
+Get Apron Dispatch from the [Releases](../../releases) page. For Windows, two files, the same program:
 
 - `ApronDispatch-<version>-setup.exe` installs it for you, with an entry in the Start menu and an uninstaller. No administrator is needed.
 - `ApronDispatch-<version>-win64.zip` runs without installing: unzip it anywhere and start `ApronDispatch.exe`.
 
 Windows may warn about an unknown publisher, because the program is not signed: *More info*, then *Run anyway*.
+
+On Linux, take `ApronDispatch-<version>-linux-x86_64.tar.gz`, unpack it and start the `.AppImage` in it: Qt is inside, nothing to install. The X-Plane plugin is next to it, in `Resources/plugins/ApronDispatch`: copy that folder into X-Plane's `Resources/plugins/`.
 
 ## Build from source
 

@@ -2,7 +2,8 @@ name: Release
 
 # Push a tag such as v0.1.0 or v0.1.0-beta.1. The tag must match the version in CMakeLists.txt;
 # a suffix after "-" makes it a pre-release. Release notes come from docs/release-notes/<tag>.md
-# when that file exists.
+# when that file exists. Windows and Linux are built side by side; the release is published only
+# when both are packaged, with the files of both.
 on:
   push:
     tags: ['v*']
@@ -11,8 +12,34 @@ permissions:
   contents: write
 
 jobs:
+  version:
+    name: Check tag against project version
+    runs-on: ubuntu-24.04
+    outputs:
+      suffix: ${{ steps.check.outputs.suffix }}
+      prerelease: ${{ steps.check.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check tag against project version
+        id: check
+        shell: bash
+        run: |
+          tag='${{ github.ref_name }}'
+          if [[ ! $tag =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-.+)?$ ]]; then
+            echo "Tag '$tag' is not vMAJOR.MINOR.PATCH[-suffix]" >&2; exit 1
+          fi
+          base="${BASH_REMATCH[1]}"; suffix="${BASH_REMATCH[2]}"
+          cmake="$(sed -n 's/^project(ApronDispatch VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
+          if [[ $cmake != "$base" ]]; then
+            echo "Tag version $base does not match CMakeLists.txt version $cmake" >&2; exit 1
+          fi
+          echo "suffix=$suffix" >> "$GITHUB_OUTPUT"
+          if [[ -n $suffix ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
+
   windows:
-    name: Build and publish Windows package
+    name: Build Windows package
+    needs: version
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -30,42 +57,82 @@ jobs:
             mingw-w64-ucrt-x86_64-openjpeg2
             mingw-w64-ucrt-x86_64-nsis
 
-      - name: Check tag against project version
-        id: version
-        shell: pwsh
-        run: |
-          $tag = '${{ github.ref_name }}'
-          if ($tag -notmatch '^v([0-9]+\.[0-9]+\.[0-9]+)(-.+)?$') { throw "Tag '$tag' is not vMAJOR.MINOR.PATCH[-suffix]" }
-          $base = $Matches[1]; $suffix = $Matches[2]
-          $cmake = (Select-String -Path CMakeLists.txt -Pattern 'project\(ApronDispatch VERSION ([0-9.]+)').Matches[0].Groups[1].Value
-          if ($cmake -ne $base) { throw "Tag version $base does not match CMakeLists.txt version $cmake" }
-          "suffix=$suffix" >> $env:GITHUB_OUTPUT
-          "prerelease=$([bool]$suffix)".ToLower() >> $env:GITHUB_OUTPUT
-
       - name: Build, test and package
         shell: pwsh
-        run: ./scripts/build.ps1 -Msys2Root "${{ steps.msys2.outputs.msys2-location }}" -Package -VersionSuffix "${{ steps.version.outputs.suffix }}"
+        run: ./scripts/build.ps1 -Msys2Root "${{ steps.msys2.outputs.msys2-location }}" -Package -VersionSuffix "${{ needs.version.outputs.suffix }}"
 
       - name: Install, start, update and remove the setup file
         shell: pwsh
         run: ./scripts/test-setup.ps1 (Get-ChildItem dist/*-setup.exe).FullName
 
+      - name: Hand over the release files
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-windows
+          path: |
+            dist/*-setup.exe
+            dist/*-win64.zip
+            dist/*-symbols.zip
+          if-no-files-found: error
+          retention-days: 3
+
+  linux:
+    name: Build Linux package
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.*'
+          cache: true
+
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libgl1-mesa-dev libegl1 libxkbcommon0 libfontconfig1 libopenjp2-7-dev libxcb-cursor0
+
+      - name: Build, test and package
+        run: scripts/build.sh --package --version-suffix "${{ needs.version.outputs.suffix }}"
+
+      - name: Hand over the release files
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-linux
+          path: dist/*-linux-*.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    name: Publish GitHub release
+    needs: [version, windows, linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Take the release files
+        uses: actions/download-artifact@v7
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+
       - name: Publish GitHub release
-        shell: pwsh
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = '${{ github.ref_name }}'
-          $setup = (Get-ChildItem dist/*-setup.exe).FullName
-          $zip = (Get-ChildItem dist/*-win64.zip).FullName
-          $symbols = (Get-ChildItem dist/*-symbols.zip).FullName
-          $args = @($tag, $setup, $zip, $symbols, '--title', "Apron Dispatch $tag", '--verify-tag')
-          $notes = "docs/release-notes/$tag.md"
-          if (Test-Path $notes) {
-            $repo = '${{ github.server_url }}/${{ github.repository }}'
-            (Get-Content $notes -Raw).Replace('{REPO}', $repo) | Set-Content notes.md
-            $args += @('--notes-file', 'notes.md')
-          } else { $args += '--generate-notes' }
-          if ('${{ steps.version.outputs.prerelease }}' -eq 'true') { $args += '--prerelease' }
-          gh release create @args
-          if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
+          tag='${{ github.ref_name }}'
+          files=(dist/*-setup.exe dist/*-win64.zip dist/*-symbols.zip dist/*-linux-*.tar.gz)
+          for f in "${files[@]}"; do [[ -f $f ]] || { echo "Missing release file: $f" >&2; exit 1; }; done
+          args=("$tag" "${files[@]}" --title "Apron Dispatch $tag" --verify-tag)
+          notes="docs/release-notes/$tag.md"
+          if [[ -f $notes ]]; then
+            repo='${{ github.server_url }}/${{ github.repository }}'
+            sed "s|{REPO}|$repo|g" "$notes" > notes.md
+            args+=(--notes-file notes.md)
+          else
+            args+=(--generate-notes)
+          fi
+          if [[ '${{ needs.version.outputs.prerelease }}' == true ]]; then args+=(--prerelease); fi
+          gh release create "${args[@]}"

@@ -5,7 +5,7 @@
 ### Added
 
 - **Planning in the mission form**: the departure, arrival and alternate can be typed, with the matching airports suggested. The form has *Fetch Weather*, *Plan in Little Navmap* (the airports and the runways for the wind, ready to calculate the route), *Plan in SimBrief* (SimBrief filled in from the form) and *Get SimBrief Plan* (the generated plan back into the form). *Save* is now *Generate Mission*, and asks before saving a mission without aircraft, weather or route.
-- **Linux package**: every CI build now also gives a Linux download next to the Windows one: an AppImage with Qt inside, which runs without installing Qt, and the X-Plane plugin for Linux (`lin_x64`), to copy into X-Plane's `Resources/plugins/`.
+- **Linux package**: every release and every CI build now also has a Linux download next to the Windows one: an AppImage with Qt inside, which runs without installing Qt, and the X-Plane plugin for Linux (`lin_x64`), to copy into X-Plane's `Resources/plugins/`.
 
 ### Corrected
 
