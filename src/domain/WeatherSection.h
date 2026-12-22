@@ -38,7 +38,7 @@ struct LevelAdvice {
 };
 
 // The cruise level with the least headwind and the fewest hazards, for the direction of flight (odd
-// thousands eastbound, even westbound), no higher than maxAltitudeFt and low enough to be reached on the
+// thousands eastbound, even westbound), within 6,000 ft of the planned one, no higher than maxAltitudeFt and low enough to be reached on the
 // route. The planned level is kept unless another is better by 5 kt or more. Nothing without a forecast.
 std::optional<LevelAdvice> recommendCruiseLevel(const RouteForecast& forecast, const FlightPath& planned,
                                                 int initialBearingTrue, int maxAltitudeFt);

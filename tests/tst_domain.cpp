@@ -1100,29 +1100,38 @@ private slots:
         const FlightPath planned{25000, 400.0, 80.0, 100.0};
         QVERIFY(!recommendCruiseLevel(RouteForecast{}, planned, 90, 0));
 
-        // The wind grows with height: the lowest level of the direction of flight
+        // The wind grows with height: the lowest level of the direction of flight, not far from the planned one
         auto east = recommendCruiseLevel(f, planned, 90, 0);
         QVERIFY(east);
-        QCOMPARE(east->altitudeFt, 11000);
+        QCOMPARE(east->altitudeFt, 19000);
         QCOMPARE(east->plannedFt, 25000);
         QCOMPARE(east->plannedHeadwindKts, 40);
-        QVERIFY(east->headwindKts < 10);
+        QVERIFY(east->headwindKts < 30);
         QCOMPARE(levelAdviceText(*east),
-                 QString("11000 FT recommended: headwind %1 kt, no hazards (planned FL250: headwind 40 kt, no hazards).")
+                 QString("FL190 recommended: headwind %1 kt, no hazards (planned FL250: headwind 40 kt, no hazards).")
                      .arg(east->headwindKts));
-        QCOMPARE(recommendCruiseLevel(f, planned, 270, 0)->altitudeFt, 10000); // even levels westbound
+        QCOMPARE(recommendCruiseLevel(f, planned, 270, 0)->altitudeFt, 20000); // even levels westbound
 
         // Severe turbulence low along the whole route: crossing it beats cruising in it
         RouteHazard turb;
         turb.kind = RouteHazard::kTurbulence;
         turb.fromNm = 0;
         turb.toNm = 400;
-        turb.baseFt = turb.topFt = 11000;
+        turb.baseFt = turb.topFt = 17000;
         turb.severe = true;
         f.hazards = {turb};
         east = recommendCruiseLevel(f, planned, 90, 0);
-        QVERIFY2(east->altitudeFt >= 15000 && east->altitudeFt < 25000, qPrintable(QString::number(east->altitudeFt)));
-        QCOMPARE(east->altitudeFt % 2000, 1000);
+        QCOMPARE(east->altitudeFt, 21000);
+
+        // A jet does not go down to 4,000 ft for a little turbulence in the descent
+        RouteForecast calm;
+        calm.winds = {{3200, 3, {}}, {18300, 11, {}}, {34000, 18, {}}, {44600, 9, {}}};
+        turb.fromNm = 797;
+        turb.toNm = 807;
+        turb.baseFt = turb.topFt = 13800;
+        turb.severe = false;
+        calm.hazards = {turb};
+        QVERIFY(recommendCruiseLevel(calm, FlightPath{39000, 841.0, 89.0, 102.0}, 316, 43000)->altitudeFt >= 33000);
 
         // A tailwind higher up: no higher than the aircraft goes, and the planned level when nothing is better
         f.hazards.clear();
