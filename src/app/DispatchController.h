@@ -369,7 +369,7 @@ private:
     QStringList m_weatherWaiting; // missions to fetch for once X-Plane has answered, or has not in time
     QTimer* m_weatherWait = nullptr;
     bool m_weatherWaitOpenedLink = false;
-    void fetchWeatherFromXPlane(const Mission& mission, const QStringList& icaos);
+    void fetchWeatherFromXPlane(const Mission& mission, const QStringList& icaos, const XPlaneRouteWeatherReport& report);
     void applyWeather(const QString& missionId, const WeatherBriefing& briefing, const QString& note);
     QString m_trackedMissionId;
     bool m_autoTransitionFromSim = true;

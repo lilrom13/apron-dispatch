@@ -185,7 +185,7 @@ DispatchController::DispatchController(std::unique_ptr<IDataStore> store, QObjec
                 QStringList notes;
                 if (!note.isEmpty()) notes << note;
                 // Without a source it is the online weather of right now, whatever time the simulator is set to
-                if (briefing.source.isEmpty()) notes << "Latest weather from the internet: X-Plane did not answer";
+                if (briefing.source.isEmpty()) notes << "Latest weather from the internet: X-Plane did not answer and has no weather files for the departure time";
                 applyWeather(missionId, briefing, notes.join("; "));
             });
     m_weatherWait = new QTimer(this);
@@ -852,7 +852,16 @@ void DispatchController::fetchWeatherNow(const QString& missionId) {
         emit weatherFailed(missionId, "The mission has no airports to fetch weather for.");
         return;
     }
-    if (isXPlaneConnected()) return fetchWeatherFromXPlane(*m, icaos);
+    if (isXPlaneConnected()) return fetchWeatherFromXPlane(*m, icaos, resolveXPlaneRouteWeather(m->id));
+    // X-Plane not answering (not started, or no flight loaded): its weather files for the departure time
+    if (const QDateTime etd = parseUtcDateTime(m->departureDateTimeUtc); etd.isValid()) {
+        const XPlaneRouteWeatherReport files = m_xplaneWxReader.resolveRouteAndVicinityWeather(
+            m_store->data().settings.xplaneFolder, &*m, m_store->data().airports, nullptr, false, etd);
+        const bool hasOne = std::any_of(files.stations.cbegin(), files.stations.cend(), [&](const RouteWeatherStation& s) {
+            return s.fromXPlaneRealWeather && icaos.contains(s.icao, Qt::CaseInsensitive);
+        });
+        if (!files.metarFilePath.isEmpty() && hasOne) return fetchWeatherFromXPlane(*m, icaos, files);
+    }
     emit statusMessage("FETCHING METAR/TAF FOR " + icaos.join(", ") + " ...");
     m_weather->fetch(missionId, icaos);
 }
@@ -876,9 +885,9 @@ static QString nearestReport(const XPlaneRouteWeatherReport& report, const QStri
     return best ? QString("%1 %2 NM, %3").arg(best->icao).arg(std::lround(bestNm)).arg(formatWind(best->weather)) : QString();
 }
 
-void DispatchController::fetchWeatherFromXPlane(const Mission& mission, const QStringList& icaos) {
+void DispatchController::fetchWeatherFromXPlane(const Mission& mission, const QStringList& icaos,
+                                                const XPlaneRouteWeatherReport& report) {
     m_weather->cancel(mission.id);
-    const XPlaneRouteWeatherReport report = resolveXPlaneRouteWeather(mission.id);
     QList<StationWeather> metars;
     for (const RouteWeatherStation& s : report.stations) {
         if (s.fromXPlaneRealWeather && icaos.contains(s.icao, Qt::CaseInsensitive)) metars << s.weather;
@@ -895,7 +904,8 @@ void DispatchController::fetchWeatherFromXPlane(const Mission& mission, const QS
     // X-Plane has no TAFs, and the ones online are for the real time
     constexpr qint64 kTafWindowSec = 3600;
     const QDateTime now = QDateTime::currentDateTimeUtc();
-    if (!report.simulatorOwnWeather && std::abs(xplaneWeatherTimeUtc().secsTo(now)) <= kTafWindowSec) {
+    const QDateTime weatherTime = report.reportsUtc.isValid() ? report.reportsUtc : xplaneWeatherTimeUtc();
+    if (!report.simulatorOwnWeather && std::abs(weatherTime.secsTo(now)) <= kTafWindowSec) {
         emit statusMessage("FETCHING TAF FOR " + icaos.join(", ") + " ...");
         m_weather->fetchTafs(mission.id, icaos, metars, report.sourceDescription);
         return;
@@ -903,6 +913,7 @@ void DispatchController::fetchWeatherFromXPlane(const Mission& mission, const QS
     WeatherBriefing briefing = buildWeatherBriefing(icaos, metars, {}, now);
     briefing.source = report.sourceDescription;
     QStringList notes{"No TAF: the simulator does not use the current weather"};
+    if (!isXPlaneConnected()) notes.prepend("X-Plane did not answer: from its weather files for the departure time");
     for (const StationWeather& s : std::as_const(briefing.stations)) {
         if (!s.metarRaw.isEmpty()) continue;
         const QString nearest = nearestReport(report, s.icao);

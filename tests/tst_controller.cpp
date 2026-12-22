@@ -275,6 +275,7 @@ private slots:
         DispatchSettings s = m_ctl->data().settings;
         s.xplaneHost = "127.0.0.1";
         s.xplaneUdpPort = silent.localPort();
+        s.xplaneFolder = m_dir->filePath("xp"); // not the X-Plane of this computer
         QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, s));
         const auto saved = m_ctl->saveMission(newMission("VA-WX-3"));
         QVERIFY(saved);
@@ -296,7 +297,40 @@ private slots:
         emit client->weatherReady(saved->id, online, "No METAR available for LFMA");
         QCOMPARE(updated.size(), 1);
         QCOMPARE(updated.first().at(1).toString(),
-                 QString("No METAR available for LFMA; Latest weather from the internet: X-Plane did not answer"));
+                 QString("No METAR available for LFMA; Latest weather from the internet: X-Plane did not answer and has no weather files for the departure time"));
+    }
+
+    // X-Plane open at its menu (or not started): its weather files for the departure time, not today's online weather.
+    void weatherFromXPlaneFilesWhenItDoesNotAnswer() {
+        QUdpSocket silent;
+        QVERIFY(silent.bind(QHostAddress::LocalHost, 0));
+        DispatchSettings s = m_ctl->data().settings;
+        s.xplaneHost = "127.0.0.1";
+        s.xplaneUdpPort = silent.localPort();
+        s.xplaneFolder = m_dir->filePath("xp"); // not the X-Plane of this computer
+        QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, s));
+        const Mission m = newMission("VA-WX-4"); // departs 2026-12-20 09:00Z
+        const QString dep = m_ctl->findAirport(m.departureAirportId)->icao;
+        const QDateTime fileTime(QDate(2026, 12, 20), QTime(8, 45), QTimeZone::utc());
+        const QString folder = m_dir->filePath("xp/Output/real weather");
+        QDir().mkpath(folder);
+        QFile f(folder + "/metar-" + fileTime.toString("yyyy-MM-dd-HH.mm") + ".txt");
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        QVERIFY(f.write((dep + " 200845Z 27012KT 9999 BKN020 10/05 Q1013\n").toLatin1()) > 0);
+        f.close();
+        const auto saved = m_ctl->saveMission(m);
+        QVERIFY(saved);
+        const auto proxy = qScopeGuard([before = QNetworkProxy::applicationProxy()] { QNetworkProxy::setApplicationProxy(before); });
+        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy, "127.0.0.1", 1));
+
+        QSignalSpy updated(m_ctl.get(), &DispatchController::weatherUpdated);
+        m_ctl->fetchWeather(saved->id);
+        QTRY_COMPARE_WITH_TIMEOUT(updated.size(), 1, 20000);
+        QVERIFY2(updated.first().at(1).toString().startsWith("X-Plane did not answer: from its weather files for the departure time"),
+                 qPrintable(updated.first().at(1).toString()));
+        const WeatherBriefing wx = m_ctl->findMission(saved->id)->weather;
+        QVERIFY2(wx.source.startsWith("X-Plane real weather, "), qPrintable(wx.source));
+        QVERIFY(wx.find(dep)->metarRaw.contains("27012KT"));
     }
 
     void webViewServesWeatherWithTheCodeOnly() {
