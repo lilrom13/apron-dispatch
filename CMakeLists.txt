@@ -216,6 +216,8 @@ add_library(apron_ui STATIC
     src/ui/BriefingTab.cpp
     src/ui/FlightWeatherMapWidget.h
     src/ui/FlightWeatherMapWidget.cpp
+    src/ui/WeatherLayerPicker.h
+    src/ui/WeatherLayerPicker.cpp
     src/ui/FlightTrackerTab.h
     src/ui/FlightTrackerTab.cpp
     src/ui/AirportsTab.h

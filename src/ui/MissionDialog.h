@@ -14,6 +14,7 @@ class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
 class QSpinBox;
+class QStackedWidget;
 class QTableView;
 
 namespace apron {
@@ -23,8 +24,11 @@ namespace apron {
 int matchTypedAirport(const QStringList& labels, const QString& typed);
 
 class DispatchController;
+class FlightWeatherMapWidget;
 class PassengerTableModel;
+class WeatherLayerPicker;
 
+// In two steps: the details of the flight, then its weather and route next to a map.
 class MissionDialog : public QDialog {
     Q_OBJECT
 public:
@@ -58,6 +62,7 @@ private slots:
     void syncBaggageFromPassengers();
     void randomizeDispatchDetails();
     void updateLiveSummary();
+    void onGoToPlanning();
     void onAccept();
 
 private:
@@ -68,16 +73,21 @@ private:
     // Saves the form as it is and keeps it open (weather belongs to a saved mission). False when it cannot.
     bool saveInPlace();
     void applySimBriefPlan(const SimBriefPlan& plan);
+    void showPlanState(const QString& text);
     void selectRunway(QComboBox* combo, const QString& ident);
 
-    QWidget* buildRoutingGroup(QWidget* parent);
+    QWidget* buildIdentificationGroup(QWidget* parent);
     QWidget* buildPassengerGroup(QWidget* parent);
     QWidget* buildLoadGroup(QWidget* parent);
     QWidget* buildCrewGroup(QWidget* parent);
     QWidget* buildWeatherGroup(QWidget* parent);
+    QWidget* buildRoutingGroup(QWidget* parent);
+    QWidget* buildMapPanel(QWidget* parent);
+    void showPage(int page);
+    bool detailsAreComplete(); // says what is missing
     void fetchWeatherFrom(bool realWorld);
     void updateWeatherSection(const Mission& preview, const MissionInputs& inputs, const MissionMetrics& met);
-    QWidget* m_routingGroup = nullptr; // built with the identification group, shown last
+    void updateMap(const Mission& preview, const MissionInputs& inputs, const MissionMetrics& met);
     QLayout* buildFooter();
     void showMission(const Mission& m);
     void connectInputs();
@@ -99,6 +109,14 @@ private:
     std::optional<Mission> m_initial; // carries fields the dialog does not edit
     QString m_existingId;
     ProposedRoute m_proposedRoute;
+
+    bool m_editsExisting = false; // else a new mission, also after its weather was fetched (which saves it)
+    QStackedWidget* m_pages = nullptr;
+    QPushButton* m_btnBack = nullptr;
+    QPushButton* m_btnNext = nullptr;
+    QPushButton* m_btnGenerate = nullptr;
+    FlightWeatherMapWidget* m_map = nullptr;
+    WeatherLayerPicker* m_layerPicker = nullptr;
 
     QLabel* m_summaryBanner = nullptr;
     QLabel* m_alertBanner = nullptr;

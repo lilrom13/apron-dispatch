@@ -48,6 +48,7 @@
 #include <QMessageBox>
 #include <QCheckBox>
 #include <QSpinBox>
+#include <QStackedWidget>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTemporaryDir>
@@ -246,6 +247,66 @@ private slots:
         QVERIFY(found);
     }
 
+    // Step 1: the details of the flight. Step 2: its weather and route next to a map.
+    void missionDialogHasTwoSteps() {
+        const auto button = [](const MissionDialog& dlg, const QString& text) {
+            for (QPushButton* b : dlg.findChildren<QPushButton*>()) if (b->text().contains(text)) return b;
+            return static_cast<QPushButton*>(nullptr);
+        };
+        const Airport* lfpb = m_ctl->findAirportByIcao("LFPB");
+        const Airport* lfmn = m_ctl->findAirportByIcao("LFMN");
+        QVERIFY(lfpb && lfmn);
+        Mission draft; // without an id: a new mission
+        draft.departureAirportId = lfpb->id;
+        draft.arrivalAirportId = lfmn->id;
+        MissionDialog dlg(draft, m_ctl.get());
+        dlg.show();
+        auto* map = dlg.findChild<FlightWeatherMapWidget*>();
+        QPushButton* next = button(dlg, "Go to Flight Planning");
+        QPushButton* back = button(dlg, "Back to Flight Details");
+        QPushButton* generate = button(dlg, "Generate Mission");
+        QVERIFY(map && next && back && generate);
+        QVERIFY(next->isVisible() && next->isDefault());
+        QVERIFY(!generate->isVisible() && !back->isVisible() && !map->isVisible());
+
+        next->click();
+        QVERIFY(map->isVisible() && back->isVisible() && generate->isVisible() && generate->isDefault());
+        QVERIFY(!next->isVisible());
+        QVERIFY(dlg.windowTitle().contains("Step 2 of 2"));
+        // The whole route is on the map
+        const auto onMap = [&](const Airport* a) {
+            return QRectF(map->rect()).contains(map->latLonToScreen(a->latitude, a->longitude));
+        };
+        QTRY_VERIFY(onMap(lfpb) && onMap(lfmn));
+        const QPointF dep = map->latLonToScreen(lfpb->latitude, lfpb->longitude);
+        const QPointF arr = map->latLonToScreen(lfmn->latitude, lfmn->longitude);
+        QVERIFY(QLineF(dep, arr).length() > 100.0);
+
+        back->click();
+        QVERIFY(!map->isVisible() && next->isVisible() && !generate->isVisible());
+
+        // Without an arrival it stays on the first step and says why
+        for (auto* c : dlg.findChildren<QComboBox*>()) {
+            if (c->isEditable() && c->findData(lfmn->id) >= 0) { c->setCurrentIndex(-1); break; }
+        }
+        QString said;
+        QTimer::singleShot(0, this, [&said]() {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                said = box->text();
+                box->accept();
+            }
+        });
+        next->click();
+        QVERIFY2(said.contains("Departure and Arrival"), qPrintable(said));
+        QVERIFY(!map->isVisible());
+
+        // A saved mission can be corrected without going through the planning
+        MissionDialog edit(m_ctl->data().missions.first(), m_ctl.get());
+        edit.show();
+        QVERIFY(button(edit, "Generate Mission")->isVisible());
+        QVERIFY(button(edit, "Go to Flight Planning")->isVisible());
+    }
+
     // Section 5: where the weather came from, the runway for the wind, where the hazards are, the cruise level.
     void missionDialogShowsTheWeatherSection() {
         QVERIFY(m_ctl->importRunwayDatabase(kRunwaysCsv, false).ok);
@@ -280,10 +341,16 @@ private slots:
             for (QLabel* l : dlg.findChildren<QLabel*>()) if (l->text().contains(part)) return l;
             return static_cast<QLabel*>(nullptr);
         };
-        QStringList groups;
-        for (QGroupBox* g : dlg.findChildren<QGroupBox*>()) groups << g->title();
-        QVERIFY2(groups.indexOf("5. Weather") == groups.indexOf("4. Crew, FBO && Dispatch Notes") + 1, qPrintable(groups.join(" | ")));
-        QVERIFY(groups.contains("6. Routing && Planning"));
+        // Sections 1 to 4 are on the first page, the weather and the routing on the second
+        const auto* pages = dlg.findChild<QStackedWidget*>();
+        QVERIFY(pages && pages->count() == 2);
+        const auto sections = [](const QWidget* page) {
+            QStringList titles;
+            for (QGroupBox* g : page->findChildren<QGroupBox*>()) titles << g->title();
+            return titles;
+        };
+        QCOMPARE(sections(pages->widget(0)).size(), 4);
+        QCOMPARE(sections(pages->widget(1)), QStringList({"5. Weather", "6. Routing && Planning"}));
         QVERIFY(shown("X-Plane real weather, 22 Dec 14:00Z, fetched 14:05"));
         QLabel* stations = shown("DEP LFPB  VFR ");
         QVERIFY(stations);

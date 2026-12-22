@@ -2,8 +2,11 @@
 #include "domain/AviationCalc.h"
 #include "domain/Geo.h"
 
+#include <QAction>
+#include <QActionGroup>
 #include <QFontMetrics>
 #include <QImage>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPolygonF>
@@ -1052,7 +1055,7 @@ void FlightWeatherMapWidget::drawWeatherStations(QPainter& p) const {
     const QFont titleFont = mapMonoFont(8.5, true);
     const QFont detailFont = mapMonoFont(8.0, false);
 
-    // Labels already placed. Each station label takes the first free side of its dot.
+    // Labels already placed. Each station label takes the first side of its dot that is free and on the map.
     QList<QRectF> taken;
     if (m_aircraft.valid) {
         const QPointF acPt = latLonToScreen(m_aircraft.latitude, m_aircraft.longitude);
@@ -1110,7 +1113,8 @@ void FlightWeatherMapWidget::drawWeatherStations(QPainter& p) const {
                                       QPointF(pt.x() - boxW * 0.5, pt.y() + 12.0),
                                       QPointF(pt.x() - boxW * 0.5, pt.y() - 12.0 - boxH)}) {
             const QRectF candidate(corner, tagRect.size());
-            if (std::none_of(taken.cbegin(), taken.cend(),
+            if (QRectF(rect()).contains(candidate) &&
+                std::none_of(taken.cbegin(), taken.cend(),
                              [&candidate](const QRectF& r) { return r.intersects(candidate); })) {
                 tagRect = candidate;
                 break;
@@ -1278,16 +1282,18 @@ void FlightWeatherMapWidget::drawHudOverlays(QPainter& p) const {
 
     // Top-left Mission & X-Plane Weather Source HUD
     const QString hdr = m_missionLabel.isEmpty() ? QStringLiteral("NO MISSION SELECTED") : m_missionLabel;
-    const QString sub = m_replay ? QString("RECORDED FLIGHT") : m_weatherSourceLabel.isEmpty()
+    const QString sub = m_replay ? QString("RECORDED FLIGHT")
+        : m_planning ? (m_weatherSourceLabel.isEmpty() ? QString("AIRPORT WEATHER NOT FETCHED") : m_weatherSourceLabel)
+        : m_weatherSourceLabel.isEmpty()
         ? QString("X-PLANE: %1 | RADAR CELLS: %2").arg(toString(m_linkState)).arg(m_radarCells.size())
         : QString("%1 | RADAR CELLS: %2").arg(m_weatherSourceLabel).arg(m_radarCells.size());
-    QString fcst;
+    QString fcst, note;
     const QString layerName = m_layerInfo->fullName(m_layerLevel).toUpper();
     if (m_showForecast && m_forecast) {
         fcst = showsField() && !m_field
             ? "NO FILE FROM X-PLANE FOR: " + layerName
             : layerName + ", REAL-WORLD FORECAST FROM X-PLANE FOR " + m_forecast->validUtc.toString("dd MMM HH:mm").toUpper() + "Z";
-        if (!m_forecastNote.isEmpty()) fcst += " | " + m_forecastNote;
+        note = m_forecastNote;
     } else if (m_showForecast && !m_forecastNote.isEmpty()) {
         fcst = "NO FORECAST: " + m_forecastNote;
     }
@@ -1296,9 +1302,19 @@ void FlightWeatherMapWidget::drawHudOverlays(QPainter& p) const {
     const QFontMetrics fmB(p.font());
     const QFont subFont = mapMonoFont(8.0, false);
     const QFontMetrics fmS(subFont);
-    const int hudW = std::min(width() - 20, std::max({fmB.horizontalAdvance(hdr), fmS.horizontalAdvance(sub),
-                                                      fmS.horizontalAdvance(fcst)}) + 16);
-    const QRectF hudRect(8, 8, hudW, fcst.isEmpty() ? 34 : 47);
+    const int maxTextW = width() - 36;
+    QStringList lines{sub};
+    if (!fcst.isEmpty()) lines << fcst;
+    if (!note.isEmpty()) { // behind the forecast, or below it on a narrow map
+        if (fmS.horizontalAdvance(fcst + " | " + note) <= maxTextW) lines.last() += " | " + note;
+        else lines << note;
+    }
+    int textW = fmB.horizontalAdvance(hdr);
+    for (QString& line : lines) {
+        line = fmS.elidedText(line, Qt::ElideRight, maxTextW);
+        textW = std::max(textW, fmS.horizontalAdvance(line));
+    }
+    const QRectF hudRect(8, 8, std::min(maxTextW, textW) + 16, 21 + 13 * lines.size());
 
     p.setPen(QPen(lightBg ? QColor("#64748b") : QColor("#1e3a5f"), 1.0));
     p.setBrush(lightBg ? QColor(255, 255, 255, 236) : QColor(6, 18, 36, 222));
@@ -1308,8 +1324,7 @@ void FlightWeatherMapWidget::drawHudOverlays(QPainter& p) const {
     p.drawText(QPointF(hudRect.left() + 8, hudRect.top() + 14), hdr);
     p.setFont(subFont);
     p.setPen(lightBg ? QColor("#334155") : QColor("#93c5fd"));
-    p.drawText(QPointF(hudRect.left() + 8, hudRect.top() + 27), sub);
-    p.drawText(QPointF(hudRect.left() + 8, hudRect.top() + 40), fcst);
+    for (int i = 0; i < lines.size(); ++i) p.drawText(QPointF(hudRect.left() + 8, hudRect.top() + 27 + 13 * i), lines[i]);
 
     // Top-right Live Aircraft Wind & Atmosphere Box
     if (m_aircraft.valid && !m_replay) {
@@ -1395,8 +1410,9 @@ void FlightWeatherMapWidget::drawHudOverlays(QPainter& p) const {
     double legW = 8.0;
     const auto shown = std::span(entries).first(showsField() ? 4 : std::size(entries)); // a field has its own legend
     for (const auto& en : shown) legW += 11.0 + legFm.horizontalAdvance(QString::fromLatin1(en.label)) + 8.0;
-    const QRectF legRect(width() - legW - 8.0, height() - 30, legW, 22);
-    if (legRect.left() > nextBottomLeftX + 8.0) {
+    QRectF legRect(width() - legW - 8.0, height() - 30, legW, 22);
+    if (legRect.left() <= nextBottomLeftX + 8.0) legRect.translate(0, -28); // a narrow map: above the other boxes
+    if (legRect.left() >= 8.0) {
         p.setPen(QPen(lightBg ? QColor("#64748b") : QColor("#1e3a5f"), 1.0));
         p.setBrush(lightBg ? QColor(255, 255, 255, 232) : QColor(6, 18, 36, 220));
         p.drawRoundedRect(legRect, 3.0, 3.0);
@@ -1419,13 +1435,13 @@ void FlightWeatherMapWidget::drawHudOverlays(QPainter& p) const {
             x += 11.0 + legFm.horizontalAdvance(label) + 8.0;
         }
     }
-    if (showsField() && m_field) drawFieldLegend(p);
+    if (showsField() && m_field) drawFieldLegend(p, legRect.top() - 28.0);
 
     p.restore();
 }
 
 // Above the other boxes at the bottom right: name, unit and the colour of each range
-void FlightWeatherMapWidget::drawFieldLegend(QPainter& p) const {
+void FlightWeatherMapWidget::drawFieldLegend(QPainter& p, double top) const {
     const bool lightBg = isLightMapBackground();
     const QString title = QString("%1 (%2)").arg(m_layerInfo->name, m_layerInfo->unit).toUpper();
     p.setFont(mapMonoFont(7.8, true));
@@ -1434,7 +1450,7 @@ void FlightWeatherMapWidget::drawFieldLegend(QPainter& p) const {
     for (const LayerBand& b : m_layerInfo->bands) {
         if (b.argb) w += 15.0 + fm.horizontalAdvance(b.label.toUpper()) + 8.0;
     }
-    const QRectF box(width() - w - 8.0, height() - 58, w, 22);
+    const QRectF box(width() - w - 8.0, top, w, 22);
     p.setPen(QPen(lightBg ? QColor("#64748b") : QColor("#1e3a5f"), 1.0));
     p.setBrush(lightBg ? QColor(255, 255, 255, 232) : QColor(6, 18, 36, 220));
     p.drawRoundedRect(box, 3.0, 3.0);
@@ -1453,6 +1469,33 @@ void FlightWeatherMapWidget::drawFieldLegend(QPainter& p) const {
         p.setPen(text);
         p.drawText(QPointF(x + 15.0, cy + 3.5), b.label.toUpper());
         x += 15.0 + fm.horizontalAdvance(b.label.toUpper()) + 8.0;
+    }
+}
+
+QAction* addMapToggle(QMenu* menu, FlightWeatherMapWidget* map, const QString& text, void (FlightWeatherMapWidget::*setShown)(bool)) {
+    QAction* action = menu->addAction(text);
+    action->setCheckable(true);
+    action->setChecked(true);
+    QObject::connect(action, &QAction::toggled, map, setShown);
+    return action;
+}
+
+void addMapToggles(QMenu* menu, FlightWeatherMapWidget* map) {
+    addMapToggle(menu, map, "Weather Stations", &FlightWeatherMapWidget::setShowWeatherStations);
+    addMapToggle(menu, map, "Wind Barbs", &FlightWeatherMapWidget::setShowWindBarbs);
+    addMapToggle(menu, map, "Waypoints", &FlightWeatherMapWidget::setShowWaypoints);
+}
+
+void addMapStyles(QMenu* menu, FlightWeatherMapWidget* map) {
+    auto* maps = new QActionGroup(menu);
+    const std::pair<const char*, MapBasemapStyle> styles[] = {{"OpenStreetMap", MapBasemapStyle::OsmStandard},
+                                                              {"OpenStreetMap, Dark", MapBasemapStyle::OsmDarkRadar},
+                                                              {"Plain Grid (Offline)", MapBasemapStyle::TacticalOffline}};
+    for (const auto& [name, style] : styles) {
+        QAction* action = maps->addAction(menu->addAction(name));
+        action->setCheckable(true);
+        action->setChecked(style == map->basemapStyle());
+        QObject::connect(action, &QAction::triggered, map, [map, style = style]() { map->setBasemapStyle(style); });
     }
 }
 

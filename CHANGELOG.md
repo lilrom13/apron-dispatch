@@ -5,6 +5,7 @@
 ### Added
 
 - **Planning in the mission form**: the departure, arrival and alternate can be typed, with the matching airports suggested. The form has *Plan in Little Navmap* (the airports and the runways for the wind, ready to calculate the route), *Plan in SimBrief* (SimBrief filled in from the form) and *Get SimBrief Plan* (the generated plan back into the form). *Save* is now *Generate Mission*, and asks before saving a mission without aircraft, weather or route.
+- **Mission form in two steps, with a map**: first the flight details, then *Go to Flight Planning* for the weather and the route next to a map of the flight. The map shows the route, the alternate and the airports with their weather, and the weather layer you choose: rain, clouds, storms, turbulence, visibility, wind or temperature.
 - **Weather in the mission form**: a section of its own with *Fetch X-Plane Weather* (the weather X-Plane flies in, for its time) and *Fetch Real-World Weather* (the real reports of now, whatever X-Plane is set to). It shows the source, each airport's wind with the runway for it, the storms and turbulence on the route with the nearest waypoint, and the cruise level with the least headwind and the fewest hazards, within 6,000 ft of the planned one.
 - **Linux package**: every release and every CI build now also has a Linux download next to the Windows one: an AppImage with Qt inside, which runs without installing Qt, and the X-Plane plugin for Linux (`lin_x64`), to copy into X-Plane's `Resources/plugins/`.
 
@@ -29,7 +30,7 @@
 
 ### Changed
 
-- **Mission form order**: identification first (airports, ETD, aircraft), then passengers, payload and fuel, crew and notes, weather, and last *Routing & Planning*: runways, stands, surfaces, flaps, the proposed route and the planning buttons.
+- **Mission form order**: identification first (airports, ETD, aircraft), then passengers, payload and fuel, crew and notes; on the second step weather and *Routing & Planning*: runways, stands, surfaces, flaps, the proposed route and the planning buttons.
 - **A new mission departs now**: its departure time starts at the current date and time (UTC) instead of tomorrow, so the weather fetched is today's.
 - **The briefing does not change the mission**: fetching the weather and *Attach Little Navmap Route* left the Mission Briefing tab; they are in the mission form (*Edit*).
 - **Airport lookup**: *Airport Type* starts on *All Types* instead of *Large Airport*, so small fields, heliports and seaplane bases show without changing the filter.

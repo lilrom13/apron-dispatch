@@ -1,13 +1,13 @@
 #include "FlightTrackerTab.h"
 #include "FlightWeatherMapWidget.h"
 #include "UiHelpers.h"
+#include "WeatherLayerPicker.h"
 #include "app/DispatchController.h"
 #include "domain/AviationCalc.h"
 #include "domain/Geo.h"
 #include "services/XPlaneClient.h"
 
 #include <QAction>
-#include <QActionGroup>
 #include <QComboBox>
 #include <QFont>
 #include <QFormLayout>
@@ -75,7 +75,7 @@ FlightTrackerTab::FlightTrackerTab(DispatchController* controller, QWidget* pare
     root->addLayout(buildMapBar());
     root->addWidget(buildWeatherWatchBar(this));
     root->addWidget(splitter, 1);
-    onWeatherLayerPicked();
+    m_layerPicker->showOnMap();
 
     m_wxRefreshTimer = new QTimer(this);
     m_wxRefreshTimer->setInterval(60000);
@@ -161,13 +161,7 @@ QLayout* FlightTrackerTab::buildMapBar() {
     auto* mapBar = new QHBoxLayout();
     mapBar->setSpacing(6);
 
-    m_layerPicker = new QComboBox(this);
-    m_layerPicker->setToolTip("Weather for the whole world from X-Plane's real weather forecast files");
-    for (const WeatherLayerInfo& info : weatherLayers()) m_layerPicker->addItem(info.name, static_cast<int>(info.layer));
-    m_layerPicker->addItem("Off");
-    m_levelPicker = new QComboBox(this);
-    m_levelPicker->setToolTip("Cloud layer or altitude");
-    m_levelPicker->setMinimumWidth(84);
+    m_layerPicker = new WeatherLayerPicker(m_controller, m_map, this);
 
     m_btnFollow = new QPushButton("Follow Aircraft", this);
     m_btnFollow->setCheckable(true);
@@ -180,9 +174,7 @@ QLayout* FlightTrackerTab::buildMapBar() {
     for (auto* b : {btnZoomIn, btnZoomOut}) b->setFixedWidth(30);
     auto* showMenu = new QMenu(this);
 
-    mapBar->addWidget(new QLabel("Weather:", this));
     mapBar->addWidget(m_layerPicker);
-    mapBar->addWidget(m_levelPicker);
     mapBar->addStretch();
     mapBar->addWidget(m_btnFollow);
     mapBar->addWidget(btnFit);
@@ -203,8 +195,10 @@ QLayout* FlightTrackerTab::buildMapBar() {
     connect(btnZoomIn, &QPushButton::clicked, m_map, &FlightWeatherMapWidget::zoomIn);
     connect(btnZoomOut, &QPushButton::clicked, m_map, &FlightWeatherMapWidget::zoomOut);
     fillShowMenu(showMenu);
-    connect(m_layerPicker, &QComboBox::currentIndexChanged, this, &FlightTrackerTab::onWeatherLayerPicked);
-    connect(m_levelPicker, &QComboBox::currentIndexChanged, this, &FlightTrackerTab::showWeatherLayer);
+    connect(m_layerPicker, &WeatherLayerPicker::layerChanged, this, [this]() {
+        const auto layer = m_layerPicker->layer(); // the live radar goes with the rain layers only
+        m_actRadar->setEnabled(!layer || weatherLayerInfo(*layer).continuesRadar());
+    });
     return mapBar;
 }
 
@@ -452,32 +446,13 @@ QList<QAction*> FlightTrackerTab::menuActions() const {
 }
 
 void FlightTrackerTab::fillShowMenu(QMenu* menu) {
-    const auto addToggle = [this, menu](const QString& text, void (FlightWeatherMapWidget::*setShown)(bool)) {
-        QAction* action = menu->addAction(text);
-        action->setCheckable(true);
-        action->setChecked(true);
-        connect(action, &QAction::toggled, m_map, setShown);
-        return action;
-    };
     menu->setToolTipsVisible(true);
-    m_actRadar = addToggle("Live Radar", &FlightWeatherMapWidget::setShowRadarLayer);
+    m_actRadar = addMapToggle(menu, m_map, "Live Radar", &FlightWeatherMapWidget::setShowRadarLayer);
     m_actRadar->setToolTip("X-Plane's weather radar, 120 NM around the aircraft. Shown with the rain layers.");
-    addToggle("Weather Stations", &FlightWeatherMapWidget::setShowWeatherStations);
-    addToggle("Wind Barbs", &FlightWeatherMapWidget::setShowWindBarbs);
-    addToggle("Waypoints", &FlightWeatherMapWidget::setShowWaypoints);
-    addToggle("Parking Stands", &FlightWeatherMapWidget::setShowParkingSpots);
-
+    addMapToggles(menu, m_map);
+    addMapToggle(menu, m_map, "Parking Stands", &FlightWeatherMapWidget::setShowParkingSpots);
     menu->addSeparator();
-    auto* maps = new QActionGroup(menu);
-    const std::pair<const char*, MapBasemapStyle> styles[] = {{"OpenStreetMap", MapBasemapStyle::OsmStandard},
-                                                              {"OpenStreetMap, Dark", MapBasemapStyle::OsmDarkRadar},
-                                                              {"Plain Grid (Offline)", MapBasemapStyle::TacticalOffline}};
-    for (const auto& [name, style] : styles) {
-        QAction* action = maps->addAction(menu->addAction(name));
-        action->setCheckable(true);
-        action->setChecked(style == m_map->basemapStyle());
-        connect(action, &QAction::triggered, this, [this, style = style]() { m_map->setBasemapStyle(style); });
-    }
+    addMapStyles(menu, m_map);
     menu->addSeparator();
     menu->addAction("Clear Flown Track", m_controller, &DispatchController::clearFlightTrackAndMilestones);
 }
@@ -538,35 +513,8 @@ void FlightTrackerTab::refreshRouteWeather() {
     QString note;
     const WeatherForecastPtr forecast = m_controller->xplaneForecast(&note);
     m_map->setForecast(forecast, note);
-    showWeatherLayer();
+    m_layerPicker->showOnMap();
     populateWeatherTable();
-}
-
-void FlightTrackerTab::onWeatherLayerPicked() {
-    {
-        const QSignalBlocker blocker(m_levelPicker);
-        m_levelPicker->clear();
-        const QVariant layer = m_layerPicker->currentData();
-        if (layer.isValid()) {
-            const WeatherLayerInfo& info = weatherLayerInfo(static_cast<WeatherLayer>(layer.toInt()));
-            m_levelPicker->addItems(info.levels);
-            if (!info.levels.isEmpty()) m_levelPicker->setCurrentIndex(info.defaultLevel);
-        }
-        m_levelPicker->setEnabled(m_levelPicker->count() > 0);
-    }
-    showWeatherLayer();
-}
-
-void FlightTrackerTab::showWeatherLayer() {
-    const QVariant data = m_layerPicker->currentData();
-    const bool on = data.isValid();
-    m_map->setShowForecast(on);
-    m_actRadar->setEnabled(!on || weatherLayerInfo(static_cast<WeatherLayer>(data.toInt())).continuesRadar());
-    if (!on) return;
-    const auto layer = static_cast<WeatherLayer>(data.toInt());
-    const int level = std::max(0, m_levelPicker->currentIndex());
-    const bool isField = !weatherLayerInfo(layer).continuesRadar();
-    m_map->setWeatherLayer(layer, level, isField ? m_controller->xplaneWeatherField(layer, level) : WeatherFieldPtr{});
 }
 
 void FlightTrackerTab::showLinkState(XPlaneLinkState link) {
