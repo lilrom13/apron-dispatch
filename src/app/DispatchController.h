@@ -325,6 +325,7 @@ private:
     void syncPluginLinkState();
     void syncPluginMissionList();
     void clearWatchForMissionEnd();
+    void resetFlightRecord(); // track and times, in memory
 
     std::unique_ptr<IDataStore> m_store;
     AircraftTypes m_aircraftFiles;
@@ -374,6 +375,8 @@ private:
     std::optional<XPlaneAircraftState> m_prevXPlaneState;
     QList<TrackPoint> m_flightTrack;
     LiveFlightMilestones m_flightMilestones;
+    bool m_landingEstimated = false; // the landing was not seen
+    QString m_autoCompletedLanding;  // the landing after which the mission was completed by itself: once only
     LiveFlightMilestones m_savedMilestones; // as last written by saveLiveFlight
     QDateTime m_liveSavedUtc;
     QHash<QString, MissionMetrics> m_metrics;

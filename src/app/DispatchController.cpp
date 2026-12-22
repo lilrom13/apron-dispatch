@@ -20,6 +20,7 @@
 #include <QSaveFile>
 #include <QSet>
 #include <QThread>
+#include <QTimeZone>
 #include <QTimer>
 #include <QUuid>
 #include <algorithm>
@@ -105,12 +106,11 @@ DispatchController::DispatchController(std::unique_ptr<IDataStore> store, QObjec
             });
     auto clearMissionSession = [this](const QString& id, const QString& label) {
         if (m_startedMissionId == id) m_startedMissionId.clear();
-        m_flightTrack.clear();
-        m_flightMilestones = LiveFlightMilestones{};
-        m_flightMilestones.missionId = m_trackedMissionId;
-        m_prevXPlaneState.reset();
-        clearWatchForMissionEnd();
-        saveLiveFlight();
+        if (id == m_trackedMissionId) { // the recording of another mission goes on
+            resetFlightRecord();
+            clearWatchForMissionEnd();
+            saveLiveFlight();
+        }
         syncPluginLinkState();
         syncPluginMissionList();
         if (const auto m = findMission(id)) {
@@ -142,6 +142,7 @@ DispatchController::DispatchController(std::unique_ptr<IDataStore> store, QObjec
         }
         if (m_trackedMissionId == id && m && !m_flightMilestones.landingUtc.isEmpty() && m_xplane->aircraftState().valid) {
             // Re-run telemetry handler once so auto-completion logs the flight if criteria are met.
+            m_autoCompletedLanding.clear();
             onXPlaneStateUpdated(m_xplane->aircraftState());
             if (const auto after = findMission(id); after && after->status == MissionStatus::Completed) {
                 clearMissionSession(id, QStringLiteral("COMPLETED"));
@@ -1674,15 +1675,21 @@ void DispatchController::disconnectXPlane() {
     m_xplane->disconnectFromSim();
 }
 
+void DispatchController::resetFlightRecord() {
+    m_flightTrack.clear();
+    m_flightMilestones = LiveFlightMilestones{};
+    m_flightMilestones.missionId = m_trackedMissionId;
+    m_landingEstimated = false;
+    m_autoCompletedLanding.clear();
+    m_prevXPlaneState.reset();
+}
+
 void DispatchController::setTrackedMissionId(const QString& missionId) {
     if (m_trackedMissionId == missionId) return;
     clearWatchForMissionEnd();
     m_trackedMissionId = missionId;
-    m_flightTrack.clear();
-    m_flightMilestones = LiveFlightMilestones{};
-    m_flightMilestones.missionId = missionId;
+    resetFlightRecord();
     m_watchState.missionId = missionId;
-    m_prevXPlaneState.reset();
     saveLiveFlight();
     syncPluginLinkState();
     syncPluginMissionList();
@@ -1692,11 +1699,8 @@ void DispatchController::setTrackedMissionId(const QString& missionId) {
 
 void DispatchController::clearFlightTrackAndMilestones() {
     clearWatchForMissionEnd();
-    m_flightTrack.clear();
-    m_flightMilestones = LiveFlightMilestones{};
-    m_flightMilestones.missionId = m_trackedMissionId;
+    resetFlightRecord();
     m_watchState.missionId = m_trackedMissionId;
-    m_prevXPlaneState.reset();
     saveLiveFlight();
     syncPluginLinkState();
     m_xplane->clearRadarCells();
@@ -1930,20 +1934,34 @@ void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) 
     const Airport* dep = trackedMission ? findAirport(trackedMission->departureAirportId) : nullptr;
     const bool depHasCoords = dep && (std::abs(dep->latitude) > 1e-5 || std::abs(dep->longitude) > 1e-5);
 
-    // If the simulator teleports across airports/locations (or abruptly resets from airborne to a ramp > 2 NM away),
-    // discard the stale pre-teleport track & milestones.
-    const bool airborneGroundTeleport = m_prevXPlaneState.has_value() && m_prevXPlaneState->valid &&
-                                        !m_prevXPlaneState->onGround && state.onGround &&
-                                        geo::greatCircleNm(m_prevXPlaneState->latitude, m_prevXPlaneState->longitude,
-                                                           state.latitude, state.longitude) > 2.0;
-    if (airborneGroundTeleport ||
-        (!m_flightTrack.isEmpty() &&
-         isTrackTeleportJump(m_flightTrack.last(), state.latitude, state.longitude, nowUtc.toSecsSinceEpoch()))) {
-        m_flightTrack.clear();
-        m_flightMilestones = LiveFlightMilestones{};
-        m_flightMilestones.missionId = m_trackedMissionId;
-        m_prevXPlaneState.reset();
+    // Last seen in the air, now on the ground: a landing, seen or not (the link was lost, or the program closed), or the
+    // simulator was put on a ramp elsewhere.
+    const qint64 nowSec = nowUtc.toSecsSinceEpoch();
+    std::optional<TrackPoint> lastInFlight;
+    if (state.onGround && m_prevXPlaneState && m_prevXPlaneState->valid) {
+        if (!m_prevXPlaneState->onGround) {
+            TrackPoint p;
+            p.latitude = m_prevXPlaneState->latitude;
+            p.longitude = m_prevXPlaneState->longitude;
+            p.groundSpeedKts = m_prevXPlaneState->groundSpeedKts;
+            p.epochSec = m_prevXPlaneState->receivedAtUtc.isValid() ? m_prevXPlaneState->receivedAtUtc.toSecsSinceEpoch() : nowSec;
+            lastInFlight = p;
+        }
+    } else if (state.onGround && !m_flightTrack.isEmpty() && m_flightMilestones.airborneSeen && m_flightMilestones.landingUtc.isEmpty()) {
+        lastInFlight = m_flightTrack.last(); // of the recording that was restored
+    }
+    const Airport* arrival = trackedMission ? findAirport(trackedMission->arrivalAirportId) : nullptr;
+    const bool landed = lastInFlight && landedSince(*lastInFlight, state, nowSec, dep, arrival);
+
+    // If the simulator teleports across airports/locations, discard the stale pre-teleport track & milestones.
+    if ((lastInFlight && !landed) ||
+        (!landed && !m_flightTrack.isEmpty() && isTrackTeleportJump(m_flightTrack.last(), state.latitude, state.longitude, nowSec))) {
+        resetFlightRecord();
         saveLiveFlight();
+    }
+    if (landed) {
+        m_prevXPlaneState = state; // touchdown here
+        m_prevXPlaneState->onGround = false;
     }
 
     // Do not record any path or departure milestones while parked/taxiing at an unrelated airport before start.
@@ -1960,6 +1978,15 @@ void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) 
     } else {
         updateFlightMilestones(m_flightMilestones, m_prevXPlaneState, state, nowUtc);
         m_prevXPlaneState = state;
+        if (landed) {
+            constexpr qint64 kUnseenSec = 60;
+            m_landingEstimated = nowSec - lastInFlight->epochSec > kUnseenSec;
+            if (m_landingEstimated) {
+                m_flightMilestones.landingUtc = QDateTime::fromSecsSinceEpoch(estimatedLandingSec(*lastInFlight, state, nowSec), QTimeZone::utc())
+                                                    .toString("yyyy-MM-ddTHH:mm");
+                emit statusMessage("LANDED WHILE X-PLANE WAS NOT CONNECTED: THE LANDING TIME IS AN ESTIMATE.");
+            }
+        }
 
         // Record breadcrumb trail when moved >= 0.15 NM or every 15s while moving
         bool shouldSample = m_flightTrack.isEmpty();
@@ -2008,7 +2035,10 @@ void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) 
                 (tracked->status == MissionStatus::InFlight || tracked->status == MissionStatus::Released)) {
                 const Airport* arr = findAirport(tracked->arrivalAirportId);
                 const MissionEndCheck endChk = evaluateMissionEnd(*tracked, arr, m_flightMilestones, state);
-                if (endChk.shouldComplete()) {
+                // Once for each landing: not again when that was undone, or when it failed.
+                const QString landing = QString("%1|%2").arg(m_flightMilestones.landingUtc).arg(m_flightMilestones.landings);
+                if (endChk.shouldComplete() && m_autoCompletedLanding != landing) {
+                    m_autoCompletedLanding = landing;
                     const QString stamp = nowUtc.toUTC().toString("yyyy-MM-ddTHH:mm");
                     if (m_flightMilestones.onBlockUtc.isEmpty() ||
                         parseUtcDateTime(m_flightMilestones.onBlockUtc) < parseUtcDateTime(m_flightMilestones.landingUtc)) {
@@ -2025,6 +2055,7 @@ void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) 
                     if (rec.fuelInLbs > rec.fuelOutLbs) rec.fuelInLbs = rec.fuelOutLbs;
                     rec.remarks = QString("Auto-completed on arrival at %1 (engines off, parking brake set).")
                                       .arg(endChk.parkedAt());
+                    if (m_landingEstimated) rec.remarks += " The landing was not seen: its time is an estimate.";
 
                     QString err;
                     if (const auto done = recordPostFlight(m_trackedMissionId, rec, &err)) {
@@ -2037,6 +2068,8 @@ void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) 
                                                          QString::number(fuelUsedLbs(rec)));
                         if (m_pluginLink) m_pluginLink->sendMissionCompleted(done->id, summary);
                         emit missionAutoCompleted(done->id, summary);
+                    } else {
+                        emit statusMessage(QString("MISSION %1 NOT COMPLETED BY ITSELF: %2 RECORD THE POST-FLIGHT.").arg(tracked->missionCode, err));
                     }
                 }
             }

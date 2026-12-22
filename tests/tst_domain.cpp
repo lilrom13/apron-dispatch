@@ -1472,6 +1472,38 @@ private slots:
         QVERIFY(wx.hasForecast() && !empty.hasForecast());
     }
 
+    void landingThatWasNotSeen() {
+        Airport dep, arr;
+        dep.id = "d";
+        dep.latitude = 48.0;
+        dep.longitude = 2.0;
+        arr.id = "a";
+        arr.latitude = 45.0;
+        arr.longitude = 2.0;
+        TrackPoint last;
+        last.latitude = 46.0; // 60 NM from the arrival, 120 NM from the departure
+        last.longitude = 2.0;
+        last.groundSpeedKts = 360.0;
+        last.epochSec = 10000;
+        XPlaneAircraftState st;
+        st.valid = st.onGround = true;
+        st.longitude = 2.0;
+        const auto landed = [&](double lat, qint64 afterSec, const Airport* to) {
+            st.latitude = lat;
+            return landedSince(last, st, last.epochSec + afterSec, &dep, to);
+        };
+        QVERIFY(landed(45.99, 1, &arr));      // seen
+        QVERIFY(!landed(45.0, 1, &arr));      // put there
+        QVERIFY(!landed(45.0, 60, &arr));     // too fast
+        QVERIFY(landed(45.0, 900, &arr));
+        QVERIFY(landed(45.5, 900, &arr));     // a diversion
+        QVERIFY(!landed(48.0, 7200, &arr));   // started again at the departure
+        QVERIFY(landed(48.0, 7200, &dep));    // a round trip
+        st.latitude = 45.0;
+        QVERIFY(std::abs(estimatedLandingSec(last, st, last.epochSec + 5000) - (last.epochSec + 600)) < 10);
+        QCOMPARE(estimatedLandingSec(last, st, last.epochSec + 300), last.epochSec + 300);
+    }
+
     void teleportResetAndZeroCoordStandRules() {
         // H4: 15 NM jump in 1 s is a teleport, and airborne->onGround with >2 NM jump must not log landingUtc
         TrackPoint prev;

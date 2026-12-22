@@ -134,6 +134,30 @@ bool isTrackTeleportJump(const TrackPoint& prev, double nextLat, double nextLon,
     return (movedNm > 2.0 && impliedKts > 1200.0) || (movedNm > 25.0 && dtSec < 30);
 }
 
+bool landedSince(const TrackPoint& last, const XPlaneAircraftState& now, qint64 nowEpochSec,
+                 const Airport* departure, const Airport* arrival) {
+    constexpr double kSamePlaceNm = 2.0;
+    constexpr qint64 kLiveSec = 5;       // without a gap, a jump is a jump
+    constexpr qint64 kShortGapSec = 60;
+    constexpr double kFastestKts = 700.0;
+    const double movedNm = geo::greatCircleNm(last.latitude, last.longitude, now.latitude, now.longitude);
+    const qint64 gapSec = std::max<qint64>(0, nowEpochSec - last.epochSec);
+    if (movedNm <= kSamePlaceNm && gapSec <= kShortGapSec) return true;
+    if (gapSec <= kLiveSec) return false;
+    // Back at the departure after a while: the flight is started again
+    if (departure && geo::hasValidCoordinates(departure->latitude, departure->longitude) && !(arrival && arrival->id == departure->id) &&
+        geo::greatCircleNm(now.latitude, now.longitude, departure->latitude, departure->longitude) <= kDepartureTrackRadiusNm) {
+        return false;
+    }
+    return movedNm <= kSamePlaceNm + kFastestKts * static_cast<double>(gapSec) / 3600.0;
+}
+
+qint64 estimatedLandingSec(const TrackPoint& last, const XPlaneAircraftState& now, qint64 nowEpochSec) {
+    const double movedNm = geo::greatCircleNm(last.latitude, last.longitude, now.latitude, now.longitude);
+    const double kts = std::max(60.0, last.groundSpeedKts);
+    return std::min(nowEpochSec, last.epochSec + static_cast<qint64>(std::lround(movedNm / kts * 3600.0)));
+}
+
 QList<TrackPoint> sanitizeFlightTrack(const QList<TrackPoint>& track, const Airport* departureAirport, bool airborneSeen) {
     if (track.isEmpty()) return {};
     qsizetype startIdx = 0;

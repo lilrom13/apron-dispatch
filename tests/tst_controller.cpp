@@ -97,6 +97,49 @@ private:
         return m;
     }
 
+    std::optional<Mission> releasedMission(const QString& code) {
+        setDispatcher("D. Spatcher");
+        const auto m = m_ctl->saveMission(newMission(code));
+        if (!m || !m_ctl->transitionMissionStatus(m->id, MissionStatus::Briefed)) return std::nullopt;
+        return m_ctl->transitionMissionStatus(m->id, MissionStatus::Released);
+    }
+
+    void followIn(FakeSimulator& sim, const QString& missionId) {
+        DispatchSettings s = m_ctl->data().settings;
+        s.xplaneHost = "127.0.0.1";
+        s.xplaneUdpPort = sim.port();
+        m_ctl->saveSettings(m_ctl->data().defaultCaptain, s);
+        m_ctl->setTrackedMissionId(missionId);
+        m_ctl->connectXPlane();
+    }
+
+    // Taxis at the departure and takes off.
+    bool takeOff(FakeSimulator& sim, const Mission& m) {
+        const Airport* dep = m_ctl->findAirport(m.departureAirportId);
+        sim.values = {{"sim/flightmodel/position/latitude", static_cast<float>(dep->latitude)},
+                      {"sim/flightmodel/position/longitude", static_cast<float>(dep->longitude)},
+                      {"sim/flightmodel/position/elevation", 100.0f}, {"sim/flightmodel/position/y_agl", 0.0f},
+                      {"sim/flightmodel/position/groundspeed", 10.0f}, {"sim/flightmodel/failures/onground_any", 1.0f},
+                      {"sim/flightmodel/engine/ENGN_running[0]", 1.0f}, {"sim/cockpit2/controls/parking_brake_ratio", 0.0f},
+                      {"sim/flightmodel/weight/m_fuel_total", 1000.0f}};
+        followIn(sim, m.id);
+        if (!QTest::qWaitFor([this]() { return !m_ctl->flightTrack().isEmpty(); })) return false;
+        sim.values["sim/flightmodel/failures/onground_any"] = 0.0f;
+        sim.values["sim/flightmodel/position/y_agl"] = 900.0f;
+        sim.values["sim/flightmodel/position/groundspeed"] = 100.0f;
+        return QTest::qWaitFor([this]() { return m_ctl->flightMilestones().airborneSeen; });
+    }
+
+    static void parkAt(FakeSimulator& sim, const Airport& airport) {
+        sim.values["sim/flightmodel/position/latitude"] = static_cast<float>(airport.latitude);
+        sim.values["sim/flightmodel/position/longitude"] = static_cast<float>(airport.longitude);
+        sim.values["sim/flightmodel/position/y_agl"] = 0.0f;
+        sim.values["sim/flightmodel/position/groundspeed"] = 0.0f;
+        sim.values["sim/flightmodel/failures/onground_any"] = 1.0f;
+        sim.values["sim/flightmodel/engine/ENGN_running[0]"] = 0.0f;
+        sim.values["sim/cockpit2/controls/parking_brake_ratio"] = 1.0f;
+    }
+
     void setDispatcher(const QString& name) {
         DispatchSettings s = m_ctl->data().settings;
         s.dispatcherName = name;
@@ -1147,6 +1190,119 @@ private slots:
         QVERIFY(restored(2, true, {}));
         QVERIFY(!restored(30, true, {}));
         QVERIFY(restored(30, true, "2026-12-20T10:00")); // only its post-flight record is missing
+    }
+
+    void linkLostOverTheLandingKeepsTheFlight() {
+        const auto m = releasedMission("VA-GAP-1");
+        QVERIFY(m);
+        FakeSimulator sim;
+        QVERIFY(takeOff(sim, *m));
+        const QString takeoff = m_ctl->flightMilestones().takeoffUtc;
+        // Away from the departure first
+        const float lat = sim.values["sim/flightmodel/position/latitude"];
+        for (int i = 1; i <= 6; ++i) {
+            sim.values["sim/flightmodel/position/latitude"] = lat + i * 0.03f; // steps of 1.8 NM: no jump
+            QTRY_VERIFY(m_ctl->flightTrack().last().latitude > lat + i * 0.03 - 0.005);
+        }
+        m_ctl->disconnectXPlane();
+        sim.values["sim/flightmodel/position/latitude"] = lat + 0.22f; // 2.4 NM further
+        sim.values["sim/flightmodel/failures/onground_any"] = 1.0f;
+        QTest::qWait(6200);
+        m_ctl->connectXPlane();
+        QTRY_VERIFY(!m_ctl->flightMilestones().landingUtc.isEmpty());
+        QCOMPARE(m_ctl->flightMilestones().landings, 1);
+        QCOMPARE(m_ctl->flightMilestones().takeoffUtc, takeoff);
+        QVERIFY(m_ctl->flightTrack().size() > 6);
+    }
+
+    void landingWhileTheProgramWasClosedCompletesTheMission() {
+        const auto m = releasedMission("VA-GAP-2");
+        QVERIFY(m);
+        QVERIFY(m_ctl->transitionMissionStatus(m->id, MissionStatus::InFlight));
+        const Airport arr = *m_ctl->findAirport(m->arrivalAirportId);
+        const Airport dep = *m_ctl->findAirport(m->departureAirportId);
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        const auto stamp = [](const QDateTime& t) { return t.toString("yyyy-MM-ddTHH:mm"); };
+        FakeSimulator sim;
+        // Closed 20 minutes ago, 60 NM from the arrival at 360 kt
+        const auto restoreAndConnect = [&](const Airport& parkedAt) {
+            m_ctl.reset();
+            LiveRecording r;
+            r.savedUtc = now.addSecs(-1200);
+            r.milestones.missionId = m->id;
+            r.milestones.airborneSeen = true;
+            r.milestones.offBlockUtc = stamp(now.addSecs(-4000));
+            r.milestones.takeoffUtc = stamp(now.addSecs(-3600));
+            r.milestones.fuelOutLbs = 5000;
+            for (int i = 0; i < 3; ++i) {
+                TrackPoint p;
+                p.latitude = arr.latitude + 1.04 - i * 0.02;
+                p.longitude = arr.longitude;
+                p.groundSpeedKts = 360.0;
+                p.epochSec = now.toSecsSinceEpoch() - 1224 + i * 12;
+                r.track << p;
+            }
+            if (!saveLiveRecording(m_dir->filePath("live-flight.json"), r)) return false;
+            m_ctl = std::make_unique<DispatchController>(std::make_unique<JsonDataStore>(m_dir->filePath("data.json")));
+            parkAt(sim, parkedAt);
+            sim.values["sim/flightmodel/weight/m_fuel_total"] = 1000.0f;
+            DispatchSettings s = m_ctl->data().settings;
+            s.xplaneHost = "127.0.0.1";
+            s.xplaneUdpPort = sim.port();
+            m_ctl->saveSettings(m_ctl->data().defaultCaptain, s);
+            m_ctl->connectXPlane();
+            return QTest::qWaitFor([this]() { return m_ctl->isXPlaneConnected(); });
+        };
+
+        // Started again at the departure: that is no landing
+        QVERIFY(restoreAndConnect(dep));
+        QTRY_VERIFY(!m_ctl->flightMilestones().airborneSeen);
+        QVERIFY(m_ctl->flightMilestones().landingUtc.isEmpty());
+        QVERIFY(m_ctl->findMission(m->id)->status == MissionStatus::InFlight);
+
+        QVERIFY(restoreAndConnect(arr));
+        QTRY_VERIFY(m_ctl->findMission(m->id)->status == MissionStatus::Completed);
+        const PostFlightRecord rec = m_ctl->findMission(m->id)->postFlight;
+        const qint64 landedAgo = parseUtcDateTime(rec.landingUtc).secsTo(now);
+        QVERIFY2(landedAgo > 480 && landedAgo < 720, qPrintable(rec.landingUtc)); // 60 NM at 360 kt after it was closed
+        QVERIFY(rec.remarks.contains("an estimate"));
+    }
+
+    void undoneAutomaticCompletionStaysUndone() {
+        const auto m = releasedMission("VA-AUTO-1");
+        QVERIFY(m);
+        FakeSimulator sim;
+        const Airport arr = *m_ctl->findAirport(m->arrivalAirportId);
+        QVERIFY(takeOff(sim, *m));
+        sim.values["sim/flightmodel/position/latitude"] = static_cast<float>(arr.latitude);
+        sim.values["sim/flightmodel/position/longitude"] = static_cast<float>(arr.longitude);
+        QTRY_VERIFY(!m_ctl->flightTrack().isEmpty() && std::abs(m_ctl->flightTrack().last().latitude - arr.latitude) < 0.01);
+        QTRY_VERIFY(m_ctl->flightMilestones().airborneSeen);
+        QSignalSpy done(m_ctl.get(), &DispatchController::missionAutoCompleted);
+        parkAt(sim, arr);
+        QTRY_COMPARE(done.size(), 1);
+        QVERIFY(m_ctl->undo());
+        QTest::qWait(600);
+        QCOMPARE(done.size(), 1);
+        QVERIFY(m_ctl->findMission(m->id)->status == MissionStatus::InFlight);
+        // Asked for in the cockpit, it is completed again
+        emit m_ctl->pluginLinkServer()->missionCompleteRequested(m->id);
+        QVERIFY(m_ctl->findMission(m->id)->status == MissionStatus::Completed);
+    }
+
+    void endingAnotherMissionKeepsTheRecording() {
+        const auto other = releasedMission("VA-END-1");
+        const auto flown = releasedMission("VA-END-2");
+        QVERIFY(other && flown);
+        FakeSimulator sim;
+        QVERIFY(takeOff(sim, *flown));
+        const LiveFlightMilestones before = m_ctl->flightMilestones();
+        emit m_ctl->pluginLinkServer()->missionEndRequested(other->id);
+        QCOMPARE(m_ctl->flightMilestones().takeoffUtc, before.takeoffUtc);
+        QVERIFY(m_ctl->flightMilestones().airborneSeen && !m_ctl->flightTrack().isEmpty());
+        m_ctl->disconnectXPlane();
+        emit m_ctl->pluginLinkServer()->missionEndRequested(flown->id);
+        QVERIFY(!m_ctl->flightMilestones().hasAnyMilestone() && m_ctl->flightTrack().isEmpty());
     }
 
     void pathIsNotRecordedBeforeDepartureAirportOrAcrossTeleport() {
