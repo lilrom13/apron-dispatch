@@ -154,6 +154,7 @@ DispatchController::DispatchController(std::unique_ptr<IDataStore> store, QObjec
         }
         clearMissionSession(id, QStringLiteral("ENDED"));
     });
+    m_pluginLink->setAlertClock([this]() { return xplaneWeatherTimeUtc(); });
     connect(m_pluginLink, &PluginLinkServer::pluginConnected, this, [this](const QString& ver) {
         emit statusMessage(QString("X-PLANE PLUGIN CONNECTED (%1).").arg(ver.isEmpty() ? QStringLiteral("v?") : ver));
         emit weatherWatchUpdated();

@@ -1003,6 +1003,33 @@ private slots:
         QVERIFY(std::none_of(f.hazards.begin(), f.hazards.end(), [](const RouteHazard& h) { return h.kind == RouteHazard::kTurbulence && h.topFt < 30000; }));
     }
 
+    void turbulenceBetweenTheWindLevelsIsFound() {
+        RouteNode from, to;
+        from.latitude = to.latitude = 48.0;
+        to.longitude = 10.0;
+        to.cumulativeNm = geo::greatCircleNm(48.0, 0.0, 48.0, 10.0);
+        for (const int cruise : {21000, 27000, 35000, 41000}) {
+            // Severe at the cruise level and 1,000 ft around it only
+            const auto section = buildRouteCrossSection({from, to}, [&](WeatherLayer layer, int level) {
+                if (layer != WeatherLayer::Turbulence) return sampleField(layer, level);
+                WeatherField f;
+                f.layer = layer;
+                f.level = level;
+                const float edr = std::abs(10000 + level * 1000 - cruise) <= 1000 ? 0.6f : 0.0f;
+                f.values = worldGrid([edr](double, double) { return edr; });
+                return WeatherFieldPtr::create(f);
+            });
+            QVERIFY(section.isValid());
+            const RouteForecast f = summarizeRoute(section, "key");
+            const auto severe = [&](int ft) {
+                const QList<RouteHazard> met = hazardsAlong(f, FlightPath{ft, section.totalNm(), 0.0, 0.0});
+                return std::any_of(met.begin(), met.end(), [](const RouteHazard& h) { return h.kind == RouteHazard::kTurbulence && h.severe; });
+            };
+            QVERIFY2(severe(cruise), qPrintable(QString::number(cruise)));
+            QVERIFY(!severe(cruise - 4000));
+        }
+    }
+
     void weatherSectionSaysWhereTheWeatherCameFrom() {
         WeatherBriefing wx;
         QCOMPARE(weatherSourceLine(wx), QString("Not fetched"));

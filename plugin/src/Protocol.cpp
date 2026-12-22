@@ -320,6 +320,7 @@ struct FlatMessage {
     std::string confidence;
     double distanceNm = 0.0;
     std::string reachedUtc;
+    std::string nowUtc;
     bool sound = false;
     bool voice = true;
     bool acknowledged = false;
@@ -409,6 +410,7 @@ bool parseFlatJsonObject(const std::string& line, FlatMessage& out) {
             else if (key == "note") out.note = std::move(val);
             else if (key == "confidence") out.confidence = std::move(val);
             else if (key == "reached_utc" || key == "reachedUtc") out.reachedUtc = std::move(val);
+            else if (key == "nowUtc") out.nowUtc = std::move(val);
             else if (key == "reason") out.reason = std::move(val);
             else if (key == "message") out.message = std::move(val);
             else if (key == "selectedId" || key == "selected_id") out.selectedId = std::move(val);
@@ -497,6 +499,14 @@ void civilFromDays(int64_t z, int& y, unsigned& m, unsigned& d) {
     d = doy - (153 * mp + 2) / 5 + 1;
     m = mp + (mp < 10 ? 3 : -9);
     y += (m <= 2);
+}
+
+void removeAlert(PluginLinkState& state, const std::string& id) {
+    const auto it = std::find_if(state.alerts.begin(), state.alerts.end(), [&](const CockpitAlert& a) { return a.id == id; });
+    if (it == state.alerts.end()) return;
+    const auto index = static_cast<size_t>(it - state.alerts.begin());
+    state.alerts.erase(it);
+    if (index < state.currentIndex || (state.currentIndex > 0 && state.currentIndex >= state.alerts.size())) --state.currentIndex;
 }
 
 std::string buildSpeakSentence(const CockpitAlert& a, int64_t nowEpochSec) {
@@ -694,19 +704,16 @@ ApplyResult applyServerMessage(PluginLinkState& state, const std::string& line, 
 
     if (msg.type == "clear") {
         if (msg.id.empty()) return res;
-        auto it = std::remove_if(state.alerts.begin(), state.alerts.end(),
-                                 [&](const CockpitAlert& a) { return a.id == msg.id; });
-        if (it != state.alerts.end()) {
-            state.alerts.erase(it, state.alerts.end());
-            if (state.currentIndex >= state.alerts.size() && !state.alerts.empty()) {
-                state.currentIndex = state.alerts.size() - 1;
-            }
-        }
+        removeAlert(state, msg.id);
         return res;
     }
 
     if (msg.type == "alert") {
         if (msg.id.empty()) return res;
+        if (msg.acknowledged) { // also sent for changes, and again after a reconnect: the crew has seen it
+            removeAlert(state, msg.id);
+            return res;
+        }
         CockpitAlert alert;
         alert.id = msg.id;
         alert.revision = msg.revision;
@@ -719,12 +726,15 @@ ApplyResult applyServerMessage(PluginLinkState& state, const std::string& line, 
         alert.distanceNm = msg.distanceNm;
         alert.reachedUtc = msg.reachedUtc;
         alert.reachedEpochSec = parseIsoUtcEpoch(msg.reachedUtc);
+        // The app's times can follow the simulator's clock. Kept here in the clock of nowEpochSec.
+        if (const int64_t appNow = parseIsoUtcEpoch(msg.nowUtc); appNow > 0 && alert.reachedEpochSec > 0) {
+            alert.reachedEpochSec += nowEpochSec - appNow;
+        }
         alert.sound = msg.sound;
         alert.voiceAllowed = msg.voice;
-        alert.acknowledged = msg.acknowledged;
 
         const bool isWarning = (alert.level == "warning");
-        if (!alert.acknowledged && lowAgl && !isWarning && alert.sound) {
+        if (lowAgl && !isWarning && alert.sound) {
             alert.heldBelowAgl = true;
         }
 
@@ -742,7 +752,7 @@ ApplyResult applyServerMessage(PluginLinkState& state, const std::string& line, 
             idx = state.alerts.size() - 1;
         }
 
-        if (!alert.acknowledged && !alert.heldBelowAgl) {
+        if (!alert.heldBelowAgl) {
             state.currentIndex = idx;
             res.openWindow = true;
             res.newAlertArrived = true;

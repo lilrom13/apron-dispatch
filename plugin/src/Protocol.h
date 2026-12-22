@@ -156,7 +156,7 @@ struct CockpitAlert {
     std::string confidence;  // "low", "medium", "high"
     double distanceNm = 0.0;
     std::string reachedUtc;
-    int64_t reachedEpochSec = 0;
+    int64_t reachedEpochSec = 0; // in the PC's clock, whatever the simulator's is
     bool sound = false;
     bool voiceAllowed = true;
     bool acknowledged = false;

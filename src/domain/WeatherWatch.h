@@ -158,6 +158,8 @@ struct WatchAlert {
     int topFt = 0;
     QString airportIcao;
     double peakValue = 0.0;
+    double announcedLengthNm = 0.0; // when the crew was last told: growth counts from there
+    bool endNotSeen = false;        // it went on beyond the searched part of the route
     bool isOpen() const {
         return lifecycle == WatchAlertLifecycle::Active || lifecycle == WatchAlertLifecycle::Acknowledged;
     }

@@ -165,7 +165,7 @@ QByteArray PluginLinkServer::encodeMissionCompleted(const QString& missionId, co
     });
 }
 
-QByteArray PluginLinkServer::encodeAlert(const WatchAlert& alert, bool forceSilent) {
+QByteArray PluginLinkServer::encodeAlert(const WatchAlert& alert, bool forceSilent, const QDateTime& nowUtc) {
     QJsonArray lines;
     for (const QString& l : alert.lines) lines.append(toPlainAscii(l));
     return jsonLine({
@@ -182,6 +182,7 @@ QByteArray PluginLinkServer::encodeAlert(const WatchAlert& alert, bool forceSile
         {"confidence", toString(alert.confidence)},
         {"distanceNm", static_cast<int>(std::lround(std::max(0.0, alert.distanceNm)))},
         {"reachedUtc", alert.reachedUtc.isValid() ? alert.reachedUtc.toUTC().toString(Qt::ISODate) : QString()},
+        {"nowUtc", nowUtc.isValid() ? nowUtc.toUTC().toString(Qt::ISODate) : QString()},
         {"acknowledged", alert.acknowledged}
     });
 }
@@ -265,7 +266,7 @@ void PluginLinkServer::sendAlert(const WatchAlert& alert, bool forceSilent) {
         }
     }
     if (!replaced && alert.isOpen()) m_openAlerts << alert;
-    writeLine(encodeAlert(alert, forceSilent));
+    writeLine(encodeAlert(alert, forceSilent, alertNowUtc()));
 }
 
 void PluginLinkServer::sendClear(const QString& id, const QString& reason) {
@@ -299,7 +300,7 @@ void PluginLinkServer::onNewConnection() {
         writeLine(encodeMissions(m_missions, m_selectedMissionId));
         writeLine(encodeAircraftConfig(m_aircraftConfig));
         for (const WatchAlert& a : std::as_const(m_openAlerts)) {
-            if (a.isOpen()) writeLine(encodeAlert(a, true));
+            if (a.isOpen()) writeLine(encodeAlert(a, true, alertNowUtc()));
         }
     }
 }

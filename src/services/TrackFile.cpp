@@ -81,7 +81,8 @@ QJsonObject watchStateToJson(const WeatherWatchState& ws) {
             {"clearCount", a.clearCount}, {"clearReason", a.clearReason},
             {"clearedUtc", a.clearedUtc.isValid() ? a.clearedUtc.toUTC().toString(Qt::ISODate) : QString()},
             {"fromNm", rounded(a.fromNm, 10)}, {"toNm", rounded(a.toNm, 10)},
-            {"baseFt", a.baseFt}, {"topFt", a.topFt}, {"airportIcao", a.airportIcao}, {"peakValue", rounded(a.peakValue, 100)}
+            {"baseFt", a.baseFt}, {"topFt", a.topFt}, {"airportIcao", a.airportIcao}, {"peakValue", rounded(a.peakValue, 100)},
+            {"announcedLengthNm", rounded(a.announcedLengthNm, 10)}
         });
     }
     return QJsonObject{
@@ -128,6 +129,7 @@ WeatherWatchState watchStateFromJson(const QJsonObject& obj) {
         a.topFt = o.value("topFt").toInt();
         a.airportIcao = o.value("airportIcao").toString();
         a.peakValue = o.value("peakValue").toDouble();
+        a.announcedLengthNm = o.value("announcedLengthNm").toDouble(std::max(0.0, a.toNm - a.fromNm));
         ws.alerts << a;
     }
     return ws;

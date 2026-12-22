@@ -733,7 +733,10 @@ void MissionDialog::updateWeatherSection(const Mission& preview, const MissionIn
     show(m_wxStations, stations.isEmpty() ? QStringList{"Choose the departure and the arrival."} : stations);
 
     QStringList hazards;
-    if (!wx.route.isValid()) {
+    const bool otherRoute = wx.route.isValid() && wx.route.routeKey != routeKeyOf(preview);
+    if (otherRoute) {
+        hazards << "The forecast is for the route before your change: fetch the weather again.";
+    } else if (!wx.route.isValid()) {
         hazards << (wx.stations.isEmpty() ? "Not fetched." : "No route forecast: X-Plane's forecast files are needed for the hazards.");
     } else if (met.routeHazards.isEmpty()) {
         hazards << "None along the planned path.";
@@ -749,9 +752,9 @@ void MissionDialog::updateWeatherSection(const Mission& preview, const MissionIn
         const QList<int> levels = inputs.tables->cruiseAltitudes();
         if (!levels.isEmpty()) maxAltitude = *std::max_element(levels.cbegin(), levels.cend());
     }
-    const auto advice = recommendCruiseLevel(wx.route, met.path, met.initialBearing, maxAltitude);
+    const auto advice = recommendCruiseLevel(otherRoute ? RouteForecast{} : wx.route, met.path, met.initialBearing, maxAltitude);
     show(m_wxLevel, {advice ? levelAdviceText(*advice)
-                            : (wx.route.isValid() ? QString("No level: choose the departure and the arrival.")
+                            : (wx.route.isValid() && !otherRoute ? QString("No level: choose the departure and the arrival.")
                                                   : QString("Planned %1. A recommendation needs X-Plane's wind forecast.")
                                                         .arg(formatLevel(met.cruiseAltitudeFt)))});
 }

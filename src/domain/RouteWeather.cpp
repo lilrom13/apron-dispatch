@@ -48,12 +48,11 @@ void readWindAndTemperature(RouteCrossSection& s, const WeatherFieldSource& sour
 
 void readTurbulence(RouteCrossSection& s, const WeatherFieldSource& source) {
     const int levels = static_cast<int>(weatherLayerInfo(WeatherLayer::Turbulence).levels.size());
-    for (int altitude : s.altitudesFt) {
-        const int level = static_cast<int>(std::lround((altitude - kTurbulenceLowestFt) / 1000.0));
-        const WeatherFieldPtr field = level >= 0 && level < levels ? source(WeatherLayer::Turbulence, level) : nullptr;
-        for (const RouteSample& p : s.points) {
-            s.turbulenceEdr << (field ? static_cast<float>(interpolate(field->values, p)) : kNone);
-        }
+    for (int level = 0; level < levels; ++level) {
+        const WeatherFieldPtr field = source(WeatherLayer::Turbulence, level);
+        if (!field) continue;
+        s.turbulenceAltitudesFt << kTurbulenceLowestFt + level * 1000;
+        for (const RouteSample& p : s.points) s.turbulenceEdr << static_cast<float>(interpolate(field->values, p));
     }
 }
 
@@ -187,14 +186,14 @@ RouteForecast summarizeRoute(const RouteCrossSection& s, const QString& routeKey
         h.value = std::round(cover);
         out.hazards << h;
     });
-    for (qsizetype a = 0; a < s.altitudesFt.size(); ++a) {
+    for (qsizetype a = 0; a < s.turbulenceAltitudesFt.size(); ++a) {
         forEachStretch(s, [&](qsizetype i) { return s.turbulenceEdr[s.index(a, i)] >= kModerateEdr; },
                        [&](qsizetype from, qsizetype to) {
             RouteHazard h;
             h.kind = RouteHazard::kTurbulence;
             h.fromNm = static_cast<int>(std::lround(s.points[from].nm));
             h.toNm = static_cast<int>(std::lround(s.points[to].nm));
-            h.baseFt = h.topFt = s.altitudesFt[a];
+            h.baseFt = h.topFt = s.turbulenceAltitudesFt[a];
             for (qsizetype i = from; i <= to; ++i) h.value = std::max<double>(h.value, s.turbulenceEdr[s.index(a, i)]);
             h.value = std::round(h.value * 100.0) / 100.0;
             h.severe = h.value >= kSevereEdr;

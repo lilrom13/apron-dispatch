@@ -1065,11 +1065,11 @@ void paintVerticalProfileChart(QPainter& p, const QRectF& area, const RouteCross
                            QBrush(QColor(190, 24, 93, 110), Qt::DiagCrossPattern));
             }
         }
-        if (s.turbulenceEdr.size() == s.altitudesFt.size() * s.points.size()) {
-            for (qsizetype a = 0; a < s.altitudesFt.size(); ++a) {
-                const double ft = s.altitudesFt[a];
-                const double low = a > 0 ? (ft + s.altitudesFt[a - 1]) * 0.5 : ft;
-                const double high = a + 1 < s.altitudesFt.size() ? (ft + s.altitudesFt[a + 1]) * 0.5 : ft + 1000.0;
+        if (const QList<int>& alt = s.turbulenceAltitudesFt; s.turbulenceEdr.size() == alt.size() * s.points.size()) {
+            for (qsizetype a = 0; a < alt.size(); ++a) {
+                const double ft = alt[a];
+                const double low = a > 0 ? (ft + alt[a - 1]) * 0.5 : ft;
+                const double high = a + 1 < alt.size() ? (ft + alt[a + 1]) * 0.5 : ft + 500.0;
                 for (qsizetype i = 0; i < s.points.size(); ++i) {
                     const float edr = s.turbulenceEdr[s.index(a, i)];
                     if (!(edr >= kModerateEdr)) continue;
