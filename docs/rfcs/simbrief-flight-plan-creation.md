@@ -67,7 +67,11 @@ https://dispatch.simbrief.com/options/custom?orig=LFML&dest=LFPO&altn=LFPG&type=
 | `pax` | Kept: 120 |
 | `cargo` | Kept as 2500: the value is sent in **thousands** of the unit (2.5 → 2,500) |
 | — | SimBrief worked out a scheduled block time itself (1:35); payload and zero-fuel weight stay on *auto* |
-| `reg`, `route`, `units` | Not checked yet |
+| `route` left out | SimBrief puts in its own recommended route (second test, without `route=DCT`) |
+| `manualzfw` | Kept: 60 gives a zero-fuel weight of 60,000 kg (thousands of the unit, like cargo) |
+| `units` | Kept: KGS, as the 60,000 kg shows |
+| — | Payload stays on *auto*: SimBrief works it out from passengers, bags and cargo |
+| `reg` | Not checked yet |
 | `static_id` | Not checked yet: needs a generated plan, then `xml.fetcher.php?username=…&static_id=APRONTEST1` |
 
 So route **A** works for every field that matters. The rest is checked while step 2 is built, and `static_id` once a test plan may be generated.
@@ -84,10 +88,12 @@ From the mission to SimBrief's parameters (names as in the documented API, to be
 | `reg` | Aircraft registration | |
 | `fltnum` | Mission code, or the flight number of the airline | `airline` only when an airline ICAO code is added to the airline settings |
 | `date`, `deph`, `depm` | Departure date and time (UTC) | |
-| `route` | `proposedRoute.routeString` without the airports | Empty = SimBrief's own route |
+| `route` | `proposedRoute.routeString` without the airports | Left out when the mission has no route: SimBrief then puts in its own recommended route (tested). Never `DCT` by default |
 | `fl` | Planned cruise level | |
 | `origrwy`, `destrwy` | Planned runways | Not sent when the runway is Auto or not a runway number |
 | `pax`, `cargo` | Passenger count, cargo | Cargo in thousands of the unit sent with `units` (2.5 = 2,500) |
+| `manualzfw` | Zero-fuel weight of the app's weight and balance | In thousands of the unit. Only when the mission has a full weight and balance, else left out (SimBrief's *auto*). It replaces the ZFW SimBrief would get from its own airframe, so the plan starts from the same weight as the briefing |
+| `acdata` `paxwgt`, `bagwgt` | The app's weight per passenger and per bag | So SimBrief's payload (passengers, bags and cargo) comes out as the app's. Not tried yet |
 | `cpt` | Captain's name | |
 | `units` | `LBS` or `KGS`, as the app's settings | |
 | `static_id` | The mission's id | Only if SimBrief accepts it (see above) |
@@ -118,7 +124,7 @@ A mission already **Briefed** or later loses its signature when the route change
 
 ## Steps
 
-1. ~~**Try A by hand.**~~ Done: the dispatch page takes the fields (see *Test of the dispatch page*). Still to check: `reg`, `route`, `units`, and `static_id` with one generated test plan.
+1. ~~**Try A by hand.**~~ Done: the dispatch page takes the fields (see *Test of the dispatch page*). Still to check: `reg`, a real route string from a mission, and `static_id` with one generated test plan.
 2. Build the address in `domain`, with tests.
 3. Add the button and open the browser.
 4. Take the plan back into the mission, with the checks, undo and tests.
