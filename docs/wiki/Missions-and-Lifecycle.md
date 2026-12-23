@@ -184,6 +184,16 @@ With a route attached, the *Proposed Route* section has a line for each waypoint
 
 The climb, the cruise and the descent are counted at their own rates from the aircraft file. Without one, time and fuel are spread evenly over the distance. Of the 10 minutes for the departure and the approach, three are before the first waypoint and the rest before the landing.
 
+## The best time to leave
+
+**Compare Departure Times...** (right-click on a mission, or *Compare...* next to the departure time in the mission form) works the mission out for many times of departure and shows the alerts of each:
+
+![Compare Departure Times](../images/dialog-departure-times.png)
+
+- Weather from the TAFs, [opening hours](Runways.md#opening-hours), night and runway lights, other flights of the aircraft and the crew, rest and duty: everything that depends on the time counts.
+- Green times have no alert, brown ones a warning, red ones a danger. Point at a line for the details. What is wrong at every time, for example a load that is too heavy, stands once below the list.
+- **BEST** has the fewest alerts and is the nearest to the planned time. **Depart Then** moves the mission to the selected line, and offers to move the later legs of its trip with it.
+
 ## The flight plan for VATSIM and IVAO
 
 **More → ATC Flight Plan...** (on the mission lists and in the briefing) writes the flight plan in the ICAO form that air traffic control reads:

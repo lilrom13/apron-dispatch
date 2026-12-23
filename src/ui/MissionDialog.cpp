@@ -1,4 +1,5 @@
 #include "MissionDialog.h"
+#include "DepartureTimesDialog.h"
 #include "FlightWeatherMapWidget.h"
 #include "PassengerItemDelegate.h"
 #include "PerformanceTablesDialog.h"
@@ -385,7 +386,14 @@ QWidget* MissionDialog::buildIdentificationGroup(QWidget* parent) {
     m_eteOverride->setSuffix(" min");
 
     rg->addWidget(new QLabel("ETD (UTC):", routeGroup), 4, 0);
-    rg->addWidget(m_etd, 4, 1);
+    auto* etdRow = new QHBoxLayout();
+    etdRow->setSpacing(6);
+    etdRow->addWidget(m_etd, 1);
+    auto* compareTimes = new QPushButton("Compare...", routeGroup);
+    compareTimes->setToolTip("The alerts for other times of departure: weather, opening hours, night, crew and aircraft");
+    connect(compareTimes, &QPushButton::clicked, this, &MissionDialog::compareTimes);
+    etdRow->addWidget(compareTimes);
+    rg->addLayout(etdRow, 4, 1);
     rg->addWidget(new QLabel("Aircraft:", routeGroup), 4, 2);
     rg->addWidget(m_aircraftCombo, 4, 3);
     rg->addWidget(new QLabel("ETE Override:", routeGroup), 4, 4);
@@ -1308,6 +1316,17 @@ void MissionDialog::onLoadXPlaneParkingForMission() {
         QMessageBox::warning(this, "X-Plane Parking Stands",
                              lastErr.isEmpty() ? "No parking stands found in X-Plane apt.dat for the selected airports." : lastErr);
     }
+}
+
+void MissionDialog::compareTimes() {
+    const Mission preview = resultMission();
+    const MissionInputs inputs = previewInputs(preview);
+    DepartureTimesDialog dlg(preview, inputs.dep, inputs.arr, [this](const Mission& m) {
+        MissionMetrics met = computeMissionMetrics(m, previewInputs(m));
+        if (m_controller) met.alerts += m_controller->scheduleAlerts(m, met.etaUtc);
+        return met;
+    }, this);
+    if (dlg.exec() == QDialog::Accepted && dlg.chosenTime().isValid()) m_etd->setDateTime(dlg.chosenTime());
 }
 
 MissionInputs MissionDialog::previewInputs(const Mission& m) const {

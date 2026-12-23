@@ -19,6 +19,7 @@
 #include "TripDialog.h"
 #include "FlightOffersDialog.h"
 #include "AtcFlightPlanDialog.h"
+#include "DepartureTimesDialog.h"
 #include "FuelStopDialog.h"
 #include "QuickFindDialog.h"
 #include "WebViewDialog.h"
@@ -236,6 +237,28 @@ void MainWindow::onRepeatMission(const QString& missionId) {
     QString err;
     m_controller->createRepeats(dlg.request(), &err);
     if (!err.isEmpty()) QMessageBox::warning(this, "Not All Missions Added", err);
+}
+
+void MainWindow::onCompareDepartures(const QString& missionId) {
+    const auto found = m_controller->findMission(missionId);
+    if (!found) return;
+    if (!parseUtcDateTime(found->departureDateTimeUtc).isValid() || !isActiveStatus(found->status) || found->status == MissionStatus::InFlight) {
+        QMessageBox::information(this, "Compare Departure Times", "This is for missions that have a departure time and have not left yet.");
+        return;
+    }
+    DepartureTimesDialog dlg(*found, m_controller->findAirport(found->departureAirportId), m_controller->findAirport(found->arrivalAirportId),
+                             [this](const Mission& m) { return m_controller->computeMetrics(m); }, this);
+    if (dlg.exec() != QDialog::Accepted || !dlg.chosenTime().isValid()) return;
+    Mission later = *found;
+    later.departureDateTimeUtc = dlg.chosenTime().toString("yyyy-MM-ddTHH:mm");
+    if (later.departureDateTimeUtc == found->departureDateTimeUtc) return;
+    if (isSignedStatus(found->status) && !confirm("Move the Departure", found->missionCode + " is briefed or released. With another departure time it has to be signed again. Move it?")) return;
+    QString err;
+    if (!m_controller->saveMission(later, &err)) {
+        QMessageBox::warning(this, "Mission Not Moved", err);
+        return;
+    }
+    if (const auto moved = m_controller->findMission(missionId)) offerToMoveLaterLegs(*found, *moved);
 }
 
 void MainWindow::onFuelStop(const QString& missionId) {

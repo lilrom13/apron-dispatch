@@ -20,6 +20,7 @@
 #include "ui/FleetTab.h"
 #include "ui/AtcFlightPlanDialog.h"
 #include "ui/DebriefDialog.h"
+#include "ui/DepartureTimesDialog.h"
 #include "ui/FlightOffersDialog.h"
 #include "ui/LogbookTab.h"
 #include "ui/AirportDialog.h"
@@ -1756,6 +1757,33 @@ private slots:
         RouteCrossSection bad = s;
         bad.storms = {CloudSpan{}};
         QVERIFY(!bad.isValid());
+    }
+
+    void departureTimesAvoidTheClosedAirport() {
+        Mission m = m_ctl->data().missions.first();
+        Airport arr = *m_ctl->findAirport(m.arrivalAirportId);
+        arr.timeZone = "UTC";
+        const QDateTime eta = m_ctl->computeMetrics(m).etaUtc;
+        // Closes half an hour before the planned arrival and opens four hours later
+        arr.openingHours = eta.addSecs(4 * 3600).toString("HH:mm") + "-" + eta.addSecs(-1800).toString("HH:mm");
+        DepartureTimesDialog dlg(m, m_ctl->findAirport(m.departureAirportId), &arr, [&](const Mission& then) {
+            MissionInputs in = m_ctl->inputsFor(then);
+            in.arr = &arr;
+            return computeMissionMetrics(then, in);
+        });
+        dlg.show();
+        auto* table = dlg.findChild<QTableWidget*>();
+        QVERIFY(table->rowCount() > 24);
+        const QDateTime planned = parseUtcDateTime(m.departureDateTimeUtc);
+        QVERIFY(dlg.chosenTime().isValid() && dlg.chosenTime() < planned && dlg.chosenTime() >= planned.addSecs(-2 * 3600));
+        bool found = false;
+        for (int row = 0; row < table->rowCount(); ++row) {
+            if (table->item(row, 0)->text() != "PLANNED") continue;
+            found = table->item(row, 6)->text().contains("AIRPORT NOT OPEN");
+        }
+        QVERIFY(found);
+        table->selectRow(0);
+        QCOMPARE(dlg.chosenTime().toString("mm"), QString("00"));
     }
 
     void theAtcFlightPlanKeepsTheCallsign() {
