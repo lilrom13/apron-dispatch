@@ -8,12 +8,15 @@
 #include "app/MissionTableModel.h"
 #include "domain/AviationCalc.h"
 
-#include <QMenu>
+#include <QComboBox>
+#include <QDateTime>
 #include <QFormLayout>
 #include <QFrame>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMenu>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QStackedWidget>
@@ -167,7 +170,14 @@ QWidget* OperationsTab::buildWeekView() {
     connect(later, &QPushButton::clicked, m_schedule, [this]() { m_schedule->setFirstDay(m_schedule->firstDay().addDays(7)); });
     for (QPushButton* b : {earlier, now, later}) bar->addWidget(b);
     bar->addSpacing(12);
-    bar->addWidget(new QLabel("Red frame: danger alert. Dashed frame: draft. Double-click opens the briefing.", week));
+    auto* rows = new QComboBox(week);
+    rows->addItems({"By Aircraft", "By Pilot"});
+    connect(rows, &QComboBox::currentIndexChanged, m_schedule, [this](int i) { m_schedule->setByPilot(i == 1); });
+    bar->addWidget(rows);
+    bar->addSpacing(12);
+    auto* help = new QLabel("Drag a draft or a scheduled mission to another time or aircraft. Red frame: danger alert. Dashed frame: draft.", week);
+    help->setMinimumWidth(80); // may be cut on a narrow window
+    bar->addWidget(help);
     bar->addStretch();
     lay->addLayout(bar);
 
@@ -177,10 +187,26 @@ QWidget* OperationsTab::buildWeekView() {
     lay->addWidget(scroll, 1);
 
     connect(m_schedule, &FleetScheduleWidget::missionSelected, m_table, &RecordTable::selectId);
+    connect(m_schedule, &FleetScheduleWidget::missionMoved, this, &OperationsTab::moveMission);
     connect(m_schedule, &FleetScheduleWidget::missionOpened, m_actions, &MissionActions::openBriefingRequested);
     m_schedule->addActions(m_table->actions());
     m_schedule->setContextMenuPolicy(Qt::ActionsContextMenu);
     return week;
+}
+
+void OperationsTab::moveMission(const QString& missionId, const QString& aircraftId, const QDateTime& departureUtc) {
+    auto m = m_controller->findMission(missionId);
+    if (!m) return;
+    m->aircraftId = aircraftId;
+    m->departureDateTimeUtc = departureUtc.toString("yyyy-MM-ddTHH:mm");
+    QString error;
+    if (!m_controller->saveMission(*m, &error)) {
+        QMessageBox::warning(this, "Mission Not Moved", error);
+        return;
+    }
+    const Aircraft* ac = m_controller->findAircraft(aircraftId);
+    emit m_controller->statusMessage(QString("MISSION %1 MOVED: %2, %3. CTRL+Z BRINGS IT BACK.")
+                                         .arg(m->missionCode, formatUtcDateTime(m->departureDateTimeUtc), ac ? ac->tailNumber : QString("no aircraft")));
 }
 
 void OperationsTab::onDataChanged() {

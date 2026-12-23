@@ -23,6 +23,7 @@ private:
     QWidget* buildWeekView();
     void onDataChanged();
     void updateInspector();
+    void moveMission(const QString& missionId, const QString& aircraftId, const QDateTime& departureUtc);
 
     DispatchController* m_controller = nullptr;
     MissionFilterProxyModel* m_proxy = nullptr;

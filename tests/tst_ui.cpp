@@ -954,6 +954,58 @@ private slots:
         QVERIFY(week.barOf(m.id).isNull());
     }
 
+    void missionsAreDraggedInTheWeekView() {
+        Mission m = m_ctl->data().missions.first();
+        m.status = MissionStatus::Scheduled;
+        m.captainName = "A. Rowe";
+        m.departureDateTimeUtc = "2031-03-05T10:07";
+        QVERIFY(m_ctl->saveMission(m));
+        Aircraft other = *m_ctl->findAircraft(m.aircraftId);
+        other.id.clear();
+        other.tailNumber = "ZZ-DRAG"; // the last row but one
+        const auto saved = m_ctl->saveAircraft(other);
+        QVERIFY(saved);
+
+        FleetScheduleWidget week(m_ctl.get());
+        week.resize(190 + 7 * 192, 600); // 192 pixels a day: 7.5 minutes each
+        week.setFirstDay(QDate(2031, 3, 3));
+        const QPoint start = week.barOf(m.id).center().toPoint();
+        QSignalSpy moved(&week, &FleetScheduleWidget::missionMoved);
+        const auto drag = [&](const QPoint& to) {
+            QTest::mousePress(&week, Qt::LeftButton, {}, start);
+            QTest::mouseMove(&week, to);
+            week.grab();
+        };
+        drag(start + QPoint(16, 0)); // two hours later, on the quarter hour
+        QTest::mouseRelease(&week, Qt::LeftButton, {}, start + QPoint(16, 0));
+        QCOMPARE(moved.size(), 1);
+        QCOMPARE(moved.last()[1].toString(), m.aircraftId);
+        QCOMPARE(moved.last()[2].toDateTime(), QDateTime(QDate(2031, 3, 5), QTime(12, 0), QTimeZone::utc()));
+
+        const QPoint lastRow(start.x(), week.minimumHeight() - 2 - 34 - 17); // the row above "No aircraft"
+        drag(lastRow);
+        QTest::mouseRelease(&week, Qt::LeftButton, {}, lastRow);
+        QCOMPARE(moved.size(), 2);
+        QCOMPARE(moved.last()[1].toString(), saved->id);
+        QCOMPARE(moved.last()[2].toDateTime(), QDateTime(QDate(2031, 3, 5), QTime(10, 7), QTimeZone::utc()));
+
+        drag(lastRow);
+        QTest::keyClick(&week, Qt::Key_Escape);
+        QTest::mouseRelease(&week, Qt::LeftButton, {}, lastRow);
+        QCOMPARE(moved.size(), 2);
+
+        week.setByPilot(true);
+        QVERIFY(!week.barOf(m.id).isNull());
+        week.grab();
+        // The board saves it
+        OperationsTab board(m_ctl.get());
+        emit board.findChild<FleetScheduleWidget*>()->missionMoved(m.id, saved->id, QDateTime(QDate(2031, 3, 6), QTime(8, 0), QTimeZone::utc()));
+        QCOMPARE(m_ctl->findMission(m.id)->aircraftId, saved->id);
+        QCOMPARE(m_ctl->findMission(m.id)->departureDateTimeUtc, QString("2031-03-06T08:00"));
+        QVERIFY(m_ctl->undo());
+        QCOMPARE(m_ctl->findMission(m.id)->departureDateTimeUtc, QString("2031-03-05T10:07"));
+    }
+
     void webViewDialogStartsSwitchedOff() {
         WeatherWebServer server(m_ctl.get());
         WebViewDialog dlg(m_ctl.get(), &server);
