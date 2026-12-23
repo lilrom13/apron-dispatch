@@ -14,6 +14,7 @@
 #include "PostFlightDialog.h"
 #include "SettingsDialog.h"
 #include "TripDialog.h"
+#include "FlightOffersDialog.h"
 #include "WebViewDialog.h"
 #include "app/DispatchController.h"
 #include "app/WeatherWebServer.h"
@@ -71,6 +72,13 @@ void MainWindow::runMissionDialog(const std::optional<Mission>& initial, const Q
 
 void MainWindow::onNewMission() {
     runMissionDialog(std::nullopt, {}, false);
+}
+
+void MainWindow::onFindFlight() {
+    FlightOffersDialog dlg(m_controller, this);
+    if (dlg.exec() == QDialog::Accepted) {
+        if (const auto mission = dlg.chosen()) runMissionDialog(mission, {}, false);
+    }
 }
 
 void MainWindow::onNewTrip() {

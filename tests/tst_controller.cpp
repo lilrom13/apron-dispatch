@@ -1404,6 +1404,55 @@ private slots:
         QCOMPARE(m_ctl->burnHistoryOf(tail).measuredPct, 20);
     }
 
+    void offersSuitTheFleet() {
+        OfferRequest wanted;
+        wanted.nowUtc = QDateTime(QDate(2027, 3, 1), QTime(8, 7), QTimeZone::utc());
+        wanted.seed = 7;
+        QString why;
+        // Every aircraft is based at the first airport of the directory
+        const Airport base = m_ctl->data().airports.first();
+        const QList<Aircraft> fleet = m_ctl->data().aircraft;
+        for (Aircraft ac : fleet) {
+            ac.homeBaseIcao = base.icao;
+            ac.charterPricePerHour = 2000;
+            QVERIFY(m_ctl->saveAircraft(ac));
+        }
+        const QList<FlightOffer> offers = m_ctl->flightOffers(wanted, &why);
+        QVERIFY2(!offers.isEmpty(), qPrintable(why));
+        QHash<QString, QString> from;
+        for (const FlightOffer& o : offers) {
+            const Mission& m = o.mission;
+            QVERIFY(m.id.isEmpty() && !m.title.isEmpty() && !m.captainName.isEmpty());
+            QVERIFY(m.departureAirportId != m.arrivalAirportId);
+            QVERIFY(m.departureDateTimeUtc >= "2027-03-01T09:00" && m.departureDateTimeUtc.right(2).toInt() % 15 == 0);
+            QVERIFY(!o.money && m.agreedPrice == 0);
+            for (const MissionAlert& a : o.metrics.alerts) QVERIFY2(a.level != AlertLevel::Danger, qPrintable(a.title));
+            if (from.contains(m.aircraftId)) QCOMPARE(m.departureAirportId, from[m.aircraftId]);
+            from[m.aircraftId] = m.departureAirportId;
+        }
+        QCOMPARE(m_ctl->flightOffers(wanted).first().mission.title, offers.first().mission.title); // the same seed
+        wanted.maxMinutes = 60;
+        for (const FlightOffer& o : m_ctl->flightOffers(wanted)) QVERIFY(o.metrics.estimatedMinutes <= 60);
+        wanted.maxMinutes = 0;
+
+        DispatchSettings settings = m_ctl->data().settings;
+        settings.economy.enabled = true;
+        QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, settings));
+        for (const FlightOffer& o : m_ctl->flightOffers(wanted)) {
+            QVERIFY(o.money.has_value());
+            QCOMPARE(o.money->income, o.mission.agreedPrice);
+        }
+
+        Aircraft lost = fleet.first();
+        lost.id.clear();
+        lost.tailNumber = "N0HOME";
+        lost.homeBaseIcao = "ZZZZ";
+        const auto saved = m_ctl->saveAircraft(lost);
+        QVERIFY(saved);
+        wanted.aircraftId = saved->id;
+        QVERIFY(m_ctl->flightOffers(wanted, &why).isEmpty() && why.contains("N0HOME"));
+    }
+
     void tripLegsStayTogether() {
         const QList<Airport> airports = m_ctl->data().airports;
         const QString a = airports[0].icao, b = airports[1].icao;
