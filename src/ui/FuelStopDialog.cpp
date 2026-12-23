@@ -81,7 +81,7 @@ void FuelStopDialog::refresh() {
         if (s.place.field.icao == chosen) keep = i;
         QStringList cells{s.place.field.icao, s.place.name.isEmpty() ? QString("not in the directory") : s.place.name, nmAndTime(s.first), nmAndTime(s.second),
                           QString("%1 NM").arg(std::lround(s.place.detourNm)), formatDuration(s.totalMinutes), QString("%1 ft").arg(s.place.field.longestPavedFt),
-                          QString("%1 + %2 lb").arg(s.first.fuel.totalRequiredLbs).arg(s.second.fuel.totalRequiredLbs)};
+                          QString("%1 + %2").arg(shownWeight(s.first.fuel.totalRequiredLbs)).arg(weightText(s.second.fuel.totalRequiredLbs))};
         if (economy.enabled) cells << (s.fuelPrice ? moneyText(*s.fuelPrice, economy.currency) : QString("--"));
         cells << (s.weather.metarRaw.isEmpty() ? QString("no report") : s.weather.flightCategory) << s.problem;
         for (int column = 0; column < cells.size(); ++column) {

@@ -252,7 +252,7 @@ void StatisticsDialog::refresh() {
     };
     m_totals->setText(themed("<table cellspacing=\"0\"><tr>" + tile(number.toString(t.flights), "flights") +
                       tile(QString("%1:%2").arg(t.blockMinutes / 60).arg(t.blockMinutes % 60, 2, 10, QChar('0')), "block hours") +
-                      tile(number.toString(t.distanceNm) + " NM", "distance") + tile(number.toString(t.fuelUsedLbs) + " lb", "fuel used") +
+                      tile(number.toString(t.distanceNm) + " NM", "distance") + tile(number.toString(shownWeight(t.fuelUsedLbs)) + " " + weightUnitName(), "fuel used") +
                       tile(number.toString(t.airports), "airports") +
                       tile(t.onTimePct ? QString("%1 %").arg(*t.onTimePct) : "--", "landed on time") +
                       tile(t.usualLandingFpm ? QString("%1 ft/min").arg(*t.usualLandingFpm) : "--", "usual landing") +

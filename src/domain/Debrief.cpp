@@ -61,7 +61,7 @@ Times flightTimes(const Mission& mission, const FlightLog& log) {
 }
 
 QString clock(const QDateTime& t) { return t.isValid() ? t.toUTC().toString("HH:mm") + "Z" : QString("--"); }
-QString lbs(double v) { return QString("%1 LB").arg(qRound(v)); }
+QString lbs(double v) { return weightText(qRound(v)).toUpper(); }
 QString signedText(int v, const QString& unit) { return QString("%1%2 %3").arg(v > 0 ? "+" : "").arg(v).arg(unit); }
 QString duration(const std::optional<int>& minutes) { return minutes ? formatDuration(*minutes) : QString("--"); }
 
@@ -114,7 +114,7 @@ DebriefSection fuelSection(const Times& t, const Mission& mission, const Mission
         DebriefRow out{item, planned ? lbs(*planned) : QString(), flown ? lbs(*flown) : QString("--"), {}};
         if (planned && flown) {
             const int d = *flown - *planned;
-            out.difference = signedText(d, "LB");
+            out.difference = signedWeight(d).toUpper();
             const int notable = std::max(50, std::abs(*planned) / 10);
             if (std::abs(d) >= notable) out.tone = (d < 0) == lessIsGood ? DebriefTone::Good : DebriefTone::Bad;
         }
@@ -138,15 +138,15 @@ DebriefSection fuelSection(const Times& t, const Mission& mission, const Mission
     const auto left = landing ? landing : (r.fuelInLbs > 0 ? std::optional(r.fuelInLbs) : std::nullopt);
     if (f.available && f.reserveFuelLbs > 0 && left) {
         const int over = *left - f.reserveFuelLbs;
-        s.rows << DebriefRow{"Final reserve", lbs(f.reserveFuelLbs), over >= 0 ? "KEPT" : "USED", signedText(over, "LB"),
+        s.rows << DebriefRow{"Final reserve", lbs(f.reserveFuelLbs), over >= 0 ? "KEPT" : "USED", signedWeight(over).toUpper(),
                              over >= 0 ? DebriefTone::Good : DebriefTone::Bad};
     }
     const auto trip = used(takeoff, landing);
     const auto minutes = t.minutes(Takeoff, Landing);
     if (trip && minutes && *minutes > 0) {
         const auto plannedFlow = f.available && plan.estimatedMinutes > 0 ? std::optional(f.tripFuelLbs * 60 / plan.estimatedMinutes) : std::nullopt;
-        s.rows << DebriefRow{"Average flow", plannedFlow ? QString("%1 LB/H").arg(*plannedFlow) : QString(),
-                             QString("%1 LB/H").arg(*trip * 60 / *minutes), {}};
+        s.rows << DebriefRow{"Average flow", plannedFlow ? flowText(*plannedFlow).toUpper() : QString(),
+                             flowText(*trip * 60 / *minutes).toUpper(), {}};
     }
     return s;
 }
@@ -182,7 +182,7 @@ DebriefRow weightRow(const FlightMoment& m, const WbCondition& planned) {
     const int limit = planned.limitLbs, weight = qRound(m.weightLbs);
     const bool over = limit > 0 && weight > limit;
     return {"Weight", planned.weightLbs > 0 ? lbs(planned.weightLbs) : QString(), lbs(weight),
-            over ? QString("%1 LB OVER THE LIMIT").arg(weight - limit) : planned.weightLbs > 0 ? signedText(weight - planned.weightLbs, "LB") : QString(),
+            over ? QString("%1 OVER THE LIMIT").arg(weightText(weight - limit).toUpper()) : planned.weightLbs > 0 ? signedWeight(weight - planned.weightLbs).toUpper() : QString(),
             over ? DebriefTone::Bad : DebriefTone::Plain};
 }
 
@@ -434,7 +434,7 @@ Debrief buildDebrief(const Mission& mission, const MissionMetrics& plan, const A
     if (d.departureDelayMin) head << "DEPARTED " + lateOrEarly(*d.departureDelayMin);
     if (d.arrivalDelayMin) head << "LANDED " + lateOrEarly(*d.arrivalDelayMin);
     if (const auto block = t.minutes(OffBlock, OnBlock)) head << "BLOCK " + formatDuration(*block);
-    head << QString("FUEL USED %1 LB").arg(fuelUsedLbs(r));
+    head << QString("FUEL USED %1").arg(weightText(fuelUsedLbs(r)).toUpper());
     if (log.touchdown.contacts > 0 && !log.landingEstimated) {
         d.landingFpm = qRound(log.touchdown.rateFpm);
         const bool heavy = plan.wb.landing.limitLbs > 0 && log.landing.weightLbs > plan.wb.landing.limitLbs;

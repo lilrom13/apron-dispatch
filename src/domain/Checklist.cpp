@@ -25,6 +25,8 @@ struct Source {
     static QString runway(const RunwayPlan& plan) { return plan.end ? plan.end->ident : QString(); }
 };
 
+QString weight(int lbs) { return lbs > 0 ? weightText(lbs) : QString(); }
+
 const std::vector<std::pair<const char*, std::function<QString(const Source&)>>>& figures() {
     static const std::vector<std::pair<const char*, std::function<QString(const Source&)>>> all = {
         {"DEP", [](const Source& s) { return s.in.dep ? s.in.dep->icao : QString(); }},
@@ -35,12 +37,12 @@ const std::vector<std::pair<const char*, std::function<QString(const Source&)>>>
         {"DEP QNH", [](const Source& s) { return s.qnh(s.in.dep); }},
         {"ARR QNH", [](const Source& s) { return s.qnh(s.in.arr); }},
         {"CRUISE", [](const Source& s) { return s.met.cruiseAltitudeFt > 0 ? formatLevel(s.met.cruiseAltitudeFt) : QString(); }},
-        {"FUEL", [](const Source& s) { return positive(s.met.fuel.totalRequiredLbs, " lb"); }},
-        {"TRIP FUEL", [](const Source& s) { return positive(s.met.fuel.tripFuelLbs, " lb"); }},
-        {"RESERVE", [](const Source& s) { return positive(s.met.fuel.reserveFuelLbs, " lb"); }},
-        {"TOW", [](const Source& s) { return s.met.wb.available ? positive(s.met.wb.takeoff.weightLbs, " lb") : QString(); }},
-        {"LDW", [](const Source& s) { return s.met.wb.available ? positive(s.met.wb.landing.weightLbs, " lb") : QString(); }},
-        {"ZFW", [](const Source& s) { return s.met.wb.available ? positive(s.met.wb.zeroFuel.weightLbs, " lb") : QString(); }},
+        {"FUEL", [](const Source& s) { return weight(s.met.fuel.totalRequiredLbs); }},
+        {"TRIP FUEL", [](const Source& s) { return weight(s.met.fuel.tripFuelLbs); }},
+        {"RESERVE", [](const Source& s) { return weight(s.met.fuel.reserveFuelLbs); }},
+        {"TOW", [](const Source& s) { return s.met.wb.available ? weight(s.met.wb.takeoff.weightLbs) : QString(); }},
+        {"LDW", [](const Source& s) { return s.met.wb.available ? weight(s.met.wb.landing.weightLbs) : QString(); }},
+        {"ZFW", [](const Source& s) { return s.met.wb.available ? weight(s.met.wb.zeroFuel.weightLbs) : QString(); }},
         {"ANTI-ICE", [](const Source& s) { return QString(s.mission.antiIce ? "ON" : "OFF"); }},
         {"TO FLAPS", [](const Source& s) { return s.to() ? s.to()->flaps : s.mission.takeoffFlaps; }},
         {"V1", [](const Source& s) { return s.to() ? positive(s.to()->v1Kias) : QString(); }},

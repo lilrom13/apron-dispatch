@@ -30,6 +30,7 @@ private:
 
     Mission m_mission;
     int m_plannedTripFuelLbs = 0;
+    std::pair<int, int> m_fuelBefore; // out and in, in pounds, as the form opened
 
     QDateTimeEdit* m_offBlock = nullptr;
     QDateTimeEdit* m_takeoff = nullptr;

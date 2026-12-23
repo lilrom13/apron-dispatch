@@ -518,8 +518,8 @@ void FlightTrackerTab::showNavLog(const Mission* mission) {
         const bool shown = live && !f.skipped, fuel = shown && f.fuelLbs > 0 && r.fuelLbs > 0;
         const QStringList cells{r.ident, formatLevel(r.altitudeFt), minutesSinceTakeoff(r.minutes),
                                 f.skipped ? QString("left out") : shown ? minutesSinceTakeoff(f.minutes) : QString(),
-                                shown ? signedNumber(f.minutes - r.minutes) : QString(), r.fuelLbs > 0 ? QString::number(r.fuelLbs) : QString(),
-                                fuel ? QString::number(f.fuelLbs) : QString(), fuel ? signedNumber(f.fuelLbs - r.fuelLbs) : QString()};
+                                shown ? signedNumber(f.minutes - r.minutes) : QString(), r.fuelLbs > 0 ? QString::number(shownWeight(r.fuelLbs)) : QString(),
+                                fuel ? QString::number(shownWeight(f.fuelLbs)) : QString(), fuel ? signedNumber(shownWeight(f.fuelLbs) - shownWeight(r.fuelLbs)) : QString()};
         for (int c = 0; c < cells.size(); ++c) {
             auto* cell = new QTableWidgetItem(cells[c]);
             QFont font = m_navLog->font();
@@ -786,12 +786,9 @@ void FlightTrackerTab::updateTelemetryPanels() {
     const MissionEndCheck endChk = m_controller->currentMissionEndCheck();
     const QString endHint = endChk.statusSummary();
     if (mission && isDebriefed(*mission)) {
-        m_phaseBanner->setText(QString("MISSION %1 COMPLETED  |  BLOCK %2  |  FUEL USED %3 LB")
-                                   .arg(mission->missionCode,
-                                        blockMinutes(mission->postFlight)
+        m_phaseBanner->setText(QString("MISSION %1 COMPLETED  |  BLOCK %2  |  FUEL USED %3").arg(mission->missionCode, blockMinutes(mission->postFlight)
                                             ? formatDuration(*blockMinutes(mission->postFlight))
-                                            : QString("--"))
-                                   .arg(fuelUsedLbs(mission->postFlight)));
+                                            : QString("--")).arg(weightText(fuelUsedLbs(mission->postFlight)).toUpper()));
     } else if (!endHint.isEmpty()) {
         m_phaseBanner->setText(endHint.toUpper());
     } else {
@@ -819,10 +816,10 @@ void FlightTrackerTab::updateTelemetryPanels() {
 
     const int fuelLb = static_cast<int>(std::lround(st.fuelTotalLbs));
     const int grossLb = static_cast<int>(std::lround(st.grossWeightLbs));
-    QString fuelLine = QString("%1 lb (%2 kg) | GW %3 lb").arg(fuelLb).arg(lbsToKg(fuelLb)).arg(grossLb);
+    QString fuelLine = QString("%1 | GW %2").arg(weightInBothUnits(fuelLb)).arg(weightText(grossLb));
     if (met && met->fuel.available && met->fuel.reserveFuelLbs > 0) {
         const int aboveRes = fuelLb - met->fuel.reserveFuelLbs;
-        fuelLine += QString(" [RES %1%2 lb]").arg(aboveRes >= 0 ? "+" : "").arg(aboveRes);
+        fuelLine += QString(" [RES %1]").arg(signedWeight(aboveRes));
     }
     m_valFuel->setText(fuelLine);
     const auto outlook = met ? fuelOutlook(*met, prog, st) : std::nullopt;

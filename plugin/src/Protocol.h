@@ -56,6 +56,7 @@ struct AircraftConfig {
     int cargoKg = 0;
     int plannedCruiseAltFt = 0;
     bool loadsInPounds = false;
+    bool weightsInKilograms = false; // fuel and aircraft weights
     bool hasCg = false;
     double cgArmIn = 0.0;
     double cgEnvelopePct = -1.0; // 0..100 between fwd and aft limits (-1 if unknown)

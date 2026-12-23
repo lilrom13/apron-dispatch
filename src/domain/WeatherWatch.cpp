@@ -1130,8 +1130,7 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
             h.level = estLandingFuel < in.reserveFuelLbs ? WatchAlertLevel::Warning
                     : estLandingFuel < cautionLimit ? WatchAlertLevel::Caution : WatchAlertLevel::None;
             h.title = "Low estimated landing fuel";
-            h.lines << QString("Estimated %1 lb at landing (reserve %2 lb)")
-                           .arg(std::lround(std::max(0.0, estLandingFuel))).arg(in.reserveFuelLbs);
+            h.lines << QString("Estimated %1 at landing (reserve %2)").arg(weightText(std::lround(std::max(0.0, estLandingFuel)))).arg(weightText(in.reserveFuelLbs));
             clearablePresence << h;
             if (h.level != WatchAlertLevel::None) detected << h;
         }

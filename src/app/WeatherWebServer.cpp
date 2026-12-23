@@ -568,7 +568,7 @@ QByteArray WeatherWebServer::stateJson(const QString& planOfDevice, const QStrin
         QJsonObject o{{"icao", a.field.icao}, {"name", a.name}, {"nm", std::round(a.distanceNm)}, {"course", std::round(a.bearingTrueDeg)},
                       {"runwayFt", a.field.longestPavedFt}, {"category", a.weather.flightCategory}, {"metar", a.weather.metarRaw}};
         if (a.minutes > 0) o["minutes"] = a.minutes;
-        if (a.fuelLeftLbs) o["fuelLeftLbs"] = *a.fuelLeftLbs;
+        if (a.fuelLeftLbs) o["fuelLeft"] = *a.fuelLeftLbs > 0 ? weightText(*a.fuelLeftLbs) : QString();
         nearest.append(o);
     }
     root["nearest"] = nearest;

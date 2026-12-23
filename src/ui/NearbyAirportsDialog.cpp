@@ -53,7 +53,7 @@ void NearbyAirportsDialog::refresh() {
         const QStringList cells{a.field.icao, a.name.isEmpty() ? QString("not in the directory") : a.name,
                                 QString("%1° true").arg(std::lround(a.bearingTrueDeg) % 360, 3, 10, QChar('0')), QString("%1 NM").arg(std::lround(a.distanceNm)),
                                 a.minutes > 0 ? QString("%1 min").arg(a.minutes) : QString("---"), QString("%1 ft").arg(a.field.longestPavedFt),
-                                a.fuelLeftLbs ? QString("%1 lb").arg(*a.fuelLeftLbs) : QString("---"),
+                                a.fuelLeftLbs ? weightText(*a.fuelLeftLbs) : QString("---"),
                                 a.weather.metarRaw.isEmpty() ? QString("no report") : a.weather.flightCategory};
         for (int column = 0; column < cells.size(); ++column) {
             auto* item = new QTableWidgetItem(cells[column]);

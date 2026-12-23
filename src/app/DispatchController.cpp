@@ -194,6 +194,7 @@ void DispatchController::rebuildMetricsCache() {
 
 void DispatchController::syncModels() {
     setLoadUnit(data().settings.loadsInPounds ? LoadUnit::Pounds : LoadUnit::Kilograms);
+    setWeightUnit(data().settings.weightsInKilograms ? WeightUnit::Kilograms : WeightUnit::Pounds);
     rebuildMetricsCache();
     const AppData& snapshot = m_store->data();
     if (!findMission(m_trackedMissionId)) setTrackedMissionId(chooseDefaultTrackedMissionId());
@@ -300,9 +301,7 @@ QList<MissionAlert> DispatchController::tankeringAlert(const Mission& mission, c
     const auto offer = tankeringOffer(economy, in, metrics);
     if (!offer) return {};
     return {{AlertLevel::Info, "CHEAPER FUEL AT DEPARTURE",
-             QString("A gallon costs %1 at %2 and %3 at %4. Up to %5 LB more for the next flight save about %6. Enter them as Extra Fuel.")
-                 .arg(fuelPriceAt(economy, in.dep), 0, 'f', 2).arg(in.dep->icao).arg(fuelPriceAt(economy, in.arr), 0, 'f', 2).arg(in.arr->icao)
-                 .arg(offer->extraLbs).arg(moneyText(offer->saving, economy.currency))}};
+             QString("A gallon costs %1 at %2 and %3 at %4. Up to %5 more for the next flight save about %6. Enter them as Extra Fuel.").arg(fuelPriceAt(economy, in.dep), 0, 'f', 2).arg(in.dep->icao).arg(fuelPriceAt(economy, in.arr), 0, 'f', 2).arg(in.arr->icao).arg(weightText(offer->extraLbs).toUpper()).arg(moneyText(offer->saving, economy.currency))}};
 }
 
 QList<MissionAlert> DispatchController::burnAlert(const Mission& mission) const {
@@ -973,9 +972,7 @@ std::optional<Mission> DispatchController::recordPostFlight(
     if (found->status != MissionStatus::Completed) saveTrackOf(missionId); // not when an old record is corrected
     const auto block = blockMinutes(record);
     const auto saved = persistMission(std::move(updated),
-                                      QString("FLIGHT %1 COMPLETED: BLOCK %2, FUEL USED %3 LB.")
-                                          .arg(found->missionCode, block ? formatDuration(*block) : QString("--"))
-                                          .arg(fuelUsedLbs(record)));
+                                      QString("FLIGHT %1 COMPLETED: BLOCK %2, FUEL USED %3.").arg(found->missionCode, block ? formatDuration(*block) : QString("--")).arg(weightText(fuelUsedLbs(record)).toUpper()));
     if (missionId == m_trackedMissionId) {
         clearWatchForMissionEnd();
         saveLiveFlight(); // it is in the logbook now

@@ -120,47 +120,36 @@ void addWeightBalanceAlerts(MissionMetrics& m, const Aircraft& ac) {
         m.alerts.append({
             AlertLevel::Danger,
             "MZFW EXCEEDED",
-            QString("Zero-fuel weight %1 lb (BOW %2 + payload %3) exceeds %4 MZFW %5 lb by %6 lb. Reduce payload.")
-                .arg(wb.zeroFuel.weightLbs).arg(wb.spec.bowLbs).arg(wb.payloadLbs)
-                .arg(ac.tailNumber).arg(wb.zeroFuel.limitLbs).arg(-wb.zeroFuel.marginLbs())
+            QString("Zero-fuel weight %1 (BOW %2 + payload %3) exceeds %4 MZFW %5 by %6. Reduce payload.").arg(weightText(wb.zeroFuel.weightLbs)).arg(shownWeight(wb.spec.bowLbs)).arg(shownWeight(wb.payloadLbs)).arg(ac.tailNumber).arg(weightText(wb.zeroFuel.limitLbs)).arg(weightText(-wb.zeroFuel.marginLbs()))
         });
     }
     if (wb.ramp.overWeight()) {
         m.alerts.append({
             AlertLevel::Danger,
             "MAX RAMP WEIGHT EXCEEDED",
-            QString("Ramp weight %1 lb exceeds %2 max ramp %3 lb.")
-                .arg(wb.ramp.weightLbs).arg(ac.tailNumber).arg(wb.ramp.limitLbs)
+            QString("Ramp weight %1 exceeds %2 max ramp %3.").arg(weightText(wb.ramp.weightLbs)).arg(ac.tailNumber).arg(weightText(wb.ramp.limitLbs))
         });
     }
     if (wb.takeoff.overWeight()) {
         m.alerts.append({
             AlertLevel::Danger,
             "EST. MTOW EXCEEDED",
-            QString("Est. TOW %1 lb (BOW %2 + Load %3 + Fuel %4) exceeds %5 MTOW (%6 lb). Reduce PAX/baggage or fuel.")
-                .arg(wb.takeoff.weightLbs).arg(wb.spec.bowLbs).arg(wb.payloadLbs)
-                .arg(wb.takeoff.weightLbs - wb.zeroFuel.weightLbs)
-                .arg(ac.tailNumber).arg(wb.takeoff.limitLbs)
+            QString("Est. TOW %1 (BOW %2 + Load %3 + Fuel %4) exceeds %5 MTOW (%6). Reduce PAX/baggage or fuel.").arg(weightText(wb.takeoff.weightLbs)).arg(shownWeight(wb.spec.bowLbs)).arg(shownWeight(wb.payloadLbs)).arg(wb.takeoff.weightLbs - wb.zeroFuel.weightLbs).arg(ac.tailNumber).arg(weightText(wb.takeoff.limitLbs))
         });
     }
     if (wb.landing.overWeight()) {
         m.alerts.append({
             AlertLevel::Danger,
             "MLW EXCEEDED",
-            QString("Est. landing weight %1 lb (TOW %2 - trip fuel %3) exceeds %4 MLW %5 lb by %6 lb. "
-                    "Reduce payload or fuel, or plan a shorter sector.")
-                .arg(wb.landing.weightLbs).arg(wb.takeoff.weightLbs)
-                .arg(wb.takeoff.weightLbs - wb.landing.weightLbs)
-                .arg(ac.tailNumber).arg(wb.landing.limitLbs).arg(-wb.landing.marginLbs())
+            QString("Est. landing weight %1 (TOW %2 - trip fuel %3) exceeds %4 MLW %5 by %6. "
+                    "Reduce payload or fuel, or plan a shorter sector.").arg(weightText(wb.landing.weightLbs)).arg(wb.takeoff.weightLbs).arg(shownWeight(wb.takeoff.weightLbs - wb.landing.weightLbs)).arg(ac.tailNumber).arg(weightText(wb.landing.limitLbs)).arg(weightText(-wb.landing.marginLbs()))
         });
     }
     for (const WbCondition* c : {&wb.zeroFuel, &wb.takeoff, &wb.landing}) {
         if (!c->cgOutOfLimits()) continue;
         const QString detail = (c->fwdLimitIn.has_value() && c->aftLimitIn.has_value())
-            ? QString("CG %1 in is outside %2 - %3 in at %4 lb.")
-                  .arg(*c->cgArmIn, 0, 'f', 1).arg(*c->fwdLimitIn, 0, 'f', 1)
-                  .arg(*c->aftLimitIn, 0, 'f', 1).arg(c->weightLbs)
-            : QString("Weight %1 lb is outside the weight range of the CG envelope.").arg(c->weightLbs);
+            ? QString("CG %1 in is outside %2 - %3 in at %4.").arg(*c->cgArmIn, 0, 'f', 1).arg(*c->fwdLimitIn, 0, 'f', 1).arg(*c->aftLimitIn, 0, 'f', 1).arg(weightText(c->weightLbs))
+            : QString("Weight %1 is outside the weight range of the CG envelope.").arg(weightText(c->weightLbs));
         m.alerts.append({AlertLevel::Danger, QString("CG OUT OF LIMITS (%1)").arg(c->label), detail});
     }
     for (const auto& load : wb.loads) {
@@ -168,7 +157,7 @@ void addWeightBalanceAlerts(MissionMetrics& m, const Aircraft& ac) {
         m.alerts.append({
             AlertLevel::Warning,
             QString("COMPARTMENT LIMIT (%1)").arg(load.name.toUpper()),
-            QString("%1 holds %2 lb; structural limit is %3 lb.").arg(load.name).arg(load.lbs).arg(load.maxLbs)
+            QString("%1 holds %2; structural limit is %3.").arg(load.name).arg(weightText(load.lbs)).arg(weightText(load.maxLbs))
         });
     }
 }
@@ -739,9 +728,7 @@ void MetricsBuilder::fuelAndBalance() {
             m.alerts.append({
                 AlertLevel::Danger,
                 "INSUFFICIENT FUEL",
-                QString("Required fuel %1 lb (%2 kg) exceeds %3 usable capacity %4 lb (%5 kg).")
-                    .arg(fp.totalRequiredLbs).arg(fp.totalRequiredKg)
-                    .arg(ac->tailNumber).arg(fp.usableFuelLbs).arg(fp.usableFuelKg)
+                QString("Required fuel %1 exceeds %2 usable capacity %3.").arg(weightInBothUnits(fp.totalRequiredLbs)).arg(ac->tailNumber).arg(weightInBothUnits(fp.usableFuelLbs))
             });
         }
         addWeightBalanceAlerts(m, *ac);
@@ -825,8 +812,7 @@ void MetricsBuilder::landing() {
         m.alerts.append({
             AlertLevel::Danger,
             QString("LANDING DISTANCE (%1)").arg(arr->icao),
-            QString("Landing distance %1 ft at %2 lb exceeds the %3 ft available%4.")
-                .arg(ld.distanceFt).arg(weightLbs).arg(runwayFt).arg(runwayName)
+            QString("Landing distance %1 ft at %2 exceeds the %3 ft available%4.").arg(ld.distanceFt).arg(weightText(weightLbs)).arg(runwayFt).arg(runwayName)
         });
     } else if (ld.overPlanning()) {
         m.alerts.append({
@@ -842,9 +828,7 @@ void MetricsBuilder::landing() {
         m.alerts.append({
             AlertLevel::Danger,
             QString("LANDING WEIGHT LIMIT (%1)").arg(arr->icao),
-            QString("Landing weight %1 lb exceeds %2 for the missed approach climb and the brakes at PA %3 ft / %4 C.")
-                .arg(weightLbs).arg(*ld.weightLimitLbs > 0 ? QString("the %1 lb allowed").arg(*ld.weightLimitLbs) : QString("what the chart covers"))
-                .arg(lc.pressureAltFt).arg(lc.oatC)
+            QString("Landing weight %1 exceeds %2 for the missed approach climb and the brakes at PA %3 ft / %4 C.").arg(weightText(weightLbs)).arg(*ld.weightLimitLbs > 0 ? QString("the %1 allowed").arg(weightText(*ld.weightLimitLbs)) : QString("what the chart covers")).arg(lc.pressureAltFt).arg(lc.oatC)
         });
     }
     notInFileAlert("landing", *arr, m.arrSurface, state, ld.notCounted);
@@ -916,8 +900,7 @@ void MetricsBuilder::takeoff() {
         m.alerts.append({
             AlertLevel::Danger,
             "TAKEOFF WAT LIMIT",
-            QString("TOW %1 lb at PA %2 ft / %3 C exceeds the takeoff chart limit.")
-                .arg(to.inputWeightLbs).arg(tc.pressureAltFt).arg(tc.oatC)
+            QString("TOW %1 at PA %2 ft / %3 C exceeds the takeoff chart limit.").arg(weightText(to.inputWeightLbs)).arg(tc.pressureAltFt).arg(tc.oatC)
         });
     } else if (to.valid && runwayFt > 0 && to.fieldLengthFt > runwayFt) {
         m.alerts.append({
@@ -942,9 +925,9 @@ void MetricsBuilder::takeoff() {
         m.alerts.append({
             AlertLevel::Danger,
             QString("TAKEOFF CLIMB LIMIT (%1)").arg(dep->icao),
-            (*climb > 0 ? QString("TOW %1 lb exceeds the %2 lb that still climb well enough with one engine at PA %3 ft / %4 C.")
-                              .arg(weightLbs).arg(*climb)
-                        : QString("TOW %1 lb: the climb with one engine allows no takeoff at PA %2 ft / %3 C.").arg(weightLbs))
+            (*climb > 0 ? QString("TOW %1 exceeds the %2 that still climb well enough with one engine at PA %3 ft / %4 C.")
+                              .arg(weightText(weightLbs), weightText(*climb))
+                        : QString("TOW %1: the climb with one engine allows no takeoff at PA %2 ft / %3 C.").arg(weightText(weightLbs)))
                 .arg(tc.pressureAltFt).arg(tc.oatC)
         });
     }

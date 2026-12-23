@@ -300,9 +300,7 @@ void DispatchController::completeMissionAtTheStand(const XPlaneAircraftState& st
         return;
     }
     const auto blk = blockMinutes(rec);
-    const QString summary = QString("Mission %1 completed at %2 (block %3, fuel %4 lb)")
-                                .arg(done->missionCode, end.parkedAt(), blk ? formatDuration(*blk) : QString("--"),
-                                     QString::number(fuelUsedLbs(rec)));
+    const QString summary = QString("Mission %1 completed at %2 (block %3, fuel %4)").arg(done->missionCode, end.parkedAt(), blk ? formatDuration(*blk) : QString("--"), weightText(fuelUsedLbs(rec)));
     if (m_pluginLink) m_pluginLink->sendMissionCompleted(done->id, summary);
     emit missionAutoCompleted(done->id, summary);
 }

@@ -666,7 +666,7 @@ function updateNearest(list) {
     if (has(a.minutes)) facts.push(`${a.minutes} min`);
     facts.push(`runway ${feet(a.runwayFt)}`);
     line('span', facts.join(', '), 'line');
-    if (has(a.fuelLeftLbs)) line('span', a.fuelLeftLbs > 0 ? `${a.fuelLeftLbs} lb of fuel left` : 'Not enough fuel', a.fuelLeftLbs > 0 ? 'line' : 'line bad');
+    if (has(a.fuelLeft)) line('span', a.fuelLeft ? `${a.fuelLeft} of fuel left` : 'Not enough fuel', a.fuelLeft ? 'line' : 'line bad');
     if (a.metar) line('span', a.metar, 'line muted');
     return li;
   }));

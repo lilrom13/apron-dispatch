@@ -186,6 +186,7 @@ private:
     QLabel* m_uplift = nullptr;
     QLabel* m_towLine = nullptr;
     QSpinBox* m_extraFuel = nullptr;
+    int m_extraFuelBefore = 0; // in pounds, as the form opened
     QLabel* m_wbLine = nullptr;
     QLabel* m_loadingGraph = nullptr;
 

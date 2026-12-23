@@ -346,6 +346,11 @@ std::string loadText(const AircraftConfig& cfg, double kg) {
     return std::to_string(std::lround(cfg.loadsInPounds ? kg * 2.20462 : kg)) + (cfg.loadsInPounds ? " lb" : " kg");
 }
 
+// The same for fuel and aircraft weights
+std::string weightText(const AircraftConfig& cfg, double kg) {
+    return std::to_string(std::lround(cfg.weightsInKilograms ? kg : kg * 2.20462)) + (cfg.weightsInKilograms ? " kg" : " lb");
+}
+
 double crewKg(const PluginContext& ctx) {
     return ctx.drEmptyKg ? crewWeightKg(ctx.linkState.aircraftConfig.bowKg, XPLMGetDataf(ctx.drEmptyKg)) : 0.0;
 }
@@ -509,21 +514,19 @@ void applyBriefingToAircraft(PluginContext& ctx) {
     ctx.configuredMissionId = cfg.missionId;
     const float actualPayloadKg = ctx.drFixedPayloadKg ? XPLMGetDataf(ctx.drFixedPayloadKg) : static_cast<float>(cfg.payloadKg + crew);
     const float actualFuelKg = ctx.drFuelTotalKg ? XPLMGetDataf(ctx.drFuelTotalKg) : static_cast<float>(cfg.fuelKg);
-    const int actualFuelLbs = static_cast<int>(std::lround(actualFuelKg * 2.20462));
 
     char buf[160];
     const double emptyKg = ctx.drEmptyKg ? XPLMGetDataf(ctx.drEmptyKg) : 0.0;
     if (crew <= 0.0 && cfg.bowKg > 0.0 && emptyKg > 0.0 && std::abs(cfg.bowKg - emptyKg) > 30.0) {
-        std::snprintf(buf, sizeof(buf), "Load applied without crew: BOW %.0f lb, but X-Plane's empty weight is %.0f lb.",
-                      cfg.bowKg * 2.20462, emptyKg * 2.20462);
+        std::snprintf(buf, sizeof(buf), "Load applied without crew: BOW %s, but X-Plane's empty weight is %s.",
+                      weightText(cfg, cfg.bowKg).c_str(), weightText(cfg, emptyKg).c_str());
         ctx.setupFeedback = buf;
         ctx.setupFeedbackOk = false;
         return;
     }
-    std::snprintf(buf, sizeof(buf), "Load applied: %s with %s crew, %d lb (%d kg) fuel%s.",
+    std::snprintf(buf, sizeof(buf), "Load applied: %s with %s crew, %s fuel%s.",
                   loadText(cfg, actualPayloadKg).c_str(), loadText(cfg, crew).c_str(),
-                  actualFuelLbs,
-                  static_cast<int>(std::lround(actualFuelKg)),
+                  weightText(cfg, actualFuelKg).c_str(),
                   wroteCg ? ", CG set" : "");
     ctx.setupFeedback = buf;
     ctx.setupFeedbackOk = true;
@@ -944,11 +947,11 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
             char buf[140];
             const double crew = crewKg(*ctx);
             if (cfg.hasCg && cfg.cgEnvelopePct >= 0.0) {
-                std::snprintf(buf, sizeof(buf), "%s Load: %s + crew %s | Fuel: %d lb | CG: %.0f%%",
-                              rd.loadOk ? "[OK]" : "[!!]", loadText(cfg, cfg.payloadKg).c_str(), loadText(cfg, crew).c_str(), cfg.fuelLbs, cfg.cgEnvelopePct);
+                std::snprintf(buf, sizeof(buf), "%s Load: %s + crew %s | Fuel: %s | CG: %.0f%%",
+                              rd.loadOk ? "[OK]" : "[!!]", loadText(cfg, cfg.payloadKg).c_str(), loadText(cfg, crew).c_str(), weightText(cfg, cfg.fuelKg).c_str(), cfg.cgEnvelopePct);
             } else {
-                std::snprintf(buf, sizeof(buf), "%s Load: %s + crew %s | Fuel: %d lb",
-                              rd.loadOk ? "[OK]" : "[!!]", loadText(cfg, cfg.payloadKg).c_str(), loadText(cfg, crew).c_str(), cfg.fuelLbs);
+                std::snprintf(buf, sizeof(buf), "%s Load: %s + crew %s | Fuel: %s",
+                              rd.loadOk ? "[OK]" : "[!!]", loadText(cfg, cfg.payloadKg).c_str(), loadText(cfg, crew).c_str(), weightText(cfg, cfg.fuelKg).c_str());
             }
             const std::string line = fitText(buf, rowTextW);
             XPLMDrawString(rd.loadOk ? green : red, l + pad, y - 5, const_cast<char*>(line.c_str()), nullptr, xplmFont_Proportional);

@@ -55,8 +55,13 @@ SettingsDialog::SettingsDialog(const DispatchSettings& settings, QWidget* parent
     m_loadUnit = new QComboBox(dispBox);
     m_loadUnit->addItems({"Kilograms", "Pounds"});
     m_loadUnit->setCurrentIndex(settings.loadsInPounds ? 1 : 0);
-    m_loadUnit->setToolTip("Passengers, bags, cargo and the payload of the aircraft. Fuel and aircraft weights are always in pounds.");
+    m_loadUnit->setToolTip("Passengers, bags, cargo and the payload of the aircraft");
     df->addRow("Loads in:", m_loadUnit);
+    m_weightUnit = new QComboBox(dispBox);
+    m_weightUnit->addItems({"Pounds", "Kilograms"});
+    m_weightUnit->setCurrentIndex(settings.weightsInKilograms ? 1 : 0);
+    m_weightUnit->setToolTip("The fuel of a flight, its takeoff and landing weight. The Fleet Registry and the aircraft files stay in pounds.");
+    df->addRow("Fuel and Weights in:", m_weightUnit);
     root->addWidget(dispBox);
 
     auto* xpBox = new QGroupBox("X-Plane Live Flight && Weather Link", this);
@@ -189,6 +194,7 @@ DispatchSettings SettingsDialog::settings() const {
     s.xplaneFolder = m_xplaneFolder->text().trimmed();
     s.chartWebsite = m_charts->text().trimmed();
     s.loadsInPounds = m_loadUnit->currentIndex() == 1;
+    s.weightsInKilograms = m_weightUnit->currentIndex() == 1;
     return s;
 }
 

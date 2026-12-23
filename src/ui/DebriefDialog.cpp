@@ -72,8 +72,8 @@ QString phasesHtml(const Debrief& d) {
     for (const DebriefPhase& p : d.phases) {
         const double hours = static_cast<double>(p.toSec - p.fromSec) / 3600.0;
         html += QString("<tr style=\"background:%1;\">").arg(shaded ? "#f3f5f9" : "#ffffff") + cell(p.name) + cell(formatDuration(p.minutes())) +
-                cell(QString("%1 NM").arg(p.nm, 0, 'f', p.nm < 10.0 ? 1 : 0)) + cell(p.fuelLbs ? QString("%1 LB").arg(*p.fuelLbs) : "--") +
-                cell(p.fuelLbs && hours > 0.01 ? QString("%1 LB/H").arg(qRound(*p.fuelLbs / hours)) : "--") + "</tr>";
+                cell(QString("%1 NM").arg(p.nm, 0, 'f', p.nm < 10.0 ? 1 : 0)) + cell(p.fuelLbs ? weightText(*p.fuelLbs).toUpper() : "--") +
+                cell(p.fuelLbs && hours > 0.01 ? flowText(qRound(*p.fuelLbs / hours)).toUpper() : "--") + "</tr>";
         shaded = !shaded;
     }
     html += "</table>";
@@ -134,7 +134,8 @@ void DebriefChart::draw(QPainter& p) const {
     if (m_track.size() < 2) return;
     const QRectF plot = plotArea();
     // Both scales have the same number of steps, so that they share the lines of the grid
-    const double stepFt = axisStep(m_topFt), stepLbs = axisStep(std::max(m_topFuel, double(m_reserveLbs)));
+    const double stepFt = axisStep(m_topFt), unit = weightUnit() == WeightUnit::Kilograms ? kLbsPerKg : 1.0,
+                 stepLbs = axisStep(std::max(m_topFuel, double(m_reserveLbs)) / unit) * unit; // round steps in the unit shown
     const auto yFt = [&](double ft) { return plot.bottom() - plot.height() * std::max(0.0, ft) / (stepFt * kSteps); };
     const auto yLbs = [&](double lbs) { return plot.bottom() - plot.height() * std::max(0.0, lbs) / (stepLbs * kSteps); };
 
@@ -144,7 +145,7 @@ void DebriefChart::draw(QPainter& p) const {
         p.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y));
         p.setPen(quietInk());
         p.drawText(QRectF(0, y - 8, kSide - 6, 16), Qt::AlignRight | Qt::AlignVCenter, QString::number(qRound(stepFt * i)));
-        if (hasFuel()) p.drawText(QRectF(plot.right() + 6, y - 8, kSide - 6, 16), Qt::AlignLeft | Qt::AlignVCenter, QString::number(qRound(stepLbs * i)));
+        if (hasFuel()) p.drawText(QRectF(plot.right() + 6, y - 8, kSide - 6, 16), Qt::AlignLeft | Qt::AlignVCenter, QString::number(shownWeight(stepLbs * i)));
     }
     for (const DebriefPhase& phase : m_phases) {
         const double from = xOf(phase.fromSec), to = xOf(phase.toSec);
@@ -177,7 +178,7 @@ void DebriefChart::draw(QPainter& p) const {
         p.setPen(limit);
         p.drawLine(QPointF(plot.left(), yLbs(m_reserveLbs)), QPointF(plot.right(), yLbs(m_reserveLbs)));
         // In the middle, below the cruise: at the sides the altitude crosses the line
-        p.drawText(QRectF(plot.left(), yLbs(m_reserveLbs) + 2, plot.width(), 16), Qt::AlignCenter, QString("Final reserve fuel %1 lb").arg(m_reserveLbs));
+        p.drawText(QRectF(plot.left(), yLbs(m_reserveLbs) + 2, plot.width(), 16), Qt::AlignCenter, QString("Final reserve fuel %1").arg(weightText(m_reserveLbs)));
     }
     const auto line = [&p](const QPainterPath& path, const QColor& color) {
         p.setPen(QPen(color, 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
@@ -196,7 +197,7 @@ void DebriefChart::draw(QPainter& p) const {
         p.drawText(QRectF(x, titleY - 8, width + 2, 16), Qt::AlignLeft | Qt::AlignVCenter, text);
     };
     title("Altitude (ft)", kAltitude, false);
-    if (hasFuel()) title("Fuel on board (lb)", kFuel, true);
+    if (hasFuel()) title(QString("Fuel on board (%1)").arg(weightUnitName()), kFuel, true);
 
     if (m_readSec > 0) {
         const auto next = std::lower_bound(m_track.cbegin(), m_track.cend(), m_readSec, [](const TrackPoint& t, qint64 s) { return t.epochSec < s; });
@@ -218,7 +219,7 @@ void DebriefChart::draw(QPainter& p) const {
         p.setPen(chartInk());
         p.drawText(QRectF(plot.left(), titleY - 8, plot.width(), 16), Qt::AlignCenter,
                    QString("After %1:  %2 ft%3,  %4 kt over ground").arg(elapsed(std::max<qint64>(0, m_readSec - startSec()))).arg(qRound(ft))
-                       .arg(hasFuel() ? QString(",  %1 lb of fuel").arg(qRound(lbs)) : QString()).arg(qRound(between(a.groundSpeedKts, b.groundSpeedKts))));
+                       .arg(hasFuel() ? QString(",  %1 of fuel").arg(weightText(qRound(lbs))) : QString()).arg(qRound(between(a.groundSpeedKts, b.groundSpeedKts))));
     }
 
     p.setPen(quietInk());

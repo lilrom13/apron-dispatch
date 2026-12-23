@@ -61,7 +61,7 @@ QVariant FleetTableModel::headerData(int section, Qt::Orientation orientation, i
         case ColCruise: return "CRUISE (KTAS)";
         case ColRange: return "RANGE (NM)";
         case ColMinRwy: return "MIN RWY (FT)";
-        case ColWeights: return "MTOW / MLW (LB)";
+        case ColWeights: return QString("MTOW / MLW (%1)").arg(weightUnitName().toUpper());
         case ColFuelProfile: return "FUEL";
         case ColTables: return "AIRCRAFT FILE";
         case ColNotes: return "NOTES";
@@ -142,12 +142,11 @@ QVariant FleetTableModel::data(const QModelIndex& index, int role) const {
             case ColWeights: {
                 const WeightBalanceSpec& wb = ac.wb;
                 if (!wb.hasWeights()) return "-";
-                return QString("%1 / %2").arg(wb.mtowLbs).arg(wb.mlwLbs > 0 ? QString::number(wb.mlwLbs) : QString("-"));
+                return QString("%1 / %2").arg(shownWeight(wb.mtowLbs)).arg(wb.mlwLbs > 0 ? QString::number(shownWeight(wb.mlwLbs)) : QString("-"));
             }
             case ColFuelProfile: {
                 const FleetFuel& f = m_fuel[index.row()];
-                return QString("%1%2 lb | %3 lb/h%4")
-                    .arg(f.estimate ? "~" : "").arg(f.usableLbs).arg(f.burnLph).arg(f.estimate ? " (est.)" : "");
+                return QString("%1%2 | %3%4").arg(f.estimate ? "~" : "").arg(weightText(f.usableLbs)).arg(flowText(f.burnLph)).arg(f.estimate ? " (est.)" : "");
             }
             case ColTables: return m_tableNames[index.row()].isEmpty() ? "-" : m_tableNames[index.row()];
             case ColNotes: {

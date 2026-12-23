@@ -37,6 +37,7 @@ private:
     QLineEdit* m_xplaneFolder = nullptr;
     QLineEdit* m_charts = nullptr;
     QComboBox* m_loadUnit = nullptr;
+    QComboBox* m_weightUnit = nullptr;
     QLabel* m_pluginStatus = nullptr;
     QPushButton* m_btnInstallPlugin = nullptr;
 };

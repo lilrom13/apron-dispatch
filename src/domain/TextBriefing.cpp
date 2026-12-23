@@ -179,13 +179,13 @@ void TextBriefing::proposedRoute() {
                 for (int i = 0; i < c.size(); ++i) line += c[i].leftJustified(kWidths[i]);
                 return line.trimmed();
             };
-            lines << "" << "NAV LOG" << cells({"IDENT", "TRK", "TOT NM", "LEVEL", "ETO", "FUEL LB", "MIN LB"});
+            lines << "" << "NAV LOG" << cells({"IDENT", "TRK", "TOT NM", "LEVEL", "ETO", "FUEL " + weightUnitName().toUpper(), "MIN " + weightUnitName().toUpper()});
             for (const NavLogRow& r : buildNavLog(mission, in, m)) {
                 lines << cells({r.ident, r.legNm > 0.0 ? QString("%1").arg(r.trackTrue, 3, 10, QChar('0')) : QString("---"),
                                 QString::number(qRound(r.totalNm)), formatLevel(r.altitudeFt),
                                 r.etoUtc.isValid() ? formatUtcTimeOnly(r.etoUtc) : "+" + formatDuration(r.minutes),
-                                m.fuel.available ? QString::number(r.fuelLbs) : QString("---"),
-                                m.fuel.available ? QString::number(r.minimumFuelLbs) : QString("---")});
+                                m.fuel.available ? QString::number(shownWeight(r.fuelLbs)) : QString("---"),
+                                m.fuel.available ? QString::number(shownWeight(r.minimumFuelLbs)) : QString("---")});
             }
         }
     }
@@ -293,28 +293,18 @@ void TextBriefing::fuel() {
     if (m.fuel.available) {
         lines << ""
               << QString("--- FUEL LOADING PLAN (%1) ---------------------------------------------").arg(m.fuel.sourceLabel.toUpper())
-              << QString("TAXI FUEL    : %1 LB  |  TRIP FUEL   : %2 LB")
-                     .arg(m.fuel.taxiFuelLbs).arg(m.fuel.tripFuelLbs)
-              << QString("CONTINGENCY  : %1 LB (%2%)  |  RESERVE : %3 LB")
-                     .arg(m.fuel.contingencyFuelLbs)
-                     .arg(m.fuel.contingencyPercent, 0, 'f', 1)
-                     .arg(m.fuel.reserveFuelLbs)
-              << QString("ALTERNATE    : %1 LB (%2 KG)%3")
-                     .arg(m.fuel.alternateFuelLbs)
-                     .arg(lbsToKg(m.fuel.alternateFuelLbs))
-                     .arg(alt ? QString("  [%1 -> %2, %3 NM / %4]")
+              << QString("TAXI FUEL    : %1  |  TRIP FUEL   : %2").arg(weightText(m.fuel.taxiFuelLbs).toUpper()).arg(weightText(m.fuel.tripFuelLbs).toUpper())
+              << QString("CONTINGENCY  : %1 (%2%)  |  RESERVE : %3").arg(weightText(m.fuel.contingencyFuelLbs).toUpper()).arg(m.fuel.contingencyPercent, 0, 'f', 1).arg(weightText(m.fuel.reserveFuelLbs).toUpper())
+              << QString("ALTERNATE    : %1%2").arg(weightInBothUnits(m.fuel.alternateFuelLbs).toUpper()).arg(alt ? QString("  [%1 -> %2, %3 NM / %4]")
                                     .arg(arr ? arr->icao : "ARR", alt->icao)
                                     .arg(m.alternateDistanceNm)
                                     .arg(formatDuration(m.alternateMinutes))
                               : "  [NO ALTERNATE]");
         if (m.fuel.extraFuelLbs > 0) {
-            lines << QString("EXTRA        : %1 LB (%2 KG)").arg(m.fuel.extraFuelLbs).arg(lbsToKg(m.fuel.extraFuelLbs));
+            lines << QString("EXTRA        : %1").arg(weightInBothUnits(m.fuel.extraFuelLbs).toUpper());
         }
         if (const QString routing = describeRouting(m.fuel.routing); !routing.isEmpty()) lines << "TRIP WITH    : " + routing;
-        lines << QString("FUEL TO LOAD : %1 LB (%2 KG / ~%3 GAL)  |  USABLE: %4 LB  |  MARGIN: %5 LB")
-                     .arg(m.fuel.totalRequiredLbs).arg(m.fuel.totalRequiredKg).arg(m.fuel.totalRequiredGal)
-                     .arg(m.fuel.usableFuelLbs)
-                     .arg(m.fuel.marginLbs);
+        lines << QString("FUEL TO LOAD : %1, ~%2  |  USABLE: %3  |  MARGIN: %4").arg(weightInBothUnits(m.fuel.totalRequiredLbs).toUpper()).arg(volumeText(m.fuel.totalRequiredGal).toUpper()).arg(weightText(m.fuel.usableFuelLbs).toUpper()).arg(weightText(m.fuel.marginLbs).toUpper());
         if (const QString uplift = describeUplift(m.fuel); !uplift.isEmpty()) lines << "REFUEL       : " + uplift.toUpper();
     }
 }
@@ -322,17 +312,17 @@ void TextBriefing::fuel() {
 void TextBriefing::weightAndBalance() {
     if (m.wb.available) {
         const auto& wb = m.wb;
-        auto lim = [](const WbCondition& c) { return c.limitLbs > 0 ? QString::number(c.limitLbs) : QString("--"); };
+        auto lim = [](const WbCondition& c) { return c.limitLbs > 0 ? QString::number(shownWeight(c.limitLbs)) : QString("--"); };
         auto flag = [](const WbCondition& c) { return c.overWeight() ? " **OVER**" : ""; };
         lines << ""
-              << "--- WEIGHT & BALANCE (LB) ----------------------------------------------"
+              << QString("--- WEIGHT & BALANCE (%1) ").arg(weightUnitName().toUpper()).leftJustified(72, '-')
               << QString("BOW %1  +  PAYLOAD %2 (PAX %3 / BAG %4 / CARGO %5)")
-                     .arg(wb.spec.bowLbs).arg(wb.payloadLbs).arg(wb.paxLbs).arg(wb.baggageLbs).arg(wb.cargoLbs)
-              << QString("ZERO FUEL WT : %1 / MZFW %2%3").arg(wb.zeroFuel.weightLbs).arg(lim(wb.zeroFuel)).arg(flag(wb.zeroFuel))
-              << QString("RAMP WEIGHT  : %1 / MAX RAMP %2%3").arg(wb.ramp.weightLbs).arg(lim(wb.ramp)).arg(flag(wb.ramp))
-              << QString("TAKEOFF WT   : %1 / MTOW %2%3").arg(wb.takeoff.weightLbs).arg(lim(wb.takeoff)).arg(flag(wb.takeoff))
-              << QString("LANDING WT   : %1 / MLW %2%3").arg(wb.landing.weightLbs).arg(lim(wb.landing)).arg(flag(wb.landing))
-              << QString("PAYLOAD ROOM : %1 LB AT THIS FUEL LOAD").arg(wb.maxPayloadLbs - wb.payloadLbs);
+                     .arg(shownWeight(wb.spec.bowLbs)).arg(shownWeight(wb.payloadLbs)).arg(shownWeight(wb.paxLbs)).arg(shownWeight(wb.baggageLbs)).arg(shownWeight(wb.cargoLbs))
+              << QString("ZERO FUEL WT : %1 / MZFW %2%3").arg(shownWeight(wb.zeroFuel.weightLbs)).arg(lim(wb.zeroFuel)).arg(flag(wb.zeroFuel))
+              << QString("RAMP WEIGHT  : %1 / MAX RAMP %2%3").arg(shownWeight(wb.ramp.weightLbs)).arg(lim(wb.ramp)).arg(flag(wb.ramp))
+              << QString("TAKEOFF WT   : %1 / MTOW %2%3").arg(shownWeight(wb.takeoff.weightLbs)).arg(lim(wb.takeoff)).arg(flag(wb.takeoff))
+              << QString("LANDING WT   : %1 / MLW %2%3").arg(shownWeight(wb.landing.weightLbs)).arg(lim(wb.landing)).arg(flag(wb.landing))
+              << QString("PAYLOAD ROOM : %1 AT THIS FUEL LOAD").arg(weightText(wb.maxPayloadLbs - wb.payloadLbs).toUpper());
         if (wb.cgComputed) {
             auto cg = [](const WbCondition& c) {
                 if (!c.cgArmIn.has_value()) return QString("--");
@@ -358,8 +348,7 @@ void TextBriefing::takeoff() {
               << QString("--- TAKEOFF DATA (%1 | FLAPS %2%3 | PA %4 FT | OAT %5 C | %6) ---")
                      .arg(to.tablesName.toUpper(), to.flaps.toUpper(), to.antiIce ? " | ANTI-ICE ON" : "").arg(tc.pressureAltFt).arg(tc.oatC).arg(tc.sourceLabel());
         if (tc.qnhHpa.has_value()) {
-            lines << QString("CONDITIONS   : ELEV %1 FT | QNH %2 HPA | TOW %3 LB")
-                         .arg(tc.elevationFt).arg(*tc.qnhHpa, 0, 'f', 0).arg(to.inputWeightLbs);
+            lines << QString("CONDITIONS   : ELEV %1 FT | QNH %2 HPA | TOW %3").arg(tc.elevationFt).arg(*tc.qnhHpa, 0, 'f', 0).arg(weightText(to.inputWeightLbs).toUpper());
         }
         if (to.exceedsLimit) {
             lines << "TAKEOFF LIMIT: " + to.limitReason.toUpper();
@@ -385,8 +374,8 @@ void TextBriefing::takeoff() {
         if (!to.notCounted.isEmpty()) lines << "NOT COUNTED  : " + to.notCounted.join(", ").toUpper();
         if (!m.takeoffLimits.isEmpty()) {
             QStringList limits;
-            for (const WeightLimit& l : m.takeoffLimits) limits << QString("%1 %2").arg(l.reason).arg(l.lbs);
-            lines << QString("MAX TOW      : %1 LB (%2)").arg(m.takeoffLimits.first().lbs).arg(limits.join(" | "));
+            for (const WeightLimit& l : m.takeoffLimits) limits << QString("%1 %2").arg(l.reason).arg(shownWeight(l.lbs));
+            lines << QString("MAX TOW      : %1 (%2)").arg(weightText(m.takeoffLimits.first().lbs).toUpper()).arg(limits.join(" | "));
         }
         if (m.climbOutPercent) {
             lines << QString("ONE ENGINE   : CLIMB-OUT %1 % (%2 FT/NM)%3")
@@ -406,7 +395,7 @@ void TextBriefing::landing() {
     if (!ld.hasFigures()) {
         lines << "LANDING LIMIT: " + ld.limitReason.toUpper();
     } else {
-        lines << QString("V-SPEEDS     : VAPP %1 | VREF %2 KIAS AT %3 LB").arg(ld.vappKias).arg(ld.vrefKias).arg(ld.inputWeightLbs)
+        lines << QString("V-SPEEDS     : VAPP %1 | VREF %2 KIAS AT %3").arg(ld.vappKias).arg(ld.vrefKias).arg(weightText(ld.inputWeightLbs).toUpper())
               << QString("LANDING DIST : %1 FT | PLAN WITH %2 FT%3").arg(ld.distanceFt).arg(ld.planningDistanceFt)
                      .arg(ld.runwayAvailableFt > 0 ? QString(" (RWY %1 %2 FT)")
                                                          .arg(m.arrRunway.end ? m.arrRunway.end->ident : QString("LONGEST"))
@@ -417,7 +406,7 @@ void TextBriefing::landing() {
     if (!state.isEmpty() && ld.notCounted.isEmpty()) lines << "RUNWAY       : " + state;
     if (!ld.notCounted.isEmpty()) lines << "NOT COUNTED  : " + ld.notCounted.join(", ").toUpper();
     QStringList climb;
-    if (ld.weightLimitLbs) climb << QString("MAX LDW %1 LB").arg(*ld.weightLimitLbs);
+    if (ld.weightLimitLbs) climb << QString("MAX LDW %1").arg(weightText(*ld.weightLimitLbs).toUpper());
     if (m.missedApproachPercent) {
         climb << QString("CLIMB WITH ONE ENGINE %1 % (%2 FT/NM)").arg(*m.missedApproachPercent, 0, 'f', 1).arg(gradientFtPerNm(*m.missedApproachPercent));
     }
@@ -428,21 +417,11 @@ void TextBriefing::flightProfile() {
     if (m.flightProfile.has_value() && m.flightProfile->valid) {
         const auto& p = *m.flightProfile;
         lines << ""
-              << QString("--- PERFORMANCE PROFILE (%1 | FL%2 | EST TOW %3 LB%4) --------")
-                     .arg(p.tablesName.toUpper()).arg(p.cruiseAltitudeFt / 100).arg(p.takeoffWeightLbs)
-                     .arg(p.antiIce ? " | ANTI-ICE ON" : "")
-              << QString("CLIMB        : %1 MIN | %2 NM | %3 LB | TOC %4 FPM%5")
-                     .arg(p.climbMin).arg(p.climbNm).arg(p.climbFuelLbs).arg(p.climbTopFpm)
-                     .arg(p.climbSchedule.isEmpty() ? QString() : " (" + p.climbSchedule + ")")
-              << QString("CRUISE       : %1 MIN | %2 NM | %3 LB | %4 KTAS / M%5 / %6 KIAS / %7% N1 / %8 LB/H")
-                     .arg(p.cruiseMin).arg(p.cruiseNm).arg(p.cruiseFuelLbs)
-                     .arg(p.cruiseKtas).arg(p.cruiseMach, 0, 'f', 2).arg(p.cruiseKias)
-                     .arg(p.cruiseN1, 0, 'f', 1).arg(p.cruiseFuelFlowLph)
-              << QString("DESCENT      : %1 MIN | %2 NM | %3 LB (@ %4 KIAS, %5)")
-                     .arg(p.descentMin, 0, 'f', 1).arg(p.descentNm).arg(p.descentFuelLbs).arg(p.descentStartKias)
-                     .arg(p.descentMode.toUpper())
-              << QString("HOLDING 5000 : %1 LB/HR (45 MIN = %2 LB)")
-                     .arg(p.holdingLph).arg(p.holdingReserveLbs);
+              << QString("--- PERFORMANCE PROFILE (%1 | FL%2 | EST TOW %3%4) --------").arg(p.tablesName.toUpper()).arg(p.cruiseAltitudeFt / 100).arg(weightText(p.takeoffWeightLbs).toUpper()).arg(p.antiIce ? " | ANTI-ICE ON" : "")
+              << QString("CLIMB        : %1 MIN | %2 NM | %3 | TOC %4 FPM%5").arg(p.climbMin).arg(p.climbNm).arg(weightText(p.climbFuelLbs).toUpper()).arg(p.climbTopFpm).arg(p.climbSchedule.isEmpty() ? QString() : " (" + p.climbSchedule + ")")
+              << QString("CRUISE       : %1 MIN | %2 NM | %3 | %4 KTAS / M%5 / %6 KIAS / %7% N1 / %8").arg(p.cruiseMin).arg(p.cruiseNm).arg(weightText(p.cruiseFuelLbs).toUpper()).arg(p.cruiseKtas).arg(p.cruiseMach, 0, 'f', 2).arg(p.cruiseKias).arg(p.cruiseN1, 0, 'f', 1).arg(flowText(p.cruiseFuelFlowLph).toUpper())
+              << QString("DESCENT      : %1 MIN | %2 NM | %3 (@ %4 KIAS, %5)").arg(p.descentMin, 0, 'f', 1).arg(p.descentNm).arg(weightText(p.descentFuelLbs).toUpper()).arg(p.descentStartKias).arg(p.descentMode.toUpper())
+              << QString("HOLDING 5000 : %1 (45 MIN = %2)").arg(flowText(p.holdingLph).toUpper()).arg(weightText(p.holdingReserveLbs).toUpper());
     }
 }
 
@@ -470,9 +449,7 @@ void TextBriefing::postFlight() {
               << QString("BLOCK / FLT  : %1 / %2  (PLANNED ETE %3)")
                      .arg(block ? formatDuration(*block) : QString("--"), air ? formatDuration(*air) : QString("--"))
                      .arg(formatDuration(m.estimatedMinutes))
-              << QString("FUEL USED    : %1 LB (OUT %2 / IN %3)%4")
-                     .arg(fuelUsedLbs(pf)).arg(pf.fuelOutLbs).arg(pf.fuelInLbs)
-                     .arg(m.fuel.available ? QString("  [PLANNED TAXI+TRIP %1 LB]").arg(m.fuel.taxiFuelLbs + m.fuel.tripFuelLbs) : "")
+              << QString("FUEL USED    : %1 (OUT %2 / IN %3)%4").arg(weightText(fuelUsedLbs(pf)).toUpper()).arg(shownWeight(pf.fuelOutLbs)).arg(shownWeight(pf.fuelInLbs)).arg(m.fuel.available ? QString("  [PLANNED TAXI+TRIP %1]").arg(weightText(m.fuel.taxiFuelLbs + m.fuel.tripFuelLbs).toUpper()) : "")
               << QString("CREW / LDGS  : PIC %1 | SIC %2 | %3 LANDING(S)")
                      .arg(pf.actualPic.isEmpty() ? "--" : pf.actualPic, pf.actualSic.isEmpty() ? "--" : pf.actualSic)
                      .arg(pf.landings);

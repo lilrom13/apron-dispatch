@@ -1130,6 +1130,33 @@ private slots:
         QVERIFY(printed.contains("EXTRA FUEL") && printed.contains("321 LB"));
     }
 
+    // No weight may stay behind in pounds, apart from the total, which has both.
+    void briefingsCanBeInKilograms() {
+        Mission m = m_ctl->data().missions.first();
+        m.postFlight.recorded = true;
+        m.postFlight.fuelOutLbs = 5000;
+        m.postFlight.fuelInLbs = 2000;
+        m.extraFuelLbs = 301;
+        const Aircraft* jet = exampleJet();
+        QVERIFY(jet);
+        m.aircraftId = jet->id;
+        const MissionInputs inputs = m_ctl->inputsFor(m);
+        const MissionMetrics metrics = m_ctl->computeMetrics(m);
+        QVERIFY(metrics.fuel.available && metrics.wb.available);
+        setWeightUnit(WeightUnit::Kilograms);
+        const auto back = qScopeGuard([]() { setWeightUnit(WeightUnit::Pounds); });
+        static const QRegularExpression bothUnits(R"(\(-?\d+ LB\))"), pounds(R"(\bLB\b)");
+        for (QString text : {buildPlainTextBriefing(m, inputs, metrics), createBriefingDocument(m, inputs, metrics)->toPlainText()}) {
+            QVERIFY(text.contains(QString("%1 KG").arg(lbsToKg(metrics.fuel.totalRequiredLbs))));
+            QVERIFY(text.contains(QString::number(lbsToKg(3000)) + " KG")); // used
+            text.remove(bothUnits);
+            const auto left = pounds.match(text);
+            QVERIFY2(!left.hasMatch(), qPrintable(text.mid(std::max<qsizetype>(0, left.capturedStart() - 80), 120)));
+        }
+        MissionDialog dlg(m, m_ctl.get());
+        QVERIFY(dlg.resultMission().extraFuelLbs == 301); // opened and saved: the same pounds
+    }
+
     // Fuel used is from block to block, so the plan next to it needs the taxi fuel too.
     void briefingsCompareTheFuelUsedWithTaxiAndTrip() {
         Mission m = m_ctl->data().missions.first();
