@@ -20,6 +20,21 @@ int calculateDistanceNm(const Airport& dep, const Airport& arr) {
     return static_cast<int>(std::lround(geo::greatCircleNm(dep.latitude, dep.longitude, arr.latitude, arr.longitude)));
 }
 
+bool routeFitsAirports(const ProposedRoute& route, const Airport* dep, const Airport* arr) {
+    if (!route.hasRoute) return false;
+    const auto fits = [&](const Airport* airport, const QString& ident, bool atTheStart) {
+        constexpr double kSameAirportNm = 5.0;
+        if (!airport || ident.compare(airport->icao, Qt::CaseInsensitive) == 0) return true;
+        if (!route.waypoints.isEmpty()) {
+            const RouteWaypoint& end = atTheStart ? route.waypoints.first() : route.waypoints.last();
+            if (end.ident.compare(airport->icao, Qt::CaseInsensitive) == 0) return true;
+            return geo::greatCircleNm(end.latitude, end.longitude, airport->latitude, airport->longitude) <= kSameAirportNm;
+        }
+        return ident.isEmpty();
+    };
+    return fits(dep, route.departureIdent, true) && fits(arr, route.destinationIdent, false);
+}
+
 int calculateInitialBearing(const Airport& dep, const Airport& arr) {
     const double brg = geo::initialBearingDeg(dep.latitude, dep.longitude, arr.latitude, arr.longitude);
     return static_cast<int>(std::lround(brg)) % 360;

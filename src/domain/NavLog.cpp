@@ -52,7 +52,7 @@ double PlannedFlight::at(double nm, double Point::*value) const {
 }
 
 QList<NavLogRow> buildNavLog(const Mission& mission, const MissionInputs& inputs, const MissionMetrics& plan) {
-    if (!mission.proposedRoute.hasRoute) return {};
+    if (!routeFitsAirports(mission.proposedRoute, inputs.dep, inputs.arr)) return {};
     const QList<RouteNode> nodes = buildRouteNodes(&mission, inputs.dep, inputs.arr);
     if (nodes.size() < 2) return {};
     const double totalNm = nodes.last().cumulativeNm;

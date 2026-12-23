@@ -138,6 +138,9 @@ struct MissionInputs {
 QString crewNameWithLicence(const QString& name, const QString& licence, const QString& ifUnnamed);
 
 int calculateDistanceNm(const Airport& dep, const Airport& arr);
+// The mission has a route, and it goes from this departure to this arrival. An airport can be changed after a route was
+// attached; the old route must not give the distance and the fuel then. By the code of the airport, or its position.
+bool routeFitsAirports(const ProposedRoute& route, const Airport* dep, const Airport* arr);
 int calculateInitialBearing(const Airport& dep, const Airport& arr);
 int nmToKm(int nm);
 int kgToLbs(int kg);

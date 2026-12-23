@@ -309,7 +309,7 @@ void BriefingWriter::routing() {
     }
 
     // Proposed Route & Navlog from Little Navmap (.lnmpln)
-    if (mission.proposedRoute.hasRoute) {
+    if (routeFitsAirports(mission.proposedRoute, inputs.dep, inputs.arr)) {
         const auto& pr = mission.proposedRoute;
         const QString crzTxt = pr.cruisingAltFt >= 10000
             ? QString("FL%1 (%2 FT)").arg(pr.cruisingAltFt / 100).arg(pr.cruisingAltFt)

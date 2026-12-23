@@ -47,7 +47,7 @@ SimBriefRequest simBriefRequestFor(const Mission& mission, const Airport* dep, c
     }
     r.departureUtc = mission.departureDateTimeUtc;
     const ProposedRoute& plan = mission.proposedRoute;
-    if (plan.hasRoute) {
+    if (routeFitsAirports(plan, dep, arr)) {
         r.route = routeBetween(plan.routeString, r.orig, r.dest);
         r.cruiseAltFt = std::max(0, plan.cruisingAltFt);
     }
