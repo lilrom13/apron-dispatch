@@ -528,7 +528,7 @@ private slots:
         QCOMPARE(out.maxPayloadKg, 0.0);
         QVERIFY(out.category.isEmpty());
         QCOMPARE(effectiveAircraft(out, m_ctl->performanceTablesFor(&out)).wb.mtowLbs, 12500);
-        QCOMPARE(effectiveAircraft(out, m_ctl->performanceTablesFor(&out)).maxPayloadKg, 590);
+        QCOMPARE(kgToLbs(effectiveAircraft(out, m_ctl->performanceTablesFor(&out)).maxPayloadKg), 1300);
 
         AircraftDialog noFile(*ac);
         bool none = false;
