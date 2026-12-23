@@ -20,6 +20,9 @@ struct RoutingAllowance {
     int enteredMinutes = 0; // of minutes: what the entered flight time is longer than the tables
 };
 
+// Jet A-1 6.7, avgas 6.0; tables may be null
+double fuelLbsPerGallon(const PerformanceTables* tables);
+
 struct FuelPlan {
     bool available = false;
     bool isCategoryEstimate = false; // true without the climb, cruise and descent tables of an aircraft file

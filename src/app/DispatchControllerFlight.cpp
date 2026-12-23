@@ -1,6 +1,7 @@
 // Part of DispatchController: following a flight in X-Plane: the link, its recording, and the end of the mission.
 #include "DispatchController.h"
 #include "WeatherWatchRunner.h"
+#include "domain/Economy.h"
 #include "domain/AviationCalc.h"
 #include "services/TrackFile.h"
 
@@ -76,6 +77,28 @@ void DispatchController::clearFlightTrackAndMilestones() {
     emit weatherWatchUpdated();
 }
 
+namespace {
+DebriefSection moneySection(const std::optional<FlightMoney>& planned, const FlightMoney& flown, const QString& currency) {
+    DebriefSection s{"MONEY", {}, "With the prices of today."};
+    const auto row = [&](const QString& name, int FlightMoney::*part) {
+        const int now = flown.*part;
+        const int more = planned ? now - (*planned).*part : 0;
+        s.rows << DebriefRow{name, planned ? moneyText((*planned).*part, currency) : QString(), moneyText(now, currency),
+                             more == 0 ? QString() : (more > 0 ? "+" : "") + moneyText(more, currency)};
+    };
+    row("Income", &FlightMoney::income);
+    row("Fuel", &FlightMoney::fuel);
+    row("Aircraft", &FlightMoney::aircraft);
+    row("Crew", &FlightMoney::crew);
+    row("Fees", &FlightMoney::fees);
+    const int more = planned ? flown.result() - planned->result() : 0;
+    s.rows << DebriefRow{"Result", planned ? moneyText(planned->result(), currency) : QString(), moneyText(flown.result(), currency),
+                         more == 0 ? QString() : (more > 0 ? "+" : "") + moneyText(more, currency),
+                         flown.result() < 0 ? DebriefTone::Bad : DebriefTone::Good};
+    return s;
+}
+} // namespace
+
 QString DispatchController::trackFilePath(const QString& missionId) const {
     static const QRegularExpression kPlainName("^[A-Za-z0-9_-]{1,80}$"); // ids can come from an imported file
     if (!kPlainName.match(missionId).hasMatch()) return {};
@@ -94,8 +117,14 @@ Debrief DispatchController::debriefOf(const QString& missionId) const {
     if (!mission) return {};
     const QString path = trackFilePath(missionId);
     const Airport* planned = isDiverted(*mission) ? findAirport(mission->arrivalAirportId) : nullptr;
-    return buildDebrief(*mission, computeMetrics(*mission), findAirport(mission->departureAirportId),
-                        findAirport(endAirportId(*mission)), loadTrackFile(path), loadFlightLog(path), planned ? planned->icao : QString());
+    const MissionMetrics plan = computeMetrics(*mission);
+    const MissionInputs in = inputsFor(*mission);
+    const Airport* landed = findAirport(endAirportId(*mission));
+    Debrief d = buildDebrief(*mission, plan, in.dep, landed, loadTrackFile(path), loadFlightLog(path), planned ? planned->icao : QString());
+    const EconomySettings& economy = data().settings.economy;
+    const auto expected = plannedMoney(economy, *mission, in, plan), real = flownMoney(economy, *mission, in, plan);
+    if (d.available && real) d.sections << moneySection(expected, *real, economy.currency);
+    return d;
 }
 
 QList<FlownFlight> DispatchController::flownFlights() const {
@@ -124,6 +153,7 @@ QList<FlownFlight> DispatchController::flownFlights() const {
         f.fuelUsedLbs = fuelUsedLbs(m.postFlight);
         f.arrivalDelayMin = d.arrivalDelayMin;
         f.landingFpm = d.landingFpm;
+        if (const auto money = flownMoney(data().settings.economy, m, inputsFor(m), *plan)) f.result = money->result();
         if (const auto burn = burnSample(m, plan)) f.fuelDifferencePct = qRound(100.0 * (burn->burnedLbs - burn->plannedLbs) / burn->plannedLbs);
         out.append(f);
     }

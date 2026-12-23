@@ -74,6 +74,8 @@ private:
     StatChart* m_landings = nullptr;
     StatChart* m_delays = nullptr;
     StatChart* m_fuel = nullptr;
+    StatChart* m_results = nullptr;     // these two only when the airline counts its money
+    StatChart* m_byAircraft = nullptr;
 };
 
 } // namespace apron

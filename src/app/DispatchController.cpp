@@ -1,6 +1,7 @@
 #include "DispatchController.h"
 #include "WeatherWatchRunner.h"
 #include "domain/AviationCalc.h"
+#include "domain/Economy.h"
 #include "services/RunwayDatabase.h"
 #include "services/WeatherService.h"
 
@@ -180,7 +181,7 @@ void DispatchController::rebuildMetricsCache() {
         if (m_maintenance.contains(m.aircraftId) && isActiveStatus(m.status) && m_schedule.usedBefore(m).flights > 0) {
             m_metrics[m.id] = computeMissionMetrics(m, inputsFor(m));
         }
-        const QList<MissionAlert> alerts = m_schedule.alertsFor(m, arrivals.value(m.id)) + burnAlert(m);
+        const QList<MissionAlert> alerts = m_schedule.alertsFor(m, arrivals.value(m.id)) + burnAlert(m) + tankeringAlert(m, m_metrics[m.id]);
         if (!alerts.isEmpty()) m_metrics[m.id].alerts += alerts;
     }
 }
@@ -260,8 +261,20 @@ MissionInputs DispatchController::inputsFor(const Mission& m) const {
 
 MissionMetrics DispatchController::computeMetrics(const Mission& mission) const {
     MissionMetrics m = computeMissionMetrics(mission, inputsFor(mission));
-    m.alerts += m_schedule.alertsFor(mission, m.etaUtc) + burnAlert(mission);
+    m.alerts += m_schedule.alertsFor(mission, m.etaUtc) + burnAlert(mission) + tankeringAlert(mission, m);
     return m;
+}
+
+QList<MissionAlert> DispatchController::tankeringAlert(const Mission& mission, const MissionMetrics& metrics) const {
+    const EconomySettings& economy = data().settings.economy;
+    if (!economy.enabled || !isActiveStatus(mission.status) || mission.status == MissionStatus::InFlight) return {};
+    const MissionInputs in = inputsFor(mission);
+    const auto offer = tankeringOffer(economy, in, metrics);
+    if (!offer) return {};
+    return {{AlertLevel::Info, "CHEAPER FUEL AT DEPARTURE",
+             QString("A gallon costs %1 at %2 and %3 at %4. Up to %5 LB more for the next flight save about %6. Enter them as Extra Fuel.")
+                 .arg(fuelPriceAt(economy, in.dep), 0, 'f', 2).arg(in.dep->icao).arg(fuelPriceAt(economy, in.arr), 0, 'f', 2).arg(in.arr->icao)
+                 .arg(offer->extraLbs).arg(moneyText(offer->saving, economy.currency))}};
 }
 
 QList<MissionAlert> DispatchController::burnAlert(const Mission& mission) const {

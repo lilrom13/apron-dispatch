@@ -4,6 +4,7 @@
 #include <QComboBox>
 #include <QDate>
 #include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -28,7 +29,7 @@ constexpr QSize kLogoPreview(160, 36);
 
 AirlineDialog::AirlineDialog(const AppData& data, QWidget* parent) : QDialog(parent), m_initial(data.settings) {
     setWindowTitle("Airline Profile and Crew");
-    resize(980, 560);
+    resize(980, 640);
     auto* root = new QVBoxLayout(this);
 
     auto* airlineBox = new QGroupBox("Airline", this);
@@ -111,6 +112,41 @@ AirlineDialog::AirlineDialog(const AppData& data, QWidget* parent) : QDialog(par
     limits->addStretch();
     crewLay->addLayout(limits);
     root->addWidget(crewBox, 1);
+
+    const EconomySettings& money = m_initial.economy;
+    m_money = new QGroupBox("Money: income, costs and result of every flight", this);
+    m_money->setCheckable(true);
+    m_money->setChecked(money.enabled);
+    m_money->setToolTip("The charter price and the operating cost of an aircraft are in its own window, the fuel price of an airport in the airport's.");
+    auto* moneyRow = new QHBoxLayout(m_money);
+    const auto addMoney = [&](const QString& label, QWidget* field, const QString& tip) {
+        field->setToolTip(tip);
+        moneyRow->addWidget(new QLabel(label, m_money));
+        moneyRow->addWidget(field);
+        moneyRow->addSpacing(14);
+    };
+    m_currency = new QLineEdit(money.currency, m_money);
+    m_currency->setMaxLength(5);
+    m_currency->setMaximumWidth(60);
+    m_fuelPrice = new QDoubleSpinBox(m_money);
+    m_fuelPrice->setRange(0.0, 1000.0);
+    m_fuelPrice->setSingleStep(0.05);
+    m_fuelPrice->setValue(money.fuelPricePerGal);
+    const auto amount = [&](int value) {
+        auto* spin = new QSpinBox(m_money);
+        spin->setRange(0, 1000000);
+        spin->setSingleStep(10);
+        spin->setValue(value);
+        return spin;
+    };
+    m_crewCost = amount(money.crewCostPerHour);
+    m_airportFee = amount(money.airportFee);
+    addMoney("Currency:", m_currency, "As it is written behind the amounts");
+    addMoney("Fuel, a US gallon:", m_fuelPrice, "Where an airport has no price of its own");
+    addMoney("Crew, a block hour:", m_crewCost, "All pilots together");
+    addMoney("Each landing:", m_airportFee, "Landing and handling fees");
+    moneyRow->addStretch();
+    root->addWidget(m_money);
 
     for (const CrewMember& member : data.crew) addCrewRow(member);
     fillCaptains();
@@ -210,6 +246,7 @@ DispatchSettings AirlineDialog::settings() const {
     s.airlineName = m_name->text().trimmed();
     s.airlineCode = m_code->text().trimmed().toUpper();
     s.airlineCallsign = m_callsign->text().trimmed().toUpper();
+    s.economy = {m_money->isChecked(), m_currency->text().trimmed().toUpper(), m_fuelPrice->value(), m_crewCost->value(), m_airportFee->value()};
     s.crewLimits = {m_maxDuty->value(), m_minRest->value(), m_maxHours->value()};
     return s;
 }

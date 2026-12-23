@@ -54,6 +54,7 @@ private:
     QCheckBox* m_hasRwy = nullptr;
     QSpinBox* m_rwy = nullptr;
     QLineEdit* m_fbo = nullptr;
+    QDoubleSpinBox* m_fuelPrice = nullptr;
     QPlainTextEdit* m_notes = nullptr;
     QTableWidget* m_runways = nullptr;
     QList<Runway> m_initialRunways; // keeps fields the table does not show

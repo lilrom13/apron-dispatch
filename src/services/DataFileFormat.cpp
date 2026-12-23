@@ -21,7 +21,8 @@ public:
     void operator()(const char* key, const T& value, const T& /*whenMissing*/ = T()) { set(key, value); }
     // Written only when there is something to write
     void filled(const char* key, const QString& text) { if (!text.isEmpty()) set(key, text); }
-    void positive(const char* key, int value) { if (value > 0) set(key, value); }
+    template <class T>
+    void positive(const char* key, T value) { if (value > 0) set(key, value); }
     void nonZero(const char* key, int value) { if (value != 0) set(key, value); }
     template <class T>
     void filled(const char* key, const std::optional<T>& value) { if (value) set(key, *value); }
@@ -69,7 +70,8 @@ public:
         (*this)(key, field);
     }
     void filled(const char* key, QString& text) { (*this)(key, text); }
-    void positive(const char* key, int& number) { (*this)(key, number); }
+    template <class T>
+    void positive(const char* key, T& number) { (*this)(key, number); }
     void nonZero(const char* key, int& number) { (*this)(key, number); }
     template <class T>
     void filled(const char* key, std::optional<T>& field) {
@@ -154,6 +156,7 @@ constexpr auto airportFields = [](auto& io, auto& a) {
     io.filled("notes", a.notes);
     io.list("runways", a.runways, runwayFields, false);
     io.list("parkingSpots", a.parkingSpots, parkingSpotFields, false);
+    io.positive("fuelPricePerGal", a.fuelPricePerGal);
     io("createdAt", a.createdAt);
     io("updatedAt", a.updatedAt);
 };
@@ -214,6 +217,8 @@ constexpr auto aircraftFields = [](auto& io, auto& ac) {
     io("baseCycles", ac.baseCycles);
     io.list("maintenance", ac.maintenance, maintenanceFields);
     io.nonZero("burnCorrectionPct", ac.burnCorrectionPct);
+    io.positive("charterPricePerHour", ac.charterPricePerHour);
+    io.positive("costPerHour", ac.costPerHour);
     io.filled("checklists", ac.checklists);
     io("createdAt", ac.createdAt);
     io("updatedAt", ac.updatedAt);
@@ -313,6 +318,7 @@ constexpr auto missionFields = [](auto& io, auto& m) {
     io("missionCode", m.missionCode);
     io.filled("title", m.title);
     io.filled("tripId", m.tripId);
+    io.positive("agreedPrice", m.agreedPrice);
     io("status", m.status);
     io("flightType", m.flightType);
     io("departureAirportId", m.departureAirportId);
@@ -392,6 +398,13 @@ constexpr auto settingsFields = [](auto& io, auto& s) {
     io.filled("webServerCode", s.webServerCode);
     io("webServerAutoStart", s.webServerAutoStart);
     io("webServerBriefing", s.webServerBriefing);
+    io.object("economy", s.economy, [](auto& in, auto& economy) {
+        in("enabled", economy.enabled);
+        in("currency", economy.currency);
+        in("fuelPricePerGal", economy.fuelPricePerGal);
+        in("crewCostPerHour", economy.crewCostPerHour);
+        in("airportFee", economy.airportFee);
+    });
     io.object("crewLimits", s.crewLimits, [](auto& in, auto& limits) {
         in("maxDutyHours", limits.maxDutyHours);
         in("minRestHours", limits.minRestHours);

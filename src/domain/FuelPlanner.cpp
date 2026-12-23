@@ -88,6 +88,8 @@ AlternateLeg planAlternateLeg(const Aircraft& ac, const PerformanceTables* table
     return leg;
 }
 
+double fuelLbsPerGallon(const PerformanceTables* tables) { return tables && tables->avgas() ? 6.0 : 6.7; }
+
 FuelPlan planFuel(
     const Aircraft& ac,
     const PerformanceTables* tables,
@@ -110,14 +112,13 @@ FuelPlan planFuel(
     else fp.routing.fuelLbs = roundLbs(routing.minutes / 60.0 * altBurn); // in the estimated minutes already
     fp.extraFuelLbs = std::max(0, extraFuelLbs);
 
-    const double lbsPerGal = tables && tables->avgas() ? 6.0 : 6.7;
     fp.alternateFuelLbs = planAlternateLeg(ac, tables, alternateDistanceNm, altBurn, fromTables && profile->antiIce).fuelLbs;
     fp.usableFuelKg = static_cast<int>(std::lround(fp.usableFuelLbs / 2.20462));
     fp.contingencyFuelLbs = roundLbs(fp.tripFuelLbs * (fp.contingencyPercent / 100.0));
     fp.totalRequiredLbs = fp.taxiFuelLbs + fp.tripFuelLbs + fp.contingencyFuelLbs +
                           fp.alternateFuelLbs + fp.reserveFuelLbs + fp.extraFuelLbs;
     fp.totalRequiredKg = static_cast<int>(std::lround(fp.totalRequiredLbs / 2.20462));
-    fp.totalRequiredGal = roundLbs(fp.totalRequiredLbs / lbsPerGal);
+    fp.totalRequiredGal = roundLbs(fp.totalRequiredLbs / fuelLbsPerGallon(tables));
     fp.marginLbs = fp.usableFuelLbs - fp.totalRequiredLbs;
     return fp;
 }

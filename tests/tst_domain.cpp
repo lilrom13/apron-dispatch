@@ -1,5 +1,6 @@
 // Unit tests for the domain layer: lifecycle, runways & wind, weight & balance,
 // post-flight records, logbook and maintenance.
+#include "domain/Economy.h"
 #include "domain/FlightStatistics.h"
 #include "domain/AviationCalc.h"
 #include "domain/Debrief.h"
@@ -1433,6 +1434,79 @@ private slots:
         QCOMPARE(months.last().minutes, 120);
         QCOMPARE(months.last().flights, 2);
         QCOMPARE(months[5].flights, 0);
+    }
+
+    void moneyOfAFlight() {
+        EconomySettings set;
+        set.enabled = true;
+        set.fuelPricePerGal = 5.0;
+        set.crewCostPerHour = 100;
+        set.airportFee = 300;
+        Airport here, there;
+        here.id = "a";
+        there.id = "b";
+        Aircraft jet;
+        jet.charterPricePerHour = 3000;
+        jet.costPerHour = 600;
+        MissionInputs in;
+        in.dep = &here;
+        in.arr = &there;
+        in.ac = &jet;
+        MissionMetrics met;
+        met.estimatedMinutes = 120;
+        met.fuel.available = true;
+        met.fuel.taxiFuelLbs = 100;
+        met.fuel.tripFuelLbs = 1240; // 200 gallons with the taxi
+        met.fuel.marginLbs = 3000;
+        Mission m;
+        m.flightType = "Charter";
+
+        const auto plan = plannedMoney(set, m, in, met);
+        QVERIFY(plan.has_value());
+        QCOMPARE(plan->income, 6000);
+        QCOMPARE(plan->fuel, 1000);
+        QCOMPARE(plan->aircraft, 1200);
+        QCOMPARE(plan->crew, 200);
+        QCOMPARE(plan->fees, 300);
+        QCOMPARE(plan->result(), 3300);
+        QCOMPARE(describeMoney(*plan, "EUR"), QString("+3,300 EUR: 6,000 EUR less fuel 1,000, aircraft 1,200, crew 200 and fees 300"));
+        m.flightType = "Ferry / Positioning";
+        QCOMPARE(plannedMoney(set, m, in, met)->income, 0);
+        m.agreedPrice = 750;
+        QCOMPARE(plannedMoney(set, m, in, met)->income, 750);
+        QVERIFY(!flownMoney(set, m, in, met));
+
+        // The price stays as planned, the costs follow the flight
+        m.agreedPrice = 0;
+        m.flightType = "Charter";
+        m.postFlight.recorded = true;
+        m.postFlight.offBlockUtc = "2026-12-20T10:00";
+        m.postFlight.onBlockUtc = "2026-12-20T13:00";
+        m.postFlight.fuelOutLbs = 4000;
+        m.postFlight.fuelInLbs = 1990;
+        m.postFlight.landings = 2;
+        const auto flown = flownMoney(set, m, in, met);
+        QVERIFY(flown.has_value());
+        QCOMPARE(flown->income, 6000);
+        QCOMPARE(flown->fuel, 1500);
+        QCOMPARE(flown->aircraft, 1800);
+        QCOMPARE(flown->fees, 600);
+
+        // Tankering: only towards dearer fuel, within the tanks and the weights
+        met.wb.available = true;
+        QVERIFY(!tankeringOffer(set, in, met));
+        there.fuelPricePerGal = 8.0;
+        auto offer = tankeringOffer(set, in, met);
+        QVERIFY(offer.has_value());
+        QCOMPARE(offer->extraLbs, 3000);
+        QCOMPARE(offer->saving, 1057); // 447.8 gal, 8 % of it burned on the way
+        met.wb.landing = {"LANDING", 9000, 9500};
+        offer = tankeringOffer(set, in, met);
+        QCOMPARE(offer->extraLbs, 500); // 543 lb at the takeoff are 500 lb at the landing
+        there.fuelPricePerGal = 5.2; // less than what it costs to carry it
+        QVERIFY(!tankeringOffer(set, in, met));
+        set.enabled = false;
+        QVERIFY(!plannedMoney(set, m, in, met));
     }
 
     void nextLegStartsWhereTheAircraftIs() {

@@ -4,6 +4,8 @@
 #include <QDialog>
 
 class QComboBox;
+class QDoubleSpinBox;
+class QGroupBox;
 class QImage;
 class QLabel;
 class QLineEdit;
@@ -40,6 +42,11 @@ private:
     QPushButton* m_removeLogo = nullptr;
     QComboBox* m_defaultCaptain = nullptr;
     QTableWidget* m_crew = nullptr;
+    QGroupBox* m_money = nullptr;
+    QLineEdit* m_currency = nullptr;
+    QDoubleSpinBox* m_fuelPrice = nullptr;
+    QSpinBox* m_crewCost = nullptr;
+    QSpinBox* m_airportFee = nullptr;
     QSpinBox* m_maxDuty = nullptr;
     QSpinBox* m_minRest = nullptr;
     QSpinBox* m_maxHours = nullptr;

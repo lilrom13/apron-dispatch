@@ -138,6 +138,12 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     m_fbo = new QLineEdit(this);
     m_fbo->setPlaceholderText("Signature Aviation / Jet Aviation...");
     fboForm->addRow("Preferred FBO:", m_fbo);
+    m_fuelPrice = new QDoubleSpinBox(this);
+    m_fuelPrice->setRange(0.0, 1000.0);
+    m_fuelPrice->setSingleStep(0.05);
+    m_fuelPrice->setSuffix(" a US gallon");
+    m_fuelPrice->setSpecialValueText("Usual price of the airline");
+    fboForm->addRow("Fuel Price:", m_fuelPrice);
 
     m_notes = new QPlainTextEdit(this);
     m_notes->setMaximumHeight(68);
@@ -255,6 +261,7 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
         }
         m_fbo->setText(initial->fboName);
         m_notes->setPlainText(initial->notes);
+        m_fuelPrice->setValue(initial->fuelPricePerGal);
         m_initialRunways = initial->runways;
         for (const Runway& rw : initial->runways) {
             const int r = m_runways->rowCount();
@@ -450,6 +457,7 @@ Airport AirportDialog::resultAirport() const {
     if (m_hasRwy->isChecked()) a.longestRunwayFt = m_rwy->value();
     a.fboName = m_fbo->text().trimmed();
     a.notes = m_notes->toPlainText().trimmed();
+    a.fuelPricePerGal = m_fuelPrice->value();
     a.runways = runwaysFromTable();
     a.parkingSpots = parkingFromTable();
     return a;

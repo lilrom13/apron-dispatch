@@ -171,6 +171,8 @@ private:
     QLabel* m_fuelBasis = nullptr;
     QLabel* m_fuelTotal = nullptr;
     QLabel* m_fuelParts = nullptr;
+    QSpinBox* m_price = nullptr;    // these two only when the airline counts its money
+    QLabel* m_moneyLine = nullptr;
     QLabel* m_towLine = nullptr;
     QSpinBox* m_extraFuel = nullptr;
     QLabel* m_wbLine = nullptr;
