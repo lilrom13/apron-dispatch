@@ -45,4 +45,12 @@ QList<NearbyAirport> nearbyAirports(const QList<Airfield>& world, const QList<Ai
     return out;
 }
 
+void badWeatherLast(QList<NearbyAirport>& airports) {
+    const auto rank = [](const NearbyAirport& a) {
+        const QString category = a.weather.flightCategory.toUpper();
+        return category == "LIFR" ? 2 : category == "IFR" ? 1 : 0;
+    };
+    std::stable_sort(airports.begin(), airports.end(), [&](const NearbyAirport& a, const NearbyAirport& b) { return rank(a) < rank(b); });
+}
+
 } // namespace apron

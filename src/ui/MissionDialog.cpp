@@ -1115,10 +1115,18 @@ void MissionDialog::suggestAlternates() {
     request.count = 12;
     request.without = {arr->icao.toUpper()};
     if (dep) request.without << dep->icao.toUpper();
-    const QList<NearbyAirport> around = m_controller->airportsNear(request, findAircraft(preview.aircraftId));
+    const Aircraft* own = findAircraft(preview.aircraftId);
+    QList<NearbyAirport> around = m_controller->airportsNear(request, own);
+    badWeatherLast(around);
+    const PerformanceTables* tables = own ? m_controller->performanceTablesFor(own) : nullptr;
     for (const NearbyAirport& a : around) {
         QString text = QString("%1  %2 NM, runway %3 ft").arg(a.field.icao).arg(std::lround(a.distanceNm)).arg(a.field.longestPavedFt);
-        if (!a.weather.metarRaw.isEmpty()) text += ", " + a.weather.flightCategory;
+        if (own) {
+            const Aircraft ac = effectiveAircraft(*own, tables);
+            const int nm = std::max(1, static_cast<int>(std::lround(a.distanceNm)));
+            text += QString(", %1 lb").arg(planAlternateLeg(ac, tables, nm, categoryFuel(ac.category).burnLph, preview.antiIce).fuelLbs);
+        }
+        if (!a.weather.metarRaw.isEmpty()) text += QString(", %1 %2").arg(a.weather.flightCategory, formatWind(a.weather));
         text += a.name.isEmpty() ? QString("  (new in the directory)") : "  " + a.name;
         QAction* action = menu.addAction(text);
         action->setToolTip(a.weather.metarRaw);
