@@ -98,14 +98,29 @@ Card tripCard(const QList<TripLeg>& trip, const QString& missionId) {
     return c;
 }
 
-Card navLogCard(const QList<NavLogRow>& log, bool withFuel) {
+Card navLogCard(const QList<NavLogRow>& log, bool withFuel, const QList<FlownPoint>& flown) {
     Card c("Nav log");
-    for (const NavLogRow& r : log) {
-        QStringList parts{formatLevel(r.altitudeFt), r.etoUtc.isValid() ? formatUtcTimeOnly(r.etoUtc) : "+" + formatDuration(r.minutes)};
-        if (withFuel) parts << pounds(r.fuelLbs);
-        c.row(r.ident, parts.join(", "));
+    const bool live = flown.size() == log.size() && !log.isEmpty();
+    for (qsizetype i = 0; i < log.size(); ++i) {
+        const NavLogRow& r = log[i];
+        QStringList parts{formatLevel(r.altitudeFt)};
+        if (!live) {
+            parts << (r.etoUtc.isValid() ? formatUtcTimeOnly(r.etoUtc) : "+" + formatDuration(r.minutes));
+            if (withFuel) parts << pounds(r.fuelLbs);
+            c.row(r.ident, parts.join(", "));
+            continue;
+        }
+        const FlownPoint& f = flown[i];
+        if (f.skipped) {
+            c.row("\u2013 " + r.ident, "left out");
+            continue;
+        }
+        parts << minutesSinceTakeoff(f.minutes) + QString(" (%1 min)").arg(signedNumber(f.minutes - r.minutes));
+        if (withFuel && f.fuelLbs > 0) parts << pounds(f.fuelLbs) + QString(" (%1)").arg(signedNumber(f.fuelLbs - r.fuelLbs));
+        c.row((f.passed ? "\u2713 " : "") + r.ident, parts.join(", "));
     }
-    c.note(QString("Planned times from the ETD without taxi") + (withFuel ? ", and the fuel on board." : "."));
+    c.note(live ? QString("Since takeoff. \u2713 as flown, the others as expected; in brackets against the plan.")
+                : QString("Planned times from the ETD without taxi") + (withFuel ? ", and the fuel on board." : "."));
     return c;
 }
 
@@ -172,7 +187,7 @@ Card landingCard(const Airport& arr, const MissionMetrics& met) {
 } // namespace
 
 QJsonObject kneeboardJson(const Mission& mission, const MissionInputs& in, const MissionMetrics& met, bool withSheet,
-                          const QString& checklists, const QString& checklistNote) {
+                          const QString& checklists, const QString& checklistNote, const QList<FlownPoint>& flownPoints) {
     QJsonArray cards;
     cards.append(flightCard(mission, in, met).json());
     if (in.dep && met.takeoff && met.takeoff->valid) cards.append(takeoffCard(*in.dep, met).json());
@@ -184,7 +199,7 @@ QJsonObject kneeboardJson(const Mission& mission, const MissionInputs& in, const
     if (met.fuel.available) cards.append(fuelCard(met).json());
     if (met.wb.available) cards.append(weightCard(met.wb).json());
     if (!in.trip.isEmpty()) cards.append(tripCard(in.trip, mission.id).json());
-    if (const QList<NavLogRow> log = buildNavLog(mission, in, met); !log.isEmpty()) cards.append(navLogCard(log, met.fuel.available).json());
+    if (const QList<NavLogRow> log = buildNavLog(mission, in, met); !log.isEmpty()) cards.append(navLogCard(log, met.fuel.available, flownPoints).json());
 
     QJsonArray alerts;
     for (const MissionAlert& a : met.alerts) {

@@ -7,10 +7,13 @@
 #include "domain/AviationCalc.h"
 #include "domain/Geo.h"
 #include "domain/NavLog.h"
+#include "domain/RouteWeather.h"
 #include "services/XPlaneClient.h"
 
 #include <QAction>
+#include <QColor>
 #include <QComboBox>
+#include <QDateTime>
 #include <QFont>
 #include <QFormLayout>
 #include <QFrame>
@@ -22,6 +25,7 @@
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSplitter>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -67,7 +71,10 @@ FlightTrackerTab::FlightTrackerTab(DispatchController* controller, QWidget* pare
     panelLay->setSpacing(6);
     panelLay->addWidget(buildTelemetryPanel(panels));
     panelLay->addWidget(buildAircraftWeatherPanel(panels));
-    panelLay->addWidget(buildRouteWeatherPanel(panels), 1);
+    auto* pages = new QTabWidget(panels);
+    pages->addTab(buildRouteWeatherPanel(pages), "3. Weather Along Route");
+    pages->addTab(buildNavLogPanel(pages), "4. Nav Log");
+    panelLay->addWidget(pages, 1);
 
     splitter->addWidget(mapFrame);
     splitter->addWidget(panels);
@@ -427,7 +434,7 @@ QWidget* FlightTrackerTab::buildAircraftWeatherPanel(QWidget* parent) {
 }
 
 QWidget* FlightTrackerTab::buildRouteWeatherPanel(QWidget* parent) {
-    auto* routeWxBox = new QGroupBox("3. X-Plane Weather Along Route && Vicinity", parent);
+    auto* routeWxBox = new QWidget(parent);
     auto* rwLay = new QVBoxLayout(routeWxBox);
     rwLay->setContentsMargins(8, 6, 8, 6);
     rwLay->setSpacing(4);
@@ -468,6 +475,50 @@ QWidget* FlightTrackerTab::buildRouteWeatherPanel(QWidget* parent) {
     return routeWxBox;
 }
 
+QWidget* FlightTrackerTab::buildNavLogPanel(QWidget* parent) {
+    auto* page = new QWidget(parent);
+    auto* lay = new QVBoxLayout(page);
+    lay->setContentsMargins(8, 6, 8, 6);
+    m_navLog = makeRecordTable(page, {"POINT", "LEVEL", "PLAN", "FLOWN", "TIME +/-", "FUEL PLAN", "FUEL", "FUEL +/-"});
+    m_navLog->setToolTip("Time since takeoff and fuel on board at each point of the route. Bold: as flown. The others: as expected\n"
+                         "with the time and the fuel at the last point. Red: less than the trip, the alternate and the reserve need from there.");
+    m_navLog->verticalHeader()->setDefaultSectionSize(22);
+    lay->addWidget(m_navLog);
+    return page;
+}
+
+void FlightTrackerTab::showNavLog(const Mission* mission) {
+    // It goes through the whole flown track: a few times a minute is enough
+    constexpr qint64 kEveryMs = 5000;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const QString id = mission ? mission->id : QString();
+    if (id == m_navLogMission && now - m_navLogAt < kEveryMs) return;
+    m_navLogMission = id;
+    m_navLogAt = now;
+    const auto log = mission ? m_controller->liveNavLog(*mission) : DispatchController::LiveNavLog{};
+    const bool live = !log.flown.isEmpty();
+    m_navLog->setRowCount(static_cast<int>(log.plan.size()));
+    for (int row = 0; row < log.plan.size(); ++row) {
+        const NavLogRow& r = log.plan[row];
+        const FlownPoint f = live ? log.flown[row] : FlownPoint{};
+        const bool shown = live && !f.skipped, fuel = shown && f.fuelLbs > 0 && r.fuelLbs > 0;
+        const QStringList cells{r.ident, formatLevel(r.altitudeFt), minutesSinceTakeoff(r.minutes),
+                                f.skipped ? QString("left out") : shown ? minutesSinceTakeoff(f.minutes) : QString(),
+                                shown ? signedNumber(f.minutes - r.minutes) : QString(), r.fuelLbs > 0 ? QString::number(r.fuelLbs) : QString(),
+                                fuel ? QString::number(f.fuelLbs) : QString(), fuel ? signedNumber(f.fuelLbs - r.fuelLbs) : QString()};
+        for (int c = 0; c < cells.size(); ++c) {
+            auto* cell = new QTableWidgetItem(cells[c]);
+            QFont font = m_navLog->font();
+            font.setBold(f.passed);
+            cell->setFont(font);
+            if (fuel && f.fuelLbs < r.minimumFuelLbs) cell->setBackground(QColor("#ffd6d6"));
+            if (c > 0) cell->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            m_navLog->setItem(row, c, cell);
+        }
+    }
+    m_navLog->resizeColumnsToContents();
+}
+
 QList<QAction*> FlightTrackerTab::menuActions() const {
     return {m_actNearest, m_actReloadWx, m_actAutoStatus, m_actPostFlight, m_actWebView, m_actSettings};
 }
@@ -499,6 +550,7 @@ void FlightTrackerTab::onToggleConnect() {
 
 void FlightTrackerTab::onDataChanged() {
     m_missionsChanged = true;
+    m_navLogAt = 0;
     m_refresh->request();
 }
 
@@ -618,6 +670,7 @@ void FlightTrackerTab::showTracking() {
     const Airport* alt = mission ? m_controller->findAirport(mission->alternateAirportId) : nullptr;
     const Aircraft* ac = mission ? m_controller->findAircraft(mission->aircraftId) : nullptr;
 
+    showNavLog(mission ? &*mission : nullptr);
     const QList<RouteNode> nodes = buildRouteNodes(mission ? &(*mission) : nullptr, dep, arr);
     const RouteProgress prog = m_controller->currentRouteProgress();
 

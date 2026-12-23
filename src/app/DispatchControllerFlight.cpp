@@ -120,7 +120,14 @@ Debrief DispatchController::debriefOf(const QString& missionId) const {
     const MissionMetrics plan = computeMetrics(*mission);
     const MissionInputs in = inputsFor(*mission);
     const Airport* landed = findAirport(endAirportId(*mission));
-    Debrief d = buildDebrief(*mission, plan, in.dep, landed, loadTrackFile(path), loadFlightLog(path), planned ? planned->icao : QString());
+    const QList<TrackPoint> track = loadTrackFile(path);
+    const FlightLog log = loadFlightLog(path);
+    Debrief d = buildDebrief(*mission, plan, in.dep, landed, track, log, planned ? planned->icao : QString());
+    if (d.available && log.takeoff.known()) {
+        const QList<NavLogRow> navLog = buildNavLog(*mission, in, plan);
+        DebriefSection points = navLogSection(navLog, followNavLog(navLog, buildRouteNodes(&*mission, in.dep, in.arr), track, log.takeoff.epochSec));
+        if (!points.rows.isEmpty()) d.sections << points;
+    }
     const EconomySettings& economy = data().settings.economy;
     const auto expected = plannedMoney(economy, *mission, in, plan), real = flownMoney(economy, *mission, in, plan);
     if (d.available && real) d.sections << moneySection(expected, *real, economy.currency);
@@ -165,6 +172,16 @@ QList<FlownFlight> DispatchController::flownFlights() const {
         out.append(f);
     }
     std::stable_sort(out.begin(), out.end(), [](const FlownFlight& a, const FlownFlight& b) { return a.offBlockUtc < b.offBlockUtc; });
+    return out;
+}
+
+DispatchController::LiveNavLog DispatchController::liveNavLog(const Mission& mission) const {
+    const MissionInputs in = inputsFor(mission);
+    const MissionMetrics* known = metricsFor(mission.id);
+    LiveNavLog out{buildNavLog(mission, in, known ? *known : computeMetrics(mission)), {}};
+    const FlightMoment& takeoff = m_recorder.log().takeoff;
+    if (mission.id != m_trackedMissionId || !m_recorder.milestones().airborneSeen || !takeoff.known()) return out;
+    out.flown = followNavLog(out.plan, buildRouteNodes(&mission, in.dep, in.arr), m_recorder.track(), takeoff.epochSec);
     return out;
 }
 

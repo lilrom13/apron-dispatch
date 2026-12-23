@@ -94,6 +94,90 @@ QList<NavLogRow> buildNavLog(const Mission& mission, const MissionInputs& inputs
     return rows;
 }
 
+QString minutesSinceTakeoff(int minutes) { return QString("%1:%2").arg(minutes / 60).arg(minutes % 60, 2, 10, QChar('0')); }
+QString signedNumber(int value) { return (value > 0 ? "+" : "") + QString::number(value); }
+
+QList<FlownPoint> followNavLog(const QList<NavLogRow>& log, const QList<RouteNode>& route, const QList<TrackPoint>& track, qint64 takeoffSec) {
+    if (log.size() != route.size() || log.size() < 2 || track.isEmpty() || takeoffSec <= 0 || track.last().epochSec < takeoffSec) return {};
+    // Flat distances are good enough around a point, and quick: this runs over the whole track
+    const auto nmTo = [](const RouteNode& n, const TrackPoint& p) {
+        const double north = (p.latitude - n.latitude) * 60.0;
+        const double east = std::remainder(p.longitude - n.longitude, 360.0) * 60.0 * std::cos(n.latitude * M_PI / 180.0);
+        return std::hypot(north, east);
+    };
+    constexpr double kAbeamNm = 15.0;  // further off, the point was not flown
+    constexpr double kPassedNm = 1.0;  // so much further away again than at the closest; more when it was not close
+
+    QList<FlownPoint> out(log.size());
+    const auto setFrom = [&](FlownPoint& f, const TrackPoint& p) {
+        f.passed = true;
+        f.minutes = static_cast<int>(std::lround(std::max<qint64>(0, p.epochSec - takeoffSec) / 60.0));
+        f.fuelLbs = p.fuelLbs > 0.0 ? static_cast<int>(std::lround(p.fuelLbs)) : 0;
+    };
+    qsizetype from = 0;
+    while (from + 1 < track.size() && track[from].epochSec < takeoffSec) ++from;
+    setFrom(out[0], track[from]);
+
+    qsizetype lastPassed = 0;
+    for (qsizetype i = 1; i + 1 < log.size(); ++i) {
+        // The closest approach after the point before, until it is left behind
+        qsizetype best = -1;
+        double bestNm = kAbeamNm;
+        bool leftBehind = false;
+        for (qsizetype k = from; k < track.size() && !leftBehind; ++k) {
+            const double nm = nmTo(route[i], track[k]);
+            if (nm < bestNm) {
+                bestNm = nm;
+                best = k;
+            }
+            leftBehind = best >= 0 && nm > bestNm + std::max(kPassedNm, bestNm / 2.0);
+        }
+        if (!leftBehind) continue;
+        for (qsizetype k = lastPassed + 1; k < i; ++k) out[k].skipped = true;
+        setFrom(out[i], track[best]);
+        from = best;
+        lastPassed = i;
+    }
+    // Landed: slow at the arrival. The first slow point of the end of the track is the landing.
+    constexpr double kFieldNm = 5.0, kSlowKts = 80.0;
+    qsizetype slow = track.size();
+    while (slow > from + 1 && track[slow - 1].groundSpeedKts < kSlowKts) --slow;
+    if (slow < track.size() && nmTo(route.last(), track.last()) < kFieldNm) {
+        for (qsizetype k = lastPassed + 1; k + 1 < log.size(); ++k) out[k].skipped = true;
+        lastPassed = log.size() - 1;
+        setFrom(out[lastPassed], track[slow]);
+    }
+    // What is ahead takes as long and burns as much as planned
+    const FlownPoint& now = out[lastPassed];
+    for (qsizetype i = lastPassed + 1; i < log.size(); ++i) {
+        out[i].minutes = now.minutes + log[i].minutes - log[lastPassed].minutes;
+        if (now.fuelLbs > 0 && log[lastPassed].fuelLbs > 0) out[i].fuelLbs = std::max(0, now.fuelLbs + log[i].fuelLbs - log[lastPassed].fuelLbs);
+    }
+    return out;
+}
+
+DebriefSection navLogSection(const QList<NavLogRow>& log, const QList<FlownPoint>& flown) {
+    DebriefSection s;
+    s.title = "NAV LOG (SINCE TAKEOFF)";
+    if (log.size() != flown.size()) return s;
+    for (qsizetype i = 1; i < log.size(); ++i) {
+        const NavLogRow& r = log[i];
+        const FlownPoint& f = flown[i];
+        if (!f.passed) continue;
+        DebriefRow row;
+        row.item = r.ident;
+        row.planned = minutesSinceTakeoff(r.minutes) + (r.fuelLbs > 0 ? QString("  %1 LB").arg(r.fuelLbs) : QString());
+        row.flown = minutesSinceTakeoff(f.minutes) + (f.fuelLbs > 0 ? QString("  %1 LB").arg(f.fuelLbs) : QString());
+        row.difference = signedNumber(f.minutes - r.minutes) + " MIN";
+        if (r.fuelLbs > 0 && f.fuelLbs > 0) {
+            row.difference += "  " + signedNumber(f.fuelLbs - r.fuelLbs) + " LB";
+            if (f.fuelLbs < r.minimumFuelLbs) row.tone = DebriefTone::Bad;
+        }
+        s.rows << row;
+    }
+    return s;
+}
+
 std::optional<FuelOutlook> fuelOutlook(const MissionMetrics& plan, const RouteProgress& progress, const XPlaneAircraftState& state) {
     if (!state.valid || state.onGround || state.fuelTotalLbs <= 0.0 || !progress.hasRoute || !plan.fuel.available) return std::nullopt;
     const PlannedFlight flight(plan, progress.totalRouteNm);

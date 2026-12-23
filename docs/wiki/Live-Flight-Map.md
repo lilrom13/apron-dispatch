@@ -86,6 +86,18 @@ Turbulence has two values, both at the aircraft:
 
 The two can differ: the forecast is an average over a wide area. X-Plane's own turbulence datarefs are not used, they stay close to zero even in severe turbulence.
 
+## Nav log in flight
+
+The page **4. Nav Log** next to the weather table lists the points of the attached route with the plan and what became of it:
+
+- **Bold**: points that were passed, with the time since takeoff and the fuel on board there.
+- The others are **expected**: the rest of the flight takes as long and burns as much as planned, counted from the last point.
+- **TIME +/-** and **FUEL +/-** compare with the plan: *+3* is three minutes later, *-120* is 120 lb less than planned.
+- A **red** line has less fuel than the rest of the trip, the alternate and the reserve need from there.
+- *left out*: the point was not flown, for example after a direct clearance.
+
+The *Plan* page of the tablet shows the same, and the [debrief](Post-Flight-and-Logbook.md#flight-debrief) keeps it.
+
 ## Map controls
 
 - Drag to move, mouse wheel to zoom. **Follow Aircraft** keeps the aircraft centred; **Fit Route** shows the whole route.
