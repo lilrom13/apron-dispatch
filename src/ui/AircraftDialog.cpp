@@ -576,7 +576,6 @@ void AircraftDialog::applyAircraftToFields(const Aircraft& ac) {
     m_range->setValue(ac.maxRangeNm);
     m_minRwy->setValue(ac.minRunwayFt);
 
-
     m_notes->setPlainText(ac.notes);
 
     // Weight & balance, limits and maintenance
@@ -666,7 +665,6 @@ Aircraft AircraftDialog::resultAircraft() const {
     ac.maxRangeNm = m_range->value();
     ac.minRunwayFt = m_minRwy->value();
     ac.notes = m_notes->toPlainText().trimmed();
-
 
     ac.wb = weightSpecFromFields();
     ac.limits.maxCrosswindKts = m_maxXwind->value();
