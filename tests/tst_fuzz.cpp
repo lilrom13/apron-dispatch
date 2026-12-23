@@ -7,6 +7,7 @@
 #include "domain/Debrief.h"
 #include "domain/RunwayPlanning.h"
 #include "domain/Taf.h"
+#include "domain/WeatherWords.h"
 #include "services/AircraftTypeFile.h"
 #include "services/GribDecoder.h"
 #include "services/JsonDataStore.h"
@@ -126,6 +127,7 @@ private slots:
                 for (int h = 0; h < 40; h += 5) {
                     if (const auto o = tafAt(taf, ref.addSecs(h * 3600))) tafOutlookText(*o);
                 }
+                weatherInWords(QString::fromLatin1(d));
             });
         const QByteArray grib = gribMessage(6, 3, 9, {0, 0, 0, 0, 10, 25, 100, 60, 5, 5, 5, 5}) + gribMessage(6, 4, 9, QList<qint64>(12, 7));
         QCOMPARE(decodeGribFile(grib).size(), 2);

@@ -260,6 +260,8 @@ dd { margin: 0; font-variant-numeric: tabular-nums; white-space: pre-line; }
 .cat.LIFR { background: #a21caf; }
 .reports { padding-bottom: 12px; }
 .reports h3 { margin: 8px 0 2px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.reports p.words { font-family: inherit; }
+.words-button { margin-top: 10px; }
 .reports p { margin: 0; font: 14px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
 
 #code-form {

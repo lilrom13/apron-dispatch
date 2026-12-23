@@ -1,5 +1,7 @@
 #include "UiHelpers.h"
 #include "app/Theme.h"
+#include "domain/Models.h"
+#include "domain/WeatherWords.h"
 
 #include <QStyleFactory>
 #include <QApplication>
@@ -12,6 +14,17 @@
 #include <QTableWidget>
 
 namespace apron {
+
+QString reportToolTip(const StationWeather& w) {
+    QString html;
+    for (const QString& raw : {w.metarRaw, w.tafRaw}) {
+        if (raw.isEmpty()) continue;
+        html += "<p><b>" + raw.toHtmlEscaped() + "</b>";
+        for (const QString& line : weatherInWords(raw)) html += "<br>" + line.toHtmlEscaped();
+        html += "</p>";
+    }
+    return html;
+}
 
 QFont monoFont(qreal pointSize, bool bold) {
     QFont f("Courier New");

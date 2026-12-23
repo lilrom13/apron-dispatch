@@ -15,9 +15,13 @@ class QWidget;
 
 namespace apron {
 
+struct StationWeather;
+
 void applyTheme(QApplication& app); // palette, font and the style sheet of all windows
 
 QFont monoFont(qreal pointSize, bool bold = false);
+
+QString reportToolTip(const StationWeather& weather); // METAR and TAF, each in plain words below it
 
 // Read-only list of whole rows with striped background, one row selected at a time.
 void styleAsRecordList(QAbstractItemView* view);

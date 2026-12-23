@@ -2,6 +2,7 @@
 #include "UiHelpers.h"
 #include "app/DispatchController.h"
 #include "app/Theme.h"
+#include "domain/WeatherWords.h"
 
 #include <QDialogButtonBox>
 #include <QHeaderView>
@@ -72,7 +73,7 @@ void NearbyAirportsDialog::refresh() {
 
 void NearbyAirportsDialog::showReport() {
     const int row = m_table->currentRow();
-    m_report->setText(row >= 0 && row < m_shown.size() ? m_shown[row].weather.metarRaw : QString());
+    m_report->setText(row >= 0 && row < m_shown.size() ? (QStringList{m_shown[row].weather.metarRaw} + weatherInWords(m_shown[row].weather.metarRaw)).join('\n') : QString());
 }
 
 } // namespace apron

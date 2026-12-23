@@ -48,6 +48,8 @@ The weather is stored with the mission together with the time it was fetched. Th
 | Status bar after a fetch | `WEATHER UPDATED FOR VA-2612-001 AT 08:05Z (3 STATIONS).` |
 | Briefing state line tooltip | `Weather fetched 2026-12-15 08:05Z, 12 min ago.` |
 
+**In plain words**: rest the mouse on the airports in the weather section of the [mission form](Missions-and-Lifecycle.md#planning-in-the-mission-form) to read the METARs and TAFs without the code, for example *Wind from the southwest (240°), 12 knots with gusts of 22; visibility 3,000 metres; light rain*. The Live Flight tab and *Nearest Airports* show it below the report, and the tablet has a button for it. The remarks (RMK) are not translated.
+
 Each station also shows when its METAR was observed (`OBS 07:50Z` under the station on the sheet, `[OBS 07:50Z]` in the text version), which can be older than the fetch.
 
 Weather fetched more than **90 minutes** ago is marked **STALE** (state line, sheet header, Operations Board): fetch again before release.

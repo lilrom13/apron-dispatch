@@ -6,6 +6,7 @@
 #include "domain/NearbyAirports.h"
 #include "domain/QuickFind.h"
 #include "domain/Taf.h"
+#include "domain/WeatherWords.h"
 #include "domain/TechnicalLog.h"
 #include "domain/ChartLink.h"
 #include "domain/DepartureCheck.h"
@@ -1852,6 +1853,30 @@ private slots:
         QCOMPARE(differencesFromSim(ac, {"C510", 5700, 9600}).size(), 2);
         ac.wb = {};
         QVERIFY(differencesFromSim(ac, {"C510", 5400, 8645}).isEmpty()); // nothing to compare with
+    }
+
+    void reportsAreReadInPlainWords() {
+        const auto one = [](const QString& raw) { return weatherInWords(raw).value(0); };
+        QStringList lines = weatherInWords("METAR LFPB 151930Z AUTO 24012G22KT 210V270 3000 R27/0600V1200U -RADZ BR BKN008 OVC020CB 09/M02 Q1013 "
+                                           "TEMPO FM2030 1500 +TSRAGR RMK 0500 FG");
+        QCOMPARE(lines.size(), 2);
+        QCOMPARE(lines[0], QString("Wind from the southwest (240°), 12 knots with gusts of 22; its direction between 210° and 270°; visibility 3,000 metres; "
+                                   "on runway 27 a visual range of 600 to 1,200 metres; light rain and drizzle; mist; broken clouds at 800 feet; "
+                                   "overcast at 2,000 feet (thunderclouds); 9 °C, dew point -2 °C; QNH 1013 hPa."));
+        QCOMPARE(lines[1], QString("At times from 20:30Z: Visibility 1,500 metres; heavy thunderstorm with rain and hail."));
+        QCOMPARE(one("KJFK 151951Z 00000KT 1 1/2SM VCSH VV002 A2992"),
+                 QString("Calm wind; visibility 1 1/2 miles; showers nearby; sky not visible, vertical visibility 200 feet; altimeter 29.92 inches."));
+        QVERIFY(one("EGLL 151920Z 09004KT CAVOK 21/11 Q1022 NOSIG=").endsWith("QNH 1022 hPa; no important change in the next two hours."));
+
+        lines = weatherInWords("TAF LFMN 211100Z 2112/2218 36010KT 9999 SCT030 BECMG 2118/2120 32015KT PROB30 TEMPO 2202/2206 0400 FZFG FM231200 VRB02KT P6SM SKC");
+        QCOMPARE(lines.size(), 4);
+        QCOMPARE(lines[0], QString("Forecast from 12:00Z on the 21st to 18:00Z on the 22nd: Wind from the north (360°), 10 knots; visibility 10 km or more; "
+                                   "scattered clouds at 3,000 feet."));
+        QCOMPARE(lines[1], QString("Changing, 18:00Z to 20:00Z on the 21st: Wind from the northwest (320°), 15 knots."));
+        QCOMPARE(lines[2], QString("30 % chance, at times, 02:00Z to 06:00Z on the 22nd: Visibility 400 metres; freezing fog."));
+        QCOMPARE(lines[3], QString("From 12:00Z on the 23rd: Variable wind, 2 knots; visibility more than 6 miles; no clouds."));
+        QVERIFY(weatherInWords("").isEmpty());
+        QVERIFY(weatherInWords("nothing of this is a report ///// //// Q////").isEmpty());
     }
 
     void aFuelStopIsOnTheWay() {

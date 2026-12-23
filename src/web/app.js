@@ -739,14 +739,21 @@ function updateStations() {
     li.append(button);
     if (open) {
       const reports = el('div', 'reports');
-      const add = (title, text) => { if (text) reports.append(el('h3', '', title), el('p', '', text)); };
+      const inWords = storage.get('words') === 'yes';
+      const add = (title, text, words) => { if (text) reports.append(el('h3', '', title), el('p', inWords && words ? 'words' : '', (inWords && words) || text)); };
       const b = briefing.find((x) => x.icao === s.icao);
       const bare = (metar) => (metar || '').replace(/^(METAR|SPECI) /, '');
       const same = !b || b === w || !b.metar || bare(b.metar) === bare(w.metar);
-      add(same ? 'METAR' : 'METAR in X-Plane', w.metar);
-      if (!same) add('METAR in the briefing', b.metar);
-      add('TAF', (b && b.taf) || w.taf);
+      add(same ? 'METAR' : 'METAR in X-Plane', w.metar, w.metarWords);
+      if (!same) add('METAR in the briefing', b.metar, b.metarWords);
+      const taf = b && b.taf ? b : w;
+      add('TAF', taf.taf, taf.tafWords);
       if (!reports.childElementCount) reports.append(el('p', '', 'No report for this airport.'));
+      else {
+        const change = el('button', 'words-button', inWords ? 'Show the code' : 'In plain words');
+        change.onclick = () => { storage.set('words', inWords ? 'no' : 'yes'); updateStations(); };
+        reports.append(change);
+      }
       li.append(reports);
     }
     return li;
