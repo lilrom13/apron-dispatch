@@ -23,12 +23,18 @@ QColor ink(const QColor& c) {
 
 QColor paper(const QColor& c) {
     if (g_theme == Theme::Classic || !c.isValid() || c.lightnessF() <= 0.4) return c;
-    return withLightness(c, 0.11 + (1.0 - c.lightnessF()) * 0.26, 0.4);
+    const double most = c.hslSaturationF() < 0.2f ? 0.03 : 0.4; // a warm grey would look like mud
+    return withLightness(c, 0.11 + (1.0 - c.lightnessF()) * 0.26, most);
 }
 
 QColor edge(const QColor& c) {
     if (g_theme == Theme::Classic || !c.isValid()) return c;
     return withLightness(c, c.lightnessF() > 0.6 ? 0.29 : 0.07, 0.3);
+}
+
+QColor mark(const QColor& c) {
+    if (g_theme == Theme::Classic || !c.isValid()) return c;
+    return withLightness(c, 0.28, 0.5);
 }
 
 QString themed(const QString& styles) {

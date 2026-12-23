@@ -722,6 +722,7 @@ private slots:
                 QVERIFY2(c >= kReadableContrast, qPrintable(QString("%1 on %2: %3").arg(text, surface).arg(c)));
             }
         }
+        for (const char* status : {"#e7e9ee", "#bcd3f5", "#f5e3a1", "#b4e0b4", "#f7c38b", "#c9cfc9"}) QVERIFY(contrast(ink(Qt::black), mark(QColor(status))) >= kReadableContrast);
         QCOMPARE(ink(QColor("#ffffff")), QColor("#ffffff"));   // white on a dark bar stays
         QCOMPARE(paper(QColor("#0a246a")), QColor("#0a246a"));
         QVERIFY(contrast(ink(Qt::black), themePalette().color(QPalette::Window)) > 7.0);

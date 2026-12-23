@@ -16,6 +16,7 @@ void setCurrentTheme(Theme theme); // before the windows are made
 QColor ink(const QColor& colour);   // of text and thin lines
 QColor paper(const QColor& colour); // of a surface
 QColor edge(const QColor& colour);  // of borders
+QColor mark(const QColor& colour);  // of a small coloured surface whose colour says something, with text on it
 
 // The colours in a style sheet, or in the style of rich text: "color:#0a246a; background:#ffffff;"
 QString themed(const QString& styles);
