@@ -101,6 +101,7 @@ private:
     QLabel* m_valSpeeds = nullptr;
     QLabel* m_valCourse = nullptr;
     QLabel* m_valFuel = nullptr;
+    QLabel* m_valFuelPlan = nullptr;
     QLabel* m_valActiveLeg = nullptr;
     QLabel* m_valRemaining = nullptr;
     QLabel* m_valMilestones = nullptr;

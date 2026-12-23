@@ -1,6 +1,7 @@
 #include "BriefingDocument.h"
 #include "RunwayDiagram.h"
 #include "domain/AviationCalc.h"
+#include "domain/NavLog.h"
 #include "domain/RouteWeather.h"
 
 #include <QAbstractTextDocumentLayout>
@@ -345,42 +346,35 @@ void BriefingWriter::routing() {
         cur.movePosition(QTextCursor::End);
 
         if (!pr.waypoints.isEmpty()) {
-            QTextTable* nav = cur.insertTable(
-                pr.waypoints.size() + 1, 7,
-                gridTableFormat({6.0, 14.0, 13.0, 13.0, 10.0, 10.0, 34.0}, false));
-            writeCell(nav, 0, 0, "SEQ", fLabel, Qt::AlignLeft, hdrBg);
-            writeCell(nav, 0, 1, "IDENT", fLabel, Qt::AlignLeft, hdrBg);
-            writeCell(nav, 0, 2, "TYPE", fLabel, Qt::AlignLeft, hdrBg);
-            writeCell(nav, 0, 3, "AIRWAY", fLabel, Qt::AlignLeft, hdrBg);
-            writeCell(nav, 0, 4, "LEG NM", fLabel, Qt::AlignLeft, hdrBg);
-            writeCell(nav, 0, 5, "CUM NM", fLabel, Qt::AlignLeft, hdrBg);
-            writeCell(nav, 0, 6, "COORDINATES", fLabel, Qt::AlignLeft, hdrBg);
-
-            int cumNm = 0;
-            for (int i = 0; i < pr.waypoints.size(); ++i) {
-                const auto& w = pr.waypoints[i];
-                int legNm = 0;
-                if (i > 0) {
-                    Airport tmpA;
-                    tmpA.latitude = pr.waypoints[i - 1].latitude;
-                    tmpA.longitude = pr.waypoints[i - 1].longitude;
-                    Airport tmpB;
-                    tmpB.latitude = w.latitude;
-                    tmpB.longitude = w.longitude;
-                    legNm = calculateDistanceNm(tmpA, tmpB);
-                    cumNm += legNm;
-                }
-                writeCell(nav, i + 1, 0, QString("%1").arg(i + 1, 2, 10, QChar('0')), monoFmt(9.0));
-                writeCell(nav, i + 1, 1, w.ident, monoFmt(9.2, true));
-                writeCell(nav, i + 1, 2, w.type.isEmpty() ? "WPT" : w.type, monoFmt(8.8));
-                writeCell(nav, i + 1, 3, i == 0 ? "---" : (w.airway.isEmpty() ? "DCT" : w.airway), monoFmt(9.0));
-                writeCell(nav, i + 1, 4, i == 0 ? "0" : QString::number(legNm), monoFmt(9.0));
-                writeCell(nav, i + 1, 5, QString::number(cumNm), monoFmt(9.0));
-                writeCell(nav, i + 1, 6,
-                          QString("%1 %2").arg(formatCoordinate(w.latitude, true),
-                                               formatCoordinate(w.longitude, false)),
-                          monoFmt(8.8));
+            const QList<NavLogRow> log = buildNavLog(mission, inputs, m);
+            QTextTable* nav = cur.insertTable(log.size() + 1, 10, gridTableFormat({12.0, 11.0, 7.0, 8.0, 8.0, 10.0, 10.0, 10.0, 10.0, 14.0}, false));
+            nav->setFormat([&] {
+                QTextTableFormat f = nav->format();
+                f.setHeaderRowCount(1); // again on the next page
+                f.setCellPadding(3.5);
+                return f;
+            }());
+            const QStringList titles{"IDENT", "VIA", "TRK", "LEG NM", "TOT NM", "LEVEL", "ETO", "FUEL LB", "MIN LB", "ACTUAL"};
+            for (int c = 0; c < titles.size(); ++c) writeCell(nav, 0, c, titles[c], monoFmt(8.8, true), Qt::AlignLeft, hdrBg);
+            const auto fSmall = monoFmt(9.0);
+            for (int i = 0; i < log.size(); ++i) {
+                const NavLogRow& r = log[i];
+                const bool fuelKnown = r.fuelLbs > 0 || r.minimumFuelLbs > 0;
+                const QStringList cells{r.ident,
+                                        i == 0 ? "---" : r.airway.isEmpty() ? "DCT" : r.airway,
+                                        i == 0 ? "---" : QString("%1").arg(r.trackTrue, 3, 10, QChar('0')),
+                                        i == 0 ? "---" : QString::number(qRound(r.legNm)),
+                                        QString::number(qRound(r.totalNm)),
+                                        formatLevel(r.altitudeFt),
+                                        r.etoUtc.isValid() ? formatUtcTimeOnly(r.etoUtc) : "+" + formatDuration(r.minutes),
+                                        fuelKnown ? QString::number(r.fuelLbs) : "---",
+                                        fuelKnown ? QString::number(r.minimumFuelLbs) : "---",
+                                        QString()};
+                for (int c = 0; c < cells.size(); ++c) writeCell(nav, i + 1, c, cells[c], c == 0 ? monoFmt(9.2, true) : fSmall);
             }
+            cur.movePosition(QTextCursor::End);
+            cur.insertBlock();
+            cur.insertText("ETO = ETD + FLIGHT TIME, WITHOUT TAXI. TRACKS ARE TRUE. MIN = REST OF THE TRIP, ALTERNATE AND RESERVE.", monoFmt(8.0));
             cur.movePosition(QTextCursor::End);
         }
     }

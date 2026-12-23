@@ -136,6 +136,7 @@ If the page does not open:
 ## During the flight
 
 - The right side shows position, speeds, fuel, distance off course, time remaining and the weather at the aircraft.
+- **Fuel to Plan** compares the fuel on board with the [navigation log](Missions-and-Lifecycle.md#navigation-log) at the point of the route where you are, and says what is left at the landing when the rest burns as planned. It turns amber when that is less than the alternate and the reserve, and red below the reserve. The tablet page has the same line.
 - With **Live Flight → Set Released Missions In Flight at Takeoff** ticked, a Released mission moves to In Flight at takeoff.
 - Off-block, takeoff, landing and on-block times are recorded. **Record Post-Flight...** opens the post-flight form with them filled in.
 - **Automatic end-of-mission detection:** after landing, once stopped at the destination with engines shut down and the parking brake set, Apron Dispatch completes the mission automatically and saves the flown track. The [flight debrief](Post-Flight-and-Logbook.md#flight-debrief) is then behind the button that was *Record Post-Flight...*. Any stand of the arrival airport will do, not only the planned one: X-Plane's parked or AI aircraft can take it, and a plugin cannot keep it free. The stand you stopped at (within 50 m) goes into the logbook remarks, such as *LSGG stand 69 (briefed 48A)*.

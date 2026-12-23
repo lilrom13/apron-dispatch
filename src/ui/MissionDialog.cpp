@@ -927,6 +927,7 @@ void MissionDialog::connectInputs() {
         refillParkingCombo(m_arrParking, apt, {});
         updateLiveSummary();
     });
+    connect(m_etd, &QDateTimeEdit::dateTimeChanged, this, &MissionDialog::updateLiveSummary); // forecast, other flights of the aircraft
     connect(m_depRunway, &QComboBox::currentIndexChanged, this, &MissionDialog::updateLiveSummary);
     connect(m_arrRunway, &QComboBox::currentIndexChanged, this, &MissionDialog::updateLiveSummary);
     connect(m_depSurface, &QComboBox::currentIndexChanged, this, &MissionDialog::updateLiveSummary);

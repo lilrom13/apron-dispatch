@@ -615,6 +615,7 @@ function updatePanel() {
     if (p) {
       rows.push(['To go', `${Math.round(p.remainingNm)} of ${Math.round(p.totalNm)} NM`]);
       if (p.eteMin > 0) rows.push(['Time to go', hours(p.eteMin) + (p.eta ? `, at ${p.eta}Z` : '')]);
+      if (state.fuel) rows.push(['Fuel', state.fuel]);
     }
     fill($('flight-values'), rows);
   }

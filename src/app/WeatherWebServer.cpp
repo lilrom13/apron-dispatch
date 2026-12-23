@@ -2,6 +2,7 @@
 #include "DispatchController.h"
 #include "KneeboardData.h"
 #include "domain/MissionStatus.h"
+#include "domain/NavLog.h"
 
 #include <QBuffer>
 #include <QCryptographicHash>
@@ -551,6 +552,10 @@ QByteArray WeatherWebServer::stateJson(const QString& planOfDevice, const QStrin
                                        {"crossTrackNm", rounded(progress.crossTrackErrorNm, 1)},
                                        {"eteMin", progress.eteRemainingMin},
                                        {"eta", progress.etaUtc.isValid() ? progress.etaUtc.toUTC().toString("HH:mm") : QString()}};
+        const MissionMetrics* plan = mission ? m_controller->metricsFor(mission->id) : nullptr;
+        if (const auto fuel = plan ? fuelOutlook(*plan, progress, st) : std::nullopt) {
+            root["fuel"] = describeFuelOutlook(*fuel);
+        }
     }
 
     if (st.valid) {

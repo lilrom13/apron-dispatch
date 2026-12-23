@@ -4,6 +4,8 @@
 
 ### Added
 
+- **Navigation log with times and fuel**: the briefing shows for every waypoint the track, the level in the climb, cruise and descent, the planned time and fuel on board, and the least fuel you need there for the rest of the trip, the alternate and the reserve, with room to write down the actual time and fuel. It replaces the coordinates. The tablet page has it as a card, and the text briefing as a table.
+- **Fuel to plan in flight**: the live view and the tablet page say how much more or less fuel you have than planned at this point, and what will be left at the landing.
 - **Real fuel burn**: after three recorded flights, the aircraft's form says how much more or less it burned than planned, with a button that corrects all its fuel plans from then on. An alert says so when a plan is 5 points or more off. Flights already flown keep their plan.
 - **Diversions**: a flight that lands at its alternate completes by itself there, and one that ends at any other airport of the directory, or back at the departure, is recorded there with *END HERE* in the cockpit plugin (`v0.6.6`) or *Landed at* in the post-flight dialog. The logbook, the position of the aircraft in the schedule, the next leg and the debrief use the airport where it really landed. Until now such a flight could not be completed in X-Plane, and was always recorded at the planned arrival.
 

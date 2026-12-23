@@ -2,6 +2,7 @@
 // mission figures that depend on them. The figures come from the invented example aircraft that ships with the program.
 #include "domain/AviationCalc.h"
 #include "domain/BurnHistory.h"
+#include "domain/NavLog.h"
 #include "domain/FuelPlanner.h"
 #include "domain/PerformanceTables.h"
 #include "domain/RunwayPerformance.h"
@@ -12,6 +13,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QtTest>
 #include <functional>
@@ -657,6 +659,84 @@ private slots:
         QVERIFY(thirsty.identity().endsWith(", burn +10 %") && thirsty.identity() != m_example.identity());
         QVERIFY(!computeFlightProfile(m_example, 0, 35000, 11000).valid);
         QVERIFY(!computeFlightProfile(m_example, 800, 35000, 11000, "No such mode").valid);
+    }
+
+    void navLogAgreesWithThePlan() {
+        const Airport dep = airport("LFPB", 48.9694, 2.4414, 218, 9843);
+        const Airport arr = airport("LFMN", 43.6653, 7.2150, 12, 9711);
+        const Airport alt = airport("LFML", 43.4367, 5.2150, 74, 11483);
+        const Aircraft ac = exampleAircraft();
+        Mission m;
+        m.departureDateTimeUtc = "2026-12-20T09:00";
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        in.alt = &alt;
+        in.ac = &ac;
+        in.tables = &m_example;
+        QVERIFY(buildNavLog(m, in, computeMissionMetrics(m, in)).isEmpty()); // no route
+        m.proposedRoute.hasRoute = true;
+        m.proposedRoute.cruisingAltFt = 35000;
+        m.proposedRoute.waypoints = {RouteWaypoint{"LFPB", "", "AIRPORT", "", 48.9694, 2.4414, 218},
+                                     RouteWaypoint{"NEAR", "", "WAYPOINT", "", 48.80, 2.55, 0},
+                                     RouteWaypoint{"MID", "", "WAYPOINT", "UM975", 46.2, 4.9, 0},
+                                     RouteWaypoint{"LFMN", "", "AIRPORT", "", 43.6653, 7.2150, 12}};
+        for (const bool withTables : {true, false}) {
+            in.tables = withTables ? &m_example : nullptr;
+            const MissionMetrics met = computeMissionMetrics(m, in);
+            const QList<NavLogRow> log = buildNavLog(m, in, met);
+            QCOMPARE(log.size(), 4);
+            QCOMPARE(log.first().fuelLbs, met.fuel.totalRequiredLbs - met.fuel.taxiFuelLbs);
+            QCOMPARE(log.first().minutes, 0);
+            QCOMPARE(log.last().minutes, met.estimatedMinutes);
+            QCOMPARE(log.last().etoUtc, met.etaUtc);
+            QVERIFY(std::abs(log.last().fuelLbs - (log.first().fuelLbs - met.fuel.tripFuelLbs)) <= 1);
+            QVERIFY(std::abs(log.last().minimumFuelLbs - met.fuel.alternateFuelLbs - met.fuel.reserveFuelLbs) <= 1);
+            for (int i = 1; i < log.size(); ++i) {
+                QVERIFY(log[i].minutes > log[i - 1].minutes && log[i].fuelLbs < log[i - 1].fuelLbs);
+                QVERIFY(log[i].fuelLbs >= log[i].minimumFuelLbs);
+            }
+            QCOMPARE(log[2].airway, QString("UM975"));
+            QVERIFY(log[2].trackTrue > 135 && log[2].trackTrue < 155);
+            QCOMPARE(log[2].altitudeFt, 35000);
+            QVERIFY(log[1].altitudeFt > 218 && log[1].altitudeFt < 15000);
+            QCOMPARE(log.last().altitudeFt, 12);
+            QVERIFY(buildPlainTextBriefing(m, in, met).contains(QRegularExpression("MID +14\\d +\\d+ +FL350 +\\d\\d:\\d\\dZ")));
+        }
+        // In flight: as much as planned, and 200 lb less
+        in.tables = &m_example;
+        const MissionMetrics met = computeMissionMetrics(m, in);
+        const NavLogRow mid = buildNavLog(m, in, met)[2];
+        XPlaneAircraftState st;
+        st.valid = true;
+        st.latitude = 46.2;
+        st.longitude = 4.9;
+        st.altitudeMslFt = st.altitudeAglFt = 35000;
+        st.groundSpeedKts = 400;
+        st.onGround = false;
+        st.fuelTotalLbs = mid.fuelLbs;
+        const RouteProgress progress = computeRouteProgress(st, &m, &dep, &arr, &ac);
+        const auto asPlanned = fuelOutlook(met, progress, st);
+        QVERIFY(asPlanned);
+        QVERIFY2(std::abs(asPlanned->againstPlanLbs) <= 5, qPrintable(describeFuelOutlook(*asPlanned)));
+        QCOMPARE(asPlanned->minimumLbs, met.fuel.alternateFuelLbs + met.fuel.reserveFuelLbs);
+        QVERIFY(asPlanned->atLandingLbs >= asPlanned->minimumLbs);
+        st.fuelTotalLbs -= 200;
+        const auto less = fuelOutlook(met, progress, st);
+        QCOMPARE(less->atLandingLbs, asPlanned->atLandingLbs - 200);
+        QVERIFY(describeFuelOutlook(*less).startsWith("-"));
+        st.onGround = true;
+        QVERIFY(!fuelOutlook(met, progress, st));
+
+        // An entered time counts, longer or shorter
+        in.tables = &m_example;
+        for (const int minutes : {60, 200}) {
+            m.estimatedFlightMinutes = minutes;
+            const MissionMetrics met = computeMissionMetrics(m, in);
+            const QList<NavLogRow> log = buildNavLog(m, in, met);
+            QCOMPARE(log.last().minutes, minutes);
+            QVERIFY(std::abs(log.last().fuelLbs - (log.first().fuelLbs - met.fuel.tripFuelLbs)) <= 1);
+        }
     }
 
     // ---- Missions -------------------------------------------------------------------------------
