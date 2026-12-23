@@ -54,7 +54,8 @@ Schedule::Schedule(const AppData& data, const QHash<QString, QDateTime>& arrival
     for (const Mission& m : data.missions) {
         if (m.status == MissionStatus::Cancelled || m.status == MissionStatus::Draft) continue;
         const PostFlightRecord& r = m.postFlight;
-        const Flown f{m.id, parseUtcDateTime(r.recorded ? r.offBlockUtc : m.departureDateTimeUtc), r.recorded ? parseUtcDateTime(r.onBlockUtc) : arrivals.value(m.id)};
+        const Flown f{m.id, parseUtcDateTime(r.recorded ? r.offBlockUtc : m.departureDateTimeUtc), r.recorded ? parseUtcDateTime(r.onBlockUtc) : arrivals.value(m.id),
+                      m.missionCode, endAirportId(m), r.recorded || m.status == MissionStatus::InFlight || m.status == MissionStatus::Completed, m.status == MissionStatus::InFlight};
         if (!f.from.isValid() || !f.to.isValid()) continue;
         const auto flownBy = [&](const QString& actual, const QString& planned) { return pilotKey(r.recorded && !actual.trimmed().isEmpty() ? actual : planned); };
         for (const QString& pilot : QSet<QString>{flownBy(r.actualPic, m.captainName), flownBy(r.actualSic, m.firstOfficerName)}) {
@@ -75,6 +76,62 @@ QList<MissionAlert> Schedule::alertsFor(const Mission& mission, const QDateTime&
     if (arrival.isValid()) checkDuty(mission, from, arrival, out);
     checkCrew(mission, from.date(), arrival, out);
     return out;
+}
+
+PilotStatus Schedule::pilotStatus(const QString& pilot, const QDateTime& now) const {
+    PilotStatus s;
+    const QString key = pilotKey(pilot);
+    const QDate today = now.toUTC().date();
+    const auto minutesSince = [&](const Flown& f, const QDateTime& since) {
+        return f.to <= since || f.from >= now ? 0 : static_cast<int>(std::max(f.from, since).secsTo(std::min(f.to, now)) / 60);
+    };
+    for (const Flown& f : m_flown.value(key)) { // by departure time
+        if (!f.begun) {
+            if (!s.nextFrom.isValid() && f.from > now.addDays(-1)) { // a little late is still to come
+                s.nextCode = f.missionCode;
+                s.nextFrom = f.from;
+            }
+            continue;
+        }
+        s.minutes7Days += minutesSince(f, now.addDays(-7));
+        s.minutes28Days += minutesSince(f, now.addDays(-kFlightHoursDays));
+        if (s.lastEnd.isValid() && f.to < s.lastEnd) continue;
+        s.lastCode = f.missionCode;
+        s.lastIcao = m_icao.value(f.endAirportId);
+        s.lastEnd = f.to;
+        s.inFlight = f.inTheAir;
+    }
+    if (s.lastEnd.isValid()) s.restedFrom = s.lastEnd.addSecs((kDebriefMin + m_limits.minRestHours * 60 + kReportMin) * 60);
+
+    QList<Landings> landings = m_landings.value(key);
+    std::sort(landings.begin(), landings.end(), [](const Landings& a, const Landings& b) { return a.day > b.day; });
+    for (const Landings& l : landings) {
+        const qint64 age = l.day.daysTo(today);
+        if (!l.day.isValid() || age < 0 || age > kCurrencyDays) continue;
+        s.landings += l.count;
+        s.nightLandings += l.atNight;
+        if (!s.currentUntil.isValid() && s.landings >= kCurrencyLandings) s.currentUntil = l.day.addDays(kCurrencyDays);
+    }
+
+    const Papers papers = m_papers.value(key);
+    s.licence = papers.licence;
+    s.medical = papers.medical;
+    for (const auto& [what, expires] : {std::pair<const char*, QDate>{"licence", papers.licence}, {"medical", papers.medical}}) {
+        if (!expires.isValid()) continue;
+        if (expires < today) {
+            s.grounded = true;
+            s.attention << QString("the %1 has expired").arg(what);
+        } else if (today.daysTo(expires) <= kExpirySoonDays) {
+            s.attention << QString("the %1 expires in %2 day(s)").arg(what).arg(today.daysTo(expires));
+        }
+    }
+    if (m_limits.maxFlightHours28Days > 0 && s.minutes28Days > m_limits.maxFlightHours28Days * 54) {
+        s.attention << QString(s.minutes28Days > m_limits.maxFlightHours28Days * 60 ? "over the flight hours of %1 days" : "near the flight hours of %1 days").arg(kFlightHoursDays);
+    }
+    // The logbook gives the landings to the captain: nothing can be said of somebody who never was one
+    const bool lands = std::any_of(landings.cbegin(), landings.cend(), [](const Landings& l) { return l.count > 0; });
+    if (lands && !s.currentUntil.isValid()) s.attention << QString("fewer than %1 landings in %2 days").arg(kCurrencyLandings).arg(kCurrencyDays);
+    return s;
 }
 
 QList<TripLeg> Schedule::tripOf(const Mission& mission) const {

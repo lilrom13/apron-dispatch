@@ -243,6 +243,7 @@ constexpr auto aircraftFields = [](auto& io, auto& ac) {
     io.filled("atcCallsign", ac.atc.callsign);
     io.filled("atcEquipment", ac.atc.equipment);
     io.filled("atcPbn", ac.atc.pbn);
+    io.filled("xplaneFile", ac.xplaneFile);
     io.list("defects", ac.defects, [](auto& in, auto& d) {
         in("id", d.id);
         in("reportedOn", d.reportedOn);

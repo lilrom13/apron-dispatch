@@ -24,6 +24,7 @@ MissionActions::MissionActions(RecordTable* missions) : QObject(missions), m_mis
     departureTimes = add("Compare Departure Times...", &MissionActions::departureTimesRequested);
     fuelStop = add("Plan Fuel Stop...", &MissionActions::fuelStopRequested);
     atcPlan = add("ATC Flight Plan...", &MissionActions::atcPlanRequested);
+    setUpInSim = add("Set Up in X-Plane...", &MissionActions::setUpInSimRequested);
     routeWeather = add("Weather Charts...", &MissionActions::openRouteWeatherRequested);
     performanceTables = add("Performance Tables...", &MissionActions::openPerformanceTablesRequested);
     remove = add("Delete...", &MissionActions::deleteMissionRequested);
@@ -36,7 +37,7 @@ MissionActions::MissionActions(RecordTable* missions) : QObject(missions), m_mis
 
 void MissionActions::update() {
     const bool has = !m_missions->selectedId().isEmpty();
-    for (QAction* action : {briefing, edit, nextLeg, duplicate, repeat, departureTimes, fuelStop, atcPlan, routeWeather, remove}) action->setEnabled(has);
+    for (QAction* action : {briefing, edit, nextLeg, duplicate, repeat, departureTimes, fuelStop, atcPlan, setUpInSim, routeWeather, remove}) action->setEnabled(has);
     performanceTables->setVisible(has && m_missions->currentIndex().data(MissionTableModel::HasTablesRole).toBool());
 }
 

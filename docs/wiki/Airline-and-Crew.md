@@ -28,6 +28,19 @@ Add a line for each pilot: name, position, licence number, the last valid day of
 
 Removing somebody from the list changes nothing in past missions or in the [logbook](Post-Flight-and-Logbook.md).
 
+### Crew overview
+
+**Airline → Crew Overview...** shows all pilots at a glance, to see who can take a flight:
+
+![Crew Overview](../images/dialog-crew.png)
+
+- **Attention**: what to look at before you give out a flight. Red: the papers have expired.
+- **Is at**: the airport where the last flight ended. **Rested from** is the earliest departure after a full rest.
+- The hours of the last 7 and 28 days, against your limit.
+- **Landings** of the last 90 days in the logbook. With three of them the captain may carry passengers, **until** the day shown.
+
+Pilots who have flown but are not in the crew list stand at the end.
+
 ### Duty limits
 
 Under the crew list: the longest duty, the least rest between two duties and the flight time in 28 days. A mission that breaks one of them gets a warning, with the hours of the pilot. Recorded flights count as they were flown, by the pilots who flew them; drafts and cancelled missions do not count. Set a limit to 0 to switch it off.

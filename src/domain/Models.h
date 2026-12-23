@@ -241,6 +241,7 @@ struct Aircraft {
     QString checklists; // text for parseChecklists(); empty = those of another tail of its type, else the standard ones
     QList<Defect> defects;
     AtcSettings atc;
+    QString xplaneFile; // the aircraft to fly it with in X-Plane, see SimFlight.h
 };
 
 struct Passenger {

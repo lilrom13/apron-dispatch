@@ -194,6 +194,20 @@ The climb, the cruise and the descent are counted at their own rates from the ai
 - Green times have no alert, brown ones a warning, red ones a danger. Point at a line for the details. What is wrong at every time, for example a load that is too heavy, stands once below the list.
 - **BEST** has the fewest alerts and is the nearest to the planned time. **Depart Then** moves the mission to the selected line, and offers to move the later legs of its trip with it.
 
+## Setting up the flight in X-Plane
+
+**Set Up in X-Plane...** (right-click on a mission, or *More* in the briefing) puts your aircraft on its stand in X-Plane, so that you need not look for the airport, the stand and the time there. It needs **X-Plane 12.4** or newer on the same computer.
+
+![Set Up in X-Plane](../images/dialog-set-up-xplane.png)
+
+- **Aircraft**: the aircraft that are installed in X-Plane, those of the right type first. The choice is kept with the aircraft of your fleet.
+- **From**: the planned stand, else the planned runway, else the best one for the wind. You can choose any other of the airport.
+- **Time**: half an hour before the planned departure, or the real time. The real time is preselected when the departure is less than two hours away.
+- When X-Plane is running, this **ends the flight that is loaded there**. When it is not, X-Plane is started with the new flight.
+- X-Plane chooses the fuel and the load. **APPLY LOAD** in the [cockpit window](Cockpit-Plugin-and-Weather-Watch.md) then loads those of the mission.
+
+This part is new and uses an interface that is new in X-Plane too. If X-Plane stops while it loads the flight, start X-Plane again from this window: it then gets the flight at its start.
+
 ## The flight plan for VATSIM and IVAO
 
 **More → ATC Flight Plan...** (on the mission lists and in the briefing) writes the flight plan in the ICAO form that air traffic control reads:

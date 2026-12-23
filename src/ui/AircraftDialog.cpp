@@ -48,6 +48,7 @@ AircraftDialog::AircraftDialog(const std::optional<Aircraft>& initial, const QLi
         m_initialMaintenance = initial->maintenance;
         m_defects = initial->defects;
         m_atc = initial->atc;
+        m_xplaneFile = initial->xplaneFile;
     }
 
     auto* outer = new QVBoxLayout(this);
@@ -728,6 +729,7 @@ Aircraft AircraftDialog::resultAircraft() const {
     ac.maintenance = maintenanceFromTable();
     ac.defects = m_defects;
     ac.atc = m_atc;
+    ac.xplaneFile = m_xplaneFile;
     ac.burnCorrectionPct = m_burnCorrection->value();
     ac.charterPricePerHour = m_charterPrice->value();
     ac.costPerHour = m_hourlyCost->value();

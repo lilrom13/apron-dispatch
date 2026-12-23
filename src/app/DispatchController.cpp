@@ -276,6 +276,23 @@ MissionMetrics DispatchController::computeMetrics(const Mission& mission) const 
     return m;
 }
 
+QList<CrewStatusRow> DispatchController::crewStatus(const QDateTime& now) const {
+    QList<CrewStatusRow> out;
+    const auto add = [&](const QString& name, const QString& position) {
+        const QString clean = name.trimmed();
+        const auto same = [&](const CrewStatusRow& r) { return r.name.compare(clean, Qt::CaseInsensitive) == 0; };
+        if (!clean.isEmpty() && std::none_of(out.cbegin(), out.cend(), same)) out.append({clean, position, m_schedule.pilotStatus(clean, now)});
+    };
+    for (const CrewMember& c : data().crew) if (c.position != "Cabin Crew") add(c.name, c.position);
+    for (const Mission& m : data().missions) {
+        if (m.status == MissionStatus::Cancelled || m.status == MissionStatus::Draft) continue;
+        const PostFlightRecord& r = m.postFlight;
+        add(r.recorded && !r.actualPic.trimmed().isEmpty() ? r.actualPic : m.captainName, {});
+        add(r.recorded && !r.actualSic.trimmed().isEmpty() ? r.actualSic : m.firstOfficerName, {});
+    }
+    return out;
+}
+
 QList<MissionAlert> DispatchController::tankeringAlert(const Mission& mission, const MissionMetrics& metrics) const {
     const EconomySettings& economy = data().settings.economy;
     if (!economy.enabled || !isActiveStatus(mission.status) || mission.status == MissionStatus::InFlight) return {};

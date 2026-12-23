@@ -168,6 +168,7 @@ public:
     MissionMetrics computeMetrics(const Mission& mission) const;  // uncached (dialog previews)
     // Of the other missions and the crew: a second flight at the same time, papers, too much work
     QList<MissionAlert> scheduleAlerts(const Mission& mission, const QDateTime& arrival) const { return m_schedule.alertsFor(mission, arrival); }
+    QList<CrewStatusRow> crewStatus(const QDateTime& nowUtc) const; // the pilots of the crew list, then others who have flown
     const MissionMetrics* metricsFor(const QString& missionId) const;
     OpsStats computeOpsStats() const;
     const Schedule& schedule() const { return m_schedule; } // times of all missions
