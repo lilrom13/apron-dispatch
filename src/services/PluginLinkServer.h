@@ -89,6 +89,7 @@ public:
     void setCurrentState(WeatherWatchStatus status, const QDateTime& checkedUtc, const QString& missionCode,
                          const QList<WatchAlert>& openAlerts);
     void setMissionList(const QList<PluginMissionItem>& missions, const QString& selectedId);
+    const QList<PluginMissionItem>& missionList() const { return m_missions; }
     void setAircraftConfig(const PluginAircraftConfig& config);
     void sendStatus(WeatherWatchStatus status, const QDateTime& checkedUtc, const QString& missionCode);
     void sendMissionStarted(const QString& missionId, bool ok, const QString& message);

@@ -246,6 +246,8 @@ private:
     void flightProfile();
     void routeHazards();
     void times();
+    bool isLocalFlight() const { return dep && arr && dep->id == arr->id; }
+    bool hasOtherAlternate() const { return alt && (!arr || alt->id != arr->id); }
     void runways();
     void assignmentAlerts();
     void capacityAlerts();
@@ -331,7 +333,16 @@ void MetricsBuilder::routeHazards() {
 
 void MetricsBuilder::flightProfile() {
     // The fuel depends on the takeoff weight and the weight on the fuel: a first guess, then one correction.
-    if (!tables || !tables->hasProfile() || m.distanceNm <= 0) return;
+    const int entered = mission.estimatedFlightMinutes.value_or(0);
+    int planNm = m.distanceNm;
+    bool fromRoute = m.distanceFromRoute;
+    if (isLocalFlight() && planNm <= 0) { // around the field: as far as it goes in the entered time, or less
+        constexpr double kShareOfCruiseSpeed = 0.7;
+        planNm = static_cast<int>(entered / 60.0 * (ac ? ac->cruiseSpeedKts : 0) * kShareOfCruiseSpeed);
+        fromRoute = true;
+        if (tables && tables->hasProfile() && planNm > 0) m.cruiseAltitudeFt = tables->defaultCruiseAltitude(planNm);
+    }
+    if (!tables || !tables->hasProfile() || planNm <= 0) return;
     const int bow = spec.bowLbs > 0 ? spec.bowLbs : tables->weights.bowLbs;
     const int mtow = spec.mtowLbs > 0 ? spec.mtowLbs : tables->weights.mtowLbs;
     const int zeroFuelLbs = bow + kgToLbs(m.totalLoadKg);
@@ -340,7 +351,7 @@ void MetricsBuilder::flightProfile() {
         return planAlternateLeg(*ac, tables, m.alternateDistanceNm, tables->alternateFuelFlowLph, antiIce).fuelLbs;
     };
     const auto profileFor = [&](int fuelLbs) {
-        return computeFlightProfile(*tables, m.distanceNm, m.cruiseAltitudeFt, std::min(zeroFuelLbs + fuelLbs, mtow), {}, {}, antiIce,
+        return computeFlightProfile(*tables, planNm, m.cruiseAltitudeFt, std::min(zeroFuelLbs + fuelLbs, mtow), {}, {}, antiIce,
                                     m.cruiseWind ? m.cruiseWind->headwindKts : 0);
     };
 
@@ -353,10 +364,19 @@ void MetricsBuilder::flightProfile() {
     const int reserveLbs = guess.holdingReserveLbs;
     const double contingency = tables->contingencyPercent;
     const int headwind = m.cruiseWind ? m.cruiseWind->headwindKts : 0;
-    const int routingLbs = routingAllowance(guess, m.distanceNm, m.distanceFromRoute, headwind).fuelLbs;
+    const auto routingFor = [&](const FlightProfile& p) {
+        RoutingAllowance r = routingAllowance(p, planNm, fromRoute, headwind);
+        if (const int longer = entered - p.totalFlightMin - r.minutes; p.valid && longer > 0) {
+            r.enteredMinutes = longer;
+            r.minutes += longer;
+            r.fuelLbs += static_cast<int>(std::lround(longer / 60.0 * p.cruiseFuelFlowLph));
+        }
+        return r;
+    };
+    const int routingLbs = routingFor(guess).fuelLbs;
     const int contingencyLbs = static_cast<int>(std::lround((guess.tripFuelLbs + routingLbs) * (contingency / 100.0)));
     m.flightProfile = profileFor(guess.tripFuelLbs + routingLbs + contingencyLbs + alternateLbs + reserveLbs + mission.extraFuelLbs);
-    m.fuel.routing = routingAllowance(*m.flightProfile, m.distanceNm, m.distanceFromRoute, headwind);
+    m.fuel.routing = routingFor(*m.flightProfile);
 }
 
 void MetricsBuilder::times() {
@@ -405,7 +425,9 @@ void MetricsBuilder::assignmentAlerts() {
         m.alerts.append({
             AlertLevel::Warning,
             "SAME DEPARTURE & ARRIVAL",
-            "Departure and arrival airfield are identical (local / round-robin flight)."
+            m.distanceNm <= 0 && m.estimatedMinutes <= 0
+                ? "Local flight: enter the flight time for the fuel and the weights."
+                : "Departure and arrival airfield are identical (local / round-robin flight)."
         });
     }
 
@@ -476,7 +498,7 @@ void MetricsBuilder::runwayAlerts() {
 
 void MetricsBuilder::fuelAndBalance() {
     // Fuel and weight & balance
-    if (m.distanceNm > 0) {
+    if (m.distanceNm > 0 || (isLocalFlight() && m.estimatedMinutes > 0)) {
         FuelPlan fp = planFuel(*ac, tables, m.estimatedMinutes, m.alternateDistanceNm, m.flightProfile, m.fuel.routing, mission.extraFuelLbs);
         if (spec.hasWeights()) {
             WeightBalanceInput wbIn;
@@ -507,7 +529,7 @@ void MetricsBuilder::fuelAndBalance() {
             });
         }
 
-        if (!m.distanceFromRoute) {
+        if (!m.distanceFromRoute && m.distanceNm > 0) {
             m.alerts.append({
                 AlertLevel::Warning,
                 "FUEL WITHOUT A ROUTE",
@@ -738,7 +760,7 @@ void MetricsBuilder::weatherAlerts() {
     };
     addWindAlerts(m, m.depRunway, *ac, tables, "DEP", m.takeoff && m.takeoff->valid ? note(m.takeoff->notCounted, "takeoff field length") : QString());
     addWindAlerts(m, m.arrRunway, *ac, tables, "ARR", m.landing && m.landing->valid ? note(m.landing->notCounted, "landing distance") : QString());
-    addWeatherAlerts(m, depWx, arrWx, alt && alt != arr ? mission.weather.find(alt->icao) : nullptr, alt != nullptr);
+    addWeatherAlerts(m, depWx, arrWx, hasOtherAlternate() ? mission.weather.find(alt->icao) : nullptr, hasOtherAlternate());
     if (!isActiveStatus(mission.status)) return;
     const QString file = tables ? tables->identity() : "none";
     if (!mission.signedAircraftFile.isEmpty() && mission.signedAircraftFile != file && mission.status != MissionStatus::InFlight) {

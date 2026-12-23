@@ -266,6 +266,45 @@ private slots:
         QCOMPARE(notes(-20.0).size(), 1); // gone indeed
     }
 
+    // Two storms close to each other share an alert: it tells of the nearer one, and one check does not count twice
+    void stormsCloseTogetherShareAnAlert() {
+        const QDateTime t0(QDate(2026, 12, 15), QTime(18, 0), QTimeZone::utc());
+        const QDateTime t1 = t0.addSecs(3 * 3600);
+        const auto twoStorms = [](const QDateTime& t) -> WeatherFieldPtr {
+            auto f = QSharedPointer<WeatherField>::create(*makeStormField(t, 0.0, 4.0, 0.15, 15.0f));
+            paintDisk(f->values, 0.0, 4.6, 0.15, 38000.0f);
+            paintDisk(f->stormBaseFt, 0.0, 4.6, 0.15, 4000.0f);
+            paintDisk(f->stormCoverPct, 0.0, 4.6, 0.15, 15.0f);
+            return f;
+        };
+        WeatherWatchInput in = baseInput(t0, 0.0, 420.0);
+        in.forecastBefore = {t0, makeSource(t0, twoStorms(t0))};
+        in.forecastAfter = {t1, makeSource(t1, twoStorms(t1))};
+        in.forecastKey = "a|b";
+        WeatherWatchState st;
+        QList<int> sent;
+        for (int i = 0; i < 6; ++i) {
+            in.nowUtc = t0.addSecs(i * 60);
+            in.aircraft.longitude = i * 7.0 / 60.0;
+            const auto out = evaluateWeatherWatch(in, st);
+            st = out.state;
+            sent << static_cast<int>(out.toSend.size());
+            for (const WatchAlert& a : out.toSend) QVERIFY2(a.distanceNm < 240.0, qPrintable(QString::number(a.distanceNm)));
+        }
+        QCOMPARE(sent[0], 0); // not confirmed yet
+        QCOMPARE(sent[1], 1);
+        QCOMPARE(st.alerts.size(), 1);
+        QVERIFY(st.alerts.first().fromNm < 255.0);
+    }
+
+    void replayIsNoFlight() {
+        const QDateTime t0(QDate(2026, 12, 15), QTime(18, 0), QTimeZone::utc());
+        WeatherWatchInput in = baseInput(t0);
+        in.aircraft.simReplay = true;
+        const auto out = evaluateWeatherWatch(in, {});
+        QVERIFY(out.state.status == WeatherWatchStatus::OffPaused && out.toSend.isEmpty());
+    }
+
     void slowGrowthIsAnnounced() {
         const QDateTime t0(QDate(2026, 12, 15), QTime(18, 0), QTimeZone::utc());
         const QDateTime t1 = t0.addSecs(3 * 3600);
@@ -682,6 +721,29 @@ private slots:
         QVERIFY(releasedRes.openWindow);
         QCOMPARE(releasedRes.chimeLevel, 1);
         QVERIFY(!lowState.alerts.front().heldBelowAgl);
+    }
+
+    void heldAlertsAreNotAcknowledgedUnseen() {
+        apron_plugin::PluginLinkState st;
+        QCOMPARE(apron_plugin::currentAlert(st), size_t(0)); // none
+        apron_plugin::stepAlert(st, 1);
+        for (const char* id : {"a", "b", "c", "d"}) {
+            apron_plugin::CockpitAlert alert;
+            alert.id = id;
+            alert.heldBelowAgl = *id == 'a' || *id == 'c';
+            st.alerts.push_back(alert);
+        }
+        st.currentIndex = 0; // held: the first on show counts
+        const auto current = [&st] { return QString::fromStdString(st.alerts[apron_plugin::currentAlert(st)].id); };
+        QCOMPARE(current(), QString("b"));
+        apron_plugin::stepAlert(st, 1);
+        QCOMPARE(current(), QString("d"));
+        apron_plugin::stepAlert(st, 1);
+        QCOMPARE(current(), QString("b"));
+        apron_plugin::stepAlert(st, -1);
+        QCOMPARE(current(), QString("d"));
+        for (auto& alert : st.alerts) alert.heldBelowAgl = true;
+        QCOMPARE(apron_plugin::currentAlert(st), st.alerts.size());
     }
 
     void pluginMissionPickerAndAircraftConfigRoundTrip() {

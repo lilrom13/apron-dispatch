@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased (overnight build)
+
+### Corrected
+
+- **Replay in X-Plane**: watching the flight again in X-Plane's replay was taken for flying. It could count another landing, or start a new recording and lose the one of the real flight. A replay is now left out by the program and by the cockpit plugin, and the live tab says *[REPLAY]*.
+- **Weather alerts nobody could see in the cockpit**: when the mission was not started from the cockpit plugin, an alert opened the plugin's window with a chime, but on a page that does not show alerts. Every page shows them now, with *ACKNOWLEDGE*. An alert that is held back below 1,000 ft can no longer be acknowledged unseen.
+- **Empty mission list in the cockpit**: the plugin received every mission ever made, and with more than about 120 of them it showed none at all. It now gets the 60 that can still be flown, the nearest departure first, with their departure times.
+- **Fuel for a longer flight time**: a flight time entered by hand, longer than the calculated one, did not add any fuel. The extra minutes now count at the cruise fuel flow. A shorter time still takes nothing off.
+- **Local flights** (departure and arrival the same) had no fuel and no weight and balance. They now follow the entered flight time, and the alert asks for it when it is missing.
+- **Live arrival time in the climb** was far too late, as if the whole flight went on at the climb speed.
+- **Two storms close together** in the Weather Watch: the farther one took over the alert of the nearer one, with a new message at every check.
+- **Runway choice**: a grass or gravel runway is only chosen when there is no paved one, or when you choose it.
+- **Cruise levels above FL410** are 4,000 ft apart for one direction (FL430 and FL470 west, FL450 and FL490 east).
+- **Mission to track**: with several missions of the same status, the live tab chose the one entered last. It now takes the next to depart.
+- **A time-out** of the airport search or of the runway download left the window waiting for ever.
+- **Alternate** the same as the destination counted as an alternate: *IMC AT ARR WITHOUT ALTERNATE* was missing.
+- **Logbook**: several flights on one day were sorted by mission code. They are now sorted by their off-block time.
+- **Cockpit plugin `v0.6.5`** has its part of these corrections. Update it from *File > Settings*.
+
 ## Unreleased
 
 ### Added

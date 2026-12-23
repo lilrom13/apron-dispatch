@@ -17,6 +17,7 @@ struct RoutingAllowance {
     int minutes = 0; // with the time for extraNm
     bool procedures = false; // kProcedureMinutes are in it
     int fuelLbs = 0; // counted in the trip fuel
+    int enteredMinutes = 0; // of minutes: what the entered flight time is longer than the tables
 };
 
 struct FuelPlan {

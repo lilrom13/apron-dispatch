@@ -27,6 +27,9 @@ struct RunwaySurface {
     bool snowOrIce = false; // the runway may be covered, which only a runway report can tell
 };
 // Rain or snow falling at the airport now, from the METAR.
+// By the code of OurAirports; one that is not known counts as paved.
+bool isPavedRunway(const QString& surface);
+
 RunwaySurface surfaceFromMetar(const QString& metarRaw);
 // Engines and wings can ice up on the ground: 10 C or colder with rain, snow or fog, the usual definition.
 bool icingOnGround(const StationWeather& weather);

@@ -3,6 +3,7 @@
 #include "Models.h"
 
 #include <QDate>
+#include <QDateTime>
 #include <QList>
 #include <QString>
 #include <optional>
@@ -33,6 +34,7 @@ struct LogbookEntry {
     int blockMinutes = 0;
     int airborneMinutes = 0;
     int landings = 0;
+    QDateTime offBlockUtc;
 };
 
 struct PilotTotals {

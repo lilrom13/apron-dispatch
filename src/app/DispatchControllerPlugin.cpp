@@ -8,6 +8,7 @@
 #include <QDateTime>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace apron {
@@ -262,17 +263,31 @@ void DispatchController::syncPluginLinkState() {
 void DispatchController::syncPluginMissionList() {
     if (!m_pluginLink) return;
     QList<PluginMissionItem> items;
-    const auto& missions = m_store->data().missions;
+    // What can still be flown, the nearest departure first. The plugin takes one line of 16 KB: a list of every
+    // mission ever flown was too long for it, and then it showed none.
+    constexpr qsizetype kMostMissions = 60;
+    QList<Mission> missions;
+    for (const Mission& m : m_store->data().missions) {
+        if (isActiveStatus(m.status) || m.id == m_trackedMissionId) missions << m;
+    }
+    const auto away = [now = xplaneWeatherTimeUtc(), this](const Mission& m) {
+        const QDateTime etd = parseUtcDateTime(m.departureDateTimeUtc);
+        return m.id == m_trackedMissionId ? qint64(-1) : etd.isValid() ? qAbs(now.secsTo(etd)) : std::numeric_limits<qint64>::max();
+    };
+    std::stable_sort(missions.begin(), missions.end(), [&away](const Mission& a, const Mission& b) { return away(a) < away(b); });
+    if (missions.size() > kMostMissions) missions.resize(kMostMissions);
     items.reserve(missions.size());
     for (const Mission& m : missions) {
         const Airport* dep = findAirport(m.departureAirportId);
         const Airport* arr = findAirport(m.arrivalAirportId);
         PluginMissionItem item;
         item.id = m.id;
-        item.label = QString("%1 (%2 -> %3) [%4]")
+        const QDateTime etd = parseUtcDateTime(m.departureDateTimeUtc);
+        item.label = QString("%1 (%2 -> %3) %4 [%5]")
                          .arg(m.missionCode,
                               dep ? dep->icao : "----",
                               arr ? arr->icao : "----",
+                              etd.isValid() ? etd.toString("dd MMM HH:mm'Z'") : QStringLiteral("no ETD"),
                               toString(m.status).toUpper());
         items.append(std::move(item));
     }

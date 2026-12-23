@@ -610,7 +610,7 @@ function updatePanel() {
   $('flight-box').hidden = !a;
   if (a) {
     const phase = p ? p.phase[0] + p.phase.slice(1).toLowerCase() : 'Flight';
-    $('phase').textContent = (state.live ? '' : 'Last known: ') + phase + (a.paused ? ' (paused)' : '');
+    $('phase').textContent = (state.live ? '' : 'Last known: ') + phase + (a.replay ? ' (replay)' : a.paused ? ' (paused)' : '');
     const rows = [['Altitude', altitude(a.altFt)], ['Ground speed', `${a.gsKts} kt`], ['Vertical speed', `${a.vsFpm} ft/min`]];
     if (p) {
       rows.push(['To go', `${Math.round(p.remainingNm)} of ${Math.round(p.totalNm)} NM`]);

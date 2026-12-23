@@ -210,6 +210,21 @@ private slots:
         QCOMPARE(s.end->ident, QString("25"));
     }
 
+    void runwaySelectionPrefersPavement() {
+        for (const char* paved : {"ASP", "ASPH-G", "CON", "PEM", "Asphalt", "", "XYZ"}) QVERIFY2(isPavedRunway(paved), paved);
+        for (const char* soft : {"GRS", "Grass", "TURF", "GRVL", "Gravel", "DIRT", "UNPAVED GRAVEL"}) QVERIFY2(!isPavedRunway(soft), soft);
+        Airport a = makeAirport("XTST", 0, 0);
+        a.runways = {makeRunway("09", "27", 5000, 90, 270), makeRunway("18", "36", 6500, 180, 360)};
+        a.runways[0].surface = "ASP";
+        a.runways[1].surface = "GRS";
+        const StationWeather north = wind("XTST", 360, 15);
+        QVERIFY(QStringList({"09", "27"}).contains(selectRunway(a, "", "", &north).end->ident));
+        QVERIFY(QStringList({"09", "27"}).contains(selectRunway(a, "", "", nullptr).end->ident));
+        QCOMPARE(selectRunway(a, "36", "", &north).end->ident, QString("36")); // chosen by hand
+        a.runways.removeFirst();
+        QCOMPARE(selectRunway(a, "", "", &north).end->ident, QString("36")); // there is nothing else
+    }
+
     void runwaySelectionPriority() {
         const Airport a = lfpb();
         const StationWeather w = wind("LFPB", 270, 20);
@@ -455,6 +470,15 @@ private slots:
         const QList<LogbookEntry> log = buildLogbook(data);
         QCOMPARE(log.size(), 2); // PIC + SIC of the completed flight only
         QCOMPARE(log[0].departureIcao, QString("LFPB"));
+        // Two flights of a day: the later one comes first, whatever its code is
+        Mission evening = done;
+        evening.id = "m-evening";
+        evening.missionCode = "VA-ADDED";
+        evening.postFlight = flightRecord("2026-12-10T18:00", "2026-12-10T18:10", "2026-12-10T19:10", "2026-12-10T19:15");
+        AppData twice = data;
+        twice.missions << evening;
+        QCOMPARE(buildLogbook(twice).first().missionCode, QString("VA-ADDED"));
+
         const QList<PilotTotals> totals = pilotTotals(log);
         QCOMPARE(totals.size(), 2);
         for (const auto& t : totals) {
@@ -620,8 +644,8 @@ private slots:
         QCOMPARE(alerts("VFR", "LIFR"), QStringList({"LIFR AT ALT (LFML)"}));
         QCOMPARE(alerts("IFR", "IFR"), QStringList({"IMC AT ARR AND ALT (LFMN, LFML)"}));
         QCOMPARE(alerts("LIFR", "LIFR"), QStringList({"LIFR AT ARR (LFMN)", "LIFR AT ALT (LFML)"}));
-        in.alt = &arr; // the same airport twice is said once
-        QCOMPARE(alerts("LIFR", "VFR"), QStringList({"LIFR AT ARR (LFMN)"}));
+        in.alt = &arr; // the destination is no alternate
+        QCOMPARE(alerts("LIFR", "VFR"), QStringList({"LIFR AT ARR (LFMN)", "IMC AT ARR WITHOUT ALTERNATE (LFMN)"}));
     }
 
     void maintenanceFallingDueOnTheFlightIsAnAlert() {
@@ -741,6 +765,22 @@ private slots:
         QVERIFY((prog.phase) == (FlightPhase::Cruise));
         QVERIFY(prog.aloftWind.isTailwind());
         QVERIFY(formatAircraftCloudSummary(st).contains("BKN"));
+
+        // Just after takeoff the rest is not flown at the speed of the climb
+        st.latitude = 49.0;
+        st.longitude = 2.6;
+        st.altitudeMslFt = 4000;
+        st.groundSpeedKts = 180;
+        st.verticalSpeedFpm = 2500;
+        const RouteProgress climb = computeRouteProgress(st, &m, &dep, &arr, &ac);
+        const int atCruiseSpeed = qRound(climb.distanceRemainingNm / ac.cruiseSpeedKts * 60.0);
+        QCOMPARE(climb.eteRemainingMin, atCruiseSpeed);
+        // On the approach the speed of now counts
+        st.latitude = 51.40;
+        st.longitude = 12.0;
+        st.verticalSpeedFpm = -700;
+        const RouteProgress approach = computeRouteProgress(st, &m, &dep, &arr, &ac);
+        QCOMPARE(approach.eteRemainingMin, qRound(approach.distanceRemainingNm / 180.0 * 60.0));
     }
 
     void turbulenceIsMeasuredFromTheLoadFactor() {

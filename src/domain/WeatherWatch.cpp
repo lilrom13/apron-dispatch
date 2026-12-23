@@ -668,7 +668,7 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
         return out;
     }
     const QDateTime prevCheckedUtc = st.lastCheckedUtc;
-    if (in.aircraft.simPaused) {
+    if (in.aircraft.simPaused || in.aircraft.simReplay) {
         st.lastCheckedUtc = in.nowUtc;
         st.status = WeatherWatchStatus::OffPaused;
         return out;
@@ -702,7 +702,6 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
     }
 
     // Compute current position along the route
-    const RouteProgress progress = computeRouteProgress(in.aircraft, nullptr, nullptr, nullptr, nullptr);
     double totalNm = in.route.last().cumulativeNm;
     if (totalNm <= 0.0) {
         // Compute cumulative distances if caller did not prefill them
@@ -1203,6 +1202,10 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
     // Compare each detected hazard against crew knowledge (briefing + existing alerts) and drive lifecycle
     const bool nearGround = in.aircraft.altitudeAglFt < cfg.quietBelowAglFt;
     QList<bool> existingMatched(st.alerts.size(), false);
+    // The worst first, then the nearest: that one speaks for all hazards that share an alert
+    std::stable_sort(detected.begin(), detected.end(), [](const WatchHazard& a, const WatchHazard& b) {
+        return a.level != b.level ? static_cast<int>(a.level) > static_cast<int>(b.level) : a.distanceAheadNm < b.distanceAheadNm;
+    });
 
     for (WatchHazard& h : detected) {
         // Low-confidence hazards stay app-only until confidence rises
@@ -1222,6 +1225,8 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
                 break;
             }
         }
+
+        if (idx >= 0 && existingMatched[idx]) continue; // another part of what this check has told already
 
         const BriefingMatch bm = compareWithBriefing(h, in, cfg);
         const double minAhead = std::max(0.0, static_cast<double>(in.nowUtc.secsTo(h.reachedUtc)) / 60.0);

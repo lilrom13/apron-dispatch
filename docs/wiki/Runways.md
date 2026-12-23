@@ -38,8 +38,10 @@ For departure and arrival, in this order:
 
 1. The runway you chose in the mission (**Planned**).
 2. The runway in the Little Navmap flight plan (**Flight plan**).
-3. With known wind, the runway end with the most headwind (**Best wind**). Ties go to the longer runway.
-4. Otherwise the longest runway (**Longest**).
+3. With known wind, paved runways first, the runway end with the most headwind (**Best wind**). Ties go to the longer runway.
+4. Otherwise the longest paved runway (**Longest**).
+
+A grass, gravel or other unpaved runway is only chosen for you when the airport has no paved one.
 
 Automatic choices prefer runways at least as long as the aircraft's minimum runway length. For the arrival the *landing distance available* is used (length minus displaced threshold).
 

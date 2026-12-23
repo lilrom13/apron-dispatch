@@ -215,6 +215,11 @@ ApplyResult applyServerMessage(PluginLinkState& state, const std::string& line, 
 // Release any caution alerts that were held below 1,000 ft AGL once the aircraft climbs above 1,000 ft AGL.
 ApplyResult releaseHeldAlerts(PluginLinkState& state);
 
+// The alerts that are on show: held ones are not. The index of the current one, or alerts.size() when there is none.
+std::vector<size_t> visibleAlerts(const PluginLinkState& state);
+size_t currentAlert(const PluginLinkState& state);
+void stepAlert(PluginLinkState& state, int direction);
+
 // Encoders for messages sent to Apron Dispatch (newline-terminated JSON).
 std::string encodeHello(const std::string& pluginVersion, const std::string& xplaneVersion);
 std::string encodeAck(const std::string& id, int revision);

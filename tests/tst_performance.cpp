@@ -744,6 +744,46 @@ private slots:
         }));
     }
 
+    void fuelCoversALongerTimeAndALocalFlight() {
+        const Airport dep = airport("LFPB", 48.9694, 2.4414, 218, 9843);
+        const Airport arr = airport("LFMN", 43.6653, 7.2150, 12, 9711);
+        const Aircraft ac = exampleAircraft();
+        Mission m;
+        m.id = "msn";
+        m.departureAirportId = dep.id;
+        m.arrivalAirportId = arr.id;
+        m.aircraftId = ac.id;
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        in.ac = &ac;
+        in.tables = &m_example;
+        const MissionMetrics normal = computeMissionMetrics(m, in);
+        m.estimatedFlightMinutes = normal.estimatedMinutes + 30;
+        const MissionMetrics longer = computeMissionMetrics(m, in);
+        QVERIFY(qAbs(longer.fuel.routing.enteredMinutes - 30) <= 1);
+        QVERIFY(longer.fuel.tripFuelLbs >= normal.fuel.tripFuelLbs + longer.flightProfile->cruiseFuelFlowLph * 0.45);
+        QVERIFY(describeRouting(longer.fuel.routing).contains("FOR THE ENTERED TIME"));
+        m.estimatedFlightMinutes = normal.estimatedMinutes - 20; // hope is no reason to take less
+        QCOMPARE(computeMissionMetrics(m, in).fuel.totalRequiredLbs, normal.fuel.totalRequiredLbs);
+
+        // Around the field: nothing to work with, then the entered time
+        in.arr = &dep;
+        m.arrivalAirportId = dep.id;
+        m.estimatedFlightMinutes = std::nullopt;
+        const MissionMetrics unknown = computeMissionMetrics(m, in);
+        QVERIFY(!unknown.fuel.available);
+        QVERIFY(std::any_of(unknown.alerts.cbegin(), unknown.alerts.cend(), [](const MissionAlert& a) { return a.detail.contains("enter the flight time"); }));
+        m.estimatedFlightMinutes = 60;
+        const MissionMetrics local = computeMissionMetrics(m, in);
+        QCOMPARE(local.estimatedMinutes, 60);
+        QVERIFY(local.fuel.available && !local.fuel.isCategoryEstimate && local.wb.available);
+        QVERIFY(local.fuel.tripFuelLbs > local.flightProfile->cruiseFuelFlowLph / 2);
+        in.tables = nullptr;
+        const MissionMetrics estimate = computeMissionMetrics(m, in);
+        QVERIFY(estimate.fuel.available && estimate.fuel.isCategoryEstimate && estimate.fuel.tripFuelLbs > 0);
+    }
+
     // ---- Which value is used: the tail's, else the aircraft file's, else an estimate -------------------
     void tailValueGoesBeforeTheFile() {
         Aircraft ac = exampleAircraft(); // cruise 390, 6 PAX, 900 kg entered for the tail

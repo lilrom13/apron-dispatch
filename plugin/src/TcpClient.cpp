@@ -1,6 +1,8 @@
 #include "TcpClient.h"
 #include "Protocol.h"
 
+#include <utility>
+
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -147,6 +149,7 @@ void TcpClient::flushTx() {
     } else if (sent < 0 && !isWouldBlock(lastNetError())) {
         closeSocket();
         m_state = State::Disconnected;
+        m_lostWhileSending = true; // the next poll tells
     }
 }
 
@@ -155,6 +158,7 @@ TcpClient::PollResult TcpClient::poll(double nowSec) {
     if (m_state == State::Stopped) return out;
 
     if (m_state == State::Disconnected) {
+        out.justDisconnected = std::exchange(m_lostWhileSending, false);
         if (nowSec - m_lastConnectTrySec >= kReconnectEverySec) {
             beginConnect(nowSec);
             if (m_state == State::Connected) {
