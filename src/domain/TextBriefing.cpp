@@ -315,6 +315,7 @@ void TextBriefing::fuel() {
                      .arg(m.fuel.totalRequiredLbs).arg(m.fuel.totalRequiredKg).arg(m.fuel.totalRequiredGal)
                      .arg(m.fuel.usableFuelLbs)
                      .arg(m.fuel.marginLbs);
+        if (const QString uplift = describeUplift(m.fuel); !uplift.isEmpty()) lines << "REFUEL       : " + uplift.toUpper();
     }
 }
 

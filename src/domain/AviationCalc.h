@@ -159,6 +159,7 @@ struct MissionInputs {
     int burnCorrectionPct = 0; // in `tables` already; the estimate for a category needs it
     QList<TripLeg> trip;       // all legs by departure time, empty for a single flight
     WeatherMinimums minimums;  // of the airline
+    FuelInTanks inTanks;
     QDateTime arrivalGuessUtc; // for the notices: the metrics are not known yet
     // Airports with the runways closed that a notice closes; dep, arr and alt point to them
     QList<std::shared_ptr<const Airport>> withNotices;

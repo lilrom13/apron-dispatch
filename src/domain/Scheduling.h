@@ -92,6 +92,10 @@ QStringList releaseConcerns(const Mission& mission, const MissionInputs& inputs,
 // The terminals (FBO) used at this airport in the missions, the most used first
 QStringList knownTerminals(const QList<Mission>& missions, const QString& airportId);
 
+// Left by the last flight of the aircraft before this one. Not known when that one was not recorded, or when another
+// flight is still to come in between.
+FuelInTanks fuelInTanksBefore(const QList<Mission>& missions, const Mission& mission);
+
 inline constexpr int kTurnaroundMin = 45;
 
 // A mission from where this one ends, with the same aircraft and crew, as soon as the aircraft is ready again. It is in

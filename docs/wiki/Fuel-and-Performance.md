@@ -25,6 +25,8 @@ A **local flight** (departure and arrival the same) needs an entered flight time
 
 The wind of the [route forecast](Weather.md#along-the-route) is counted in both. The alternate leg is without wind and includes a 9-minute missed-approach allowance. Total fuel above the usable capacity raises **INSUFFICIENT FUEL**.
 
+**Refuel** says how much to add. The program knows what is in the tanks when the flight before of the same aircraft has a post-flight record: that flight's fuel at the stand counts. Without such a record, or with a flight still to come in between, the line is not there.
+
 Fuel figures are not entered per aircraft, except the [burn correction](#real-fuel-burn): they come from the [aircraft file](Aircraft-Files.md) of the type. An estimate is shown in red in the aircraft window, the mission form and the fleet table, and raises **FUEL IS A CATEGORY ESTIMATE**. Gallons are worked out with the `fuelType` of the aircraft file: Jet A-1 (6.7 lb/gal) unless it says `avgas` (6.0 lb/gal).
 
 ![Aircraft dialog](../images/dialog-aircraft.png)

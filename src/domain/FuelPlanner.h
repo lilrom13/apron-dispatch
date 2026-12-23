@@ -23,6 +23,12 @@ struct RoutingAllowance {
 // Jet A-1 6.7, avgas 6.0; tables may be null
 double fuelLbsPerGallon(const PerformanceTables* tables);
 
+// What the flight before left in the tanks
+struct FuelInTanks {
+    int lbs = 0;       // 0 = not known
+    QString from;      // code of that mission
+};
+
 struct FuelPlan {
     bool available = false;
     bool isCategoryEstimate = false; // true without the climb, cruise and descent tables of an aircraft file
@@ -44,7 +50,10 @@ struct FuelPlan {
     int estimatedBowLbs = 0;         // from the aircraft's weight & balance data (0 if unknown)
     int estimatedTowLbs = 0;         // BOW + PAX/Bag/Cargo + Required Fuel (minus taxi)
     int mtowLbs = 0;                 // 0 if unknown
+    FuelInTanks inTanks;
 };
+// "953 LB (~142 GAL) more, 847 LB are left from VA-2612-004"; empty when that is not known
+QString describeUplift(const FuelPlan& plan);
 
 // Typical figures for an aircraft category: only when the aircraft file has none.
 struct CategoryFuel {

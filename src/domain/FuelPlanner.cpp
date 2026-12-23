@@ -124,6 +124,14 @@ FuelPlan planFuel(
     return fp;
 }
 
+QString describeUplift(const FuelPlan& p) {
+    if (!p.available || p.inTanks.lbs <= 0 || p.totalRequiredLbs <= 0) return {};
+    const QString left = QString("%1 LB are left from %2").arg(p.inTanks.lbs).arg(p.inTanks.from);
+    const int more = p.totalRequiredLbs - p.inTanks.lbs;
+    if (more <= 0) return QString("NONE, %1").arg(left) + (more < 0 ? QString(", %1 more than needed").arg(-more) : QString());
+    return QString("%1 LB (~%2 GAL) more, %3").arg(more).arg(std::lround(static_cast<double>(more) * p.totalRequiredGal / p.totalRequiredLbs)).arg(left);
+}
+
 RoutingAllowance routingAllowance(const FlightProfile& p, int distanceNm, bool fromRoute, int headwindKts) {
     RoutingAllowance r;
     if (!p.valid || distanceNm <= 0) return r;
