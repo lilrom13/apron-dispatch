@@ -1850,8 +1850,9 @@ private slots:
         m.departureDateTimeUtc = "2031-05-01T08:00";
         QVERIFY(m_ctl->saveMission(m));
         m.missionCode = "VA-CAL-3";
-        m.status = MissionStatus::Cancelled;
-        QVERIFY(m_ctl->saveMission(m));
+        m.departureDateTimeUtc = "2031-05-06T08:00";
+        const auto dropped = m_ctl->saveMission(m);
+        QVERIFY(dropped && m_ctl->transitionMissionStatus(dropped->id, MissionStatus::Cancelled));
         int count = 0;
         const QByteArray file = m_ctl->calendarOfPlannedFlights(QDateTime(QDate(2031, 5, 2), QTime(0, 0), QTimeZone::utc()), &count);
         QCOMPARE(count, 1); // one is over, one cancelled
