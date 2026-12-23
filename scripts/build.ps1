@@ -82,7 +82,22 @@ Invoke-Step 'Build' { cmake --build $buildPath --parallel }
 
 if (-not $SkipTests) {
     $env:QT_QPA_PLATFORM = 'offscreen'
-    Invoke-Step 'Unit tests' { ctest --test-dir $buildPath --output-on-failure }
+    try {
+        Invoke-Step 'Unit tests' { ctest --test-dir $buildPath --output-on-failure }
+    } catch {
+        # A Qt test does not always reach the console on Windows: run the failed ones again and write to a file
+        $failed = Join-Path $buildPath 'Testing\Temporary\LastTestsFailed.log'
+        foreach ($line in @(Get-Content $failed -ErrorAction SilentlyContinue)) {
+            $test = ($line -split ':', 2)[1]
+            $exe = Join-Path $buildPath "$test.exe"
+            if (-not $test -or -not (Test-Path $exe)) { continue }
+            $report = Join-Path $buildPath "$test-failures.txt"
+            Start-Process -FilePath $exe -ArgumentList '-o', "`"$report,txt`"" -WorkingDirectory $buildPath -NoNewWindow -Wait
+            Write-Host "==> $test" -ForegroundColor Cyan
+            Select-String -Path $report -Pattern '^FAIL!|^QFATAL|^Totals' -Context 0, 4 | ForEach-Object { Write-Host $_.ToString() }
+        }
+        throw
+    }
     Remove-Item Env:\QT_QPA_PLATFORM
 }
 
