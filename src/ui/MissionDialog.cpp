@@ -599,6 +599,7 @@ void MissionDialog::updateMap(const Mission& preview, const MissionInputs& input
     QString note;
     const WeatherForecastPtr forecast = m_controller->xplaneForecastFor(preview, met.estimatedMinutes, &note);
     m_map->setForecast(forecast, note);
+    m_layerPicker->setTime(forecast ? forecast->validUtc : QDateTime());
     m_layerPicker->showOnMap();
 }
 

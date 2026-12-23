@@ -71,6 +71,7 @@ private:
     XPlaneRouteWeatherReport m_lastWxReport;
     double m_lastWxRefreshLat = 999.0;
     double m_lastWxRefreshLon = 999.0;
+    QList<QDateTime> m_shownForecastTimes;
     QPair<int, qint64> m_lastWxMode{-1, 0}; // weather source, quarter hour of the weather
 
     // Top bar
@@ -87,6 +88,9 @@ private:
     // Map toolbar
     QPushButton* m_btnFollow = nullptr;
     WeatherLayerPicker* m_layerPicker = nullptr;
+    QComboBox* m_forecastTime = nullptr; // "Now", then the times X-Plane has files for
+    void fillForecastTimes();
+    void showRadarOnMap();
     QAction* m_actRadar = nullptr;
 
     // Weather Watch banner

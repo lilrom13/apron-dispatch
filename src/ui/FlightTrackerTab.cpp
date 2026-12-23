@@ -193,7 +193,12 @@ QLayout* FlightTrackerTab::buildMapBar() {
     for (auto* b : {btnZoomIn, btnZoomOut}) b->setFixedWidth(30);
     auto* showMenu = new QMenu(this);
 
+    m_forecastTime = new QComboBox(this);
+    m_forecastTime->setToolTip("The forecast files X-Plane has downloaded. \"Now\" follows the time of its weather.");
+    m_forecastTime->addItem("Now");
+
     mapBar->addWidget(m_layerPicker);
+    mapBar->addWidget(m_forecastTime);
     mapBar->addStretch();
     mapBar->addWidget(m_btnFollow);
     mapBar->addWidget(btnFit);
@@ -214,9 +219,9 @@ QLayout* FlightTrackerTab::buildMapBar() {
     connect(btnZoomIn, &QPushButton::clicked, m_map, &FlightWeatherMapWidget::zoomIn);
     connect(btnZoomOut, &QPushButton::clicked, m_map, &FlightWeatherMapWidget::zoomOut);
     fillShowMenu(showMenu);
+    connect(m_forecastTime, &QComboBox::currentIndexChanged, this, &FlightTrackerTab::refreshRouteWeather);
     connect(m_layerPicker, &WeatherLayerPicker::layerChanged, this, [this]() {
-        const auto layer = m_layerPicker->layer(); // the live radar goes with the rain layers only
-        m_actRadar->setEnabled(!layer || weatherLayerInfo(*layer).continuesRadar());
+        showRadarOnMap();
     });
     return mapBar;
 }
@@ -533,10 +538,33 @@ void FlightTrackerTab::refreshRouteWeather() {
     m_wxSourceLabel->setText("Source: " + m_lastWxReport.sourceDescription);
     m_map->setWeatherStations(m_lastWxReport.stations);
     QString note;
-    const WeatherForecastPtr forecast = m_controller->xplaneForecast(&note);
+    fillForecastTimes();
+    const QDateTime at = m_forecastTime->currentData().toDateTime();
+    const WeatherForecastPtr forecast = m_controller->xplaneForecast(&note, at);
     m_map->setForecast(forecast, note);
+    m_layerPicker->setTime(at);
     m_layerPicker->showOnMap();
+    showRadarOnMap();
     populateWeatherTable();
+}
+
+void FlightTrackerTab::fillForecastTimes() {
+    const QList<QDateTime> times = m_controller->xplaneForecastTimes();
+    if (times == m_shownForecastTimes) return;
+    m_shownForecastTimes = times;
+    const QDateTime chosen = m_forecastTime->currentData().toDateTime();
+    const QSignalBlocker quiet(m_forecastTime);
+    while (m_forecastTime->count() > 1) m_forecastTime->removeItem(1);
+    for (const QDateTime& t : times) m_forecastTime->addItem(t.toString("dd MMM HH:mm") + "Z", t);
+    m_forecastTime->setCurrentIndex(chosen.isValid() ? std::max(0, m_forecastTime->findData(chosen)) : 0);
+}
+
+// The live radar is for now: it does not go with a forecast for another time.
+void FlightTrackerTab::showRadarOnMap() {
+    const auto layer = m_layerPicker->layer(); // nor with layers other than rain
+    const bool now = m_forecastTime->currentIndex() <= 0;
+    m_actRadar->setEnabled(now && (!layer || weatherLayerInfo(*layer).continuesRadar()));
+    m_map->setShowRadarLayer(now && m_actRadar->isChecked());
 }
 
 void FlightTrackerTab::showLinkState(XPlaneLinkState link) {

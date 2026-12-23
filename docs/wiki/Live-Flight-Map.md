@@ -39,6 +39,10 @@ Pick a layer under **Weather**, and a level next to it where there is a choice:
 | **Wind** | Surface, 2,000 ft to FL530 | Speed as colour, direction and speed as wind barbs |
 | **Temperature** | Surface, 2,000 ft to FL530 | Degrees Celsius; blue is below freezing |
 
+The box after the level chooses the **time of the forecast**. *Now* follows the time of X-Plane's weather; the others are the files X-Plane has downloaded within a day of it, usually one every three hours. The live radar is hidden while you look at another time.
+
+The map in the mission form, the weather charts and the route winds that count in the fuel use the forecast for the middle of the flight when X-Plane has one and is not running. While it is running they follow its time, because that is the weather you will fly in.
+
 The live radar is shown with the two rain layers only. The altitudes are standard pressure levels, so over high ground the lowest ones lie below the surface. Cloud tops and bases are averages of the hours before the forecast time, shown where the forecast has at least 10 % cloud.
 
 X-Plane's datarefs only describe the weather around the aircraft. Everything beyond comes from these files, the same ones X-Plane's own weather map draws as GRIB layers. The turbulence colours start at EDR 0.15, 0.20 and 0.45, the usual limits for a medium-weight airliner. A light jet feels the same air more strongly.
