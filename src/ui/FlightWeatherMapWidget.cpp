@@ -7,6 +7,7 @@
 #include <QFontMetrics>
 #include <QImage>
 #include <QMenu>
+#include <QMap>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPolygonF>
@@ -211,6 +212,22 @@ void FlightWeatherMapWidget::setShowParkingSpots(bool show) {
     update();
 }
 
+void FlightWeatherMapWidget::setFlownRoutes(const QList<FlownRoute>& routes) {
+    m_flownRoutes = routes;
+    QMap<QString, VisitedAirport> visited;
+    const auto count = [&](const QString& icao, double lat, double lon, int flights) {
+        VisitedAirport& a = visited[icao];
+        a = {icao, lat, lon, a.flights + flights};
+    };
+    for (const FlownRoute& r : routes) {
+        count(r.icaoA, r.latA, r.lonA, r.flights);
+        if (r.icaoB != r.icaoA) count(r.icaoB, r.latB, r.lonB, r.flights);
+    }
+    m_visited = visited.values();
+    std::stable_sort(m_visited.begin(), m_visited.end(), [](const VisitedAirport& a, const VisitedAirport& b) { return a.flights > b.flights; });
+    fitToRoute();
+}
+
 void FlightWeatherMapWidget::setHighlightedStation(const QString& icao) {
     m_highlightedIcao = icao.trimmed().toUpper();
     update();
@@ -275,6 +292,13 @@ void FlightWeatherMapWidget::fitToRoute() {
                 includePt(lat, lon);
             }
         }
+    }
+    for (const FlownRoute& r : m_flownRoutes) {
+        includePt(r.latA, r.lonA);
+        double lat = 0.0, lon = 0.0;
+        geo::greatCirclePoint(r.latA, r.lonA, r.latB, r.lonB, 0.5, lat, lon);
+        includePt(lat, lon);
+        includePt(r.latB, r.lonB);
     }
     if (m_alternateAirport.has_value()) includePt(m_alternateAirport->latitude, m_alternateAirport->longitude);
     if (m_aircraft.valid) includePt(m_aircraft.latitude, m_aircraft.longitude);
@@ -347,7 +371,7 @@ void FlightWeatherMapWidget::screenToLatLon(const QPointF& pt, double& outLatDeg
 
 void FlightWeatherMapWidget::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
-    if (!m_hasFittedInitial && !m_routeNodes.isEmpty()) {
+    if (!m_hasFittedInitial && hasRoute()) {
         fitToRoute();
         m_hasFittedInitial = true;
     }
@@ -446,6 +470,18 @@ QString FlightWeatherMapWidget::buildHoverTooltip(const QPointF& pos) const {
                 .arg(static_cast<int>(std::lround(m_aircraft.qnhHpa)))
                 .arg(formatAircraftCloudSummary(m_aircraft));
         }
+    }
+
+    for (const VisitedAirport& a : m_visited) {
+        const QPointF p = latLonToScreen(a.lat, a.lon);
+        if (std::hypot(p.x() - pos.x(), p.y() - pos.y()) > 10.0) continue;
+        QStringList lines{QString("%1: %2 flight(s)").arg(a.icao).arg(a.flights)};
+        for (const FlownRoute& r : m_flownRoutes) {
+            if (lines.size() > 8 || (r.icaoA != a.icao && r.icaoB != a.icao)) continue;
+            const QString other = r.icaoA == a.icao ? r.icaoB : r.icaoA;
+            lines << QString("%1  %2").arg(other == a.icao ? QString("local") : other).arg(r.flights);
+        }
+        return lines.join("\n");
     }
 
     if (m_showParkingSpots && !m_parkingSpots.isEmpty()) {
@@ -650,6 +686,7 @@ void FlightWeatherMapWidget::paintEvent(QPaintEvent* /*event*/) {
     drawPlannedRoute(p);
     if (m_showParkingSpots) drawParkingSpots(p);
     drawFlownTrack(p);
+    if (!m_flownRoutes.isEmpty()) drawFlownRoutes(p);
     if (m_showStations) drawWeatherStations(p);
     drawAircraftAndRings(p);
     drawHudOverlays(p);
@@ -1137,6 +1174,39 @@ void FlightWeatherMapWidget::drawWeatherStations(QPainter& p) const {
         }
     }
 
+    p.restore();
+}
+
+void FlightWeatherMapWidget::drawFlownRoutes(QPainter& p) const {
+    p.save();
+    const bool lightBg = isLightMapBackground();
+    const QColor line = lightBg ? QColor("#0a56b8") : QColor("#6bb2ff");
+    for (const FlownRoute& r : m_flownRoutes) {
+        if (r.icaoA == r.icaoB) continue;
+        const QPolygonF arc = greatCircleOnScreen(r.latA, r.lonA, r.latB, r.lonB);
+        const double width = 1.6 + 0.5 * std::min(r.flights - 1, 8);
+        p.setPen(QPen(lightBg ? QColor(255, 255, 255, 200) : QColor(0, 0, 0, 150), width + 2.0));
+        p.drawPolyline(arc);
+        p.setPen(QPen(line, width));
+        p.drawPolyline(arc);
+    }
+    p.setFont(mapMonoFont(8.5, true));
+    const QFontMetrics fm(p.font());
+    p.setPen(QPen(lightBg ? QColor(Qt::white) : QColor("#071426"), 1.5));
+    p.setBrush(line);
+    for (const VisitedAirport& a : m_visited) p.drawEllipse(latLonToScreen(a.lat, a.lon), 4.5, 4.5);
+    QList<QRectF> taken; // the busiest airports get their name first
+    for (const VisitedAirport& a : m_visited) {
+        const QPointF pt = latLonToScreen(a.lat, a.lon);
+        const QRectF pill(pt.x() + 7.0, pt.y() - 7.0, fm.horizontalAdvance(a.icao) + 6.0, 14.0);
+        if (std::any_of(taken.cbegin(), taken.cend(), [&](const QRectF& r) { return r.intersects(pill); })) continue;
+        taken << pill;
+        p.setPen(Qt::NoPen);
+        p.setBrush(lightBg ? QColor(255, 255, 255, 220) : QColor(7, 20, 38, 205));
+        p.drawRoundedRect(pill, 2.0, 2.0);
+        p.setPen(lightBg ? QColor("#1e293b") : QColor("#e2e8f0"));
+        p.drawText(QPointF(pill.left() + 3.0, pill.top() + 10.5), a.icao);
+    }
     p.restore();
 }
 

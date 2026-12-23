@@ -1438,6 +1438,29 @@ private slots:
         QCOMPARE(months[5].flights, 0);
     }
 
+    void flownRoutesCountBothDirections() {
+        FlownFlight out;
+        out.placed = true;
+        out.departureIcao = "LSGG";
+        out.arrivalIcao = "LFPB";
+        out.departureLat = 46.2;
+        out.arrivalLat = 48.9;
+        FlownFlight back = out;
+        std::swap(back.departureIcao, back.arrivalIcao);
+        std::swap(back.departureLat, back.arrivalLat);
+        FlownFlight local = out;
+        local.arrivalIcao = "LSGG";
+        FlownFlight unknown = out;
+        unknown.placed = false;
+        const QList<FlownRoute> routes = routesOf({out, local, back, unknown});
+        QCOMPARE(routes.size(), 2);
+        QCOMPARE(routes[0].icaoA, QString("LFPB"));
+        QCOMPARE(routes[0].latA, 48.9);
+        QCOMPARE(routes[0].flights, 2);
+        QCOMPARE(routes[1].icaoB, QString("LSGG"));
+        QCOMPARE(routes[1].flights, 1);
+    }
+
     void chartLinksAreWebPages() {
         QCOMPARE(chartLink("https://chartfox.org/{icao}", "lfpb").toString(), QString("https://chartfox.org/LFPB"));
         QCOMPARE(chartLink(" https://example.com/?a={ICAO}&x=1 ", "KJFK").toString(), QString("https://example.com/?a=KJFK&x=1"));

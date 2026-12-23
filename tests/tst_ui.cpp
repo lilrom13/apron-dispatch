@@ -547,6 +547,13 @@ private slots:
             chart->setReading(0);
             QVERIFY(!chart->grab().isNull());
         }
+        QVERIFY(flown->placed);
+        FlightWeatherMapWidget map(nullptr);
+        map.resize(600, 400);
+        map.setFlownRoutes(routesOf(flights));
+        const QPointF end = map.latLonToScreen(flown->arrivalLat, flown->arrivalLon);
+        QVERIFY(map.rect().contains(end.toPoint()));
+        QVERIFY(!map.grab().isNull());
         // Only the flights of one aircraft that has none
         Aircraft other = *exampleJet();
         other.id.clear();

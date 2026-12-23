@@ -2,6 +2,7 @@
 
 #include "domain/FlightTracking.h"
 #include "domain/Models.h"
+#include "domain/FlightStatistics.h"
 #include "services/OsmTileProvider.h"
 #include "services/XPlaneClient.h"
 #include "services/XPlaneForecastReader.h"
@@ -69,6 +70,8 @@ public:
     void setWeatherLayer(WeatherLayer layer, int level = 0, const WeatherFieldPtr& field = {});
     void setWeatherStations(const QList<RouteWeatherStation>& stations);
     void setParkingSpots(const QList<MapParkingMarker>& spots);
+    // All flown routes together, wider for more flights.
+    void setFlownRoutes(const QList<FlownRoute>& routes);
     void setHighlightedStation(const QString& icao);
 
     void setFollowAircraft(bool follow);
@@ -130,6 +133,8 @@ private:
     void drawWeatherStations(QPainter& p) const;
     void drawWindBarb(QPainter& p, const QPointF& center, int windDirDeg, int windSpeedKts, const QColor& color) const;
     void drawFlownTrack(QPainter& p) const;
+    void drawFlownRoutes(QPainter& p) const;
+    bool hasRoute() const { return !m_routeNodes.isEmpty() || !m_flownRoutes.isEmpty(); }
     void drawAircraftAndRings(QPainter& p) const;
     void drawHudOverlays(QPainter& p) const;
     QString buildHoverTooltip(const QPointF& pos) const;
@@ -162,6 +167,13 @@ private:
     QString m_forecastLayerView;
     QList<RouteWeatherStation> m_stations;
     QList<MapParkingMarker> m_parkingSpots;
+    struct VisitedAirport {
+        QString icao;
+        double lat = 0.0, lon = 0.0;
+        int flights = 0; // that began or ended there
+    };
+    QList<FlownRoute> m_flownRoutes;
+    QList<VisitedAirport> m_visited; // the most used first
     QString m_highlightedIcao;
 
     double m_centerLat = 48.8;

@@ -144,6 +144,13 @@ QList<FlownFlight> DispatchController::flownFlights() const {
         f.missionCode = m.missionCode;
         f.departureIcao = from ? from->icao : "----";
         f.arrivalIcao = to ? to->icao : "----";
+        if (from && to) {
+            f.placed = true;
+            f.departureLat = from->latitude;
+            f.departureLon = from->longitude;
+            f.arrivalLat = to->latitude;
+            f.arrivalLon = to->longitude;
+        }
         f.aircraftId = m.aircraftId;
         f.pic = m.postFlight.actualPic.trimmed().isEmpty() ? m.captainName.trimmed() : m.postFlight.actualPic.trimmed();
         f.sic = m.postFlight.actualSic.trimmed();

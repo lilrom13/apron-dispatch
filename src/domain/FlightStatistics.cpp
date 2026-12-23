@@ -2,6 +2,7 @@
 #include "Debrief.h"
 
 #include <QSet>
+#include <QMap>
 #include <algorithm>
 #include <cmath>
 
@@ -15,6 +16,25 @@ std::optional<int> middleOf(QList<int> values) {
     return values.size() % 2 ? values[half] : static_cast<int>(std::lround((values[half - 1] + values[half]) / 2.0));
 }
 } // namespace
+
+QList<FlownRoute> routesOf(const QList<FlownFlight>& flights) {
+    QMap<QPair<QString, QString>, FlownRoute> routes;
+    for (const FlownFlight& f : flights) {
+        if (!f.placed) continue;
+        FlownRoute r{f.departureIcao, f.arrivalIcao, f.departureLat, f.departureLon, f.arrivalLat, f.arrivalLon, 0};
+        if (r.icaoB < r.icaoA) {
+            std::swap(r.icaoA, r.icaoB);
+            std::swap(r.latA, r.latB);
+            std::swap(r.lonA, r.lonB);
+        }
+        auto it = routes.find({r.icaoA, r.icaoB});
+        if (it == routes.end()) it = routes.insert({r.icaoA, r.icaoB}, r);
+        ++it->flights;
+    }
+    QList<FlownRoute> out = routes.values();
+    std::stable_sort(out.begin(), out.end(), [](const FlownRoute& a, const FlownRoute& b) { return a.flights > b.flights; });
+    return out;
+}
 
 FlightTotals totalsOf(const QList<FlownFlight>& flights) {
     FlightTotals t;

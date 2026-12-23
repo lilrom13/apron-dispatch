@@ -26,7 +26,17 @@ struct FlownFlight {
     std::optional<int> fuelDifferencePct; // against the plan, taxi not counted
     std::optional<int> result;            // money, when the airline counts it
     std::optional<int> landingFpm;        // only when it was followed in X-Plane
+    bool placed = false; // both airports are in the directory
+    double departureLat = 0.0, departureLon = 0.0, arrivalLat = 0.0, arrivalLon = 0.0;
 };
+
+// Two airports with flights between them, in either direction. The same one twice for local flights.
+struct FlownRoute {
+    QString icaoA, icaoB; // in alphabetical order
+    double latA = 0.0, lonA = 0.0, latB = 0.0, lonB = 0.0;
+    int flights = 0;
+};
+QList<FlownRoute> routesOf(const QList<FlownFlight>& flights); // the most flown first
 
 struct FlightTotals {
     int flights = 0;

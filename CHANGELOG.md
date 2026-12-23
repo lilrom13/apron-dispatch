@@ -10,6 +10,7 @@
 - **Duty and rest of the crew**: a mission warns when a pilot would be on duty for too long without a full rest, or fly too many hours in 28 days. Set the limits in *Airline → Airline Profile and Crew*, or switch them off.
 - **Trips**: *Mission → New Trip...* plans several legs in one go from a line like `LFPB LFMN LSGG LFPB`. The legs stay together: the lists show *Leg 2/3*, the briefing and the tablet page show the whole trip, and when the departure of one leg changes the later ones can move with it. *Add Next Leg...* adds to the trip.
 - **Flight statistics**: *Statistics...* in the *Pilot Logbook* shows the block hours of each month, and the landing rate, the punctuality and the fuel against the plan of the last 40 flights, for all flights or for one pilot, one aircraft or the last months. A double-click opens the debrief of a flight.
+- **Map of your flights**: *Flight Statistics → Map of These Flights* draws all flown routes and airports, wider for the ones you fly most.
 - **Airport charts**: the briefing (*More*) and the tablet page link to the charts of the departure, the arrival and the alternate on a chart website. You choose it in *File → Settings*.
 - **Nearest airports**: the live view and the tablet page list where the aircraft could land from here, with course, distance, time, runway, weather and the fuel that would be left. All airports of the world with an ICAO code and a paved runway count.
 - **Suggest an alternate**: a button in the mission form lists the airports around the destination with a runway that is long enough.
