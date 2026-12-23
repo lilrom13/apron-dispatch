@@ -1,6 +1,6 @@
 # Cockpit Plugin & Weather Watch
 
-Apron Dispatch includes an optional native **X-Plane 12 cockpit plugin (`v0.6.10`)** and a live **Weather Watch** engine. Basic flight tracking and map radar work over UDP without the plugin; installing the plugin adds an in-cockpit mission desk, pre-flight setup and loading, an in-flight timeline, and audible Weather Watch alerts.
+Apron Dispatch includes an optional native **X-Plane 12 cockpit plugin (`v0.6.11`)** and a live **Weather Watch** engine. Basic flight tracking and map radar work over UDP without the plugin; installing the plugin adds an in-cockpit mission desk, pre-flight setup and loading, an in-flight timeline, and audible Weather Watch alerts.
 
 ## Installing or updating the plugin
 
@@ -43,6 +43,10 @@ Open the floating window from X-Plane's **Plugins → Apron Dispatch → Show wi
 - Weather alerts are shown on every page, also when the mission was not started in the cockpit.
 - X-Plane's replay is not a flight: the timeline, the recording and the Weather Watch wait until it ends.
 - **Sterile cockpit rule:** below 1,000 ft AGL, caution alerts are held until climb-out and voice readouts are suppressed.
+
+### When X-Plane crashes
+
+The plugin writes its version, the buttons you press and what came of them to `Log.txt` in the X-Plane 12 folder, in lines that start with `[Apron Dispatch]`. Each line is saved at once, so the last one shows what the plugin did before a crash. Copy the file before you start X-Plane again, because the start overwrites it, and attach it when you report the problem.
 
 ## Weather Watch
 
