@@ -150,6 +150,8 @@ Under the flight data, **Nearest airports** opens the same list as [below](#near
 
 ### Checklists
 
+![Checklists on the tablet](../images/ipad-checklists.png)
+
 Open the aircraft in the *Fleet Registry* and write its checklists in the tab **Checklists**:
 
 ```

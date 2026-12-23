@@ -170,6 +170,15 @@ void Schedule::checkDuty(const Mission& mission, const QDateTime& from, const QD
     for (const QString& name : {mission.captainName.trimmed(), mission.firstOfficerName.trimmed()}) {
         if (!name.isEmpty() && !names.contains(name, Qt::CaseInsensitive)) names << name;
     }
+    // One alert for both pilots when it says the same of them
+    struct Finding { QString title, one, both, rest; QStringList names; };
+    QList<Finding> findings;
+    const auto found = [&findings](const QString& name, const QString& title, const QString& one, const QString& both, const QString& rest) {
+        for (Finding& f : findings) {
+            if (f.title == title && f.rest == rest) { f.names << name; return; }
+        }
+        findings.append({title, one, both, rest, {name}});
+    };
     for (const QString& name : names) {
         const QList<Flown> flown = m_flown.value(pilotKey(name));
         // Flights without a full rest between them are one duty
@@ -185,10 +194,10 @@ void Schedule::checkDuty(const Mission& mission, const QDateTime& from, const QD
         const int duty = static_cast<int>(begin.secsTo(end) / 60);
         if (m_limits.maxDutyHours > 0 && duty > m_limits.maxDutyHours * 60) {
             const QString rest = flights > 1 ? QString(" over %1 flights without %2 h of rest in between").arg(flights).arg(m_limits.minRestHours) : QString();
-            out.append({AlertLevel::Warning, "CREW DUTY TOO LONG",
-                        QString("%1 is on duty from %2Z to %3Z, %4%5. The limit is %6 h.")
-                            .arg(name, begin.toString("yyyy-MM-dd HH:mm"), end.toString("yyyy-MM-dd HH:mm"), formatDuration(duty), rest)
-                            .arg(m_limits.maxDutyHours)});
+            found(name, "CREW DUTY TOO LONG", "is", "are",
+                  QString("on duty from %1Z to %2Z, %3%4. The limit is %5 h.")
+                      .arg(begin.toString("yyyy-MM-dd HH:mm"), end.toString("yyyy-MM-dd HH:mm"), formatDuration(duty), rest)
+                      .arg(m_limits.maxDutyHours));
         }
         qint64 seconds = from.secsTo(to);
         const QDateTime since = to.addDays(-kFlightHoursDays);
@@ -196,10 +205,13 @@ void Schedule::checkDuty(const Mission& mission, const QDateTime& from, const QD
             if (f.missionId != mission.id && f.from < from && f.to > since) seconds += std::max(f.from, since).secsTo(f.to);
         }
         if (m_limits.maxFlightHours28Days > 0 && seconds > m_limits.maxFlightHours28Days * 3600LL) {
-            out.append({AlertLevel::Warning, "CREW FLIGHT HOURS",
-                        QString("%1 has %2 of flight in the %3 days up to the end of this flight. The limit is %4 h.")
-                            .arg(name, formatDuration(static_cast<int>(seconds / 60))).arg(kFlightHoursDays).arg(m_limits.maxFlightHours28Days)});
+            found(name, "CREW FLIGHT HOURS", "has", "have",
+                  QString("%1 of flight in the %2 days up to the end of this flight. The limit is %3 h.")
+                      .arg(formatDuration(static_cast<int>(seconds / 60))).arg(kFlightHoursDays).arg(m_limits.maxFlightHours28Days));
         }
+    }
+    for (const Finding& f : findings) {
+        out.append({AlertLevel::Warning, f.title, f.names.join(" and ") + " " + (f.names.size() > 1 ? f.both : f.one) + " " + f.rest});
     }
 }
 

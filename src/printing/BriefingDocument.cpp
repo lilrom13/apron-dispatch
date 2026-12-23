@@ -16,11 +16,13 @@
 #include <QDateTime>
 #include <QFileInfo>
 #include <QFont>
+#include <QGuiApplication>
 #include <QPainter>
 #include <QPalette>
 #include <QPageLayout>
 #include <QPageRanges>
 #include <QPagedPaintDevice>
+#include <QScreen>
 #include <algorithm>
 #include <cmath>
 #include <QTextBlock>
@@ -30,7 +32,9 @@
 #include <QTextLength>
 #include <QTextDocument>
 #include <QTextImageFormat>
+#include <QTextLayout>
 #include <QTextTable>
+#include <QTextTableCell>
 #include <QTextTableFormat>
 #include <QUrl>
 
@@ -1035,31 +1039,85 @@ std::unique_ptr<QTextDocument> createBriefingDocument(const Mission& mission, co
 void paginateBriefing(QTextDocument& document, const QSizeF& pageSize) {
     document.setPageSize(pageSize);
     if (pageSize.height() <= 0) return;
-    const auto pageOf = [&](const QTextBlock& block) {
-        return static_cast<int>(document.documentLayout()->blockBoundingRect(block).top() / pageSize.height());
+    const QAbstractTextDocumentLayout* layout = document.documentLayout();
+    const auto topOf = [&](const QTextBlock& block) { // of its first line, which can be on the page after the block's own start
+        const QTextLayout* text = block.layout();
+        const double firstLine = text && text->lineCount() > 0 ? text->lineAt(0).y() : 0.0;
+        return layout->blockBoundingRect(block).top() + firstLine;
     };
-    const auto firstLineAfter = [&](const QTextFrame* frame) {
-        QTextBlock b = document.findBlock(frame->lastPosition() + 1);
-        while (b.next().isValid() && b.text().isEmpty() && document.frameAt(b.position()) == document.rootFrame()) b = b.next();
-        return b;
-    };
-    const QList<QTextFrame*> frames = document.rootFrame()->childFrames();
-    // Moving one heading changes the pages after it, so this is repeated until nothing moves any more.
-    for (bool moved = true; moved;) {
-        moved = false;
-        document.documentLayout()->documentSize(); // everything laid out
-        for (QTextFrame* frame : frames) {
-            auto* heading = qobject_cast<QTextTable*>(frame);
-            if (!heading || !heading->format().boolProperty(kSectionHeading)) continue;
-            if (pageOf(heading->firstCursorPosition().block()) == pageOf(firstLineAfter(heading))) continue;
-            QTextTableFormat f = heading->format();
-            if (f.pageBreakPolicy() == QTextFormat::PageBreak_AlwaysBefore) continue; // its section needs a whole page
-            f.setPageBreakPolicy(QTextFormat::PageBreak_AlwaysBefore);
-            heading->setFormat(f);
-            moved = true;
-            break;
+    const auto pageOf = [&](const QTextBlock& block) { return static_cast<int>(topOf(block) / pageSize.height()); };
+    const auto lastPageOfRow = [&](const QTextTable* table, int row) {
+        int page = 0;
+        for (int c = 0; c < table->columns(); ++c) {
+            const QTextTableCell cell = table->cellAt(row, c);
+            if (cell.row() == row) page = std::max(page, pageOf(cell.firstCursorPosition().block()));
         }
-    }
+        return page;
+    };
+    // Where the section goes on after its heading: the first line of text, or the first rows of its table
+    const auto pageAfter = [&](const QTextFrame* heading) {
+        QTextBlock b = document.findBlock(heading->lastPosition() + 1);
+        while (b.next().isValid() && b.text().isEmpty() && document.frameAt(b.position()) == document.rootFrame()) b = b.next();
+        const auto* table = qobject_cast<QTextTable*>(document.frameAt(b.position()));
+        if (!table) return pageOf(b);
+        int page = 0;
+        for (int r = 0; r < std::min(table->rows(), table->format().headerRowCount() + 1); ++r) page = std::max(page, lastPageOfRow(table, r));
+        return page;
+    };
+    // A heading that would stand alone at the end of a page starts the next one. True when it was moved.
+    const auto moveHeading = [&](QTextTable* heading) {
+        QTextTableFormat f = heading->format();
+        if (f.pageBreakPolicy() == QTextFormat::PageBreak_AlwaysBefore) return false; // its section needs a whole page
+        if (pageOf(heading->firstCursorPosition().block()) == pageAfter(heading)) return false;
+        f.setPageBreakPolicy(QTextFormat::PageBreak_AlwaysBefore);
+        heading->setFormat(f);
+        return true;
+    };
+    // At the end of a page a cell in a taller font goes to the next page alone. The layout moves the whole row when no cell has
+    // room, so the cells that stayed get the same height, by their padding. Paddings are in dots of the screen.
+    const QScreen* screen = QGuiApplication::primaryScreen();
+    const double screenDpi = screen ? screen->logicalDotsPerInchY() : 96.0;
+    const double scale = layout->paintDevice() ? layout->paintDevice()->logicalDpiY() / screenDpi : 1.0;
+    const auto keepRowTogether = [&](QTextTable* table, int row) {
+        const int page = lastPageOfRow(table, row);
+        const auto lineHeight = [](const QTextBlock& b) { return b.layout() && b.layout()->lineCount() > 0 ? b.layout()->lineAt(0).height() : 0.0; };
+        QList<std::pair<int, double>> stayed; // column, height of its first line
+        double tallest = 0.0;
+        for (int c = 0; c < table->columns(); ++c) {
+            const QTextTableCell cell = table->cellAt(row, c);
+            if (cell.row() != row || cell.column() != c) continue; // merged
+            const QTextBlock block = cell.firstCursorPosition().block();
+            if (pageOf(block) == page) tallest = std::max(tallest, lineHeight(block));
+            else stayed.append({c, lineHeight(block)});
+        }
+        for (const auto& [column, height] : stayed) {
+            QTextTableCell cell = table->cellAt(row, column);
+            QTextTableCellFormat f = cell.format().toTableCellFormat();
+            if (f.hasProperty(QTextFormat::TableCellTopPadding)) return false; // done before
+            f.setTopPadding(table->format().cellPadding() + (std::max(0.0, tallest - height) + 1.0) / scale);
+            cell.setFormat(f);
+        }
+        return !stayed.isEmpty();
+    };
+    const auto moveFirst = [&] {
+        for (QTextFrame* frame : document.rootFrame()->childFrames()) {
+            auto* table = qobject_cast<QTextTable*>(frame);
+            if (!table) continue;
+            if (table->format().boolProperty(kSectionHeading)) {
+                if (moveHeading(table)) return true;
+                continue;
+            }
+            for (int r = 0; r < table->rows(); ++r) {
+                if (keepRowTogether(table, r)) return true;
+            }
+        }
+        return false;
+    };
+    // Each move changes the pages after it, so this is repeated until nothing moves any more
+    int left = 300;
+    do {
+        layout->documentSize(); // everything laid out
+    } while (moveFirst() && --left > 0);
 }
 
 bool printBriefing(const QTextDocument& document, const QString& missionCode, QPagedPaintDevice& printer) {

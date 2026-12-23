@@ -60,6 +60,8 @@ No idea where to fly? **Mission → Find a Flight...** (`Ctrl+F`) offers up to t
 - With [Money](Airline-and-Crew.md#money) switched on, the list shows what the customer pays and what is left of it. Some pay better than others.
 - **Take This Flight** opens it as a new mission with its passengers and cargo. Nothing is saved before you save the mission.
 
+![Find a Flight](../images/dialog-offers.png)
+
 ## The route in X-Plane
 
 **Mission Briefing → More → Send Route to X-Plane** writes the route of the mission into X-Plane's folder `Output/FMS plans`, from where the FMC and the GPS units load it. The plan has the code of the mission without its dashes, for example `VA2612005`:
@@ -193,6 +195,9 @@ The climb, the cruise and the descent are counted at their own rates from the ai
 - **Mission → New Trip...** (`Ctrl+T`) plans several legs in one go: type the airports in order, for example `LFPB LFMN LSGG LFPB`, choose the first departure, the time on the ground, the aircraft and the crew. The table shows the times, the distances and the danger alerts of every leg as you type. *Create Missions* makes a draft of each leg, with a [route](#the-route) where X-Plane's navigation data has one.
 - **Add Next Leg...** (under **More**, or with a right-click) starts a mission from where this one ends, with the same aircraft and crew, 45 minutes after the arrival. It joins the same trip.
 - The legs of a trip belong together: the lists show *Leg 2/3* in front of the title, and the briefing and the tablet page list all legs with their times. When you change the departure time of a leg, you are asked whether the later legs move by the same time. Legs that were briefed or released have to be signed again then. A cancelled leg leaves the trip.
+- Missions are checked against each other: an aircraft or a pilot in two places at once, and an aircraft that is not where the mission starts. See the [alerts](Alerts-Reference.md).
+
+![New Trip](../images/dialog-trip.png)
 
 ### A fuel stop on the way
 
@@ -205,7 +210,6 @@ The climb, the cruise and the descent are counted at their own rates from the ai
 ### Regular flights
 
 **More → Repeat...** on the Missions and Operations tabs plans a mission again on the days of the week you tick, between two dates, at the same time (UTC) with the same aircraft, crew and route. For a leg of a trip it repeats the whole trip if you like. The copies are *Scheduled* (or *Draft* like the original), without weather and sign-off, and without passengers unless you ask for them. Days on which the flight is planned already are left out, so you can extend a timetable later with the same command. At most 100 missions at once; **Edit → Undo** takes them all back in one step.
-- Missions are checked against each other: an aircraft or a pilot in two places at once, and an aircraft that is not where the mission starts. See the [alerts](Alerts-Reference.md).
 
 ### The schedule in your calendar
 

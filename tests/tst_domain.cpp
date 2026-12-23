@@ -2107,6 +2107,11 @@ private slots:
         QCOMPARE(check("2026-12-20T20:29", "2026-12-20T21:00"), tooLong);        // a minute less than 10 h of rest
         QVERIFY(check("2026-12-20T20:30", "2026-12-20T21:00").isEmpty());
         QCOMPARE(check("2026-12-22T06:00", "2026-12-22T17:31"), tooLong);        // one long flight
+        Mission both = flight("N", "a", "b", "2026-12-22T06:00", "jet", "Bob");
+        both.firstOfficerName = "Carl";
+        const auto alerts = Schedule(d, arrivals).alertsFor(both, at("2026-12-22T17:31"));
+        QCOMPARE(titles(alerts), tooLong); // one alert for the two of them
+        QVERIFY(alerts.first().detail.startsWith("Bob and Carl are on duty from 2026-12-22 05:00Z"));
         add("M2", "2026-12-20T18:00", "2026-12-20T19:00", MissionStatus::Draft); // does not count
         QVERIFY(check("2026-12-21T04:00", "2026-12-21T05:00").isEmpty());
         d.missions.last().status = MissionStatus::Scheduled;
