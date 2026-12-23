@@ -8,6 +8,7 @@
 #include "domain/RunwayPlanning.h"
 #include "domain/Taf.h"
 #include "domain/WeatherWords.h"
+#include "domain/OpeningHours.h"
 #include "services/AircraftTypeFile.h"
 #include "services/GribDecoder.h"
 #include "services/JsonDataStore.h"
@@ -129,6 +130,12 @@ private slots:
                 }
                 weatherInWords(QString::fromLatin1(d));
             });
+        row("opening hours", "Mon-Fri 07:00-20:00, Sat 09:00-12:00 SR-SS; Sun H24", 20000, [](const QByteArray& d) {
+            Airport a;
+            a.timeZone = "Europe/Paris";
+            a.openingHours = QString::fromLatin1(d);
+            openState(a, QDateTime(QDate(2026, 3, 28), QTime(22, 0), QTimeZone::utc()));
+        });
         const QByteArray grib = gribMessage(6, 3, 9, {0, 0, 0, 0, 10, 25, 100, 60, 5, 5, 5, 5}) + gribMessage(6, 4, 9, QList<qint64>(12, 7));
         QCOMPARE(decodeGribFile(grib).size(), 2);
         row("GRIB", grib, 30000, [](const QByteArray& d) { decodeGribFile(d); });

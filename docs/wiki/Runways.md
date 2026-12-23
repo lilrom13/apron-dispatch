@@ -25,6 +25,20 @@ The same window has the **time zone** of the airport for the local times. Left e
 
 ![Airport dialog](../images/dialog-airport.png)
 
+## Opening hours
+
+Many airports close at night, and small ones at noon or at weekends. Type the hours in **Open** of the same window, in local time:
+
+| You type | Meaning |
+|---|---|
+| `06:00-23:00` | the same every day; closed at night |
+| `Mon-Fri 07:00-20:00, Sat 09:00-12:00 14:00-18:00` | closed on Sunday |
+| `20:00-02:00` | over midnight |
+| `SR-SS` | from sunrise to sunset |
+| `H24` | always |
+
+A mission that departs, arrives or would reach its alternate at another time gets the alert **AIRPORT NOT OPEN AT THAT TIME**, with the time it opens and, for the arrival, the earliest departure that fits. An arrival or departure less than half an hour before closing time gets a note. The hours are also in the briefing. Without hours nothing is checked: Apron Dispatch has no source for them.
+
 ## Airport parking stands
 
 Apron Dispatch reads the ramp and gate parking stands (`1300` rows) from your X-Plane 12 scenery (`Custom Scenery/*/Earth nav data/apt.dat`, then `Global Scenery/Global Airports/Earth nav data/apt.dat`). An airport without stands gets them by itself, in the background: when you add it, when it comes with a flight plan or a lookup, and when the program starts. The status bar shows how many were added. Stands that an airport already has, such as your own, are not touched.

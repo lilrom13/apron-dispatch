@@ -143,6 +143,7 @@ struct Airport {
         }
         return nullptr;
     }
+    QString openingHours; // local time, "06:00-23:00", see OpeningHours.h; empty = not known
 };
 
 // A loading position (seat row, baggage compartment, cargo hold) with its arm.

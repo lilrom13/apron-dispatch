@@ -2,6 +2,7 @@
 #include "app/Theme.h"
 #include "domain/AirportRadio.h"
 #include "domain/Daylight.h"
+#include "domain/OpeningHours.h"
 #include "services/XPlaneAirportParser.h"
 
 #include <QCheckBox>
@@ -105,6 +106,12 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     completer->setFilterMode(Qt::MatchContains);
     m_timeZone->setCompleter(completer);
     idForm->addRow("Time Zone:", m_timeZone);
+    m_openingHours = new QLineEdit(this);
+    m_openingHours->setObjectName("openingHours");
+    m_openingHours->setPlaceholderText("For example 06:00-23:00");
+    m_openingHours->setToolTip("In local time. A mission that is there at another time gets an alert.\n"
+                               "06:00-23:00\nMon-Fri 07:00-20:00, Sat 09:00-12:00 14:00-18:00\nSR-SS (sunrise to sunset)\nH24");
+    idForm->addRow("Open:", m_openingHours);
     connect(m_countryCode, &QLineEdit::textChanged, this, &AirportDialog::showGuessedZone);
     root->addWidget(idGroup);
 
@@ -289,6 +296,7 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
         m_notes->setPlainText(initial->notes);
         m_fuelPrice->setValue(initial->fuelPricePerGal);
         m_timeZone->setText(initial->timeZone);
+        m_openingHours->setText(initial->openingHours);
         m_initialRunways = initial->runways;
         for (const Runway& rw : initial->runways) {
             const int r = m_runways->rowCount();
@@ -465,6 +473,11 @@ void AirportDialog::onAccept() {
         QMessageBox::warning(this, "Validation Error", QString("\"%1\" is no time zone. Choose one from the list that opens while you type, for example a city.").arg(zone));
         return;
     }
+    if (const QString hours = m_openingHours->text().trimmed(); !hours.isEmpty() && !parseOpeningHours(hours)) {
+        QMessageBox::warning(this, "Validation Error", QString("The opening hours \"%1\" cannot be read. Write them like this:\n\n06:00-23:00\n"
+                                                               "Mon-Fri 07:00-20:00, Sat 09:00-12:00\nSR-SS (sunrise to sunset)\nH24").arg(hours));
+        return;
+    }
     if (m_lat->value() == 0.0 && m_lon->value() == 0.0) {
         QMessageBox::warning(this, "Validation Error", "The airport has no position: enter its latitude and longitude, or look it up.");
         return;
@@ -517,6 +530,7 @@ Airport AirportDialog::resultAirport() const {
     a.landingAids = m_landingAids;
     a.notices = m_notices;
     a.timeZone = m_timeZone->text().trimmed();
+    a.openingHours = m_openingHours->text().trimmed();
     return a;
 }
 

@@ -5,6 +5,7 @@
 #include "Daylight.h"
 #include "TechnicalLog.h"
 #include "Visibility.h"
+#include "OpeningHours.h"
 
 #include <algorithm>
 #include <cmath>
@@ -303,6 +304,8 @@ void addForecastWindAlert(MissionMetrics& m, const RunwayPlan& rp, const Airport
                               better.isEmpty() ? QString() : " Runway " + better + " fits better.")});
 }
 
+constexpr int kCloseToClosingMin = 30;
+
 class MetricsBuilder {
 public:
     MetricsBuilder(const Mission& mission, const MissionInputs& in)
@@ -323,6 +326,7 @@ public:
         forecasts();
         runways();
         noticeAlerts();
+        openingHoursAlerts();
         assignmentAlerts();
         if (!ac) return m;
         capacityAlerts();
@@ -357,6 +361,7 @@ private:
     void capacityAlerts();
     void runwayAlerts();
     void noticeAlerts();
+    void openingHoursAlerts();
     void lightsAlert(const RunwayPlan& runway, const Airport* airport, const QDateTime& when, const QString& kind);
     void fuelAndBalance();
     void antiIceFuelAlert();
@@ -622,6 +627,32 @@ void MetricsBuilder::noticeAlerts() {
         m.alerts.append({a.closed ? AlertLevel::Danger : AlertLevel::Warning, QString(a.closed ? "%1 AIRPORT CLOSED (%2)" : "RUNWAY CLOSED AT %1 (%2)").arg(a.place, a.icao),
                          closures.join("\n")});
     }
+}
+
+void MetricsBuilder::openingHoursAlerts() {
+    if (!isActiveStatus(mission.status)) return;
+    const QDateTime etd = parseUtcDateTime(mission.departureDateTimeUtc);
+    const auto check = [&](const Airport* airport, const QDateTime& when, const QString& place, bool arriving) {
+        if (!airport) return;
+        const OpenState state = openState(*airport, when);
+        if (!state.known) return;
+        const QString zone = state.guessedZone ? " Its time zone is a guess: check it in the airport directory." : "";
+        const QString hours = QString("%1 is open %2 (local time).").arg(airport->icao, airport->openingHours.trimmed());
+        if (!state.open) {
+            QString text = QString("%1 The flight is there at %2.").arg(hours, openTimeText(*airport, when));
+            if (state.nextOpen.isValid()) {
+                text += " It opens on " + openTimeText(*airport, state.nextOpen) + ".";
+                if (place == "ARR" && etd.isValid()) text += QString(" Leave at %1Z or later to land then.").arg(state.nextOpen.addSecs(-etd.secsTo(when)).toString("dd MMM HH:mm"));
+            }
+            m.alerts.append({AlertLevel::Warning, QString("AIRPORT NOT OPEN AT THAT TIME (%1 %2)").arg(place, airport->icao), text + zone});
+        } else if (state.closes.isValid() && when.secsTo(state.closes) < kCloseToClosingMin * 60) {
+            m.alerts.append({AlertLevel::Info, QString("%1 CLOSES %2 MIN AFTER THE %3").arg(airport->icao).arg(when.secsTo(state.closes) / 60).arg(arriving ? "ARRIVAL" : "DEPARTURE"),
+                             QString("%1 It closes on %2: a delay does not fit.%3").arg(hours, openTimeText(*airport, state.closes), zone)});
+        }
+    };
+    check(dep, etd, "DEP", false);
+    check(arr, m.etaUtc, "ARR", true);
+    if (alt && m.etaUtc.isValid()) check(alt, m.etaUtc.addSecs(m.alternateMinutes * 60), "ALTN", true);
 }
 
 // A runway list that knows of no light at all says nothing

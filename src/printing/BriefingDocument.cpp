@@ -291,6 +291,7 @@ void BriefingWriter::routing() {
             if (!local.time.isEmpty()) c.insertText("\nLOCAL " + local.time + (local.night ? "  NIGHT" : ""), monoFmt(9.2, true));
             c.insertText("\n" + local.sun + (local.night && local.time.isEmpty() ? "  NIGHT" : ""), monoFmt(9.2));
         }
+        if (!apt->openingHours.trimmed().isEmpty()) c.insertText("\nOPEN " + apt->openingHours.trimmed().toUpper() + " LOCAL", monoFmt(9.2));
     };
 
     fillApt(0, "DEPARTURE", dep, mission.departureParking, parseUtcDateTime(mission.departureDateTimeUtc));
