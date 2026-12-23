@@ -91,6 +91,7 @@ add_library(apron_domain STATIC
     src/domain/QrCode.h
     src/domain/QrCode.cpp
     src/domain/AviationCalc.h
+    src/domain/AirportRadio.cpp
     src/domain/AviationCalc.cpp
     src/domain/MissionMetrics.cpp
     src/domain/TextBriefing.cpp

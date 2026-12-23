@@ -1,3 +1,4 @@
+#include "AirportRadio.h"
 #include "AviationCalc.h"
 #include "NavLog.h"
 #include "RouteWeather.h"
@@ -135,6 +136,10 @@ void TextBriefing::routing() {
     }
     if (dep) lines << "DEP RUNWAY   : " + runwayLine(m.depRunway, false);
     if (arr) lines << "ARR RUNWAY   : " + runwayLine(m.arrRunway, true);
+    for (const AirportRadio& r : radioOf(in, m)) {
+        if (!r.line.isEmpty()) lines << QString("%1: %2").arg(padRight("RADIO " + r.icao, 13), r.line);
+        if (!r.landingAid.isEmpty()) lines << QString("%1: RWY %2 %3").arg(padRight(r.line.isEmpty() ? "RADIO " + r.icao : QString(), 13), r.runway, r.landingAid);
+    }
 }
 
 void TextBriefing::proposedRoute() {

@@ -6,6 +6,7 @@
 #include "services/LocalHttpServer.h"
 #include "services/LogFile.h"
 #include "services/OsmTileProvider.h"
+#include "domain/AirportRadio.h"
 #include "domain/RouteFinder.h"
 #include "services/FmsPlanWriter.h"
 #include "services/PluginInstaller.h"
@@ -1152,9 +1153,9 @@ private slots:
         buf.setData(sampleApt);
         QVERIFY(buf.open(QIODevice::ReadOnly));
 
-        const auto parsed = parseAptDatParkingSpots(buf, {"LFPB"});
+        const auto parsed = parseAptDat(buf, {"LFPB"});
         QCOMPARE(parsed.size(), 1);
-        const QList<ParkingSpot> spots = parsed.value("LFPB");
+        const QList<ParkingSpot> spots = parsed.value("LFPB").stands;
         QCOMPARE(spots.size(), 2);
         QCOMPARE(spots[0].name, QString("D Falcon 1"));
         QCOMPARE(spots[0].sizeCode, QString("C"));
@@ -1168,6 +1169,52 @@ private slots:
         QVERIFY(apt.findParkingSpot("d falcon 1") != nullptr);
         QCOMPARE(apt.findParkingSpot("d falcon 1")->name, QString("D Falcon 1"));
         QVERIFY(apt.findParkingSpot("nonexistent") == nullptr);
+    }
+
+    void radioComesFromXPlane() {
+        QBuffer buf;
+        buf.setData("I\n1200 Generated\n1 1411 0 0 LSGG Geneva\n1050 126500 ATIS\n1053 121905 GND\n1054 118705 TOWER\n1054 118705 TOWER 2\n1055 9 APP\n"
+                    "1300 46.238 6.109 45.0 gate jets Gate 10\n1 500 0 0 LFLP Annecy\n54 11820 TWR\n5 nonsense\n"
+                    "1 600 0 0 LFXX None\n1052 121800 DEL\n");
+        QVERIFY(buf.open(QIODevice::ReadOnly));
+        const auto parsed = parseAptDat(buf, {"LSGG", "LFLP"});
+        QCOMPARE(parsed.size(), 2);
+        Airport a;
+        a.icao = "LSGG";
+        a.frequencies = parsed["LSGG"].frequencies;
+        QCOMPARE(radioLine(a), QString("ATIS 126.500 | GND 121.905 | TWR 118.705"));
+        QCOMPARE(parsed["LSGG"].stands.size(), 1);
+        QCOMPARE(parsed["LFLP"].frequencies.first().khz, 118200);
+
+        const QByteArray nav = "I\n1200 Version\n\n"
+            " 4  46.231000000    6.090000000   1365   10990    18   80463.900 INE  LSGG LS 04 ILS-cat-III\n"
+            " 6  46.231000000    6.090000000   1365   10990    18  300045.000 INE  LSGG LS 04 GS\n"
+            " 5  46.300000000    6.200000000   1365   11115    18   45.000 XYZ  LSGG LS 22L LOC\n"
+            " 4  40.000000000    6.200000000   1365   11115    18   45.000 ELSE KJFK K6 22L ILS-cat-I\n"
+            " 4  40.0\n";
+        a.landingAids = parseLandingAids(nav, {"LSGG"}).value("LSGG");
+        QCOMPARE(a.landingAids.size(), 2);
+        QVERIFY(landingAidOf(a, "4") && !landingAidOf(a, "22R") && !landingAidOf(a, ""));
+        QCOMPARE(landingAidText(*landingAidOf(a, "04")), QString("ILS CAT III 109.900, INE, 223\u00B0"));
+        QCOMPARE(a.landingAids[1].courseMag, 45);
+
+        // Saved with the airport, and on the briefing
+        AppData data;
+        data.airports = {a};
+        QString error;
+        AppData read;
+        QVERIFY2(JsonDataStore::deserialize(JsonDataStore::serialize(data), read, &error), qPrintable(error));
+        QCOMPARE(radioLine(read.airports.first()), radioLine(a));
+        QCOMPARE(read.airports.first().landingAids.first().ident, QString("INE"));
+        MissionInputs in;
+        in.arr = &a;
+        MissionMetrics met;
+        RunwayEnd end;
+        end.ident = "04";
+        met.arrRunway.end = end;
+        const auto radio = radioOf(in, met);
+        QCOMPARE(radio.size(), 1);
+        QVERIFY(radio.first().landingAid.startsWith("ILS CAT III"));
     }
 
     void newerReleaseIsFound() {

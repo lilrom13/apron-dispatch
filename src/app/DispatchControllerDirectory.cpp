@@ -151,6 +151,9 @@ AirportImportResult DispatchController::importAirportsFromApi(const QList<Airpor
             if (existing->longestRunwayFt.has_value()) incoming.longestRunwayFt = existing->longestRunwayFt;
             if (!existing->runways.isEmpty()) incoming.runways = existing->runways;
             if (!existing->parkingSpots.isEmpty()) incoming.parkingSpots = existing->parkingSpots;
+            incoming.frequencies = existing->frequencies;
+            incoming.landingAids = existing->landingAids;
+            incoming.fuelPricePerGal = existing->fuelPricePerGal;
             if (!existing->fboName.isEmpty()) incoming.fboName = existing->fboName;
             if (!existing->notes.isEmpty()) incoming.notes = existing->notes;
             if (!existing->city.isEmpty()) incoming.city = existing->city;
@@ -188,8 +191,7 @@ void DispatchController::downloadRunwayDatabase() {
 QList<ParkingSpot> DispatchController::loadXPlaneParkingSpotsForIcao(const QString& icao, QString* errorOut) const {
     const QString code = icao.trimmed().toUpper();
     if (code.isEmpty()) return {};
-    const auto found = loadXPlaneParkingSpots(m_store->data().settings.xplaneFolder, {code}, errorOut);
-    return found.value(code);
+    return loadXPlaneAirports(m_store->data().settings.xplaneFolder, {code}, errorOut).value(code).stands;
 }
 
 ParkingImportResult DispatchController::importXPlaneParkingSpots(const QString& singleAirportId) {
@@ -209,7 +211,7 @@ ParkingImportResult DispatchController::importXPlaneParkingSpots(const QString& 
     }
 
     QString err;
-    const auto found = loadXPlaneParkingSpots(m_store->data().settings.xplaneFolder, icaos, &err);
+    const auto found = loadXPlaneAirports(m_store->data().settings.xplaneFolder, icaos, &err);
     if (!err.isEmpty() && found.isEmpty()) {
         res.error = err;
         return res;
@@ -219,11 +221,13 @@ ParkingImportResult DispatchController::importXPlaneParkingSpots(const QString& 
     for (Airport& a : targets) {
         const QString code = a.icao.trimmed().toUpper();
         const auto it = found.constFind(code);
-        if (it != found.constEnd() && !it.value().isEmpty()) {
-            a.parkingSpots = it.value();
+        if (it != found.constEnd() && !it->stands.isEmpty()) {
+            a.parkingSpots = it->stands;
+            if (!it->frequencies.isEmpty()) a.frequencies = it->frequencies;
+            if (!it->landingAids.isEmpty()) a.landingAids = it->landingAids;
             updated.append(a);
             ++res.airportsUpdated;
-            res.spots += it.value().size();
+            res.spots += it->stands.size();
         } else {
             res.notFound.append(code);
         }
@@ -277,18 +281,18 @@ void DispatchController::fillMissingStands() {
     QSet<QString> icaos;
     for (const Airport& a : m_store->data().airports) {
         const QString code = a.icao.trimmed().toUpper();
-        if (a.parkingSpots.isEmpty() && !code.isEmpty() && !m_withoutStands.contains(code)) icaos.insert(code);
+        if ((a.parkingSpots.isEmpty() || a.frequencies.isEmpty()) && !code.isEmpty() && !m_withoutStands.contains(code)) icaos.insert(code);
     }
     if (icaos.isEmpty()) return;
 
     struct Loaded {
-        QHash<QString, QList<ParkingSpot>> found;
+        QHash<QString, XPlaneAirport> found;
         QString error;
     };
     const auto loaded = std::make_shared<Loaded>();
     const QString folder = m_store->data().settings.xplaneFolder;
     m_standsThread = QThread::create([loaded, folder, icaos]() {
-        loaded->found = loadXPlaneParkingSpots(folder, icaos, &loaded->error);
+        loaded->found = loadXPlaneAirports(folder, icaos, &loaded->error);
     });
     connect(m_standsThread, &QThread::finished, this, [this, loaded, folder, icaos]() {
         m_standsThread->deleteLater();
@@ -299,29 +303,44 @@ void DispatchController::fillMissingStands() {
 }
 
 void DispatchController::applyLoadedStands(const QString& folder, const QSet<QString>& icaos,
-                                           const QHash<QString, QList<ParkingSpot>>& found, const QString& error) {
+                                           const QHash<QString, XPlaneAirport>& found, const QString& error) {
     if (folder != m_store->data().settings.xplaneFolder) return fillMissingStands(); // from the wrong X-Plane
     if (!error.isEmpty()) {
         emit statusMessage("PARKING STANDS NOT ADDED: " + error); // tried again with the next airport
         return;
     }
     for (const QString& code : icaos) {
-        if (!found.contains(code)) m_withoutStands.insert(code);
+        const XPlaneAirport a = found.value(code);
+        if (a.stands.isEmpty() || a.frequencies.isEmpty()) m_withoutStands.insert(code);
     }
     // The directory as it is now: an airport may have been edited or deleted in the meantime
     QList<Airport> changed;
-    int stands = 0;
+    int stands = 0, radios = 0, withStands = 0;
     for (Airport a : m_store->data().airports) {
         const auto it = found.constFind(a.icao.trimmed().toUpper());
-        if (it == found.constEnd() || !a.parkingSpots.isEmpty()) continue;
-        a.parkingSpots = *it;
-        stands += static_cast<int>(it->size());
+        if (it == found.constEnd()) continue;
+        const bool newStands = a.parkingSpots.isEmpty() && !it->stands.isEmpty();
+        const bool newRadio = (a.frequencies.isEmpty() && !it->frequencies.isEmpty()) || (a.landingAids.isEmpty() && !it->landingAids.isEmpty());
+        if (!newStands && !newRadio) continue;
+        if (newStands) {
+            a.parkingSpots = it->stands;
+            stands += static_cast<int>(it->stands.size());
+            ++withStands;
+        }
+        if (newRadio) {
+            a.frequencies = it->frequencies;
+            a.landingAids = it->landingAids;
+            ++radios;
+        }
         changed.append(a);
     }
     if (!changed.isEmpty()) {
         checkStore(m_store->saveAirports(changed));
         syncModels();
-        emit statusMessage(QString("%1 PARKING STANDS ADDED TO %2 AIRPORT(S) FROM X-PLANE.").arg(stands).arg(changed.size()));
+        QStringList added;
+        if (stands > 0) added << QString("%1 PARKING STANDS ADDED TO %2 AIRPORT(S)").arg(stands).arg(withStands);
+        if (radios > 0) added << QString("RADIO FREQUENCIES ADDED TO %1").arg(radios);
+        emit statusMessage(added.join(", ") + " FROM X-PLANE.");
     }
     fillMissingStands();
 }

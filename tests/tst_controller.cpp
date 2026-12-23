@@ -903,7 +903,7 @@ private slots:
             QFile f(scenery + "/apt.dat");
             return f.open(QIODevice::WriteOnly) && f.write("I\n1200 Version\n\n" + airports + "99\n") > 0;
         };
-        QVERIFY(writeStands("1 218 0 0 LFPB Le Bourget\n1300 48.94 2.43 114 tie_down jets Alpha 1\n1300 48.95 2.44 206 gate jets Alpha 2\n"
+        QVERIFY(writeStands("1 218 0 0 LFPB Le Bourget\n1050 120000 ATIS\n1300 48.94 2.43 114 tie_down jets Alpha 1\n1300 48.95 2.44 206 gate jets Alpha 2\n"
                             "1 538 0 0 LFPN Toussus\n1300 48.75 2.11 70 tie_down props Grass 1\n"
                             "1 600 0 0 LFPK Coulommiers\n1300 48.83 3.01 90 tie_down props Ramp K\n"));
         const auto stands = [&](const QString& icao) {
@@ -936,7 +936,8 @@ private slots:
         QTRY_COMPARE(stands("LFPB"), 2);
         QTRY_COMPARE(stands("LFPN"), 1);
         QCOMPARE(m_ctl->findAirportByIcao("LFPK")->parkingSpots.first().name, QString("MY HANGAR"));
-        QVERIFY(said("2 PARKING STANDS ADDED TO 1 AIRPORT(S)"));
+        QVERIFY(said("2 PARKING STANDS ADDED TO 1 AIRPORT(S), RADIO FREQUENCIES ADDED TO 1"));
+        QCOMPARE(m_ctl->findAirportByIcao("LFPB")->frequencies.size(), 1);
 
         // Deleted and brought back, or added by a lookup
         QVERIFY(m_ctl->deleteAirport(m_ctl->findAirportByIcao("LFPN")->id).ok);

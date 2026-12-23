@@ -1031,9 +1031,9 @@ private slots:
         buf.setData(sampleApt);
         QVERIFY(buf.open(QIODevice::ReadOnly));
 
-        const auto parsed = parseAptDatParkingSpots(buf, {"LFPB"});
+        const auto parsed = parseAptDat(buf, {"LFPB"});
         QCOMPARE(parsed.size(), 1);
-        const QList<ParkingSpot> spots = parsed.value("LFPB");
+        const QList<ParkingSpot> spots = parsed.value("LFPB").stands;
         QCOMPARE(spots.size(), 2);
         // Sorted alphabetically: "D Falcon 1" then "G1_1"
         QCOMPARE(spots[0].name, QString("D Falcon 1"));

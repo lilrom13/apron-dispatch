@@ -1,5 +1,6 @@
 #include "BriefingDocument.h"
 #include "RunwayDiagram.h"
+#include "domain/AirportRadio.h"
 #include "domain/AviationCalc.h"
 #include "domain/NavLog.h"
 #include "domain/RouteWeather.h"
@@ -307,6 +308,19 @@ void BriefingWriter::routing() {
                       .arg(alt->elevationFt.has_value() ? QString::number(*alt->elevationFt) : "---")
                       .arg(longestRunwayFt(*alt).has_value() ? QString::number(*longestRunwayFt(*alt)) + " FT" : "---"),
                   fNormal);
+        cur.movePosition(QTextCursor::End);
+    }
+
+    if (const QList<AirportRadio> radio = radioOf(inputs, m); !radio.isEmpty()) {
+        QTextTable* tbl = cur.insertTable(static_cast<int>(radio.size()), 2, gridTableFormat({20.0, 80.0}, false));
+        for (int row = 0; row < radio.size(); ++row) {
+            const AirportRadio& r = radio[row];
+            writeCell(tbl, row, 0, QString("RADIO %1 (%2)").arg(r.icao, r.role), fLabel, Qt::AlignLeft, hdrBg);
+            QStringList parts;
+            if (!r.line.isEmpty()) parts << r.line;
+            if (!r.landingAid.isEmpty()) parts << QString("RWY %1: %2").arg(r.runway, r.landingAid);
+            writeCell(tbl, row, 1, parts.join("\n"), monoFmt(9.2));
+        }
         cur.movePosition(QTextCursor::End);
     }
 
