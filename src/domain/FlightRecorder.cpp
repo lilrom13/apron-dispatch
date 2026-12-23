@@ -20,9 +20,11 @@ void FlightRecorder::reset(QString missionId) {
     m_milestones.missionId = std::move(missionId);
 }
 
-void FlightRecorder::restore(const LiveFlightMilestones& milestones, const QList<TrackPoint>& track, const Airport* departure) {
+void FlightRecorder::restore(const LiveFlightMilestones& milestones, const QList<TrackPoint>& track, const Airport* departure,
+                             const FlightLog& log) {
     reset(milestones.missionId);
     m_milestones = milestones;
+    m_log = log;
     // Never restore a ground/pre-takeoff path across restarts; sanitize any teleport jumps on airborne tracks.
     if (milestones.airborneSeen) m_track = sanitizeFlightTrack(track, departure, true);
 }
@@ -76,20 +78,59 @@ FlightRecorder::Step FlightRecorder::update(const XPlaneAircraftState& state, co
     }
 
     step.recorded = true;
+    const LiveFlightMilestones before = m_milestones;
     updateFlightMilestones(m_milestones, m_previous, state, nowUtc);
     m_previous = state;
-    if (landed) {
-        constexpr qint64 kUnseenSec = 60;
-        m_landingEstimated = nowSec - lastInFlight->epochSec > kUnseenSec;
-        if (m_landingEstimated) {
-            m_milestones.landingUtc = QDateTime::fromSecsSinceEpoch(estimatedLandingSec(*lastInFlight, state, nowSec), QTimeZone::utc())
-                                          .toString(kStampFormat);
-            step.landingEstimated = true;
-        }
+    constexpr qint64 kBounceSec = 10;
+    if (before.landings > 0 && m_milestones.landings > before.landings && nowSec - m_lastOnGroundSec < kBounceSec) {
+        m_milestones.landings = before.landings; // a bounce is no second landing
+        m_milestones.landingUtc = before.landingUtc;
+    }
+    addToLog(before, state, nowSec);
+    if (landed && nowSec - lastInFlight->epochSec > 60) {
+        const qint64 landingSec = estimatedLandingSec(*lastInFlight, state, nowSec);
+        m_milestones.landingUtc = QDateTime::fromSecsSinceEpoch(landingSec, QTimeZone::utc()).toString(kStampFormat);
+        const double simSec = state.simZuluSec < 0.0 ? -1.0 : std::fmod(state.simZuluSec - static_cast<double>(nowSec - landingSec) + 86400.0 * 7, 86400.0);
+        m_log.landing = {};
+        m_log.landing.epochSec = landingSec;
+        m_log.landing.simZuluSec = simSec;
+        m_log.landingEstimated = true;
+        step.landingEstimated = true;
     }
     step.trackGrew = addTrackPoint(state, nowSec);
     step.tookOff = !wasAirborne && m_milestones.airborneSeen;
     return step;
+}
+
+void FlightRecorder::addToLog(const LiveFlightMilestones& before, const XPlaneAircraftState& state, qint64 nowSec) {
+    const LiveFlightMilestones& now = m_milestones;
+    const FlightMoment moment = momentOf(state, nowSec);
+    if (before.offBlockUtc.isEmpty() && !now.offBlockUtc.isEmpty() && state.onGround) m_log.offBlock = moment;
+    if (!before.airborneSeen && now.airborneSeen) {
+        if (m_lastOnGroundSec > 0) m_log.takeoff = moment; // else it was already flying when the recording began
+        m_earlierTouchdowns = state.touchdown.serial;
+    }
+    if (!state.onGround) {
+        constexpr double kClearOfGroundFt = 200.0;
+        if (state.altitudeAglFt > kClearOfGroundFt) {
+            m_log.iasAt50FtKts = 0.0;
+            m_earlierTouchdowns = state.touchdown.serial;
+        } else if (state.altitudeAglFt <= 50.0 && m_log.iasAt50FtKts <= 0.0 && state.verticalSpeedFpm < 0.0) {
+            m_log.iasAt50FtKts = state.iasKts;
+        }
+        if (!state.simPaused) m_log.maxBumpG = std::max(m_log.maxBumpG, state.bumpG.value_or(0.0));
+        m_log.maxIcing = std::max(m_log.maxIcing, state.icingRatio);
+    }
+    if (now.landings > before.landings) {
+        m_log.landing = moment;
+        m_log.landingEstimated = false;
+        m_log.touchdown = {};
+    }
+    // The reading grows for a second after the contact, and with a bounce.
+    if (state.onGround && m_log.landing.known() && state.touchdown.serial > m_earlierTouchdowns) m_log.touchdown = state.touchdown;
+    if (now.onBlockUtc.isEmpty()) m_log.onBlock = {};
+    else if (before.onBlockUtc.isEmpty()) m_log.onBlock = moment;
+    if (state.onGround) m_lastOnGroundSec = nowSec;
 }
 
 // A breadcrumb when moved >= 0.15 NM, or every 15 s while moving.
@@ -108,6 +149,7 @@ bool FlightRecorder::addTrackPoint(const XPlaneAircraftState& state, qint64 nowS
     tp.windSpeedKts = state.windSpeedKts;
     tp.precipRatio = std::max(state.precipOnAircraftRatio, state.regionRainRatio);
     tp.epochSec = nowSec;
+    tp.fuelLbs = state.fuelTotalLbs;
     m_track.append(tp);
     constexpr int kMaxTrackPoints = 3500;
     thinTrack(m_track, kMaxTrackPoints);
@@ -132,6 +174,8 @@ PostFlightRecord FlightRecorder::finish(const Mission& mission, const QString& d
         m_milestones.onBlockUtc = nowUtc.toUTC().toString(kStampFormat);
         if (beforeLanding()) m_milestones.onBlockUtc = m_milestones.landingUtc;
     }
+    if (!m_log.onBlock.known()) m_log.onBlock = momentOf(state, nowUtc.toSecsSinceEpoch());
+    m_log.onBlock.fuelLbs = state.fuelTotalLbs;
     m_milestones.fuelInLbs = static_cast<int>(std::lround(std::max(0.0, state.fuelTotalLbs)));
 
     PostFlightRecord rec = m_milestones.toPostFlightRecord(mission, defaultCaptain);
@@ -139,7 +183,7 @@ PostFlightRecord FlightRecorder::finish(const Mission& mission, const QString& d
     if (rec.fuelOutLbs <= 0) rec.fuelOutLbs = rec.fuelInLbs;
     if (rec.fuelInLbs > rec.fuelOutLbs) rec.fuelInLbs = rec.fuelOutLbs;
     rec.remarks = QString("Auto-completed on arrival at %1 (engines off, parking brake set).").arg(parkedAt);
-    if (m_landingEstimated) rec.remarks += " The landing was not seen: its time is an estimate.";
+    if (m_log.landingEstimated) rec.remarks += " The landing was not seen: its time is an estimate.";
     return rec;
 }
 

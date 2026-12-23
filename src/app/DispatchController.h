@@ -7,6 +7,7 @@
 #include "RouteProfilePainter.h"
 #include "WeatherChartPainter.h"
 #include "domain/AviationCalc.h"
+#include "domain/Debrief.h"
 #include "domain/FlightRecorder.h"
 #include "domain/FlightTracking.h"
 #include "domain/Models.h"
@@ -221,6 +222,7 @@ public:
     // The track of a finished flight; saved when its post-flight record is made.
     bool hasSavedTrack(const QString& missionId) const;
     QList<TrackPoint> savedTrack(const QString& missionId) const;
+    Debrief debriefOf(const QString& missionId) const;
     RouteProgress currentRouteProgress() const;
     MissionEndCheck currentMissionEndCheck() const;
     XPlaneRouteWeatherReport resolveXPlaneRouteWeather(const QString& missionId) const;

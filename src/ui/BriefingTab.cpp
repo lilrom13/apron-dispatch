@@ -62,6 +62,7 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
     m_actPrint = addAction("Print...", [this]() { triggerPrint(); });
     m_actPdf = addAction("Export PDF...", [this]() { triggerExportPdf(); });
     m_actPostFlight = addMissionAction("Post-Flight...", &BriefingTab::postFlightRequested);
+    m_actDebrief = addMissionAction("Flight Debrief...", &BriefingTab::debriefRequested);
     m_actCharts = addMissionAction("Weather Charts...", &BriefingTab::openRouteWeatherRequested);
     m_actCharts->setToolTip("Route map, significant weather, winds and the route from the side, to look at or to print.\n"
                             "They are apart from the briefing.");
@@ -75,7 +76,7 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
     });
 
     auto* more = new QMenu(this);
-    more->addActions({m_actPostFlight, m_actTables});
+    more->addActions({m_actPostFlight, m_actDebrief, m_actTables});
     more->addSeparator();
     more->addActions({m_actCopy, teletype});
     more->addAction("Larger Text", this, [this]() { m_viewer->zoomIn(1); });
@@ -195,6 +196,7 @@ void BriefingTab::renderBriefing() {
     m_actPostFlight->setEnabled(has && (m->status == MissionStatus::Released || m->status == MissionStatus::InFlight ||
                                         m->status == MissionStatus::Completed));
     m_actPostFlight->setText(has && m->postFlight.recorded ? "Edit Post-Flight..." : "Post-Flight...");
+    m_actDebrief->setEnabled(has && m->postFlight.recorded);
     rebuildStatusMenu(m);
 
     if (!m) {

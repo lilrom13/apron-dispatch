@@ -40,6 +40,8 @@ QLabel* addReadout(QFormLayout* form, const QString& name) {
     form->addRow(key, value);
     return value;
 }
+
+bool isDebriefed(const Mission& m) { return m.status == MissionStatus::Completed && m.postFlight.recorded; }
 } // namespace
 
 FlightTrackerTab::FlightTrackerTab(DispatchController* controller, QWidget* parent)
@@ -127,7 +129,6 @@ QLayout* FlightTrackerTab::buildTopBar() {
     m_actAutoStatus->setCheckable(true);
     m_actAutoStatus->setChecked(m_controller->autoTransitionFromSim());
     m_actPostFlight = new QAction("Record Post-Flight...", this);
-    m_actPostFlight->setToolTip("Open Post-Flight pre-filled with X-Plane off-block, takeoff, landing, and fuel");
     m_actWebView = new QAction(this);
     m_actWebView->setToolTip("Open this map and its weather on an iPad, tablet or phone on the same network");
     setWebViewRunning(false);
@@ -150,6 +151,10 @@ QLayout* FlightTrackerTab::buildTopBar() {
         const QString id = m_controller->trackedMissionId();
         const auto m = m_controller->findMission(id);
         if (!m) return;
+        if (isDebriefed(*m)) {
+            emit debriefRequested(id);
+            return;
+        }
         const PostFlightRecord rec = m_controller->flightMilestones().toPostFlightRecord(
             *m, m_controller->data().defaultCaptain);
         emit postFlightWithActualsRequested(id, rec);
@@ -615,6 +620,12 @@ void FlightTrackerTab::updateTelemetryPanels() {
     m_actPostFlight->setEnabled(mission.has_value() &&
                                 (ms.hasAnyMilestone() || mission->status == MissionStatus::InFlight ||
                                  mission->status == MissionStatus::Released));
+    // A flight that completed by itself has its record: the button shows it.
+    const bool debriefed = mission && isDebriefed(*mission);
+    if (debriefed) m_actPostFlight->setEnabled(true);
+    m_actPostFlight->setText(debriefed ? "Flight Debrief..." : "Record Post-Flight...");
+    m_actPostFlight->setToolTip(debriefed ? "The flight against its plan: late or early, fuel, phases, takeoff and landing"
+                                          : "Open Post-Flight pre-filled with X-Plane off-block, takeoff, landing, and fuel");
 
     const auto fmtHhMm = [](const QString& iso) {
         if (iso.isEmpty()) return QStringLiteral("--:--");
@@ -653,7 +664,7 @@ void FlightTrackerTab::updateTelemetryPanels() {
 
     const MissionEndCheck endChk = m_controller->currentMissionEndCheck();
     const QString endHint = endChk.statusSummary();
-    if (mission.has_value() && mission->status == MissionStatus::Completed && mission->postFlight.recorded) {
+    if (mission && isDebriefed(*mission)) {
         m_phaseBanner->setText(QString("MISSION %1 COMPLETED  |  BLOCK %2  |  FUEL USED %3 LB")
                                    .arg(mission->missionCode,
                                         blockMinutes(mission->postFlight)

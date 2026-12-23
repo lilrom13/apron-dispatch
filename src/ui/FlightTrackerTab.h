@@ -36,6 +36,7 @@ public:
 
 signals:
     void postFlightWithActualsRequested(const QString& missionId, const apron::PostFlightRecord& prefilled);
+    void debriefRequested(const QString& missionId);
     void openSettingsRequested();
     void webViewRequested();
 

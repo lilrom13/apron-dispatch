@@ -1137,6 +1137,7 @@ private slots:
         // It goes on where it stopped
         m_ctl->connectXPlane();
         QTRY_VERIFY(m_ctl->isXPlaneConnected());
+        sim.values["sim/flightmodel/position/local_vy"] = -1.5f; // 295 fpm down
         sim.values["sim/flightmodel/position/latitude"] = depLat + 0.03f;
         QTRY_VERIFY(m_ctl->flightTrack().last().latitude > depLat + 0.025);
         sim.values["sim/flightmodel/failures/onground_any"] = 1.0f;
@@ -1167,6 +1168,9 @@ private slots:
         QVERIFY2(m_ctl->recordPostFlight(saved->id, rec, &err), qPrintable(err));
         QVERIFY(m_ctl->hasSavedTrack(saved->id));
         QVERIFY(!QFile::exists(live));
+        const Debrief debrief = m_ctl->debriefOf(saved->id);
+        QVERIFY(debrief.available && debrief.measured);
+        QVERIFY2(debrief.headline.contains("LANDING 295 FPM, NORMAL"), qPrintable(debrief.headline));
         restart();
         QVERIFY(!m_ctl->flightMilestones().hasAnyMilestone() && m_ctl->flightTrack().isEmpty());
     }

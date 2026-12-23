@@ -35,6 +35,7 @@ signals:
     void editMissionRequested(const QString& missionId);
     void statusChangeRequested(const QString& missionId, apron::MissionStatus to);
     void postFlightRequested(const QString& missionId);
+    void debriefRequested(const QString& missionId);
     void openRouteWeatherRequested(const QString& missionId);
     void openPerformanceTablesRequested(const QString& missionId);
     void statusNotification(const QString& message);
@@ -60,6 +61,7 @@ private:
     QToolButton* m_btnStatus = nullptr;
     QMenu* m_statusMenu = nullptr;
     QAction* m_actPostFlight = nullptr;
+    QAction* m_actDebrief = nullptr;
     QAction* m_actCopy = nullptr;
     QAction* m_actPrint = nullptr;
     QAction* m_actPdf = nullptr;

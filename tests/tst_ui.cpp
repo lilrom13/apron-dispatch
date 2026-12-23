@@ -9,6 +9,8 @@
 #include "ui/AircraftDialog.h"
 #include "ui/AirlineDialog.h"
 #include "ui/BriefingTab.h"
+#include "ui/DebriefDialog.h"
+#include "ui/LogbookTab.h"
 #include "ui/AirportDialog.h"
 #include "ui/FleetScheduleWidget.h"
 #include "ui/FlightTrackerTab.h"
@@ -56,6 +58,7 @@
 #include <QPrinter>
 #include <QPushButton>
 #include <QTextBlock>
+#include <QTextBrowser>
 #include <QTextTable>
 #include <QTextDocument>
 #include <QtTest>
@@ -1196,6 +1199,78 @@ private slots:
         RouteCrossSection bad = s;
         bad.storms = {CloudSpan{}};
         QVERIFY(!bad.isValid());
+    }
+
+    void debriefShowsACompletedFlight() {
+        Mission m = m_ctl->data().missions.first();
+        for (const Mission& other : m_ctl->data().missions) if (other.status == MissionStatus::Released) m = other;
+        if (m.status != MissionStatus::Released) {
+            m.status = MissionStatus::Released;
+            QVERIFY(m_ctl->saveMission(m));
+        }
+        PostFlightRecord rec;
+        rec.offBlockUtc = "2026-12-20T09:00";
+        rec.takeoffUtc = "2026-12-20T09:10";
+        rec.landingUtc = "2026-12-20T10:00";
+        rec.onBlockUtc = "2026-12-20T10:10";
+        rec.fuelOutLbs = 2000;
+        rec.fuelInLbs = 1000;
+        rec.actualPic = "Capt. Test";
+        rec.landings = 1;
+        QString err;
+        QVERIFY2(m_ctl->recordPostFlight(m.id, rec, &err), qPrintable(err));
+
+        // Not followed in X-Plane: the times and the fuel, and no diagram
+        DebriefDialog dlg(m_ctl.get(), m.id);
+        dlg.show();
+        QVERIFY(dlg.findChild<QLabel*>("headline")->text().contains("BLOCK 1h 10m"));
+        QVERIFY(dlg.findChild<QTextBrowser*>("figures")->toPlainText().contains("1000 LB"));
+        QVERIFY(!dlg.findChild<DebriefChart*>());
+
+        // The live tab offers it in place of the post-flight record that is there already
+        m_ctl->setTrackedMissionId(m.id);
+        FlightTrackerTab tab(m_ctl.get());
+        tab.show();
+        QCoreApplication::processEvents();
+        QAction* action = nullptr;
+        for (QAction* a : tab.menuActions()) if (a->text() == "Flight Debrief...") action = a;
+        QVERIFY(action && action->isEnabled());
+        QSignalSpy asked(&tab, &FlightTrackerTab::debriefRequested);
+        action->trigger();
+        QCOMPARE(asked.size(), 1);
+        QCOMPARE(asked.first().first().toString(), m.id);
+
+        LogbookTab logbook(m_ctl.get());
+        logbook.show();
+        QPushButton* button = nullptr;
+        for (auto* b : logbook.findChildren<QPushButton*>()) if (b->text() == "Flight Debrief...") button = b;
+        QVERIFY(button && !button->isEnabled()); // no flight selected
+        for (auto* t : logbook.findChildren<QTableWidget*>()) if (t->columnCount() == 11) t->selectRow(0);
+        QVERIFY(button->isEnabled());
+
+        // With a track: the diagram draws, with and without the fuel of older versions
+        QList<TrackPoint> track;
+        for (int i = 0; i <= 60; ++i) {
+            TrackPoint p;
+            p.latitude = 48.0 - i * 0.05;
+            p.longitude = 2.0;
+            p.altitudeMslFt = std::min({30000.0, i * 2500.0, (60 - i) * 2000.0});
+            p.epochSec = 1000000 + i * 60;
+            p.fuelLbs = 2000 - i * 15;
+            track << p;
+        }
+        Debrief d;
+        d.phases = flightPhases(track, 1000000, 1003600);
+        d.reserveLbs = 600;
+        for (const bool fuel : {true, false}) {
+            if (!fuel) for (TrackPoint& p : track) p.fuelLbs = -1.0;
+            DebriefChart chart(track, d);
+            QCOMPARE(chart.hasFuel(), fuel);
+            chart.resize(700, chart.height());
+            const QImage quiet = chart.grab().toImage();
+            chart.showTime(1001800);
+            QVERIFY(chart.grab().toImage() != quiet);
+        }
     }
 };
 

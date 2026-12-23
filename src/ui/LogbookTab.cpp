@@ -48,6 +48,9 @@ LogbookTab::LogbookTab(DispatchController* controller, QWidget* parent)
     m_summary = new QLabel(this);
     m_summary->setStyleSheet("font-family:'Courier New',monospace; font-weight:bold; color:#0a246a;");
     bar->addWidget(m_summary, 1);
+    m_debrief = new QPushButton("Flight Debrief...", this);
+    m_debrief->setToolTip("The selected flight against its plan: late or early, fuel, phases, takeoff and landing.");
+    bar->addWidget(m_debrief);
     m_replay = new QPushButton("Replay Flight...", this);
     m_replay->setToolTip("Plays the recorded track of the selected flight. Flights followed in X-Plane have one.");
     bar->addWidget(m_replay);
@@ -75,12 +78,13 @@ LogbookTab::LogbookTab(DispatchController* controller, QWidget* parent)
         const QTableWidgetItem* it = m_entries->item(row, 1);
         if (it) emit openBriefingRequested(it->data(Qt::UserRole).toString());
     });
-    connect(m_entries, &QTableWidget::itemSelectionChanged, this, &LogbookTab::updateReplayButton);
+    connect(m_entries, &QTableWidget::itemSelectionChanged, this, &LogbookTab::updateFlightButtons);
+    connect(m_debrief, &QPushButton::clicked, this, [this]() { emit debriefRequested(selectedMissionId()); });
     connect(m_replay, &QPushButton::clicked, this, [this]() {
         ReplayDialog dlg(m_controller, selectedMissionId(), this);
         dlg.exec();
     });
-    updateReplayButton();
+    updateFlightButtons();
     auto* refreshShown = new RefreshWhenShown(this, [this]() { refresh(); });
     connect(m_controller, &DispatchController::dataChanged, refreshShown, &RefreshWhenShown::request);
     refreshShown->request();
@@ -91,7 +95,10 @@ QString LogbookTab::selectedMissionId() const {
     return it ? it->data(Qt::UserRole).toString() : QString();
 }
 
-void LogbookTab::updateReplayButton() { m_replay->setEnabled(m_controller->hasSavedTrack(selectedMissionId())); }
+void LogbookTab::updateFlightButtons() {
+    m_debrief->setEnabled(!selectedMissionId().isEmpty());
+    m_replay->setEnabled(m_controller->hasSavedTrack(selectedMissionId()));
+}
 
 void LogbookTab::refresh() {
     const QList<LogbookEntry> all = m_controller->logbook();
@@ -139,7 +146,7 @@ void LogbookTab::refresh() {
         air += e.airborneMinutes;
         ++shown;
     }
-    updateReplayButton();
+    updateFlightButtons();
     m_entries->resizeColumnsToContents();
     m_entries->horizontalHeader()->setStretchLastSection(true);
     m_summary->setText(all.isEmpty()

@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Flight debrief**: a completed flight against its plan. It shows how late or early it left and landed and what caused it, the fuel at each point with what was used and left above the final reserve, the time, distance and fuel of each phase, the takeoff and the landing (landing rate, G, bounces, speed at 50 ft against VREF, runway, wind, weight), and a diagram of the altitude and the fuel. Open it from the *Pilot Logbook*, the briefing's *More* menu, or the live tab, where it takes the place of *Record Post-Flight...* once the flight is completed. Flights recorded by earlier versions show only what they have.
 - **Planning in the mission form**: the departure, arrival and alternate can be typed, with the matching airports suggested. The form has *Plan in Little Navmap* (the airports and the runways for the wind, ready to calculate the route), *Plan in SimBrief* (SimBrief filled in from the form) and *Get SimBrief Plan* (the generated plan back into the form). *Save* is now *Generate Mission*, and asks before saving a mission without aircraft, weather or route.
 - **Mission form in two steps, with a map**: first the flight details, then *Go to Flight Planning* for the weather and the route next to a map of the flight. The map shows the route, the alternate and the airports with their weather, and the weather layer you choose: rain, clouds, storms, turbulence, visibility, wind or temperature.
 - **Weather in the mission form**: a section of its own with *Fetch X-Plane Weather* (the weather X-Plane flies in, for its time) and *Fetch Real-World Weather* (the real reports of now, whatever X-Plane is set to). It shows the source, each airport's wind with the runway for it, the storms and turbulence on the route with the nearest waypoint, and the cruise level with the least headwind and the fewest hazards, within 6,000 ft of the planned one.
@@ -11,6 +12,7 @@
 
 ### Corrected
 
+- **A bounce** was counted as a second landing, and a stop on the way to the stand after landing as the time on block.
 - **Flight recording over a lost link**: when X-Plane's link was lost, or the program was closed, over the landing, the takeoff and the track were deleted or the landing was never recorded. It now counts as the landing of the same flight. When it was not seen, its time is an estimate from the distance and the ground speed, and the logbook remarks say so. Starting again at the departure is still a new flight.
 - **Undo of an automatic completion**: the mission completed itself again a second later. It now completes by itself once for each landing.
 - **Ending another mission in the cockpit** deleted the recording of the mission being flown.

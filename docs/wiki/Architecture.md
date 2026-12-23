@@ -30,6 +30,7 @@ Pure functions over plain structs; no I/O, no widgets, fully unit-tested.
 | `FuelPlanner` | Fuel plan from the tables of the aircraft file, or an estimate for the aircraft category. |
 | `PerformanceTables` | Takeoff, climb, cruise, descent and holding from the tables of an aircraft file. The method only: no figures are in the code. |
 | `RunwayPerformance` | Landing, weight limits, climb with one engine, cruise levels, equal time point and safe return, from the same tables. |
+| `Debrief` | A completed flight against its plan: punctuality, fuel, phases, takeoff and landing. |
 | `PostFlight` | Block and flight time, logbook, airframe totals, maintenance status. |
 | `FlightTracking` | Live aircraft state, flight phase, progress along the route, off/out/on/in times, the simulator's weather time. |
 | `FlightRecorder` | The track and the times of the flight in progress, a landing that was not seen, and the one automatic completion of each landing. |

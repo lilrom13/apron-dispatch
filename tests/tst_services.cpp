@@ -307,9 +307,12 @@ private slots:
         r.milestones.takeoffUtc = "2026-12-20T09:10";
         r.milestones.fuelOutLbs = 4200;
         r.track = {{45.0, 5.0, 1000.0, 120.0, 270.0, 10.0, 0.0, 1792227000}};
+        r.log.takeoff.epochSec = 1792227000;
+        r.log.takeoff.fuelLbs = 4100;
+        r.log.maxBumpG = 0.25;
         QVERIFY(saveLiveRecording(path, r));
         const auto back = loadLiveRecording(path);
-        QVERIFY(back && back->milestones == r.milestones);
+        QVERIFY(back && back->milestones == r.milestones && back->log == r.log);
         QCOMPARE(back->savedUtc, r.savedUtc);
         QCOMPARE(back->track.size(), 1);
         const QByteArray good = readAll(path);
@@ -1087,6 +1090,20 @@ private slots:
         QCOMPARE(qRound(stateOnTrack(track, 0).altitudeMslFt), 10000);
         QCOMPARE(qRound(stateOnTrack(track, 2000000).altitudeMslFt), 12000);
         QVERIFY(!stateOnTrack({}, 5).valid);
+        QCOMPARE(track.first().fuelLbs, -1.0);
+        QVERIFY(!loadFlightLog(path).known());
+        // With the figures of the debrief
+        a.fuelLbs = 2500;
+        FlightLog log;
+        log.offBlock = {1000000, 30000, 0, 0, 90, 0, 0, 2550, 9000, 270, 12};
+        log.landing = {1000060, 30060, 108.5, 104, 251.5, 4.5, -1.5, 2000, 8450, 240, 9};
+        log.touchdown = {1, 215, 1.38, 2};
+        log.iasAt50FtKts = 112;
+        log.maxBumpG = 0.42;
+        log.landingEstimated = true;
+        QVERIFY(saveTrackFile(path, {a, b}, &err, log));
+        QCOMPARE(loadTrackFile(path).first().fuelLbs, 2500.0);
+        QVERIFY(loadFlightLog(path) == log);
         QVERIFY(parseTrack("{\"format\":\"other\",\"version\":1,\"points\":[[1,2,3]]}").isEmpty());
         QCOMPARE(parseTrack("{\"format\":\"apron-track\",\"version\":1,\"points\":[[9,1,2],[5,1,2],[7,999,2],3]}").size(), 2);
     }

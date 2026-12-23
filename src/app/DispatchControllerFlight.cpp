@@ -79,12 +79,20 @@ bool DispatchController::hasSavedTrack(const QString& missionId) const {
 
 QList<TrackPoint> DispatchController::savedTrack(const QString& missionId) const { return loadTrackFile(trackFilePath(missionId)); }
 
+Debrief DispatchController::debriefOf(const QString& missionId) const {
+    const auto mission = findMission(missionId);
+    if (!mission) return {};
+    const QString path = trackFilePath(missionId);
+    return buildDebrief(*mission, computeMetrics(*mission), findAirport(mission->departureAirportId),
+                        findAirport(mission->arrivalAirportId), loadTrackFile(path), loadFlightLog(path));
+}
+
 void DispatchController::saveTrackOf(const QString& missionId) {
     const QString path = trackFilePath(missionId);
     if (path.isEmpty() || isReadOnly() || missionId != m_trackedMissionId || !m_recorder.milestones().airborneSeen) return;
     const QList<TrackPoint> flight = m_recorder.flownTrack();
     QString error;
-    if (flight.size() >= 2 && !saveTrackFile(path, flight, &error)) emit statusMessage("FLOWN TRACK NOT SAVED: " + error);
+    if (flight.size() >= 2 && !saveTrackFile(path, flight, &error, m_recorder.log())) emit statusMessage("FLOWN TRACK NOT SAVED: " + error);
 }
 
 QString DispatchController::liveRecordingPath() const {
@@ -104,7 +112,7 @@ void DispatchController::saveLiveFlight() {
     m_savedMilestones = m_recorder.milestones();
     m_liveSavedUtc = QDateTime::currentDateTimeUtc();
     QString error;
-    if (!saveLiveRecording(liveRecordingPath(), {m_recorder.milestones(), m_recorder.track(), m_liveSavedUtc, m_watchState}, &error)) {
+    if (!saveLiveRecording(liveRecordingPath(), {m_recorder.milestones(), m_recorder.track(), m_liveSavedUtc, m_watchState, m_recorder.log()}, &error)) {
         emit statusMessage("FLIGHT RECORDING NOT SAVED: " + error);
     }
 }
@@ -122,7 +130,7 @@ void DispatchController::restoreLiveFlight() {
     if (ms.landingUtc.isEmpty() && age > (ms.airborneSeen ? kFlightSec : kTaxiSec)) return;
     m_trackedMissionId = ms.missionId;
     m_savedMilestones = ms;
-    m_recorder.restore(ms, recording->track, findAirport(mission->departureAirportId));
+    m_recorder.restore(ms, recording->track, findAirport(mission->departureAirportId), recording->log);
     m_liveSavedUtc = recording->savedUtc;
     if (recording->weatherWatch.missionId == ms.missionId) {
         m_watchState = recording->weatherWatch;
