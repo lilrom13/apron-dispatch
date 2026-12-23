@@ -11,6 +11,7 @@
 #include "services/FmsPlanWriter.h"
 #include "services/PluginInstaller.h"
 #include "services/RunwayDatabase.h"
+#include "services/TrackExport.h"
 #include "services/TrackFile.h"
 #include "services/UpdateChecker.h"
 #include "services/WeatherService.h"
@@ -37,6 +38,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
+#include <QXmlStreamReader>
 #include <QTimeZone>
 #include <QtTest>
 
@@ -993,6 +995,35 @@ private slots:
     }
 
     // The names of the fields are those of plans seen in the past
+    void tracksGoToOtherPrograms() {
+        TrackPoint a, b;
+        a.latitude = 48.969402;
+        a.longitude = 2.441;
+        a.altitudeMslFt = 1000;
+        a.epochSec = 1797670800; // 2026-12-19 09:00 UTC
+        b.latitude = 43.66;
+        b.longitude = -7.215;
+        b.altitudeMslFt = 35000;
+        b.epochSec = a.epochSec + 3600;
+        const QByteArray gpx = trackAsGpx({a, b}, "VA <1>");
+        QVERIFY2(gpx.contains("<trkpt lat=\"48.969402\" lon=\"2.441000\">") && gpx.contains("<ele>304.8</ele>"), gpx.constData());
+        QVERIFY2(gpx.contains("<time>2026-12-19T09:00:00Z</time>") && gpx.contains("VA &lt;1&gt;"), gpx.constData());
+        const QByteArray kml = trackAsKml({a, b}, "VA-1", "LFPB to LFMN");
+        QVERIFY2(kml.contains("<coordinates>2.441000,48.969402,304.8 -7.215000,43.660000,10668.0</coordinates>"), kml.constData());
+        for (const QByteArray& data : {gpx, kml, trackAsKml({}, "x", "")}) {
+            QXmlStreamReader xml(data);
+            while (!xml.atEnd()) xml.readNext();
+            QVERIFY2(!xml.hasError(), qPrintable(xml.errorString()));
+        }
+        QTemporaryDir dir;
+        const QString path = dir.filePath("t.KML");
+        QVERIFY(exportTrack(path, {a, b}, "VA-1", "x"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly) && file.readAll().contains("<kml"));
+        QString error;
+        QVERIFY(!exportTrack(dir.filePath("no/such/t.gpx"), {a, b}, "VA-1", "x", &error) && !error.isEmpty());
+    }
+
     void simBriefPlansBringTheirNotams() {
         const auto withNotam = [](const char* notam) { // with ' for ", easier to read
             return QByteArray(simBriefSample()).replace("{\"icao_code\":\"LFMN\"",

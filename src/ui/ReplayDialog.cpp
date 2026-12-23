@@ -2,16 +2,21 @@
 #include "FlightWeatherMapWidget.h"
 #include "UiHelpers.h"
 #include "app/DispatchController.h"
+#include "domain/PostFlight.h"
+#include "services/TrackExport.h"
 
 #include <QComboBox>
+#include <QFileDialog>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSlider>
+#include <QStandardPaths>
 #include <QTimeZone>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -108,6 +113,9 @@ ReplayDialog::ReplayDialog(DispatchController* controller, const QString& missio
                                buildRouteNodes(&*m, controller->findAirport(m->departureAirportId), controller->findAirport(m->arrivalAirportId)),
                                nullptr, RouteProgress{});
         setWindowTitle("Replay Flight " + m->missionCode);
+        const Airport *dep = controller->findAirport(m->departureAirportId), *arr = controller->findAirport(endAirportId(*m));
+        m_name = m->missionCode;
+        m_description = QString("%1 to %2, %3%4").arg(dep ? dep->icao : "----", arr ? arr->icao : "----", m->departureDateTimeUtc.left(10), ac ? ", " + ac->tailNumber : "");
     }
     m_map->setReplay(true);
     m_map->setShowForecast(false);
@@ -126,10 +134,13 @@ ReplayDialog::ReplayDialog(DispatchController* controller, const QString& missio
     m_speed->setCurrentIndex(2);
     m_time = new QSlider(Qt::Horizontal, this);
     m_time->setRange(0, static_cast<int>(std::min<qint64>(m_track.last().epochSec - m_track.first().epochSec, 7 * 86400)));
+    auto* save = new QPushButton("Save Track...", this);
+    save->setToolTip("As a KML file for Google Earth, or as a GPX file for map programs");
     auto* close = new QPushButton("Close", this);
     bar->addWidget(m_play);
     bar->addWidget(m_speed);
     bar->addWidget(m_time, 1);
+    bar->addWidget(save);
     bar->addWidget(close);
     root->addLayout(bar);
 
@@ -137,9 +148,21 @@ ReplayDialog::ReplayDialog(DispatchController* controller, const QString& missio
     connect(&m_timer, &QTimer::timeout, this, &ReplayDialog::step);
     connect(m_play, &QPushButton::toggled, this, &ReplayDialog::play);
     connect(m_time, &QSlider::valueChanged, this, [this](int s) { showTime(m_track.first().epochSec + s); });
+    connect(save, &QPushButton::clicked, this, &ReplayDialog::saveTrack);
     connect(close, &QPushButton::clicked, this, &QDialog::accept);
     showTime(m_track.first().epochSec);
     QTimer::singleShot(0, m_map, &FlightWeatherMapWidget::fitToRoute);
+}
+
+void ReplayDialog::saveTrack() {
+    const QString docs = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    const QString kml = "Google Earth (*.kml)", gpx = "GPX, for map programs (*.gpx)";
+    QString chosen = kml;
+    QString path = QFileDialog::getSaveFileName(this, "Save Track", docs + "/Track-" + m_name + ".kml", kml + ";;" + gpx, &chosen);
+    if (path.isEmpty()) return;
+    if (chosen == gpx && path.endsWith(".kml", Qt::CaseInsensitive)) path = path.chopped(4) + ".gpx"; // the name was made for the other one
+    QString error;
+    if (!exportTrack(path, m_track, m_name, m_description, &error)) QMessageBox::warning(this, "Track Not Saved", error);
 }
 
 void ReplayDialog::showTime(qint64 epochSec) {
