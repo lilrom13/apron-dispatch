@@ -57,6 +57,7 @@ add_library(apron_domain STATIC
     src/domain/NearbyAirports.cpp
     src/domain/RandomPassenger.cpp
     src/domain/NavData.cpp
+    src/domain/ArrivalBrief.cpp
     src/domain/DepartureCheck.cpp
     src/domain/NavLog.cpp
     src/domain/Checklist.cpp

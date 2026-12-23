@@ -414,6 +414,10 @@ QWidget* FlightTrackerTab::buildTelemetryPanel(QWidget* parent) {
     m_valActiveLeg = addReadout(tf, "Active Leg:");
     m_valRemaining = addReadout(tf, "Rem / ETA:");
     m_valRemaining->setToolTip("The ETA is on the clock of the cockpit");
+    m_valDescent = addReadout(tf, "Descent:");
+    m_valDescent->setToolTip("The top of descent from the present height with the planned descent, and the rate at the present ground speed.");
+    m_valLanding = addReadout(tf, "Landing:");
+    m_valLanding->setToolTip("With the weight at the landing as it looks now and X-Plane's report of the arrival. The distance is the one to plan with.");
     m_valReady = addReadout(tf, "Before Takeoff:");
     m_valReady->setToolTip("The aircraft as it stands in X-Plane against the plan: place, fuel, weights and type.\n"
                            "Wrong weights in the plan are corrected in Fleet Registry > Edit > Weight & Balance; From X-Plane fills them in there.");
@@ -762,6 +766,9 @@ void FlightTrackerTab::updateTelemetryPanels() {
                                           .arg(static_cast<int>(std::lround(prog.totalRouteNm)))
                                     : "---");
         m_valRemaining->setText("---");
+        m_valDescent->setText("---");
+        m_valLanding->setText("---");
+        m_valLanding->setStyleSheet({});
         m_valReady->setText("---");
         m_valReady->setStyleSheet({});
         m_valOnTime->setText("---");
@@ -843,6 +850,13 @@ void FlightTrackerTab::updateTelemetryPanels() {
         m_valActiveLeg->setText("No route selected");
         m_valRemaining->setText("---");
     }
+
+    const auto arrival = m_controller->arrivalBrief(prog);
+    const QString descent = arrival ? describeDescent(*arrival) : QString(), landing = arrival ? describeLanding(*arrival) : QString();
+    m_valDescent->setText(descent.isEmpty() ? QString("---") : descent);
+    m_valLanding->setText(landing.isEmpty() ? QString("---") : landing);
+    const bool tooShort = arrival && arrival->landing && (arrival->landing->tooLong() || arrival->landing->overPlanning());
+    m_valLanding->setStyleSheet(themed(tooShort ? "color:#a80000; font-weight:bold;" : arrival && !arrival->betterRunway.isEmpty() ? "color:#8a4b00;" : ""));
 
     const auto problems = m_controller->departureProblems();
     m_valReady->setText(!problems ? QString("---") : problems->isEmpty() ? QString("All as planned") : problems->join("\n"));

@@ -618,6 +618,8 @@ function updatePanel() {
       if (state.onTime) rows.push(['Arrival', state.onTime.delay]);
       if (state.onTime && state.onTime.next) rows.push(['Next flight', state.onTime.next]);
       if (state.fuel) rows.push(['Fuel', state.fuel]);
+      if (state.arrival && state.arrival.descent) rows.push(['Descent', state.arrival.descent]);
+      if (state.arrival && state.arrival.landing) rows.push(['Landing', state.arrival.landing]);
     }
     if (state.departure) rows.push(['Before takeoff', state.departure.length ? state.departure.join(' ') : 'All as planned']);
     fill($('flight-values'), rows);

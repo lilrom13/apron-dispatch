@@ -176,6 +176,9 @@ If the page does not open:
 
 - The right side shows position, speeds, fuel, distance off course, time remaining and the weather at the aircraft.
 - **Fuel to Plan** compares the fuel on board with the [navigation log](Missions-and-Lifecycle.md#navigation-log) at the point of the route where you are, and says what is left at the landing when the rest burns as planned. It turns amber when that is less than the alternate and the reserve, and red below the reserve. The tablet page has the same line.
+- **Descent** counts down to the top of descent. It takes the planned descent from the height you fly at, and gives the rate for your ground speed now.
+- **Landing** has the approach speeds and the runway distance for the weight you will land with, and the wind of X-Plane's newest report for the arrival. It names another runway when the planned one has a tailwind, and turns red when the runway is too short. The figures need an [aircraft file](Aircraft-Files.md).
+- **Before Takeoff** says what is not as planned as long as you stand on the ground; see [Weight and Balance](Weight-and-Balance.md).
 - **On Time** says how late or early you will land against the plan, and how long the aircraft then has before its next flight. It turns amber when that is less than the [time on the ground](Airline-and-Crew.md#limits-of-the-airline) your airline plans. It stays empty when you fly more than three hours away from the planned time. The times are on the clock of the cockpit, like the ETA.
 - With **Live Flight → Set Released Missions In Flight at Takeoff** ticked, a Released mission moves to In Flight at takeoff.
 - Off-block, takeoff, landing and on-block times are recorded. **Record Post-Flight...** opens the post-flight form with them filled in.
