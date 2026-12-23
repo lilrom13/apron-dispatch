@@ -244,6 +244,7 @@ MissionInputs DispatchController::inputsFor(const Mission& m) const {
         if (c.name == m.captainName) in.picLicence = c.licence;
         if (c.name == m.firstOfficerName) in.sicLicence = c.licence;
     }
+    in.trip = m_schedule.tripOf(m);
     if (isDiverted(m)) {
         const Airport* at = findAirport(endAirportId(m));
         in.landedIcao = at ? at->icao : "ANOTHER AIRPORT";
@@ -516,12 +517,84 @@ std::optional<Mission> DispatchController::buildNextLeg(const QString& missionId
     return nextLegOf(*found, metrics ? metrics->etaUtc : QDateTime());
 }
 
+QList<Mission> DispatchController::planTrip(const TripRequest& request, QString* errorOut) const {
+    const auto fail = [errorOut](const QString& e) {
+        if (errorOut) *errorOut = e;
+        return QList<Mission>();
+    };
+    if (request.airports.size() < 2) return fail("A trip needs two airports or more.");
+    if (!request.departureUtc.isValid()) return fail("A trip needs a departure time.");
+    QStringList unknown;
+    for (const QString& icao : request.airports) {
+        if (!findAirportByIcao(icao) && !unknown.contains(icao)) unknown << icao;
+    }
+    if (!unknown.isEmpty()) return fail(QString("Not in the airport directory: %1.").arg(unknown.join(", ")));
+
+    QList<Mission> legs;
+    for (int i = 0; i + 1 < request.airports.size(); ++i) {
+        const Airport* from = findAirportByIcao(request.airports[i]);
+        const Airport* to = findAirportByIcao(request.airports[i + 1]);
+        if (from == to) return fail(QString("%1 is there twice in a row.").arg(from->icao));
+        Mission leg;
+        if (!legs.isEmpty()) leg = nextLegOf(legs.last(), computeMetrics(legs.last()).etaUtc, request.turnaroundMin);
+        else leg.departureDateTimeUtc = request.departureUtc.toUTC().toString("yyyy-MM-ddTHH:mm");
+        leg.tripId.clear(); // known once the first one is saved
+        leg.title = request.title;
+        leg.flightType = request.flightType;
+        leg.departureAirportId = from->id;
+        leg.arrivalAirportId = to->id;
+        leg.aircraftId = request.aircraftId;
+        leg.captainName = request.captain;
+        leg.firstOfficerName = request.firstOfficer;
+        legs.append(leg);
+    }
+    return legs;
+}
+
+std::optional<Mission> DispatchController::createTrip(const TripRequest& request, QString* errorOut) {
+    std::optional<Mission> first;
+    const QList<Mission> legs = planTrip(request, errorOut);
+    for (Mission leg : legs) {
+        leg.missionCode = nextMissionCode();
+        if (first) leg.tripId = first->id;
+        const auto saved = saveMission(std::move(leg), errorOut);
+        if (!saved) return std::nullopt;
+        if (!first) first = saved;
+    }
+    if (first) emit statusMessage(QString("TRIP CREATED: %1 LEGS FROM %2 ON.").arg(legs.size()).arg(first->missionCode));
+    return first;
+}
+
+QList<Mission> DispatchController::laterLegs(const Mission& mission) const {
+    QList<Mission> legs;
+    for (const Mission& m : data().missions) {
+        if (m.id == mission.id || tripKey(m) != tripKey(mission) || m.departureDateTimeUtc <= mission.departureDateTimeUtc) continue;
+        if (isActiveStatus(m.status) && m.status != MissionStatus::InFlight) legs.append(m);
+    }
+    std::sort(legs.begin(), legs.end(), [](const Mission& a, const Mission& b) { return a.departureDateTimeUtc < b.departureDateTimeUtc; });
+    return legs;
+}
+
+int DispatchController::moveMissions(const QList<Mission>& missions, int minutes, QString* errorOut) {
+    int moved = 0;
+    for (Mission m : missions) {
+        const QDateTime from = parseUtcDateTime(m.departureDateTimeUtc);
+        if (!from.isValid()) continue;
+        m.departureDateTimeUtc = from.addSecs(minutes * 60).toString("yyyy-MM-ddTHH:mm");
+        if (!saveMission(std::move(m), errorOut)) return moved;
+        ++moved;
+    }
+    if (moved > 0) emit statusMessage(QString("MOVED %1 LATER LEG(S) BY %2%3 MIN.").arg(moved).arg(minutes > 0 ? "+" : "").arg(minutes));
+    return moved;
+}
+
 std::optional<Mission> DispatchController::duplicateMission(const QString& missionId) {
     const auto found = findMission(missionId);
     if (!found) return std::nullopt;
 
     Mission copy = *found;
     copy.id.clear();
+    copy.tripId.clear();
     copy.missionCode = nextMissionCode();
     copy.title = found->title.isEmpty() ? QString{} : found->title + " (copy)";
     copy.status = MissionStatus::Draft;

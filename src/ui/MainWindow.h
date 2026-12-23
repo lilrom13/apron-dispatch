@@ -53,6 +53,8 @@ private:
     void onNewMission();
     void onNewMissionFromLnmPlan();
     void onNewMissionFromSimBrief();
+    void onNewTrip();
+    void offerToMoveLaterLegs(const Mission& before, const Mission& after);
     void onEditMission(const QString& missionId);
     void onNextLeg(const QString& missionId);
     void onDuplicateMission(const QString& missionId);

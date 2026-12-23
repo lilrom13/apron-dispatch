@@ -13,7 +13,6 @@ namespace {
 constexpr int kExpirySoonDays = 30;
 constexpr int kCurrencyDays = 90;
 constexpr int kCurrencyLandings = 3;
-constexpr int kTurnaroundMin = 45;
 constexpr int kReportMin = 60;   // on duty before the first flight
 constexpr int kDebriefMin = 30;  // and after the last
 constexpr int kFlightHoursDays = 28;
@@ -40,7 +39,7 @@ Schedule::Schedule(const AppData& data, const QHash<QString, QDateTime>& arrival
         const QDateTime to = arrivals.value(m.id);
         if (m.status == MissionStatus::Cancelled || !from.isValid() || !to.isValid()) continue;
         m_flights.append({m.id, m.missionCode, m.aircraftId, m.departureAirportId, endAirportId(m), m.captainName.trimmed(),
-                          m.firstOfficerName.trimmed(), m.status, from, to});
+                          m.firstOfficerName.trimmed(), m.status, from, to, tripKey(m)});
     }
     for (const Mission& m : data.missions) {
         if (m.status == MissionStatus::Cancelled || m.status == MissionStatus::Draft) continue;
@@ -66,6 +65,18 @@ QList<MissionAlert> Schedule::alertsFor(const Mission& mission, const QDateTime&
     if (arrival.isValid()) checkDuty(mission, from, arrival, out);
     checkCrew(mission, from.date(), out);
     return out;
+}
+
+QList<TripLeg> Schedule::tripOf(const Mission& mission) const {
+    QList<TripLeg> legs;
+    const QString key = tripKey(mission);
+    if (key.isEmpty()) return legs;
+    const auto icao = [this](const QString& id) { return m_icao.value(id, "----"); };
+    for (const ScheduledFlight& f : m_flights) {
+        if (f.tripKey == key) legs.append({f.missionId, f.missionCode, icao(f.departureAirportId), icao(f.arrivalAirportId), f.from, f.to});
+    }
+    if (legs.size() < 2) legs.clear();
+    return legs;
 }
 
 AircraftUse Schedule::usedBefore(const Mission& mission) const {
@@ -198,8 +209,9 @@ QStringList releaseConcerns(const Mission& mission, const MissionInputs& in, con
     return out;
 }
 
-Mission nextLegOf(const Mission& mission, const QDateTime& arrival) {
+Mission nextLegOf(const Mission& mission, const QDateTime& arrival, int turnaroundMin) {
     Mission next;
+    next.tripId = tripKey(mission);
     next.flightType = mission.flightType;
     next.departureAirportId = endAirportId(mission);
     if (!isDiverted(mission)) next.departureFbo = mission.arrivalFbo;
@@ -207,7 +219,7 @@ Mission nextLegOf(const Mission& mission, const QDateTime& arrival) {
     next.captainName = mission.captainName;
     next.firstOfficerName = mission.firstOfficerName;
     if (arrival.isValid()) {
-        const qint64 ready = arrival.toSecsSinceEpoch() + kTurnaroundMin * 60;
+        const qint64 ready = arrival.toSecsSinceEpoch() + turnaroundMin * 60;
         constexpr qint64 kStepSec = 300; // full five minutes
         next.departureDateTimeUtc =
             QDateTime::fromSecsSinceEpoch((ready + kStepSec - 1) / kStepSec * kStepSec, QTimeZone::utc()).toString("yyyy-MM-ddTHH:mm");

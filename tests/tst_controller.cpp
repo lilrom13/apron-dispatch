@@ -1404,6 +1404,75 @@ private slots:
         QCOMPARE(m_ctl->burnHistoryOf(tail).measuredPct, 20);
     }
 
+    void tripLegsStayTogether() {
+        const QList<Airport> airports = m_ctl->data().airports;
+        const QString a = airports[0].icao, b = airports[1].icao;
+        TripRequest wanted;
+        wanted.airports = {a};
+        wanted.departureUtc = QDateTime(QDate(2027, 3, 1), QTime(8, 0), QTimeZone::utc());
+        QString error;
+        QVERIFY(m_ctl->planTrip(wanted, &error).isEmpty());
+        wanted.airports = {a, "ZZZZ", b, "ZZZZ"};
+        QVERIFY(m_ctl->planTrip(wanted, &error).isEmpty());
+        QCOMPARE(error, QString("Not in the airport directory: ZZZZ."));
+        wanted.airports = {a, a};
+        QVERIFY(m_ctl->planTrip(wanted, &error).isEmpty() && error.contains("twice"));
+
+        const qsizetype before = m_ctl->data().missions.size();
+        wanted.airports = {a, b, a.toLower(), b};
+        wanted.turnaroundMin = 60;
+        wanted.aircraftId = m_ctl->data().aircraft.first().id;
+        wanted.title = "Roadshow";
+        QCOMPARE(m_ctl->planTrip(wanted).size(), 3);
+        QCOMPARE(m_ctl->data().missions.size(), before); // only planned
+        const auto first = m_ctl->createTrip(wanted, &error);
+        QVERIFY2(first, qPrintable(error));
+        QCOMPARE(m_ctl->data().missions.size(), before + 3);
+        const QList<TripLeg> trip = m_ctl->inputsFor(*first).trip;
+        QCOMPARE(trip.size(), 3);
+        QCOMPARE(trip[0].missionId, first->id);
+        QCOMPARE(tripPlace(trip, trip[1].missionId), QString("LEG 2 OF 3"));
+        QVERIFY(tripPlace(trip, "other").isEmpty());
+        QVERIFY(tripSummary(trip).startsWith("3 legs, ") && tripSummary(trip).contains("2027-03-01 08:00Z to "));
+        for (int i = 1; i < 3; ++i) {
+            QCOMPARE(trip[i].departureIcao, trip[i - 1].arrivalIcao);
+            const qint64 ground = trip[i - 1].to.secsTo(trip[i].from) / 60;
+            QVERIFY2(ground >= 60 && ground < 65, qPrintable(QString::number(ground)));
+        }
+        const Mission second = *m_ctl->findMission(trip[1].missionId);
+        QCOMPARE(second.title, QString("Roadshow"));
+        const QString text = buildPlainTextBriefing(second, m_ctl->inputsFor(second), m_ctl->computeMetrics(second));
+        QVERIFY(text.contains("TRIP         : LEG 2 OF 3"));
+
+        // The first leg is moved, the others follow
+        Mission moved = *first;
+        moved.departureDateTimeUtc = "2027-03-01T08:45";
+        QVERIFY(m_ctl->saveMission(moved));
+        QCOMPARE(m_ctl->laterLegs(*first).size(), 2);
+        QCOMPARE(m_ctl->laterLegs(second).size(), 1);
+        QCOMPARE(m_ctl->moveMissions(m_ctl->laterLegs(*first), 45), 2);
+        const QList<TripLeg> later = m_ctl->inputsFor(moved).trip;
+        for (int i = 0; i < 3; ++i) QCOMPARE(trip[i].from.secsTo(later[i].from), 45 * 60);
+
+        // Another leg joins, a copy does not, a cancelled one leaves
+        Mission next = *m_ctl->buildNextLeg(trip[2].missionId);
+        next.missionCode = m_ctl->nextMissionCode();
+        next.arrivalAirportId = m_ctl->findAirportByIcao(a)->id;
+        QVERIFY(m_ctl->saveMission(next));
+        QCOMPARE(m_ctl->inputsFor(second).trip.size(), 4);
+        const auto copy = m_ctl->duplicateMission(second.id);
+        QVERIFY(copy && m_ctl->inputsFor(*copy).trip.isEmpty());
+        QVERIFY(m_ctl->transitionMissionStatus(second.id, MissionStatus::Cancelled));
+        QCOMPARE(m_ctl->inputsFor(moved).trip.size(), 3);
+        // Without the first one the rest is still a trip
+        QVERIFY(m_ctl->deleteMission(first->id));
+        QCOMPARE(m_ctl->inputsFor(*m_ctl->findMission(trip[2].missionId)).trip.size(), 2);
+        const MissionTableModel* model = m_ctl->missionModel();
+        QStringList titles;
+        for (int row = 0; row < model->rowCount(); ++row) titles << model->index(row, MissionTableModel::ColTitle).data().toString();
+        QVERIFY(titles.contains("Leg 1/2  Roadshow"));
+    }
+
     void diversionIsRecordedWhereItLanded() {
         auto m = releasedMission("VA-DIV-1");
         QVERIFY(m);

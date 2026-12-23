@@ -93,6 +93,17 @@ inline constexpr const char* kPendingAirportPrefix = "pending-";
  * enforces the flight lifecycle and dispatch sign-off rules,
  * caches mission metrics, and keeps the shared Qt item models synchronized.
  */
+struct TripRequest {
+    QStringList airports; // ICAO codes in order, two or more
+    QDateTime departureUtc;
+    int turnaroundMin = kTurnaroundMin;
+    QString aircraftId;
+    QString captain;
+    QString firstOfficer;
+    QString flightType = "Charter";
+    QString title;
+};
+
 class DispatchController : public QObject {
     Q_OBJECT
 public:
@@ -133,6 +144,12 @@ public:
     std::optional<Mission> saveMissionWithAirports(Mission mission, const QList<Airport>& pendingAirports,
                                                    QString* errorOut = nullptr);
     std::optional<Mission> buildNextLeg(const QString& missionId) const; // not saved yet, for the mission dialog
+    // The legs of a new trip as drafts, each as soon as the aircraft is ready after the one before. Not saved yet.
+    QList<Mission> planTrip(const TripRequest& request, QString* errorOut = nullptr) const;
+    std::optional<Mission> createTrip(const TripRequest& request, QString* errorOut = nullptr); // gives the first leg
+    // The legs that leave after this one and have not been started. Give the mission as it was before a change.
+    QList<Mission> laterLegs(const Mission& mission) const;
+    int moveMissions(const QList<Mission>& missions, int minutes, QString* errorOut = nullptr); // how many were moved
     std::optional<Mission> duplicateMission(const QString& missionId);
     bool deleteMission(const QString& missionId);
     std::optional<Mission> transitionMissionStatus(const QString& missionId, MissionStatus to,

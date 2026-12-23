@@ -305,6 +305,7 @@ void MainWindow::buildMenus() {
 
     auto* mission = menuBar()->addMenu("&Mission");
     m_newMission = mission->addAction("&New Mission...", QKeySequence("Ctrl+N"), this, &MainWindow::onNewMission);
+    mission->addAction("New &Trip...", QKeySequence("Ctrl+T"), this, &MainWindow::onNewTrip);
     m_openPlan = mission->addAction("Open Little Navmap &Flight Plan...", QKeySequence("Ctrl+O"), this,
                                     &MainWindow::onNewMissionFromLnmPlan);
     m_openPlan->setToolTip("Start a mission from a .lnmpln file");

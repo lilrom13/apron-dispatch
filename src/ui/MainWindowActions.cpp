@@ -12,6 +12,7 @@
 #include "WeatherChartsDialog.h"
 #include "PostFlightDialog.h"
 #include "SettingsDialog.h"
+#include "TripDialog.h"
 #include "WebViewDialog.h"
 #include "app/DispatchController.h"
 #include "app/WeatherWebServer.h"
@@ -39,12 +40,15 @@
 #include <QTabWidget>
 #include <QUrl>
 
+#include <cstdlib>
+
 // What the menus, buttons and tabs of the main window do.
 
 namespace apron {
 
 void MainWindow::runMissionDialog(const std::optional<Mission>& initial, const QList<Airport>& pendingAirports,
                                   bool showBriefing) {
+    const auto before = initial ? m_controller->findMission(initial->id) : std::nullopt;
     MissionDialog dlg(initial, m_controller, pendingAirports, this);
     connect(&dlg, &MissionDialog::defaultCaptainSaved, m_controller, &DispatchController::setDefaultCaptain);
     while (dlg.exec() == QDialog::Accepted) {
@@ -54,6 +58,7 @@ void MainWindow::runMissionDialog(const std::optional<Mission>& initial, const Q
             QMessageBox::warning(this, "Mission Not Saved", err);
             continue; // reopen with the dispatcher's edits intact
         }
+        if (before) offerToMoveLaterLegs(*before, *saved);
         m_briefingTab->selectMission(saved->id);
         if (showBriefing) m_tabs->setCurrentWidget(m_briefingTab);
         return;
@@ -62,6 +67,39 @@ void MainWindow::runMissionDialog(const std::optional<Mission>& initial, const Q
 
 void MainWindow::onNewMission() {
     runMissionDialog(std::nullopt, {}, false);
+}
+
+void MainWindow::onNewTrip() {
+    TripDialog dlg(m_controller, this);
+    while (dlg.exec() == QDialog::Accepted) {
+        QString err;
+        if (const auto first = m_controller->createTrip(dlg.request(), &err)) {
+            m_briefingTab->selectMission(first->id);
+            m_tabs->setCurrentWidget(m_missionsTab);
+            return;
+        }
+        QMessageBox::warning(this, "Trip Not Saved", err);
+    }
+}
+
+void MainWindow::offerToMoveLaterLegs(const Mission& before, const Mission& after) {
+    const QDateTime was = parseUtcDateTime(before.departureDateTimeUtc), is = parseUtcDateTime(after.departureDateTimeUtc);
+    if (!was.isValid() || !is.isValid() || was == is) return;
+    const QList<Mission> legs = m_controller->laterLegs(before);
+    if (legs.isEmpty()) return;
+    const int minutes = static_cast<int>(was.secsTo(is) / 60);
+    QStringList codes;
+    bool anySigned = false;
+    for (const Mission& m : legs) {
+        codes << m.missionCode;
+        anySigned |= isSignedStatus(m.status);
+    }
+    const QString by = formatDuration(std::abs(minutes)) + (minutes > 0 ? " later" : " earlier");
+    if (!confirm("Move the Trip", QString("%1 leaves %2. Move the later legs of the trip too?\n\n%3%4")
+                                      .arg(after.missionCode, by, codes.join(", "),
+                                           anySigned ? "\n\nBriefed or released legs have to be signed again." : ""))) return;
+    QString err;
+    if (m_controller->moveMissions(legs, minutes, &err) < legs.size()) QMessageBox::warning(this, "Not All Legs Moved", err);
 }
 
 void MainWindow::onNewMissionFromLnmPlan() {

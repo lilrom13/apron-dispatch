@@ -86,6 +86,16 @@ Card weightCard(const WeightBalanceResult& wb) {
     return c;
 }
 
+Card tripCard(const QList<TripLeg>& trip, const QString& missionId) {
+    Card c("Trip");
+    for (const TripLeg& leg : trip) {
+        c.row((leg.missionId == missionId ? "\u25B6 " : "") + leg.departureIcao + " - " + leg.arrivalIcao,
+              QString("%1, %2 to %3").arg(leg.from.toString("dd MMM"), formatUtcTimeOnly(leg.from), formatUtcTimeOnly(leg.to)));
+    }
+    c.note(tripSummary(trip));
+    return c;
+}
+
 Card navLogCard(const QList<NavLogRow>& log, bool withFuel) {
     Card c("Nav log");
     for (const NavLogRow& r : log) {
@@ -150,6 +160,7 @@ QJsonObject kneeboardJson(const Mission& mission, const MissionInputs& in, const
     if (in.arr && met.landing && met.landing->valid) cards.append(landingCard(*in.arr, met).json());
     if (met.fuel.available) cards.append(fuelCard(met).json());
     if (met.wb.available) cards.append(weightCard(met.wb).json());
+    if (!in.trip.isEmpty()) cards.append(tripCard(in.trip, mission.id).json());
     if (const QList<NavLogRow> log = buildNavLog(mission, in, met); !log.isEmpty()) cards.append(navLogCard(log, met.fuel.available).json());
 
     QJsonArray alerts;

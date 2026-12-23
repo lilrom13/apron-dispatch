@@ -310,6 +310,19 @@ void BriefingWriter::routing() {
         cur.movePosition(QTextCursor::End);
     }
 
+    if (!inputs.trip.isEmpty()) {
+        QTextTable* trip = cur.insertTable(1, 2, gridTableFormat({20.0, 80.0}, false));
+        writeCell(trip, 0, 0, "TRIP\n" + tripPlace(inputs.trip, mission.id), fLabel, Qt::AlignLeft, hdrBg);
+        QStringList lines{tripSummary(inputs.trip)};
+        for (const TripLeg& leg : inputs.trip) {
+            lines << QString("%1 %2-%3  %4 - %5  %6%7").arg(leg.from.toString("dd MMM").toUpper(), leg.departureIcao, leg.arrivalIcao,
+                                                            formatUtcTimeOnly(leg.from), formatUtcTimeOnly(leg.to), leg.missionCode,
+                                                            leg.missionId == mission.id ? "  <<" : "");
+        }
+        writeCell(trip, 0, 1, lines.join("\n"), monoFmt(9.2));
+        cur.movePosition(QTextCursor::End);
+    }
+
     // Proposed Route & Navlog from Little Navmap (.lnmpln)
     if (routeFitsAirports(mission.proposedRoute, inputs.dep, inputs.arr)) {
         const auto& pr = mission.proposedRoute;

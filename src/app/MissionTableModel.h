@@ -60,6 +60,7 @@ private:
     QHash<QString, MissionMetrics> m_metrics;
     QHash<QString, int> m_airportIndex;
     QHash<QString, int> m_aircraftIndex;
+    QHash<QString, QString> m_tripPlace; // "2/3" by mission id, only for the legs of a trip
     MissionMetrics m_emptyMetrics;
 };
 

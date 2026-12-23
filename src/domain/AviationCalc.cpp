@@ -320,6 +320,24 @@ QString dispatchFingerprint(const Mission& m) {
 
 // ---- Plain-text briefing -----------------------------------------------------------------------
 
+QString tripPlace(const QList<TripLeg>& trip, const QString& missionId) {
+    for (int i = 0; i < trip.size(); ++i) {
+        if (trip[i].missionId == missionId) return QString("LEG %1 OF %2").arg(i + 1).arg(trip.size());
+    }
+    return {};
+}
+
+QString tripSummary(const QList<TripLeg>& trip) {
+    if (trip.isEmpty()) return {};
+    qint64 seconds = 0;
+    for (const TripLeg& leg : trip) seconds += leg.from.secsTo(leg.to);
+    const QDateTime end = trip.last().to;
+    const bool sameDay = trip.first().from.date() == end.date();
+    return QString("%1 legs, %2 of flight, %3Z to %4Z")
+        .arg(trip.size()).arg(formatDuration(static_cast<int>(seconds / 60)), trip.first().from.toString("yyyy-MM-dd HH:mm"),
+                              end.toString(sameDay ? "HH:mm" : "yyyy-MM-dd HH:mm"));
+}
+
 QString crewNameWithLicence(const QString& name, const QString& licence, const QString& ifUnnamed) {
     if (name.isEmpty()) return ifUnnamed;
     return licence.isEmpty() ? name : QString("%1 (LIC %2)").arg(name, licence);
