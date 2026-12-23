@@ -12,7 +12,7 @@ QString toString(RunwaySource source) {
     switch (source) {
         case RunwaySource::None: return "NONE";
         case RunwaySource::Planned: return "PLANNED";
-        case RunwaySource::FlightPlan: return "LNM PLAN";
+        case RunwaySource::FlightPlan: return "ROUTE";
         case RunwaySource::BestWind: return "BEST WIND";
         case RunwaySource::Longest: return "LONGEST";
     }

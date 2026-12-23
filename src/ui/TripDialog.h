@@ -4,6 +4,7 @@
 
 #include <QDialog>
 
+class QCheckBox;
 class QComboBox;
 class QDateTimeEdit;
 class QLabel;
@@ -37,6 +38,7 @@ private:
     QTableWidget* m_legs = nullptr;
     QLabel* m_summary = nullptr;
     QPushButton* m_create = nullptr;
+    QCheckBox* m_routes = nullptr;
 };
 
 } // namespace apron

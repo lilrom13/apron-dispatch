@@ -15,7 +15,7 @@ The trip fuel is for the distance of the attached route, and more than that:
 
 | Added to the trip | When |
 |---|---|
-| 10 % of the distance | Only while there is **no route** from Little Navmap or SimBrief: the distance is then the straight line between the airports. The alert **FUEL WITHOUT A ROUTE** says so. |
+| 10 % of the distance | Only while there is **no route**: the distance is then the straight line between the airports. The alert **FUEL WITHOUT A ROUTE** says so. |
 | 10 minutes for the departure, the arrival and the approach | Always, with climb, cruise and descent tables. A Little Navmap plan only names the procedures, so their way is not in its distance. The category estimate has such minutes in it already. |
 | The minutes that an **entered flight time** is longer than the calculated one | At the cruise fuel flow. A shorter time takes no fuel off. |
 

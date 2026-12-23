@@ -235,6 +235,52 @@ private slots:
         QCOMPARE(matchTypedAirport(labels, " "), -1);
     }
 
+    void routeIsFoundInTheForm() {
+        QTemporaryDir xplane;
+        const auto write = [&](const QString& name, const QByteArray& bytes) {
+            const QString path = xplane.filePath("Resources/default data/" + name);
+            QFile f(path);
+            return QDir().mkpath(QFileInfo(path).absolutePath()) && f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+        };
+        const Airport* dep = m_ctl->findAirportByIcao("LFPB");
+        const Airport* arr = m_ctl->findAirportByIcao("LSGG");
+        QVERIFY(dep && arr);
+        QVERIFY(write("earth_fix.dat", " 48.3 3.2 AAAAA ENRT LF 1\n 47.2 4.9 BBBBB ENRT LF 1\n"));
+        QVERIFY(write("earth_nav.dat", " 3 46.7 5.6 100 11570 130 1.0 CCC ENRT LF X\n"));
+        QVERIFY(write("earth_awy.dat", "AAAAA LF 11 BBBBB LF 11 N 2 0 600 UM1\nBBBBB LF 11 CCC LF 3 N 2 0 600 UM1\n"));
+        DispatchSettings settings = m_ctl->data().settings;
+        settings.xplaneFolder = xplane.path();
+        QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, settings));
+
+        Mission m = m_ctl->data().missions.first();
+        m.departureAirportId = dep->id;
+        m.arrivalAirportId = arr->id;
+        m.proposedRoute = {};
+        MissionDialog dlg(m, m_ctl.get());
+        QPushButton* find = nullptr;
+        for (auto* b : dlg.findChildren<QPushButton*>()) if (b->text() == "Find a Route") find = b;
+        QLineEdit* text = nullptr;
+        for (auto* e : dlg.findChildren<QLineEdit*>()) if (e->placeholderText().startsWith("Type a route")) text = e;
+        QVERIFY(find && text);
+        find->click();
+        QCOMPARE(text->text(), QString("AAAAA UM1 CCC"));
+        QCOMPARE(dlg.resultMission().proposedRoute.waypoints.size(), 5);
+        QCOMPARE(dlg.resultMission().proposedRoute.origin, QString("Apron Dispatch"));
+        text->setText("aaaaa ccc");
+        QTest::keyClick(text, Qt::Key_Return);
+        QCOMPARE(dlg.resultMission().proposedRoute.routeString, QString("AAAAA DCT CCC"));
+        QVERIFY(dlg.result() != QDialog::Accepted);
+
+        TripRequest trip;
+        trip.airports = {"LFPB", "LSGG", "LFPB"};
+        trip.departureUtc = QDateTime::currentDateTimeUtc();
+        trip.aircraftId = m.aircraftId;
+        trip.withRoutes = true;
+        const QList<Mission> legs = m_ctl->planTrip(trip);
+        QCOMPARE(legs.size(), 2);
+        QCOMPARE(legs[1].proposedRoute.routeString, QString("CCC UM1 AAAAA"));
+    }
+
     void departureCanBeTyped() {
         const Airport* lfpb = m_ctl->findAirportByIcao("LFPB");
         QVERIFY(lfpb);

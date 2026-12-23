@@ -238,6 +238,7 @@ constexpr auto passengerFields = [](auto& io, auto& p) {
 constexpr auto routeFields = [](auto& io, auto& r) {
     io("hasRoute", r.hasRoute);
     io.filled("sourceFilePath", r.sourceFilePath);
+    io.filled("origin", r.origin);
     io("flightRules", r.flightRules);
     io("cruisingAltFt", r.cruisingAltFt);
     io.filled("departureIdent", r.departureIdent);

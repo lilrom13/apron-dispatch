@@ -44,6 +44,9 @@ public:
     Mission resultMission() const;
     QList<Airport> resultPendingAirports() const { return m_pendingAirports; }
 
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 signals:
     void defaultCaptainSaved(const QString& captainPic);
 
@@ -72,6 +75,7 @@ private:
     int addPendingAirport(Airport created);
     void suggestAlternates();
     void updateRouteBanner();
+    void takeOwnRoute(const QString& typed); // empty = find one
     // Saves the form as it is and keeps it open (weather belongs to a saved mission). False when it cannot.
     bool saveInPlace();
     void applySimBriefPlan(const SimBriefPlan& plan);
@@ -156,6 +160,7 @@ private:
     QLabel* m_wxHazards = nullptr;
     QLabel* m_wxLevel = nullptr;
     QLabel* m_routeSummary = nullptr;
+    QLineEdit* m_routeText = nullptr;
     QDateTimeEdit* m_etd = nullptr;
     QComboBox* m_aircraftCombo = nullptr;
     QSpinBox* m_eteOverride = nullptr;

@@ -144,8 +144,8 @@ void TextBriefing::proposedRoute() {
             ? QString("FL%1 (%2 FT)").arg(pr.cruisingAltFt / 100).arg(pr.cruisingAltFt)
             : (pr.cruisingAltFt > 0 ? QString("%1 FT").arg(pr.cruisingAltFt) : "TBD");
         lines << ""
-              << QString("--- PROPOSED ROUTE (LITTLE NAVMAP | %1 | %2) -------------------")
-                     .arg(pr.flightRules, crzStr)
+              << QString("--- PROPOSED ROUTE (%3 | %1 | %2) -------------------")
+                     .arg(pr.flightRules, crzStr, pr.origin.isEmpty() ? QString("LITTLE NAVMAP") : pr.origin.toUpper())
               << "ATS ROUTE    : " + pr.routeString;
         if (!pr.sid.isEmpty() || !pr.star.isEmpty() || !pr.approach.isEmpty()) {
             lines << QString("PROCEDURES   : SID: %1 | STAR: %2 | APPR: %3")

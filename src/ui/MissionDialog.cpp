@@ -33,6 +33,7 @@
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -463,7 +464,28 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     extrasRow->addWidget(m_btnLoadParking);
     addWide({}, extrasRow);
 
-    // The route is made in Little Navmap or SimBrief and brought back here
+    m_routeText = new QLineEdit(group);
+    m_routeText->setPlaceholderText("Type a route, for example NOVAN UM133 ABUDA");
+    m_routeText->setToolTip("Points and airways of X-Plane's navigation data, positions such as 47N005E, and the names of a departure\n"
+                            "and an arrival. Between two points without an airway it goes direct.");
+    m_routeText->installEventFilter(this); // Enter takes the route and does not press a button of the window
+    auto* btnUse = new QPushButton("Use", group);
+    connect(btnUse, &QPushButton::clicked, this, [this]() { takeOwnRoute(m_routeText->text().trimmed()); });
+    auto* btnFind = new QPushButton("Find a Route", group);
+    btnFind->setStyleSheet("font-weight:bold; color:#0a246a;");
+    btnFind->setToolTip("The shortest way along the airways at the cruise level, with a departure and an arrival for the runways above,\n"
+                        "from X-Plane's navigation data. No other program and no account needed.");
+    connect(btnFind, &QPushButton::clicked, this, [this]() { takeOwnRoute({}); });
+    m_routeText->setEnabled(m_controller);
+    btnUse->setEnabled(m_controller);
+    btnFind->setEnabled(m_controller);
+    auto* ownRow = new QHBoxLayout();
+    ownRow->addWidget(btnFind);
+    ownRow->addWidget(m_routeText, 1);
+    ownRow->addWidget(btnUse);
+    addWide("Planning:", ownRow);
+
+    // Or it is made in Little Navmap or SimBrief and brought back here
     auto* btnLnm = new QPushButton("Plan in Little Navmap", group);
     btnLnm->setToolTip("Opens Little Navmap with the airports, the runways above and the route. Calculate the route\n"
                        "there, save it, then bring it here with Open LNM Flight Plan.");
@@ -485,7 +507,7 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     planButtons->addWidget(m_btnLoadLnm, 0, 1);
     planButtons->addWidget(btnSimBrief, 1, 0);
     planButtons->addWidget(btnGetSimBrief, 1, 1);
-    addWide("Planning:", planButtons);
+    addWide({}, planButtons);
     m_planState = infoLabel();
     m_planState->setVisible(false);
     addWide({}, m_planState);
@@ -1310,6 +1332,37 @@ void MissionDialog::onLoadLnmPlan() {
     updateLiveSummary();
 }
 
+void MissionDialog::takeOwnRoute(const QString& typed) {
+    const Mission preview = resultMission();
+    const MissionInputs inputs = previewInputs(preview);
+    if (!m_controller || !inputs.dep || !inputs.arr || inputs.dep == inputs.arr) {
+        QMessageBox::information(this, "Route", "Choose two different airports first.");
+        return;
+    }
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor); // the navigation data is read the first time
+    QString error;
+    const auto route = m_controller->routeFor(preview, *inputs.dep, *inputs.arr, computeMissionMetrics(preview, inputs), typed, &error);
+    QGuiApplication::restoreOverrideCursor();
+    if (!route) {
+        QMessageBox::warning(this, "Route", error);
+        return;
+    }
+    m_proposedRoute = *route;
+    updateRouteBanner();
+    updateLiveSummary();
+}
+
+bool MissionDialog::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == m_routeText && event->type() == QEvent::KeyPress) {
+        const int key = static_cast<QKeyEvent*>(event)->key();
+        if (key == Qt::Key_Return || key == Qt::Key_Enter) {
+            if (!m_routeText->text().trimmed().isEmpty()) takeOwnRoute(m_routeText->text().trimmed());
+            return true;
+        }
+    }
+    return QDialog::eventFilter(watched, event);
+}
+
 void MissionDialog::onClearLnmPlan() {
     m_proposedRoute = ProposedRoute{};
     updateRouteBanner();
@@ -1471,6 +1524,7 @@ void MissionDialog::applySimBriefPlan(const SimBriefPlan& plan) {
 
 void MissionDialog::updateRouteBanner() {
     if (!m_routeSummary || !m_btnClearLnm) return;
+    m_routeText->setText(m_proposedRoute.hasRoute ? m_proposedRoute.routeString : QString());
     if (!m_proposedRoute.hasRoute) {
         m_btnClearLnm->setEnabled(false);
         m_routeSummary->setText("No route attached (straight line between the airports).");
@@ -1636,7 +1690,7 @@ void MissionDialog::showFuel(const MissionMetrics& met, const Airport* alt) {
     const QString routing = describeRouting(f.routing);
     m_fuelBasis->setText((met.distanceFromRoute
                               ? QString("DISTANCE: %1 NM of the route").arg(met.distanceNm)
-                              : QString("NO ROUTE YET: %1 NM in a straight line. Attach the route above for its real distance").arg(met.distanceNm)) +
+                              : QString("NO ROUTE YET: %1 NM in a straight line. Find a route above for the real distance").arg(met.distanceNm)) +
                          (routing.isEmpty() ? QString(".") : ". ADDED: " + routing + "."));
     m_fuelBasis->setStyleSheet(met.distanceFromRoute ? plain : red);
 
@@ -1804,7 +1858,7 @@ void MissionDialog::onAccept() {
     QStringList missing;
     if (m_aircraftCombo->currentData().toString().isEmpty()) missing << "no aircraft is assigned";
     if (!m_initial || m_initial->weather.stations.isEmpty()) missing << "the weather is not fetched";
-    if (!m_proposedRoute.hasRoute) missing << "there is no route from Little Navmap or SimBrief: the fuel is only for the straight line and 10 % more";
+    if (!m_proposedRoute.hasRoute) missing << "there is no route: the fuel is only for the straight line and 10 % more";
     else if (!routeFitsAirports(m_proposedRoute, findAirport(m_depAirport->currentData().toString()), findAirport(m_arrAirport->currentData().toString())))
         missing << "the route is for other airports: the fuel is only for the straight line and 10 % more";
     if (!missing.isEmpty() &&

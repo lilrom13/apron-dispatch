@@ -323,15 +323,14 @@ void BriefingWriter::routing() {
         cur.movePosition(QTextCursor::End);
     }
 
-    // Proposed Route & Navlog from Little Navmap (.lnmpln)
+    // Proposed route and nav log
     if (routeFitsAirports(mission.proposedRoute, inputs.dep, inputs.arr)) {
         const auto& pr = mission.proposedRoute;
         const QString crzTxt = pr.cruisingAltFt >= 10000
             ? QString("FL%1 (%2 FT)").arg(pr.cruisingAltFt / 100).arg(pr.cruisingAltFt)
             : (pr.cruisingAltFt > 0 ? QString("%1 FT").arg(pr.cruisingAltFt) : "TBD");
-        const QString fileTag = pr.sourceFilePath.isEmpty()
-            ? "LITTLE NAVMAP"
-            : QFileInfo(pr.sourceFilePath).fileName();
+        const QString fileTag = !pr.origin.isEmpty() ? pr.origin.toUpper()
+            : pr.sourceFilePath.isEmpty() ? QString("LITTLE NAVMAP") : QFileInfo(pr.sourceFilePath).fileName();
 
         insertSectionBar(
             cur,

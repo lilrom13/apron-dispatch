@@ -550,8 +550,8 @@ void MetricsBuilder::fuelAndBalance() {
             m.alerts.append({
                 AlertLevel::Warning,
                 "FUEL WITHOUT A ROUTE",
-                QString("No route is attached: the fuel is for the straight line of %1 NM and %2 % more. Attach the route from "
-                        "Little Navmap or SimBrief for its real distance.").arg(m.distanceNm).arg(kDirectExtraPercent, 0, 'f', 0)
+                QString("No route is attached: the fuel is for the straight line of %1 NM and %2 % more. Find a route in the "
+                        "second step of the mission form for the real distance.").arg(m.distanceNm).arg(kDirectExtraPercent, 0, 'f', 0)
             });
         }
         if (fp.usableFuelLbs > 0 && fp.totalRequiredLbs > fp.usableFuelLbs) {
