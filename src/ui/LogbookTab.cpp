@@ -3,6 +3,7 @@
 #include "StatisticsDialog.h"
 #include "UiHelpers.h"
 #include "app/DispatchController.h"
+#include "app/Theme.h"
 #include "domain/AviationCalc.h"
 #include "domain/PostFlight.h"
 
@@ -47,7 +48,7 @@ LogbookTab::LogbookTab(DispatchController* controller, QWidget* parent)
     m_pilotFilter->setMinimumWidth(200);
     bar->addWidget(m_pilotFilter);
     m_summary = new QLabel(this);
-    m_summary->setStyleSheet("font-family:'Courier New',monospace; font-weight:bold; color:#0a246a;");
+    m_summary->setStyleSheet(themed("font-family:'Courier New',monospace; font-weight:bold; color:#0a246a;"));
     bar->addWidget(m_summary, 1);
     auto* statistics = new QPushButton("Statistics...", this);
     statistics->setToolTip("Hours, landings, punctuality and fuel of all completed flights, or of one pilot or aircraft.");

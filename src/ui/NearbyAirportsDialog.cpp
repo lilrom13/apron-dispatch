@@ -1,6 +1,7 @@
 #include "NearbyAirportsDialog.h"
 #include "UiHelpers.h"
 #include "app/DispatchController.h"
+#include "app/Theme.h"
 
 #include <QDialogButtonBox>
 #include <QHeaderView>
@@ -55,7 +56,7 @@ void NearbyAirportsDialog::refresh() {
                                 a.weather.metarRaw.isEmpty() ? QString("no report") : a.weather.flightCategory};
         for (int column = 0; column < cells.size(); ++column) {
             auto* item = new QTableWidgetItem(cells[column]);
-            if (a.fuelLeftLbs && *a.fuelLeftLbs <= 0) item->setForeground(QColor("#a80000"));
+            if (a.fuelLeftLbs && *a.fuelLeftLbs <= 0) item->setForeground(ink(QColor("#a80000")));
             m_table->setItem(i, column, item);
         }
     }

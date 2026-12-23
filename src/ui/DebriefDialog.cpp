@@ -2,6 +2,7 @@
 #include "ReplayDialog.h"
 #include "UiHelpers.h"
 #include "app/DispatchController.h"
+#include "app/Theme.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -19,7 +20,10 @@
 namespace apron {
 
 namespace {
-const QColor kInk("#191919"), kQuietInk("#595959"), kGrid("#e2e2e2"), kAltitude("#257de0"), kFuel("#f47230");
+QColor chartInk() { return ink(QColor("#191919")); }
+QColor quietInk() { return ink(QColor("#595959")); }
+QColor gridLine() { return edge(QColor("#e2e2e2")); }
+const QColor kAltitude("#257de0"), kFuel("#f47230");
 constexpr int kSide = 58, kPhaseRow = 18, kTitleRow = 22, kClockRow = 18, kSteps = 4;
 
 QString elapsed(qint64 sec) { return QString("%1:%2").arg(sec / 3600).arg(sec / 60 % 60, 2, 10, QChar('0')); }
@@ -115,7 +119,7 @@ void DebriefChart::leaveEvent(QEvent*) { showTime(0); }
 void DebriefChart::paintEvent(QPaintEvent*) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    p.fillRect(rect(), Qt::white);
+    p.fillRect(rect(), paper(Qt::white));
     if (m_track.size() < 2) return;
     const QRectF plot = plotArea();
     // Both scales have the same number of steps, so that they share the lines of the grid
@@ -125,21 +129,21 @@ void DebriefChart::paintEvent(QPaintEvent*) {
 
     for (int i = 0; i <= kSteps; ++i) {
         const double y = yFt(stepFt * i);
-        p.setPen(QPen(kGrid, 1.0));
+        p.setPen(QPen(gridLine(), 1.0));
         p.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y));
-        p.setPen(kQuietInk);
+        p.setPen(quietInk());
         p.drawText(QRectF(0, y - 8, kSide - 6, 16), Qt::AlignRight | Qt::AlignVCenter, QString::number(qRound(stepFt * i)));
         if (hasFuel()) p.drawText(QRectF(plot.right() + 6, y - 8, kSide - 6, 16), Qt::AlignLeft | Qt::AlignVCenter, QString::number(qRound(stepLbs * i)));
     }
     for (const DebriefPhase& phase : m_phases) {
         const double from = xOf(phase.fromSec), to = xOf(phase.toSec);
         if (from > plot.left() + 1.0) {
-            p.setPen(QPen(QColor("#b0b0b0"), 1.0));
+            p.setPen(QPen(edge(QColor("#b0b0b0")), 1.0));
             p.drawLine(QPointF(from, 3), QPointF(from, kPhaseRow - 1));
             p.drawLine(QPointF(from, plot.top()), QPointF(from, plot.bottom()));
         }
         // A short taxi has no room for its name; the table has it.
-        p.setPen(kQuietInk);
+        p.setPen(quietInk());
         if (p.fontMetrics().horizontalAdvance(phase.name) + 6 <= to - from) p.drawText(QRectF(from, 1, to - from, kPhaseRow), Qt::AlignCenter, phase.name);
     }
 
@@ -157,7 +161,7 @@ void DebriefChart::paintEvent(QPaintEvent*) {
     wash.setAlphaF(0.12f);
     p.fillPath(area, wash);
     if (hasFuel() && m_reserveLbs > 0) {
-        QPen limit(kQuietInk, 1.5);
+        QPen limit(quietInk(), 1.5);
         limit.setDashPattern({4, 3});
         p.setPen(limit);
         p.drawLine(QPointF(plot.left(), yLbs(m_reserveLbs)), QPointF(plot.right(), yLbs(m_reserveLbs)));
@@ -177,7 +181,7 @@ void DebriefChart::paintEvent(QPaintEvent*) {
         const double width = p.fontMetrics().horizontalAdvance(text);
         const double x = right ? this->width() - 6.0 - width : 26.0;
         line([&]() { QPainterPath l(QPointF(x - 20, titleY)); l.lineTo(x - 5, titleY); return l; }(), color);
-        p.setPen(kInk);
+        p.setPen(chartInk());
         p.drawText(QRectF(x, titleY - 8, width + 2, 16), Qt::AlignLeft | Qt::AlignVCenter, text);
     };
     title("Altitude (ft)", kAltitude, false);
@@ -190,23 +194,23 @@ void DebriefChart::paintEvent(QPaintEvent*) {
         const double part = b.epochSec > a.epochSec ? static_cast<double>(m_readSec - a.epochSec) / static_cast<double>(b.epochSec - a.epochSec) : 1.0;
         const auto between = [part](double from, double to) { return from + (to - from) * std::clamp(part, 0.0, 1.0); };
         const double ft = between(a.altitudeMslFt, b.altitudeMslFt), lbs = between(a.fuelLbs, b.fuelLbs), x = xOf(m_readSec);
-        p.setPen(QPen(kQuietInk, 1.0));
+        p.setPen(QPen(quietInk(), 1.0));
         p.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()));
         const auto dot = [&](double y, const QColor& color) {
-            p.setPen(QPen(Qt::white, 2.0));
+            p.setPen(QPen(paper(Qt::white), 2.0));
             p.setBrush(color);
             p.drawEllipse(QPointF(x, y), 5.0, 5.0);
             p.setBrush(Qt::NoBrush);
         };
         dot(yFt(ft), kAltitude);
         if (hasFuel()) dot(yLbs(lbs), kFuel);
-        p.setPen(kInk);
+        p.setPen(chartInk());
         p.drawText(QRectF(plot.left(), titleY - 8, plot.width(), 16), Qt::AlignCenter,
                    QString("After %1:  %2 ft%3,  %4 kt over ground").arg(elapsed(std::max<qint64>(0, m_readSec - startSec()))).arg(qRound(ft))
                        .arg(hasFuel() ? QString(",  %1 lb of fuel").arg(qRound(lbs)) : QString()).arg(qRound(between(a.groundSpeedKts, b.groundSpeedKts))));
     }
 
-    p.setPen(kQuietInk);
+    p.setPen(quietInk());
     const double y = plot.bottom() + 5.0;
     const qint64 span = m_track.last().epochSec - startSec();
     qint64 step = 300;
@@ -230,7 +234,7 @@ DebriefDialog::DebriefDialog(DispatchController* controller, const QString& miss
     auto* headline = new QLabel(debrief.available ? debrief.headline : "This flight has no post-flight record yet.", this);
     headline->setObjectName("headline");
     headline->setWordWrap(true);
-    headline->setStyleSheet("background:#0a246a; color:#ffffff; font-family:'Courier New',monospace; font-weight:bold; font-size:12px; padding:5px 8px;");
+    headline->setStyleSheet(themed("background:#0a246a; color:#ffffff; font-family:'Courier New',monospace; font-weight:bold; font-size:12px; padding:5px 8px;"));
     root->addWidget(headline);
     if (debrief.available && !debrief.measured) {
         auto* old = new QLabel(track.size() < 2 ? "This flight was not followed in X-Plane, so only the recorded times and fuel are known."
@@ -248,9 +252,9 @@ DebriefDialog::DebriefDialog(DispatchController* controller, const QString& miss
         (onTheRight ? right : left) += sectionHtml(s);
     }
     (right.isEmpty() ? left : right) += phasesHtml(debrief);
-    text->setHtml(right.isEmpty() ? left
+    text->setHtml(themed(right.isEmpty() ? left
                                   : QString("<table width=\"100%\" cellspacing=\"0\"><tr><td width=\"50%\" style=\"padding-right:6px;\">%1</td>"
-                                            "<td width=\"50%\" style=\"padding-left:6px;\">%2</td></tr></table>").arg(left, right));
+                                            "<td width=\"50%\" style=\"padding-left:6px;\">%2</td></tr></table>").arg(left, right)));
     root->addWidget(text, 1);
 
     auto* bar = new QHBoxLayout();

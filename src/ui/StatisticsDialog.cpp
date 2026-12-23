@@ -2,6 +2,7 @@
 #include "FlightWeatherMapWidget.h"
 #include "DebriefDialog.h"
 #include "app/DispatchController.h"
+#include "app/Theme.h"
 #include "domain/Economy.h"
 
 #include <QComboBox>
@@ -22,7 +23,10 @@
 namespace apron {
 
 namespace {
-const QColor kInk("#191919"), kQuietInk("#595959"), kGrid("#e2e2e2"), kAboveZero("#257de0"), kBelowZero("#8a8f98");
+QColor chartInk() { return ink(QColor("#191919")); }
+QColor quietInk() { return ink(QColor("#595959")); }
+QColor gridLine() { return edge(QColor("#e2e2e2")); }
+const QColor kAboveZero("#257de0"), kBelowZero("#8a8f98");
 constexpr int kLeft = 56, kTop = 26, kBottom = 22, kRight = 12;
 constexpr int kFlightsShown = 40; // a chart of single flights stays readable
 
@@ -74,19 +78,19 @@ void StatChart::mouseDoubleClickEvent(QMouseEvent* e) {
 void StatChart::paintEvent(QPaintEvent*) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
-    p.fillRect(rect(), Qt::white);
+    p.fillRect(rect(), paper(Qt::white));
     const QRectF plot = plotArea();
     QFont bold = font();
     bold.setBold(true);
     p.setFont(bold);
-    p.setPen(kInk);
+    p.setPen(chartInk());
     const bool any = std::any_of(m_marks.cbegin(), m_marks.cend(), [](const StatMark& m) { return m.value != 0.0 || !m.missionId.isEmpty(); });
     const bool reads = any && m_reading >= 0 && m_reading < m_marks.size();
     p.drawText(QRectF(8, 4, width() - 16, 18), Qt::AlignLeft | Qt::AlignVCenter, m_title);
     const double titleEnd = 8 + p.fontMetrics().horizontalAdvance(m_title) + 14;
     p.setFont(font());
     if (!any) {
-        p.setPen(kQuietInk);
+        p.setPen(quietInk());
         p.drawText(plot, Qt::AlignCenter | Qt::TextWordWrap, m_whenEmpty);
         return;
     }
@@ -107,9 +111,9 @@ void StatChart::paintEvent(QPaintEvent*) {
     high = std::max(std::ceil(high / step) * step, low + step);
     const auto y = [&](double value) { return plot.bottom() - plot.height() * (value - low) / (high - low); };
     for (double tick = low; tick <= high + step * 0.01; tick += step) {
-        p.setPen(QPen(std::abs(tick) < step * 0.01 ? kQuietInk : kGrid, 1.0));
+        p.setPen(QPen(std::abs(tick) < step * 0.01 ? quietInk() : gridLine(), 1.0));
         p.drawLine(QPointF(plot.left(), y(tick)), QPointF(plot.right(), y(tick)));
-        p.setPen(kQuietInk);
+        p.setPen(quietInk());
         p.drawText(QRectF(0, y(tick) - 8, kLeft - 6, 16), Qt::AlignRight | Qt::AlignVCenter, QLocale(QLocale::English).toString(tick, 'f', std::abs(step - std::round(step)) > 0.01 ? 1 : 0));
     }
 
@@ -122,7 +126,7 @@ void StatChart::paintEvent(QPaintEvent*) {
         const QColor color = m.value < 0.0 ? kBelowZero : kAboveZero;
         if (i == m_reading) p.fillRect(QRectF(x - slot / 2, plot.top(), slot, plot.height()), QColor(37, 125, 224, 28));
         if (m_dots) {
-            p.setPen(QPen(Qt::white, 2.0));
+            p.setPen(QPen(paper(Qt::white), 2.0));
             p.setBrush(color);
             p.drawEllipse(QPointF(x, y(m.value)), 5.0, 5.0);
             p.setBrush(Qt::NoBrush);
@@ -138,20 +142,20 @@ void StatChart::paintEvent(QPaintEvent*) {
         }
         const double textWidth = p.fontMetrics().horizontalAdvance(m.below);
         if (!m.below.isEmpty() && x - textWidth / 2 > textEnd + 8 && x + textWidth / 2 <= width() - 4) {
-            p.setPen(kQuietInk);
+            p.setPen(quietInk());
             p.drawText(QRectF(x - textWidth / 2 - 2, plot.bottom() + 4, textWidth + 4, 15), Qt::AlignCenter, m.below);
             textEnd = x + textWidth / 2;
         }
     }
     for (const StatLimit& l : m_limits) {
         if (l.value > high) continue;
-        QPen dashed(kQuietInk, 1.2);
+        QPen dashed(quietInk(), 1.2);
         dashed.setDashPattern({4, 3});
         p.setPen(dashed);
         p.drawLine(QPointF(plot.left(), y(l.value)), QPointF(plot.right(), y(l.value)));
         const double textWidth = p.fontMetrics().horizontalAdvance(l.text) + 6;
         const QRectF label(plot.right() - textWidth, y(l.value) - 16, textWidth, 15);
-        p.fillRect(label, QColor(255, 255, 255, 210));
+        p.fillRect(label, paper(QColor(255, 255, 255, 210)));
         p.drawText(label, Qt::AlignCenter, l.text);
     }
 }
@@ -186,7 +190,7 @@ StatisticsDialog::StatisticsDialog(DispatchController* controller, QWidget* pare
     m_totals = new QLabel(this);
     m_totals->setObjectName("totals");
     m_totals->setTextFormat(Qt::RichText);
-    m_totals->setStyleSheet("background:#ffffff; padding:6px;");
+    m_totals->setStyleSheet(themed("background:#ffffff; padding:6px;"));
     root->addWidget(m_totals);
 
     auto* grid = new QGridLayout();
@@ -246,14 +250,14 @@ void StatisticsDialog::refresh() {
         return QString("<td style=\"padding:2px 16px;\"><span style=\"font-size:17px; font-weight:bold; color:#191919;\">%1</span><br>"
                        "<span style=\"color:#595959;\">%2</span></td>").arg(value, name);
     };
-    m_totals->setText("<table cellspacing=\"0\"><tr>" + tile(number.toString(t.flights), "flights") +
+    m_totals->setText(themed("<table cellspacing=\"0\"><tr>" + tile(number.toString(t.flights), "flights") +
                       tile(QString("%1:%2").arg(t.blockMinutes / 60).arg(t.blockMinutes % 60, 2, 10, QChar('0')), "block hours") +
                       tile(number.toString(t.distanceNm) + " NM", "distance") + tile(number.toString(t.fuelUsedLbs) + " lb", "fuel used") +
                       tile(number.toString(t.airports), "airports") +
                       tile(t.onTimePct ? QString("%1 %").arg(*t.onTimePct) : "--", "landed on time") +
                       tile(t.usualLandingFpm ? QString("%1 ft/min").arg(*t.usualLandingFpm) : "--", "usual landing") +
                       tile(t.usualFuelPct ? signedText(*t.usualFuelPct) + " %" : "--", "usual trip fuel") +
-                      (t.result ? tile(moneyText(*t.result, m_controller->data().settings.economy.currency), "result") : QString()) + "</tr></table>");
+                      (t.result ? tile(moneyText(*t.result, m_controller->data().settings.economy.currency), "result") : QString()) + "</tr></table>"));
 
     QList<StatMark> hours;
     for (const MonthHours& m : hoursByMonth(flights, 12, today)) {

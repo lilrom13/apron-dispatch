@@ -74,7 +74,7 @@ Everything the app can do is in the menus. The toolbar only has the two ways to 
 | Airports | Look up an airport online, add one by hand, download the runways or load them from a file. |
 | Airline | Airline profile and crew, add an aircraft, add an aircraft file. |
 | Live Flight | Connect to X-Plane, reload its weather, record the post-flight, iPad view, X-Plane settings. |
-| View | Go to a tab, text size (remembered). |
+| View | Go to a tab, text size (remembered), and **Look**: *Classic*, or *Dark* for flying at night. A new look comes with the next start of the program; the printed briefing stays black on white. |
 | Help | Open the folder with the [log and the crash reports](Data-and-Backups.md#log-and-crash-reports), for problem reports. About. |
 
 - **Missions**: right-click one for its commands, or use the buttons and **More**.

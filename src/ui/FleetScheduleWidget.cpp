@@ -1,5 +1,6 @@
 #include "FleetScheduleWidget.h"
 #include "app/DispatchController.h"
+#include "app/Theme.h"
 
 #include <QDateTime>
 #include <QHelpEvent>
@@ -25,15 +26,15 @@ constexpr int kStepMinutes = 15; // a dragged mission leaves on the quarter hour
 
 QColor colorOf(MissionStatus status) {
     switch (status) {
-        case MissionStatus::Draft:     return QColor("#e7e9ee");
-        case MissionStatus::Scheduled: return QColor("#bcd3f5");
-        case MissionStatus::Briefed:   return QColor("#f5e3a1");
-        case MissionStatus::Released:  return QColor("#b4e0b4");
-        case MissionStatus::InFlight:  return QColor("#f7c38b");
-        case MissionStatus::Completed: return QColor("#c9cfc9");
+        case MissionStatus::Draft:     return paper(QColor("#e7e9ee"));
+        case MissionStatus::Scheduled: return paper(QColor("#bcd3f5"));
+        case MissionStatus::Briefed:   return paper(QColor("#f5e3a1"));
+        case MissionStatus::Released:  return paper(QColor("#b4e0b4"));
+        case MissionStatus::InFlight:  return paper(QColor("#f7c38b"));
+        case MissionStatus::Completed: return paper(QColor("#c9cfc9"));
         case MissionStatus::Cancelled: break;
     }
-    return Qt::white;
+    return paper(Qt::white);
 }
 
 } // namespace
@@ -188,20 +189,20 @@ void FleetScheduleWidget::paintGrid(QPainter& p) const {
     QFont bold = font();
     bold.setBold(true);
 
-    p.fillRect(rect(), Qt::white);
-    p.fillRect(QRectF(0, 0, width(), kHeaderHeight), QColor("#e3e6eb"));
+    p.fillRect(rect(), paper(Qt::white));
+    p.fillRect(QRectF(0, 0, width(), kHeaderHeight), paper(QColor("#e3e6eb")));
     p.setFont(bold);
     p.drawText(QRectF(6, 0, kNameWidth, kHeaderHeight), Qt::AlignVCenter, m_byPilot ? "Pilot (times in UTC)" : "Aircraft (times in UTC)");
     for (int d = 0; d < kDays; ++d) {
         const QDate day = m_firstDay.addDays(d);
         const QRectF column(kNameWidth + d * dayWidth, kHeaderHeight, dayWidth, end - kHeaderHeight);
-        if (day == now.date()) p.fillRect(column, QColor("#fff9e0"));
-        else if (day.dayOfWeek() >= 6) p.fillRect(column, QColor("#f4f5f7"));
-        p.setPen(Qt::black);
+        if (day == now.date()) p.fillRect(column, paper(QColor("#fff9e0")));
+        else if (day.dayOfWeek() >= 6) p.fillRect(column, paper(QColor("#f4f5f7")));
+        p.setPen(ink(Qt::black));
         p.drawText(QRectF(column.left(), 0, dayWidth, kHeaderHeight), Qt::AlignCenter, QLocale::c().toString(day, "ddd d MMM"));
         p.setPen(line);
         p.drawLine(QPointF(column.left(), 0), column.bottomLeft());
-        p.setPen(QColor("#e4e7ec"));
+        p.setPen(edge(QColor("#e4e7ec")));
         for (int hour = 6; hour < 24; hour += 6) {
             const double x = column.left() + dayWidth * hour / 24.0;
             p.drawLine(QPointF(x, kHeaderHeight), QPointF(x, end));
@@ -212,12 +213,12 @@ void FleetScheduleWidget::paintGrid(QPainter& p) const {
     for (const Row& r : m_rows) {
         p.setPen(line);
         p.drawLine(QPointF(0, top + r.height()), QPointF(width(), top + r.height()));
-        p.setPen(r.aircraftId.isEmpty() ? QColor("#666666") : QColor(Qt::black));
+        p.setPen(r.aircraftId.isEmpty() ? ink(QColor("#666666")) : ink(Qt::black));
         p.setFont(bold);
         const double nameEnd = 6 + p.fontMetrics().horizontalAdvance(r.name) + 8;
         p.drawText(QRectF(6, top, kNameWidth - 8, r.height()), Qt::AlignVCenter, r.name);
         p.setFont(font());
-        p.setPen(QColor("#666666"));
+        p.setPen(ink(QColor("#666666")));
         const int room = static_cast<int>(kNameWidth - nameEnd - 6);
         p.drawText(QRectF(nameEnd, top, room, r.height()), Qt::AlignVCenter, p.fontMetrics().elidedText(r.model, Qt::ElideRight, room));
         top += r.height();
@@ -225,7 +226,7 @@ void FleetScheduleWidget::paintGrid(QPainter& p) const {
 
     const double nowX = kNameWidth + QDateTime(m_firstDay, QTime(0, 0), QTimeZone::utc()).secsTo(now) / 86400.0 * dayWidth;
     if (nowX >= kNameWidth && nowX <= width()) {
-        p.setPen(QColor("#a80000"));
+        p.setPen(ink(QColor("#a80000")));
         p.drawLine(QPointF(nowX, kHeaderHeight), QPointF(nowX, end));
     }
 }
@@ -233,11 +234,11 @@ void FleetScheduleWidget::paintGrid(QPainter& p) const {
 void FleetScheduleWidget::paintBar(QPainter& p, const Bar& b) const {
     const bool selected = b.missionId == m_selectedId;
     p.setBrush(b.color);
-    p.setPen(QPen(b.danger ? QColor("#a80000") : QColor("#6b7280"), b.danger ? 2 : 1, b.draft ? Qt::DashLine : Qt::SolidLine));
+    p.setPen(QPen(b.danger ? ink(QColor("#a80000")) : ink(QColor("#6b7280")), b.danger ? 2 : 1, b.draft ? Qt::DashLine : Qt::SolidLine));
     p.drawRect(b.rect);
     if (selected) {
         p.setBrush(Qt::NoBrush);
-        p.setPen(QPen(QColor("#0a246a"), 2));
+        p.setPen(QPen(ink(QColor("#0a246a")), 2));
         p.drawRect(b.rect.adjusted(-3, -2, 3, 2));
     }
     // The route inside the bar, or next to it when the flight is short.
@@ -251,7 +252,7 @@ void FleetScheduleWidget::paintBar(QPainter& p, const Bar& b) const {
         });
         if (taken) return; // the tooltip has it
     }
-    p.setPen(Qt::black);
+    p.setPen(ink(Qt::black));
     p.drawText(text, Qt::AlignVCenter, b.text);
 }
 
@@ -343,14 +344,14 @@ void FleetScheduleWidget::paintDrag(QPainter& p) const {
     }
     const double x = kNameWidth + static_cast<double>(QDateTime(m_firstDay, QTime(0, 0), QTimeZone::utc()).secsTo(from)) / secondsPerPixel();
     const QRectF ghost(x, y, std::max(6.0, static_cast<double>(b->from.secsTo(b->to)) / secondsPerPixel()), b->rect.height());
-    p.setPen(QPen(QColor("#0a246a"), 2));
+    p.setPen(QPen(ink(QColor("#0a246a")), 2));
     p.setBrush(QColor(10, 36, 106, 60));
     p.drawRect(ghost);
     const QString text = QLocale::c().toString(from, "ddd HH:mm") + "Z" + (row ? "  " + row->name : QString());
     QRectF label(ghost.left(), ghost.bottom() + 3, p.fontMetrics().horizontalAdvance(text) + 12, 20);
     label.moveLeft(std::clamp(label.left(), 0.0, std::max(0.0, width() - label.width())));
     if (label.bottom() > height()) label.moveBottom(ghost.top() - 3);
-    p.fillRect(label, QColor("#0a246a"));
+    p.fillRect(label, paper(QColor("#0a246a")));
     p.setPen(Qt::white);
     p.drawText(label, Qt::AlignCenter, text);
 }

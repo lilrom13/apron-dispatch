@@ -1,5 +1,6 @@
 #include "AircraftDialog.h"
 #include "UiHelpers.h"
+#include "app/Theme.h"
 #include "domain/AircraftSpec.h"
 #include "domain/AviationCalc.h"
 #include "domain/Checklist.h"
@@ -435,7 +436,7 @@ void AircraftDialog::refreshFileHints() {
         const QString how = !typed.icaoType.isEmpty() && t->icaoTypes.contains(typed.icaoType, Qt::CaseInsensitive)
                                 ? QString("matched by ICAO type %1").arg(typed.icaoType.toUpper())
                                 : QString("matched by model name");
-        m_fileStatus->setText(QString("<b>Aircraft file:</b> %1 <span style='color:#555'>(%2, %3)</span>")
+        m_fileStatus->setText(themed("<b>Aircraft file:</b> %1 <span style='color:#555'>(%2, %3)</span>")
                                   .arg(t->name.toHtmlEscaped(), t->fileName.toHtmlEscaped(), how));
     } else {
         m_fileStatus->setText("<b>Aircraft file:</b> none for this type. Values left at 0 are estimates for the "
@@ -452,7 +453,7 @@ void AircraftDialog::refreshFileHints() {
         else text = ifNone;
         spin->setSpecialValueText(text);
         const bool differs = source == ValueSource::File && spin->value() != 0 && spin->value() != fileValue;
-        spin->setStyleSheet(differs ? "QSpinBox { font-weight: bold; color: #8a4b00; }" : QString());
+        spin->setStyleSheet(themed(differs ? "QSpinBox { font-weight: bold; color: #8a4b00; }" : QString()));
         spin->setToolTip(differs ? QString("Entered for this tail: differs from the aircraft file (%1%2). "
                                            "Set 0 to use the file.").arg(loc.toString(fileValue), unit)
                                  : QString());
@@ -474,7 +475,7 @@ void AircraftDialog::refreshFileHints() {
 
     const QString category = f.category.isEmpty() ? QString("aircraft") : f.category;
     const CategoryFuel est = categoryFuel(f.category);
-    const QString red = "<span style='color:#c00000; font-weight:bold'>%1</span>";
+    const QString red = themed("<span style='color:#c00000; font-weight:bold'>%1</span>");
     if (t) {
         QString text = QString("From the aircraft file: usable %1 lb, taxi %2 lb, contingency %3 %, alternate %4 KTAS "
                                "at %5 lb/h, %6.")

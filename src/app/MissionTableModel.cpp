@@ -1,4 +1,5 @@
 #include "MissionTableModel.h"
+#include "app/Theme.h"
 #include "domain/AviationCalc.h"
 
 #include <QBrush>
@@ -215,26 +216,26 @@ QVariant MissionTableModel::data(const QModelIndex& index, int role) const {
 
     if (role == Qt::ForegroundRole) {
         if (index.column() == ColStatus) {
-            if (m.status == MissionStatus::Briefed) return QBrush(QColor("#0a246a"));
-            if (m.status == MissionStatus::Released || m.status == MissionStatus::InFlight) return QBrush(QColor("#005c1c"));
-            if (m.status == MissionStatus::Completed) return QBrush(QColor("#505050"));
-            if (m.status == MissionStatus::Cancelled) return QBrush(QColor("#900000"));
+            if (m.status == MissionStatus::Briefed) return QBrush(ink(QColor("#0a246a")));
+            if (m.status == MissionStatus::Released || m.status == MissionStatus::InFlight) return QBrush(ink(QColor("#005c1c")));
+            if (m.status == MissionStatus::Completed) return QBrush(ink(QColor("#505050")));
+            if (m.status == MissionStatus::Cancelled) return QBrush(ink(QColor("#900000")));
         } else if (index.column() == ColPayload && m.payload.hasPayload) {
-            return QBrush(QColor("#5a4500"));
+            return QBrush(ink(QColor("#5a4500")));
         } else if (index.column() == ColFlags && hasAlert) {
-            return QBrush(QColor(dangers > 0 ? "#900000" : "#7a4b00"));
+            return QBrush(ink(QColor(dangers > 0 ? "#900000" : "#7a4b00")));
         }
     }
 
     if (role == Qt::BackgroundRole) {
         if (index.column() == ColPayload && m.payload.hasPayload) {
-            return QBrush(QColor("#ffffcc"));
+            return QBrush(paper(QColor("#ffffcc")));
         }
         if (index.column() == ColFlags && hasAlert) {
-            return QBrush(QColor(dangers > 0 ? "#ffe4e4" : "#fff4d6"));
+            return QBrush(paper(QColor(dangers > 0 ? "#ffe4e4" : "#fff4d6")));
         }
         if (index.column() == ColStatus && m.status == MissionStatus::Released) {
-            return QBrush(QColor("#e6f4ea"));
+            return QBrush(paper(QColor("#e6f4ea")));
         }
     }
 

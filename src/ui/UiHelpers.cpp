@@ -1,4 +1,5 @@
 #include "UiHelpers.h"
+#include "app/Theme.h"
 
 #include <QAbstractItemView>
 #include <QAction>
@@ -37,7 +38,7 @@ QTableWidget* makeRecordTable(QWidget* parent, const QStringList& headers) {
 
 QPushButton* makeButton(QAction* action, QWidget* parent, const char* styleSheet) {
     auto* button = new QPushButton(parent);
-    if (styleSheet) button->setStyleSheet(styleSheet);
+    if (styleSheet) button->setStyleSheet(themed(styleSheet));
     const auto follow = [button, action]() {
         button->setText(action->text());
         button->setToolTip(action->toolTip() == action->iconText() ? QString() : action->toolTip());

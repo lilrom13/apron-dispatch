@@ -1,4 +1,5 @@
 #include "AirlineDialog.h"
+#include "app/Theme.h"
 #include "printing/Colours.h"
 
 #include <QBuffer>
@@ -252,7 +253,7 @@ void AirlineDialog::setColour(const QString& name) {
     const QColor colour(name);
     m_initial.airlineColour = colour.isValid() ? colour.name() : QString();
     m_colour->setText(colour.isValid() ? colour.name().toUpper() : "Choose...");
-    m_colour->setStyleSheet(colour.isValid() ? QString("background:%1; color:%2; padding:3px 12px;").arg(colour.name(), readableOn(colour).name()) : QString());
+    m_colour->setStyleSheet(themed(colour.isValid() ? QString("background:%1; color:%2; padding:3px 12px;").arg(colour.name(), readableOn(colour).name()) : QString()));
     m_removeColour->setEnabled(colour.isValid());
 }
 

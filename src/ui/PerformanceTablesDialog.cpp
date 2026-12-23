@@ -1,5 +1,6 @@
 #include "PerformanceTablesDialog.h"
 #include "UiHelpers.h"
+#include "app/Theme.h"
 #include "domain/RouteWeather.h"
 
 #include <QCheckBox>
@@ -81,9 +82,9 @@ void showLines(QTableWidget* table, const QList<TableLine>& lines, const QList<i
         for (int c = 0; c < lines[r].cells.size(); ++c) {
             auto* item = new QTableWidgetItem(lines[r].cells[c]);
             item->setFont(r == marked || boldColumns.contains(c) ? monoBold : mono);
-            if (r == marked) item->setBackground(QColor("#ffffcc"));
-            if (lines[r].noFigures) item->setForeground(QColor(kRed));
-            else if (r == marked) item->setForeground(QColor(kNavy));
+            if (r == marked) item->setBackground(paper(QColor("#ffffcc")));
+            if (lines[r].noFigures) item->setForeground(ink(QColor(kRed)));
+            else if (r == marked) item->setForeground(ink(QColor(kNavy)));
             table->setItem(r, c, item);
         }
     }
@@ -135,8 +136,8 @@ PerformanceTablesDialog::PerformanceTablesDialog(
                                   .arg(kgToLbs(met.totalLoadKg)),
                               this);
     banner->setFrameStyle(QFrame::Panel | QFrame::Sunken);
-    banner->setStyleSheet("background:#0a246a; color:#ffffff; font-family:'Courier New',monospace; "
-                          "font-weight:bold; font-size:12px; padding:5px 8px;");
+    banner->setStyleSheet(themed("background:#0a246a; color:#ffffff; font-family:'Courier New',monospace; "
+                          "font-weight:bold; font-size:12px; padding:5px 8px;"));
     root->addWidget(banner);
 
     const TakeoffConditions& tc = met.takeoffConditions;
@@ -147,7 +148,7 @@ PerformanceTablesDialog::PerformanceTablesDialog(
                        : QString("%1: ELEV %2 ft -> PA %3 ft, OAT %4 C (fetch weather for actual conditions)")
                              .arg(tc.sourceLabel()).arg(tc.elevationFt).arg(tc.pressureAltFt).arg(tc.oatC)),
         this);
-    conditions->setStyleSheet("font-family:'Courier New',monospace; font-size:11px; color:#0a246a; font-weight:bold;");
+    conditions->setStyleSheet(themed("font-family:'Courier New',monospace; font-size:11px; color:#0a246a; font-weight:bold;"));
     root->addWidget(conditions);
 
     root->addWidget(buildControls(mission, met));
@@ -165,7 +166,7 @@ PerformanceTablesDialog::PerformanceTablesDialog(
     aboutLabel->setTextFormat(Qt::PlainText);
     aboutLabel->setWordWrap(true);
     auto* btnClose = new QPushButton("Close", this);
-    btnClose->setStyleSheet("font-weight:bold;");
+    btnClose->setStyleSheet(themed("font-weight:bold;"));
     connect(btnClose, &QPushButton::clicked, this, &QDialog::accept);
     footer->addWidget(aboutLabel, 1);
     footer->addWidget(btnClose);
@@ -425,7 +426,7 @@ void PerformanceTablesDialog::showTakeoff() {
     if (!to.valid || to.exceedsLimit) {
         m_summaryTakeoff->setText(QString("TAKEOFF [%1]: %2").arg(
             setting, to.valid ? to.limitReason.toUpper() : QString("THE AIRCRAFT FILE HAS NO FIGURES FOR THIS")));
-        m_summaryTakeoff->setStyleSheet("color:" + kRed);
+        m_summaryTakeoff->setStyleSheet(themed("color:" + kRed));
         return;
     }
     QString text = QString("TAKEOFF [%1]: V1 %2 | VR %3 | V2 %4").arg(setting).arg(to.v1Kias).arg(to.vrKias).arg(to.v2Kias);
@@ -437,7 +438,7 @@ void PerformanceTablesDialog::showTakeoff() {
     }
     if (to.returnVrefKias > 0) text += QString("  |  RET VAPP/VREF: %1/%2").arg(to.returnVappKias).arg(to.returnVrefKias);
     m_summaryTakeoff->setText(text);
-    m_summaryTakeoff->setStyleSheet("color:" + (to.runwayMarginFt < 0 ? kRed : kNavy));
+    m_summaryTakeoff->setStyleSheet(themed("color:" + (to.runwayMarginFt < 0 ? kRed : kNavy)));
 }
 
 void PerformanceTablesDialog::showLanding() {
@@ -460,7 +461,7 @@ void PerformanceTablesDialog::showLanding() {
     if (!ld.notCounted.isEmpty()) text += "  |  NOT COUNTED: " + ld.notCounted.join(", ").toUpper();
     m_summaryLanding->setText(text);
     const bool bad = !ld.hasFigures() || ld.overPlanning() || (ld.weightLimitLbs && ld.inputWeightLbs > *ld.weightLimitLbs);
-    m_summaryLanding->setStyleSheet("color:" + (bad ? kRed : kNavy));
+    m_summaryLanding->setStyleSheet(themed("color:" + (bad ? kRed : kNavy)));
 }
 
 void PerformanceTablesDialog::showProfile() {
@@ -515,7 +516,7 @@ void PerformanceTablesDialog::showProfile() {
     const int ceiling = oneEngineCeilingFt(m_perf, m_towSpin->value() - p.climbFuelLbs, 0, m_antiIce->isChecked());
     if (ceiling > 0) more << QString("CEILING WITH ONE ENGINE: %1 ft (ISA)").arg(ceiling);
     m_summaryPoints->setText(more.join("  |  "));
-    m_summaryLine3->setStyleSheet(margin < 0 ? "color:" + kRed : QString("color:#005c1c"));
+    m_summaryLine3->setStyleSheet(themed(margin < 0 ? "color:" + kRed : QString("color:#005c1c")));
 }
 
 // ---- The tables -------------------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 #include "BriefingTab.h"
 #include "UiHelpers.h"
 #include "app/DispatchController.h"
+#include "app/Theme.h"
 #include "domain/AviationCalc.h"
 #include "domain/ChartLink.h"
 #include "printing/BriefingDocument.h"
@@ -54,7 +55,7 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
     m_btnStatus->setText("Flight Status");
     m_btnStatus->setPopupMode(QToolButton::InstantPopup);
     m_btnStatus->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    m_btnStatus->setStyleSheet("QToolButton { font-weight:bold; color:#005c1c; padding:3px 8px; }");
+    m_btnStatus->setStyleSheet(themed("QToolButton { font-weight:bold; color:#005c1c; padding:3px 8px; }"));
     m_statusMenu = new QMenu(m_btnStatus);
     m_btnStatus->setMenu(m_statusMenu);
 
@@ -112,7 +113,7 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
 
     m_stateLine = new QLabel(this);
     m_stateLine->setFrameStyle(QFrame::Panel | QFrame::Sunken);
-    m_stateLine->setStyleSheet("background:#ffffff; font-family:'Courier New',monospace; font-size:11px; padding:2px 6px;");
+    m_stateLine->setStyleSheet(themed("background:#ffffff; font-family:'Courier New',monospace; font-size:11px; padding:2px 6px;"));
     root->addWidget(m_stateLine);
 
     m_viewer = new QTextEdit(this);
@@ -265,9 +266,9 @@ void BriefingTab::updateStateLine() {
         : QString("Weather not fetched yet.");
     m_stateLine->setToolTip(fetchedText + (stale ? " Older than 90 minutes: fetch it again from Edit before release." : ""));
     const bool warnColour = m_stateWarnings > 0 || stale;
-    m_stateLine->setStyleSheet(QString("background:#ffffff; font-family:'Courier New',monospace; font-size:11px; "
+    m_stateLine->setStyleSheet(themed(QString("background:#ffffff; font-family:'Courier New',monospace; font-size:11px; "
                                        "padding:2px 6px; color:%1;")
-                                   .arg(m_stateDangers > 0 ? "#a80000" : (warnColour ? "#8a5a00" : "#0a246a")));
+                                   .arg(m_stateDangers > 0 ? "#a80000" : (warnColour ? "#8a5a00" : "#0a246a"))));
 }
 
 void BriefingTab::copyPlainText() {

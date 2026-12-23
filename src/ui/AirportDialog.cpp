@@ -1,4 +1,5 @@
 #include "AirportDialog.h"
+#include "app/Theme.h"
 #include "domain/AirportRadio.h"
 #include "domain/Daylight.h"
 #include "services/XPlaneAirportParser.h"
@@ -56,7 +57,7 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
 
     m_lookupStatus = new QLabel(this);
     m_lookupStatus->setVisible(false);
-    m_lookupStatus->setStyleSheet("font-family:'Courier New',monospace; font-size:11px; color:#0a246a;");
+    m_lookupStatus->setStyleSheet(themed("font-family:'Courier New',monospace; font-size:11px; color:#0a246a;"));
     idForm->addRow("", m_lookupStatus);
 
     m_name = new QLineEdit(this);
@@ -181,7 +182,7 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     auto* btnAddRwy = new QPushButton("+ Add Runway", rwyGroup);
     auto* btnDelRwy = new QPushButton("Remove Selected", rwyGroup);
     auto* rwyHint = new QLabel("Left empty, this is filled from OurAirports after saving.", rwyGroup);
-    rwyHint->setStyleSheet("color:#444444;");
+    rwyHint->setStyleSheet(themed("color:#444444;"));
     rwyBtns->addWidget(btnAddRwy);
     rwyBtns->addWidget(btnDelRwy);
     rwyBtns->addWidget(rwyHint, 1);
@@ -213,7 +214,7 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     auto* btnAddPark = new QPushButton("+ Add Stand", parkGroup);
     auto* btnDelPark = new QPushButton("Remove Selected", parkGroup);
     auto* btnImpPark = new QPushButton("Import from X-Plane...", parkGroup);
-    btnImpPark->setStyleSheet("font-weight:bold; color:#0a246a;");
+    btnImpPark->setStyleSheet(themed("font-weight:bold; color:#0a246a;"));
     parkBtns->addWidget(btnAddPark);
     parkBtns->addWidget(btnDelPark);
     parkBtns->addWidget(btnImpPark);
@@ -326,7 +327,7 @@ void AirportDialog::onLookupIcao() {
     }
     m_btnLookup->setEnabled(false);
     m_lookupStatus->setVisible(true);
-    m_lookupStatus->setStyleSheet("font-family:'Courier New',monospace; font-size:11px; color:#0a246a;");
+    m_lookupStatus->setStyleSheet(themed("font-family:'Courier New',monospace; font-size:11px; color:#0a246a;"));
     m_lookupStatus->setText("Querying https://airportsapi.com/api/airports/" + code + " ...");
     m_api->lookupAirportByCode(code);
 }
@@ -351,7 +352,7 @@ void AirportDialog::onLookupSucceeded(const Airport& apt) {
         m_elev->setValue(*apt.elevationFt);
     }
     m_lookupStatus->setVisible(true);
-    m_lookupStatus->setStyleSheet("font-family:'Courier New',monospace; font-size:11px; color:#005c1c;");
+    m_lookupStatus->setStyleSheet(themed("font-family:'Courier New',monospace; font-size:11px; color:#005c1c;"));
     m_lookupStatus->setText(
         QString("LOADED FROM AIRPORTSAPI: %1 - %2 [%3 / %4]")
             .arg(apt.icao, apt.country, apt.countryCode, apt.continent));
@@ -360,7 +361,7 @@ void AirportDialog::onLookupSucceeded(const Airport& apt) {
 void AirportDialog::onLookupFailed(const QString& error) {
     m_btnLookup->setEnabled(true);
     m_lookupStatus->setVisible(true);
-    m_lookupStatus->setStyleSheet("font-family:'Courier New',monospace; font-size:11px; color:#900000;");
+    m_lookupStatus->setStyleSheet(themed("font-family:'Courier New',monospace; font-size:11px; color:#900000;"));
     m_lookupStatus->setText("LOOKUP FAILED: " + error);
 }
 
