@@ -256,6 +256,7 @@ void StatisticsDialog::refresh() {
                       tile(number.toString(t.airports), "airports") +
                       tile(t.onTimePct ? QString("%1 %").arg(*t.onTimePct) : "--", "landed on time") +
                       tile(t.usualLandingFpm ? QString("%1 ft/min").arg(*t.usualLandingFpm) : "--", "usual landing") +
+                      (t.passengerPoints ? tile(starsText(*t.passengerPoints), "stars of passengers") : QString()) +
                       tile(t.usualFuelPct ? signedText(*t.usualFuelPct) + " %" : "--", "usual trip fuel") +
                       (t.result ? tile(moneyText(*t.result, m_controller->data().settings.economy.currency), "result") : QString()) + "</tr></table>"));
 

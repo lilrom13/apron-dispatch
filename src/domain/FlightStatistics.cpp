@@ -40,7 +40,7 @@ FlightTotals totalsOf(const QList<FlownFlight>& flights) {
     FlightTotals t;
     QSet<QString> airports;
     QList<int> landings, fuel;
-    int timed = 0, onTime = 0;
+    int timed = 0, onTime = 0, rated = 0, points = 0;
     for (const FlownFlight& f : flights) {
         ++t.flights;
         t.blockMinutes += f.blockMinutes;
@@ -49,6 +49,10 @@ FlightTotals totalsOf(const QList<FlownFlight>& flights) {
         airports << f.departureIcao << f.arrivalIcao;
         if (f.result) t.result = t.result.value_or(0) + *f.result;
         if (f.landingFpm) landings << *f.landingFpm;
+        if (f.passengerPoints) {
+            ++rated;
+            points += *f.passengerPoints;
+        }
         if (f.fuelDifferencePct) fuel << *f.fuelDifferencePct;
         if (f.arrivalDelayMin) {
             ++timed;
@@ -57,9 +61,25 @@ FlightTotals totalsOf(const QList<FlownFlight>& flights) {
     }
     t.airports = static_cast<int>(airports.size());
     if (timed > 0) t.onTimePct = static_cast<int>(std::lround(100.0 * onTime / timed));
+    if (rated > 0) t.passengerPoints = static_cast<int>(std::lround(static_cast<double>(points) / rated));
     t.usualLandingFpm = middleOf(landings);
     t.usualFuelPct = middleOf(fuel);
     return t;
+}
+
+std::optional<int> reputationOf(const QList<FlownFlight>& flights) { // these are by time
+    constexpr int kFewest = 3, kNewest = 20;
+    int rated = 0, points = 0;
+    for (auto f = flights.crbegin(); f != flights.crend() && rated < kNewest; ++f) {
+        if (!f->passengerPoints) continue;
+        ++rated;
+        points += *f->passengerPoints;
+    }
+    return rated >= kFewest ? std::optional(static_cast<int>(std::lround(static_cast<double>(points) / rated))) : std::nullopt;
+}
+
+int pricePercentFor(int reputation) { // 4 stars are the usual price
+    return std::clamp(100 + (reputation - 80) / 2, 75, 110);
 }
 
 QList<MonthHours> hoursByMonth(const QList<FlownFlight>& flights, int months, const QDate& last) {

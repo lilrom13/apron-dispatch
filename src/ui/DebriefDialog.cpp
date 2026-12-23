@@ -248,7 +248,7 @@ DebriefDialog::DebriefDialog(DispatchController* controller, const QString& miss
     text->setObjectName("figures");
     QString left, right;
     for (const DebriefSection& s : debrief.sections) {
-        const bool onTheRight = s.title == "LANDING" || s.title == "TAKEOFF";
+        const bool onTheRight = s.title == "LANDING" || s.title == "TAKEOFF" || s.title == "PASSENGERS";
         (onTheRight ? right : left) += sectionHtml(s);
     }
     (right.isEmpty() ? left : right) += phasesHtml(debrief);
