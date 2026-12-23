@@ -66,6 +66,8 @@ private:
     int m_distanceNm = 0;
     int m_altDistanceNm = 0;
     int m_altFuelLbs = 0;
+    int m_extraFuelLbs = 0;
+    bool m_fromRoute = false;
     QString m_depRunwayLabel;
     QString m_arrRunwayLabel;
     QString m_depIcao;

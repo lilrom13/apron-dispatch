@@ -10,8 +10,8 @@
 
 The form has two steps, in the order of the work:
 
-1. **Flight Details**: identification, passengers, payload and fuel, crew and notes. **Go to Flight Planning** opens the next step.
-2. **Flight Planning**: weather, routing and planning, next to a [map of the flight](#the-map-of-the-flight). **Generate Mission** saves it. **Back to Flight Details** loses nothing.
+1. **Flight Details**: identification, passengers, payload, crew and notes. **Go to Flight Planning** opens the next step.
+2. **Flight Planning**: weather, routing and planning, and the fuel for that route, next to a [map of the flight](#the-map-of-the-flight). **Generate Mission** saves it. **Back to Flight Details** loses nothing.
 
 When you edit a saved mission, **Generate Mission** is on both steps, so a small correction does not need the second one.
 
@@ -23,6 +23,7 @@ When you edit a saved mission, **Generate Mission** is on both steps, so a small
 - **Aircraft and crew**: aircraft, PIC and SIC (picked from your crew list or typed), FBOs, catering, ground transport, notes.
 - **Passengers**: name, role, baggage and body weight (kg). Rows without a name are ignored in totals. Names from earlier missions are offered while you type, and fill in the rest of the row. **Import CSV...** adds a list saved from a spreadsheet, with a first line of column names (`name` or `first name` and `last name`, `role`, `document`, `baggage`, `weight`, `notes`, in any order).
 - **Payload**: cargo weight and description.
+- **Fuel**: worked out from the attached route, with an optional **Extra Fuel** (see [Fuel plan](Fuel-and-Performance.md#fuel-plan)). Attach the route first: without it, the fuel is for the straight line and 10 % more.
 
 The dialog shows a live summary: distance, flight time, fuel and the weight and balance result. Problems appear as alerts on the briefing (see [Alerts reference](Alerts-Reference.md)).
 

@@ -9,7 +9,8 @@ namespace apron {
 
 class DispatchController;
 
-// Altitude and, below it, the fuel on board over the time of the flight, with its phases. The mouse shows the values.
+// Altitude (scale on the left) and fuel on board (on the right) over the time of the flight, with its phases. The mouse
+// shows the values.
 class DebriefChart : public QWidget {
     Q_OBJECT
 public:
@@ -24,10 +25,9 @@ protected:
     void leaveEvent(QEvent* event) override;
 
 private:
-    QRectF plotArea(int index) const;
+    QRectF plotArea() const;
     qint64 startSec() const; // off block, where the time is counted from
     double xOf(qint64 epochSec) const;
-    void drawPlot(QPainter& p, int index) const;
 
     QList<TrackPoint> m_track;
     QList<DebriefPhase> m_phases;

@@ -1,5 +1,6 @@
 #include "FuelPlanner.h"
 
+#include <QStringList>
 #include <algorithm>
 #include <cmath>
 
@@ -89,7 +90,9 @@ FuelPlan planFuel(
     const PerformanceTables* tables,
     int estimatedMinutes,
     int alternateDistanceNm,
-    const std::optional<FlightProfile>& profile
+    const std::optional<FlightProfile>& profile,
+    const RoutingAllowance& routing,
+    int extraFuelLbs
 ) {
     FuelPlan fp;
     fp.available = true;
@@ -98,6 +101,10 @@ FuelPlan planFuel(
     const bool fromTables = tables && profile.has_value() && profile->valid;
     if (fromTables) altBurn = fillFromTables(fp, *tables, *profile);
     else altBurn = fillFromCategory(fp, ac, tables, estimatedMinutes);
+    fp.routing = routing;
+    if (fromTables) fp.tripFuelLbs += routing.fuelLbs;
+    else fp.routing.fuelLbs = roundLbs(routing.minutes / 60.0 * altBurn); // in the estimated minutes already
+    fp.extraFuelLbs = std::max(0, extraFuelLbs);
 
     const double lbsPerGal = tables && tables->avgas() ? 6.0 : 6.7;
     fp.alternateFuelLbs = planAlternateLeg(ac, tables, alternateDistanceNm, altBurn, fromTables && profile->antiIce).fuelLbs;
@@ -109,6 +116,25 @@ FuelPlan planFuel(
     fp.totalRequiredGal = roundLbs(fp.totalRequiredLbs / lbsPerGal);
     fp.marginLbs = fp.usableFuelLbs - fp.totalRequiredLbs;
     return fp;
+}
+
+RoutingAllowance routingAllowance(const FlightProfile& p, int distanceNm, bool fromRoute, int headwindKts) {
+    RoutingAllowance r;
+    if (!p.valid || distanceNm <= 0) return r;
+    if (!fromRoute) r.extraNm = static_cast<int>(std::lround(distanceNm * kDirectExtraPercent / 100.0));
+    const double extraHours = r.extraNm / static_cast<double>(std::max(60, p.cruiseKtas - headwindKts));
+    r.procedures = true;
+    r.minutes = kProcedureMinutes + static_cast<int>(std::lround(extraHours * 60.0));
+    r.fuelLbs = roundLbs(extraHours * p.cruiseFuelFlowLph + kProcedureMinutes / 60.0 * std::max(p.holdingLph, p.cruiseFuelFlowLph));
+    return r;
+}
+
+QString describeRouting(const RoutingAllowance& r) {
+    if (r.minutes <= 0) return {};
+    QStringList parts;
+    if (r.extraNm > 0) parts << QString("%1 NM MORE THAN THE STRAIGHT LINE").arg(r.extraNm);
+    if (r.procedures) parts << "DEPARTURE AND APPROACH";
+    return QString("%1: %2 MIN, %3 LB").arg(parts.join(", ")).arg(r.minutes).arg(r.fuelLbs);
 }
 
 } // namespace apron
