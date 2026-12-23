@@ -848,6 +848,38 @@ private slots:
         QVERIFY(std::abs(cgMid - 0.10f) < 0.001f); // 50% between -0.20 and +0.40 = +0.10 m
     }
 
+    void cockpitAsksForTheFlightPlan() {
+        PluginLinkServer server("0.1.0");
+        QVERIFY(server.start(0));
+        QSignalSpy asked(&server, &PluginLinkServer::flightPlanRequested);
+        QTcpSocket client;
+        client.connectToHost(QHostAddress::LocalHost, server.port());
+        QVERIFY(client.waitForConnected(2000));
+        client.write(QByteArray::fromStdString(apron_plugin::encodeRequestFlightPlan("m-1")));
+        QTRY_COMPARE(asked.count(), 1);
+        QCOMPARE(asked.first().first().toString(), QString("m-1"));
+
+        apron_plugin::PluginLinkState st;
+        const auto answer = [&st](const QByteArray& line) {
+            return apron_plugin::applyServerMessage(st, line.trimmed().toStdString(), 0, false);
+        };
+        // X-Plane reads it line by line: they must arrive as they were
+        const QString plan = "I\n1100 Version\nCYCLE 2112\nADEP LFPB\nNUMENR 2\n28 +49.500_-005.125 DRCT 0.000000 49.500000 -5.125000\n";
+        const auto good = answer(PluginLinkServer::encodeFlightPlan("m-1", true, "VA2612001", plan, "Choose it yourself: OLD2B."));
+        QVERIFY(good.flightPlanReply);
+        QCOMPARE(QString::fromStdString(good.flightPlanText), plan);
+        QCOMPARE(QString::fromStdString(good.flightPlanMissionId), QString("m-1"));
+        QCOMPARE(QString::fromStdString(good.flightPlanName), QString("VA2612001"));
+        QCOMPARE(QString::fromStdString(good.flightPlanMessage), QString("Choose it yourself: OLD2B."));
+        const auto none = answer(PluginLinkServer::encodeFlightPlan("m-1", false, {}, {}, "No route."));
+        QVERIFY(none.flightPlanReply && none.flightPlanText.empty());
+        QCOMPARE(QString::fromStdString(none.flightPlanMessage), QString("No route."));
+        // More than the plugin reads in one line: it says so, and is not lost
+        const QByteArray tooLong = PluginLinkServer::encodeFlightPlan("m-1", true, "A", plan.repeated(200), {});
+        QVERIFY(tooLong.size() < 1024);
+        QVERIFY(answer(tooLong).flightPlanText.empty() && !answer(tooLong).flightPlanMessage.empty());
+    }
+
     void pluginLoadsTheCrewInFront() {
         using namespace apron_plugin;
         const double empty = 5359 * 0.45359237, bow = 5550 * 0.45359237;

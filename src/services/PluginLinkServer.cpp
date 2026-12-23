@@ -157,6 +157,19 @@ QByteArray PluginLinkServer::encodeFlightLines(const QString& missionId, const Q
     return jsonLine({{"type", "flight_info"}, {"missionId", toPlainAscii(missionId)}, {"lines", texts}});
 }
 
+QByteArray PluginLinkServer::encodeFlightPlan(const QString& missionId, bool ok, const QString& name, const QString& plan, const QString& message) {
+    QJsonArray lines;
+    for (const QString& line : plan.split('\n', Qt::SkipEmptyParts)) lines.append(toPlainAscii(line));
+    QJsonObject o{{"type", "flight_plan"}, {"id", toPlainAscii(missionId)}, {"ok", ok}, {"name", toPlainAscii(name)},
+                  {"message", toPlainAscii(message)}, {"lines", lines}};
+    if (jsonLine(o).size() > kMaxLineBytes - 256) { // the plugin would drop it without a word
+        o["ok"] = false;
+        o["lines"] = QJsonArray();
+        o["message"] = "The route has too many points.";
+    }
+    return jsonLine(o);
+}
+
 QByteArray PluginLinkServer::encodeMissionStarted(const QString& missionId, bool ok, const QString& message) {
     return jsonLine({
         {"type", "mission_started"},
@@ -255,6 +268,10 @@ void PluginLinkServer::sendFlightLines(const QString& missionId, const QStringLi
     if (!isPluginConnected() || message == m_flightLines) return;
     m_flightLines = message;
     writeLine(message);
+}
+
+void PluginLinkServer::sendFlightPlan(const QString& missionId, bool ok, const QString& name, const QString& plan, const QString& message) {
+    writeLine(encodeFlightPlan(missionId, ok, name, plan, message));
 }
 
 void PluginLinkServer::sendMissionStarted(const QString& missionId, bool ok, const QString& message) {
@@ -382,6 +399,9 @@ void PluginLinkServer::handleLine(const QByteArray& line) {
     } else if (type == "complete_mission") {
         const QString id = obj.value("id").toString();
         if (!id.isEmpty()) emit missionCompleteRequested(id);
+    } else if (type == "request_flight_plan") {
+        const QString id = obj.value("id").toString();
+        if (!id.isEmpty()) emit flightPlanRequested(id);
     } else if (type == "ping") {
         // Silence timer already refreshed in onClientReadyRead
     }
