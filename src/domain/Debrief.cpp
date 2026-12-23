@@ -65,11 +65,6 @@ QString lbs(double v) { return QString("%1 LB").arg(qRound(v)); }
 QString signedText(int v, const QString& unit) { return QString("%1%2 %3").arg(v > 0 ? "+" : "").arg(v).arg(unit); }
 QString duration(const std::optional<int>& minutes) { return minutes ? formatDuration(*minutes) : QString("--"); }
 
-QString lateOrEarly(int minutes) {
-    if (minutes == 0) return "ON TIME";
-    return QString("%1 %2").arg(formatAgeMinutes(std::abs(minutes)), minutes > 0 ? "LATE" : "EARLY");
-}
-
 DebriefTone delayTone(int minutes) { return minutes > Debrief::kOnTimeMinutes ? DebriefTone::Bad : DebriefTone::Good; }
 
 DebriefSection punctuality(const Times& t, const Mission& mission, const MissionMetrics& plan, Debrief& out) {
@@ -305,6 +300,11 @@ DebriefSection flightSection(const QList<TrackPoint>& track, const QList<Debrief
 }
 
 } // namespace
+
+QString lateOrEarly(int minutes) {
+    if (minutes == 0) return "ON TIME";
+    return QString("%1 %2").arg(formatAgeMinutes(std::abs(minutes)), minutes > 0 ? "LATE" : "EARLY");
+}
 
 QString describeLanding(double rateFpm, bool overLandingWeight) {
     constexpr double kSmooth = 180.0;

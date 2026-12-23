@@ -1755,6 +1755,36 @@ private slots:
         QVERIFY(alerts().isEmpty());
     }
 
+    void aLateArrivalShowsOnTheNextFlight() {
+        AppData d;
+        d.airports = {makeAirport("LFAA", 48, 2), makeAirport("LFBB", 48, 5)};
+        const QString a = d.airports[0].id, b = d.airports[1].id;
+        const Mission now = flight("M1", a, b, "2026-12-20T08:00", "jet", "Ann", MissionStatus::InFlight);
+        d.missions = {now, flight("M3", a, b, "2026-12-20T18:00", "jet", "Ann"), flight("M2", b, a, "2026-12-20T10:15", "jet", "Ann")};
+        d.settings.minTurnaroundMin = 30;
+        const QHash<QString, QDateTime> arrivals{{"M1", at("2026-12-20T09:30")}, {"M2", at("2026-12-20T11:30")}, {"M3", at("2026-12-20T19:30")}};
+        const Schedule schedule(d, arrivals);
+        auto o = schedule.arrivalOutlook(now, at("2026-12-20T09:25"));
+        QVERIFY(o && o->delayMin == -5 && !o->nextIsLate);
+        QCOMPARE(o->next, QString("M2 leaves at 10:15Z: 0h 50m on the ground"));
+        o = schedule.arrivalOutlook(now, at("2026-12-20T09:55"));
+        QVERIFY(o && o->delayMin == 25 && o->nextIsLate);
+        QCOMPARE(o->next, QString("M2 leaves at 10:15Z: 0h 20m on the ground, the airline plans 30 min"));
+        o = schedule.arrivalOutlook(now, at("2026-12-20T10:35"));
+        QCOMPARE(o->next, QString("M2 leaves at 10:15Z: 0h 20m before this one lands"));
+        QVERIFY(!schedule.arrivalOutlook(now, at("2026-12-20T14:00"))); // flown at another time
+        QVERIFY(!schedule.nextOf(d.missions[1]));
+
+        // The clock of the cockpit, on the nearest day
+        XPlaneAircraftState st;
+        QVERIFY(!cockpitClockUtc(st, at("2026-12-20T09:30")).isValid());
+        st.simZuluSec = 23 * 3600 + 50 * 60;
+        QCOMPARE(cockpitClockUtc(st, at("2026-12-20T00:10")), at("2026-12-19T23:50"));
+        QCOMPARE(cockpitClockUtc(st, at("2026-12-20T23:10")), at("2026-12-20T23:50"));
+        st.simZuluSec = 600;
+        QCOMPARE(cockpitClockUtc(st, at("2026-12-20T23:50")), at("2026-12-21T00:10"));
+    }
+
     void crewPapersAndLandingsAreChecked() {
         AppData d;
         CrewMember ann;

@@ -35,6 +35,8 @@ struct DebriefPhase {
     int minutes() const { return static_cast<int>((toSec - fromSec + 30) / 60); }
 };
 
+QString lateOrEarly(int minutes); // "12 min LATE", "ON TIME"
+
 struct Debrief {
     static constexpr int kOnTimeMinutes = 15;     // as airlines count punctuality
     static constexpr int kSameFlightMinutes = 180; // further from the ETD it was flown at another time on purpose

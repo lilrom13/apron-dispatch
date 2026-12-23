@@ -29,7 +29,7 @@ QTextTableFormat tableFormat(const QList<double>& widths) {
     QTextTableFormat f;
     f.setWidth(QTextLength(QTextLength::PercentageLength, 100.0));
     f.setBorder(0.0);
-    f.setCellPadding(5.0);
+    f.setCellPadding(8.0);
     f.setCellSpacing(0.0);
     QList<QTextLength> columns;
     for (double w : widths) columns << QTextLength(QTextLength::PercentageLength, w);
@@ -87,6 +87,9 @@ void writeHeader(QTextCursor& cur, const TripSheetLeg& first, const QColor& colo
 
 void writeEnd(QTextTable* table, int column, const QString& title, const Airport* airport, const LocalMoment& at, const QString& handler, const QDate& startDate) {
     QTextCursor c = table->cellAt(1, column).firstCursorPosition();
+    QTextBlockFormat lines;
+    lines.setLineHeight(130.0, QTextBlockFormat::ProportionalHeight);
+    c.setBlockFormat(lines);
     c.insertText(title + "\n", textFormat(9, true, kQuiet));
     if (at.when.isValid()) {
         c.insertText(at.when.toString("HH:mm"), textFormat(22, true));
@@ -108,7 +111,7 @@ void writeLeg(QTextCursor& cur, const TripSheetLeg& leg, int number, int count, 
     const LocalMoment from = localMoment(dep, parseUtcDateTime(m.departureDateTimeUtc)), to = localMoment(arr, leg.metrics.etaUtc);
 
     QTextTableFormat f = tableFormat({50, 50});
-    f.setTopMargin(14.0);
+    f.setTopMargin(18.0);
     QTextTable* table = cur.insertTable(2, 2, f);
     table->mergeCells(0, 0, 1, 2);
     QTextTableCellFormat bar;
@@ -140,7 +143,10 @@ void writeLeg(QTextCursor& cur, const TripSheetLeg& leg, int number, int count, 
     if (!names.isEmpty()) rows << std::pair(QString("Passengers"), names.join(", "));
     if (!m.cateringNotes.trimmed().isEmpty()) rows << std::pair(QString("On board"), m.cateringNotes.trimmed());
     if (!m.groundTransportNotes.trimmed().isEmpty()) rows << std::pair(QString("Ground transport"), m.groundTransportNotes.trimmed());
-    QTextTable* details = cur.insertTable(rows.size(), 2, tableFormat({22, 78}));
+    QTextTableFormat below = tableFormat({22, 78});
+    below.setTopMargin(10.0);
+    below.setBottomMargin(16.0);
+    QTextTable* details = cur.insertTable(rows.size(), 2, below);
     for (int i = 0; i < rows.size(); ++i) {
         details->cellAt(i, 0).firstCursorPosition().insertText(rows[i].first, textFormat(10, false, kQuiet));
         details->cellAt(i, 1).firstCursorPosition().insertText(rows[i].second, textFormat(10.5));

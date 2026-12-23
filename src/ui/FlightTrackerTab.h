@@ -119,6 +119,7 @@ private:
     QLabel* m_valFuelPlan = nullptr;
     QLabel* m_valActiveLeg = nullptr;
     QLabel* m_valRemaining = nullptr;
+    QLabel* m_valOnTime = nullptr;
     QLabel* m_valMilestones = nullptr;
 
     // X-Plane weather at aircraft readouts

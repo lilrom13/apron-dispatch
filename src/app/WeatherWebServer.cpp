@@ -575,6 +575,9 @@ QByteArray WeatherWebServer::stateJson(const QString& planOfDevice, const QStrin
         if (const auto fuel = plan ? fuelOutlook(*plan, progress, st) : std::nullopt) {
             root["fuel"] = describeFuelOutlook(*fuel);
         }
+        if (const auto onTime = m_controller->arrivalOutlook(progress)) {
+            root["onTime"] = QJsonObject{{"delay", lateOrEarly(onTime->delayMin)}, {"next", onTime->next}};
+        }
     }
 
     if (st.valid) {

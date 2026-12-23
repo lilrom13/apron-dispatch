@@ -412,6 +412,9 @@ QWidget* FlightTrackerTab::buildTelemetryPanel(QWidget* parent) {
                               "when the rest of the flight burns what was planned for it. Needed: the alternate and the reserve.");
     m_valActiveLeg = addReadout(tf, "Active Leg:");
     m_valRemaining = addReadout(tf, "Rem / ETA:");
+    m_valRemaining->setToolTip("The ETA is on the clock of the cockpit");
+    m_valOnTime = addReadout(tf, "On Time:");
+    m_valOnTime->setToolTip("The ETA against the plan, and the next flight of this aircraft.\nEmpty when you fly more than three hours away from the planned time.");
     m_valMilestones = addReadout(tf, "OOOI Actuals:");
     telemLay->addLayout(tf);
     return telemBox;
@@ -755,6 +758,8 @@ void FlightTrackerTab::updateTelemetryPanels() {
                                           .arg(static_cast<int>(std::lround(prog.totalRouteNm)))
                                     : "---");
         m_valRemaining->setText("---");
+        m_valOnTime->setText("---");
+        m_valOnTime->setStyleSheet({});
         m_valOat->setText("---");
         m_valAloftWind->setText("---");
         m_valQnhVis->setText("---");
@@ -832,6 +837,10 @@ void FlightTrackerTab::updateTelemetryPanels() {
         m_valActiveLeg->setText("No route selected");
         m_valRemaining->setText("---");
     }
+
+    const auto onTime = m_controller->arrivalOutlook(prog);
+    m_valOnTime->setText(!onTime ? QString("---") : lateOrEarly(onTime->delayMin) + (onTime->next.isEmpty() ? QString() : " | " + onTime->next));
+    m_valOnTime->setStyleSheet(onTime && onTime->nextIsLate ? "color:#8a4b00;" : QString());
 
     // X-Plane Weather at Aircraft
     const double isaAtAlt = geo::isaTempC(st.altitudeMslFt);
