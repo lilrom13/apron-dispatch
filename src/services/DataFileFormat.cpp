@@ -157,6 +157,17 @@ constexpr auto airportFields = [](auto& io, auto& a) {
     io.list("runways", a.runways, runwayFields, false);
     io.list("parkingSpots", a.parkingSpots, parkingSpotFields, false);
     io.positive("fuelPricePerGal", a.fuelPricePerGal);
+    io.list("frequencies", a.frequencies, [](auto& in, auto& f) {
+        in("kind", f.kind);
+        in("khz", f.khz);
+    }, false);
+    io.list("landingAids", a.landingAids, [](auto& in, auto& l) {
+        in("runway", l.runway);
+        in("ident", l.ident);
+        in("category", l.category);
+        in("khz", l.khz);
+        in("courseMag", l.courseMag);
+    }, false);
     io("createdAt", a.createdAt);
     io("updatedAt", a.updatedAt);
 };

@@ -30,6 +30,8 @@ Apron Dispatch reads the ramp and gate parking stands (`1300` rows) from your X-
 - **Import XP Parking** on the **Airports Directory** tab reads the stands of all airports in your directory again and replaces them, for example after installing new scenery.
 - Inside an airport's **Edit...** dialog, **Import from X-Plane...** loads stands for that airport, and you can add or edit stands manually (name, type, latitude, longitude, heading).
 
+The **radio frequencies** (ATIS, ground, tower, approach) come with the stands, and the **landing aids** (ILS and localizers with their frequency, identifier and course) from X-Plane's navigation data. The briefing and the *Plan* page of the tablet show them for the departure, the arrival with its planned runway, and the alternate. The airport's **Edit...** dialog lists them at the bottom.
+
 Stands can be assigned as Departure/Arrival stands on the mission form, appear on the briefing and desktop/iPad maps, and are checked by the [X-Plane cockpit plugin](Cockpit-Plugin-and-Weather-Watch.md) and automatic end-of-mission detection.
 
 ## How the planned runway is chosen

@@ -86,6 +86,19 @@ struct ParkingSpot {
     QString sizeCode;             // ICAO wingspan code A..F (from apt.dat row 1301)
 };
 
+struct RadioFrequency {
+    QString kind; // ATIS, UNICOM, DEL, GND, TWR, APP or DEP
+    int khz = 0;
+};
+
+struct LandingAid {
+    QString runway; // "25"
+    QString ident;
+    QString category; // "ILS CAT III" or "LOC"
+    int khz = 0;
+    int courseMag = 0;
+};
+
 struct Airport {
     QString id;
     QString icao;
@@ -108,6 +121,8 @@ struct Airport {
     QList<Runway> runways;
     QList<ParkingSpot> parkingSpots;
     double fuelPricePerGal = 0.0; // 0 = the usual price of the airline
+    QList<RadioFrequency> frequencies; // these two from X-Plane
+    QList<LandingAid> landingAids;
 
     const ParkingSpot* findParkingSpot(const QString& spotName) const {
         const QString want = spotName.trimmed();

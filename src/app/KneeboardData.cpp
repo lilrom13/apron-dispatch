@@ -1,4 +1,5 @@
 #include "KneeboardData.h"
+#include "domain/AirportRadio.h"
 #include "domain/Checklist.h"
 #include "domain/MissionStatus.h"
 #include "domain/NavLog.h"
@@ -130,6 +131,17 @@ Card takeoffCard(const Airport& dep, const MissionMetrics& met) {
     return c;
 }
 
+Card radioCard(const QList<AirportRadio>& radio) {
+    Card c("Radio");
+    for (const AirportRadio& r : radio) {
+        QStringList lines;
+        if (!r.line.isEmpty()) lines << QString(r.line).replace(" | ", "\n");
+        if (!r.landingAid.isEmpty()) lines << QString("RWY %1: %2").arg(r.runway, r.landingAid);
+        c.row(r.icao, lines.join("\n"));
+    }
+    return c;
+}
+
 Card landingCard(const Airport& arr, const MissionMetrics& met) {
     const LandingResult& l = *met.landing;
     Card c("Landing " + arr.icao);
@@ -158,6 +170,7 @@ QJsonObject kneeboardJson(const Mission& mission, const MissionInputs& in, const
     cards.append(flightCard(mission, in, met).json());
     if (in.dep && met.takeoff && met.takeoff->valid) cards.append(takeoffCard(*in.dep, met).json());
     if (in.arr && met.landing && met.landing->valid) cards.append(landingCard(*in.arr, met).json());
+    if (const QList<AirportRadio> radio = radioOf(in, met); !radio.isEmpty()) cards.append(radioCard(radio).json());
     if (met.fuel.available) cards.append(fuelCard(met).json());
     if (met.wb.available) cards.append(weightCard(met.wb).json());
     if (!in.trip.isEmpty()) cards.append(tripCard(in.trip, mission.id).json());

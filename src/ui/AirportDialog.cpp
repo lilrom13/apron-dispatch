@@ -1,4 +1,5 @@
 #include "AirportDialog.h"
+#include "domain/AirportRadio.h"
 #include "services/XPlaneAirportParser.h"
 
 #include <QCheckBox>
@@ -225,8 +226,11 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
             return;
         }
         QString err;
-        const auto found = loadXPlaneParkingSpots(m_xplaneFolder, {icao}, &err);
-        const QList<ParkingSpot> spots = found.value(icao);
+        const XPlaneAirport found = loadXPlaneAirports(m_xplaneFolder, {icao}, &err).value(icao);
+        const QList<ParkingSpot> spots = found.stands;
+        if (!found.frequencies.isEmpty()) m_frequencies = found.frequencies;
+        if (!found.landingAids.isEmpty()) m_landingAids = found.landingAids;
+        showRadio();
         if (spots.isEmpty()) {
             QMessageBox::warning(this, "X-Plane Parking Import",
                                  err.isEmpty() ? QString("No parking stands found for %1 in X-Plane apt.dat.").arg(icao) : err);
@@ -239,7 +243,13 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     });
     root->addWidget(parkGroup, 1);
 
+    m_radio = new QLabel(this);
+    m_radio->setWordWrap(true);
+    m_radio->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    root->addWidget(m_radio);
     if (initial) {
+        m_frequencies = initial->frequencies;
+        m_landingAids = initial->landingAids;
         m_icao->setText(initial->icao);
         m_iata->setText(initial->iata);
         m_name->setText(initial->name);
@@ -279,6 +289,7 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
         m_initialParking = initial->parkingSpots;
         populateParkingTable(initial->parkingSpots);
     }
+    showRadio();
 
     connect(m_btnLookup, &QPushButton::clicked, this, &AirportDialog::onLookupIcao);
     connect(m_api, &AirportsApiClient::airportLookupSucceeded, this, &AirportDialog::onLookupSucceeded);
@@ -439,6 +450,17 @@ void AirportDialog::onAccept() {
     accept();
 }
 
+void AirportDialog::showRadio() {
+    Airport a;
+    a.frequencies = m_frequencies;
+    QStringList lines;
+    if (const QString line = radioLine(a); !line.isEmpty()) lines << "Radio: " + line;
+    QStringList aids;
+    for (const LandingAid& aid : m_landingAids) aids << QString("%1: %2").arg(aid.runway, landingAidText(aid));
+    if (!aids.isEmpty()) lines << "Landing aids: " + aids.join("; ");
+    m_radio->setText(lines.isEmpty() ? QString("Radio frequencies come with the stands from X-Plane.") : lines.join("\n"));
+}
+
 Airport AirportDialog::resultAirport() const {
     Airport a;
     a.id = m_existingId;
@@ -460,6 +482,8 @@ Airport AirportDialog::resultAirport() const {
     a.fuelPricePerGal = m_fuelPrice->value();
     a.runways = runwaysFromTable();
     a.parkingSpots = parkingFromTable();
+    a.frequencies = m_frequencies;
+    a.landingAids = m_landingAids;
     return a;
 }
 

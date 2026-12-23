@@ -60,6 +60,10 @@ private:
     QList<Runway> m_initialRunways; // keeps fields the table does not show
     QTableWidget* m_parking = nullptr;
     QList<ParkingSpot> m_initialParking;
+    QList<RadioFrequency> m_frequencies; // from X-Plane, not edited here
+    QList<LandingAid> m_landingAids;
+    QLabel* m_radio = nullptr;
+    void showRadio();
     QString m_xplaneFolder;
 
     QList<Runway> runwaysFromTable() const;

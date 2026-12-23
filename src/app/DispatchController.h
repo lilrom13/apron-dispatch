@@ -46,6 +46,7 @@ class QTimer;
 
 namespace apron {
 
+struct XPlaneAirport;
 class WeatherApiClient;
 class RunwayDataClient;
 class WeatherWatchRunner;
@@ -372,7 +373,7 @@ private:
     void downloadMissingRunways();
     void fillMissingStands();
     void applyLoadedStands(const QString& folder, const QSet<QString>& icaos,
-                           const QHash<QString, QList<ParkingSpot>>& found, const QString& error);
+                           const QHash<QString, XPlaneAirport>& found, const QString& error);
     QString ensureAirportFromWaypoint(const std::optional<RouteWaypoint>& wp);
     // The mission as it would be saved, or why not. Its airports may be among the pending ones.
     std::optional<Mission> checkedMission(Mission mission, const QList<Airport>& pendingAirports, QString* message,
