@@ -791,14 +791,16 @@ private slots:
         planned.arrivalRunway = "09";
         StationWeather west;
         west.icao = "LFMN";
-        west.metarRaw = "LFMN 151200Z 27012KT 9999 RA SCT040 12/08 Q1013";
+        west.metarRaw = "LFMN 151200Z 27008KT 9999 RA SCT040 12/08 Q1013";
         west.windDirDegTrue = 270;
-        west.windSpeedKts = 12;
+        west.windSpeedKts = 8;
         west.tempC = 12;
         const auto windy = arrivalBrief(planned, there, met, progress, high, west);
         QCOMPARE(windy->betterRunway, QString("27"));
-        QVERIFY2(describeLanding(*windy).contains("tailwind 12 kt") && describeLanding(*windy).endsWith("wind favours 27"), qPrintable(describeLanding(*windy)));
-        QVERIFY(windy->landing->planningDistanceFt > calm->landing->planningDistanceFt); // wet, with a tailwind
+        QVERIFY2(describeLanding(*windy).contains("tailwind 8 kt") && describeLanding(*windy).endsWith("wind favours 27"), qPrintable(describeLanding(*windy)));
+        // Wet, with a tailwind
+        QVERIFY2(windy->landing->hasFigures() && windy->landing->planningDistanceFt > calm->landing->planningDistanceFt,
+                 qPrintable(QString("%1 against %2 ft %3").arg(windy->landing->planningDistanceFt).arg(calm->landing->planningDistanceFt).arg(windy->landing->limitReason)));
 
         st.onGround = true;
         QVERIFY(!arrivalBrief(m, in, met, progress, st, {}));
