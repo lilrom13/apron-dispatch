@@ -7,6 +7,7 @@
 #include "WeatherLayerPicker.h"
 #include "app/DispatchController.h"
 #include "app/PassengerTableModel.h"
+#include "app/Theme.h"
 #include "services/PassengerList.h"
 #include "domain/AirportNotices.h"
 #include "domain/Daylight.h"
@@ -151,13 +152,13 @@ MissionDialog::MissionDialog(
     m_summaryBanner = new QLabel(this);
     m_summaryBanner->setFrameStyle(QFrame::Panel | QFrame::Sunken);
     m_summaryBanner->setWordWrap(true);
-    m_summaryBanner->setStyleSheet("background:#0a246a; color:#ffffff; font-family:'Courier New',monospace; font-weight:bold; padding:4px 8px;");
+    m_summaryBanner->setStyleSheet(themed("background:#0a246a; color:#ffffff; font-family:'Courier New',monospace; font-weight:bold; padding:4px 8px;"));
     outer->addWidget(m_summaryBanner);
 
     m_alertBanner = new QLabel(this);
     m_alertBanner->setWordWrap(true);
     m_alertBanner->setVisible(false);
-    m_alertBanner->setStyleSheet("background:#ffffcc; color:#663300; border:1px solid #997a00; padding:4px 6px;");
+    m_alertBanner->setStyleSheet(themed("background:#ffffcc; color:#663300; border:1px solid #997a00; padding:4px 6px;"));
     outer->addWidget(m_alertBanner);
 
     // Page 1: what is flown, for whom and with what. Page 2: the weather and the route, next to a map.
@@ -389,7 +390,7 @@ QWidget* MissionDialog::buildIdentificationGroup(QWidget* parent) {
     rg->addWidget(new QLabel("ETE Override:", routeGroup), 4, 4);
     rg->addWidget(m_eteOverride, 4, 5);
     m_localTimes = new QLabel(routeGroup);
-    m_localTimes->setStyleSheet("font-family:'Courier New',monospace; font-size:12px;");
+    m_localTimes->setStyleSheet(themed("font-family:'Courier New',monospace; font-size:12px;"));
     rg->addWidget(m_localTimes, 5, 0, 1, 6);
     return routeGroup;
 }
@@ -404,7 +405,7 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     const auto infoLabel = [group]() {
         auto* l = new QLabel(group);
         l->setTextFormat(Qt::PlainText);
-        l->setStyleSheet(kInfoStyle);
+        l->setStyleSheet(themed(kInfoStyle));
         l->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum); // a long line must not widen the form
         l->setWordWrap(true);
         return l;
@@ -412,7 +413,7 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     int row = 0;
     for (const auto& [column, title] : {std::pair(1, "Departure"), std::pair(2, "Arrival")}) {
         auto* l = new QLabel(title, group);
-        l->setStyleSheet("font-weight:bold; color:#0a246a;");
+        l->setStyleSheet(themed("font-weight:bold; color:#0a246a;"));
         grid->addWidget(l, row, column);
     }
     const auto addPair = [&](const QString& name, QComboBox*& departure, QComboBox*& arrival, const QString& toolTip) {
@@ -477,7 +478,7 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     auto* btnUse = new QPushButton("Use", group);
     connect(btnUse, &QPushButton::clicked, this, [this]() { takeOwnRoute(m_routeText->text().trimmed()); });
     auto* btnFind = new QPushButton("Find a Route", group);
-    btnFind->setStyleSheet("font-weight:bold; color:#0a246a;");
+    btnFind->setStyleSheet(themed("font-weight:bold; color:#0a246a;"));
     btnFind->setToolTip("The shortest way along the airways at the cruise level, with a departure and an arrival for the runways above,\n"
                         "from X-Plane's navigation data. No other program and no account needed.");
     connect(btnFind, &QPushButton::clicked, this, [this]() { takeOwnRoute({}); });
@@ -501,7 +502,7 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     btnGetSimBrief->setToolTip("Takes your latest SimBrief plan into this form: route, level, runways, alternate,\n"
                                "departure time and SimBrief's figures. Refused when it is for other airports.");
     m_btnLoadLnm = new QPushButton("Open LNM Flight Plan (.lnmpln)...", group);
-    for (auto* b : {m_btnLoadLnm, btnGetSimBrief}) b->setStyleSheet("font-weight:bold; color:#0a246a;");
+    for (auto* b : {m_btnLoadLnm, btnGetSimBrief}) b->setStyleSheet(themed("font-weight:bold; color:#0a246a;"));
     connect(btnLnm, &QPushButton::clicked, this, &MissionDialog::onPlanInLittleNavmap);
     connect(btnSimBrief, &QPushButton::clicked, this, &MissionDialog::onPlanInSimBrief);
     connect(btnGetSimBrief, &QPushButton::clicked, this, &MissionDialog::onGetSimBriefPlan);
@@ -703,7 +704,7 @@ QWidget* MissionDialog::buildLoadGroup(QWidget* parent) {
     m_loadLine = new QLabel(plGroup);
     m_loadLine->setTextFormat(Qt::PlainText);
     m_loadLine->setWordWrap(true);
-    m_loadLine->setStyleSheet(kInfoStyle);
+    m_loadLine->setStyleSheet(themed(kInfoStyle));
     plGrid->addWidget(m_loadLine, 3, 0, 1, 4);
 
     setPayloadEnabled(false);
@@ -718,7 +719,7 @@ QWidget* MissionDialog::buildFuelGroup(QWidget* parent) {
     for (QLabel** l : {&m_fuelBasis, &m_fuelTotal, &m_fuelParts, &m_towLine, &m_wbLine, &m_moneyLine}) {
         *l = new QLabel(group);
         (*l)->setTextFormat(Qt::PlainText);
-        (*l)->setStyleSheet(kInfoStyle);
+        (*l)->setStyleSheet(themed(kInfoStyle));
         (*l)->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
         (*l)->setWordWrap(true);
         lay->addWidget(*l);
@@ -830,7 +831,7 @@ QWidget* MissionDialog::buildWeatherGroup(QWidget* parent) {
     const auto infoLabel = [wxGroup](bool wrap = true) {
         auto* l = new QLabel(wxGroup);
         l->setTextFormat(Qt::PlainText);
-        l->setStyleSheet(kInfoStyle);
+        l->setStyleSheet(themed(kInfoStyle));
         // Long lines must not widen the form: they wrap, or are cut and shown whole in the tooltip.
         l->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
         l->setMinimumWidth(0);
@@ -1024,7 +1025,7 @@ void MissionDialog::connectInputs() {
 QLayout* MissionDialog::buildFooter() {
     auto* footerRow = new QHBoxLayout();
     m_btnTables = new QPushButton("Performance Tables...", this);
-    m_btnTables->setStyleSheet("font-weight:bold; color:#0a246a;");
+    m_btnTables->setStyleSheet(themed("font-weight:bold; color:#0a246a;"));
     m_btnTables->setVisible(false);
     connect(m_btnTables, &QPushButton::clicked, this, [this]() {
         const Mission preview = resultMission();
@@ -1037,7 +1038,7 @@ QLayout* MissionDialog::buildFooter() {
     m_btnBack = new QPushButton("< Back to Flight Details", this);
     connect(m_btnBack, &QPushButton::clicked, this, [this]() { showPage(kDetailsPage); });
     m_btnNext = new QPushButton("Go to Flight Planning >", this);
-    m_btnNext->setStyleSheet("font-weight:bold; color:#0a246a;");
+    m_btnNext->setStyleSheet(themed("font-weight:bold; color:#0a246a;"));
     m_btnNext->setToolTip("The weather, the runways and the route, with a map of the flight");
     connect(m_btnNext, &QPushButton::clicked, this, &MissionDialog::onGoToPlanning);
 
@@ -1552,7 +1553,7 @@ void MissionDialog::updateRouteBanner() {
     if (!m_proposedRoute.hasRoute) {
         m_btnClearLnm->setEnabled(false);
         m_routeSummary->setText("No route attached (straight line between the airports).");
-        m_routeSummary->setStyleSheet("background:#ffffff; color:#000000; font-family:'Courier New',monospace; font-size:12px; padding:2px 6px;");
+        m_routeSummary->setStyleSheet(themed("background:#ffffff; color:#000000; font-family:'Courier New',monospace; font-size:12px; padding:2px 6px;"));
         return;
     }
     m_btnClearLnm->setEnabled(true);
@@ -1572,8 +1573,8 @@ void MissionDialog::updateRouteBanner() {
     const bool fits = routeFitsAirports(m_proposedRoute, findAirport(m_depAirport->currentData().toString()),
                                         findAirport(m_arrAirport->currentData().toString()));
     if (!fits) m_routeSummary->setText("FOR OTHER AIRPORTS, NOT USED: " + summary);
-    m_routeSummary->setStyleSheet(QString("background:%1; color:%2; font-family:'Courier New',monospace; font-size:12px; font-weight:bold; padding:2px 6px;")
-                                      .arg(fits ? "#eef5ff" : "#ffe4e4", fits ? "#0a246a" : "#900000"));
+    m_routeSummary->setStyleSheet(themed(QString("background:%1; color:%2; font-family:'Courier New',monospace; font-size:12px; font-weight:bold; padding:2px 6px;")
+                                      .arg(fits ? "#eef5ff" : "#ffe4e4", fits ? "#0a246a" : "#900000")));
 }
 
 void MissionDialog::addPassengerRow() {
@@ -1708,7 +1709,7 @@ void MissionDialog::showFuel(const MissionMetrics& met, const Airport* alt) {
     const QString plain = kInfoStyle, red = plain + " color:#900000;", bold = " font-weight:bold;";
     if (!f.available) {
         m_fuelTotal->setText("Choose the airports and an aircraft to work out the fuel.");
-        m_fuelTotal->setStyleSheet(plain);
+        m_fuelTotal->setStyleSheet(themed(plain));
         return;
     }
     const QString routing = describeRouting(f.routing);
@@ -1716,11 +1717,11 @@ void MissionDialog::showFuel(const MissionMetrics& met, const Airport* alt) {
                               ? QString("DISTANCE: %1 NM of the route").arg(met.distanceNm)
                               : QString("NO ROUTE YET: %1 NM in a straight line. Find a route above for the real distance").arg(met.distanceNm)) +
                          (routing.isEmpty() ? QString(".") : ". ADDED: " + routing + "."));
-    m_fuelBasis->setStyleSheet(met.distanceFromRoute ? plain : red);
+    m_fuelBasis->setStyleSheet(themed(met.distanceFromRoute ? plain : red));
 
     m_fuelTotal->setText(QString("FUEL TO LOAD: %1 LB  (%2 KG, ~%3 GAL)%4").arg(f.totalRequiredLbs).arg(f.totalRequiredKg).arg(f.totalRequiredGal)
                              .arg(f.isCategoryEstimate ? "  ESTIMATE FOR THE CATEGORY" : ""));
-    m_fuelTotal->setStyleSheet((f.marginLbs < 0 || f.isCategoryEstimate ? red : plain) + bold);
+    m_fuelTotal->setStyleSheet(themed((f.marginLbs < 0 || f.isCategoryEstimate ? red : plain) + bold));
     m_fuelTotal->setToolTip(f.isCategoryEstimate ? "The aircraft has no aircraft file with climb, cruise and descent tables." : QString());
     QStringList parts{QString("TAXI %1").arg(f.taxiFuelLbs), QString("TRIP %1").arg(f.tripFuelLbs),
                       QString("CONTINGENCY %1").arg(f.contingencyFuelLbs)};
@@ -1729,13 +1730,13 @@ void MissionDialog::showFuel(const MissionMetrics& met, const Airport* alt) {
     if (f.extraFuelLbs > 0) parts << QString("EXTRA %1").arg(f.extraFuelLbs);
     m_fuelParts->setText(parts.join(" + ") + QString("  |  TANKS %1, %2 LB %3").arg(f.usableFuelLbs).arg(std::abs(f.marginLbs))
                                                  .arg(f.marginLbs < 0 ? "TOO SMALL" : "FREE"));
-    m_fuelParts->setStyleSheet(f.marginLbs < 0 ? red : plain);
+    m_fuelParts->setStyleSheet(themed(f.marginLbs < 0 ? red : plain));
 
     m_towLine->setVisible(f.estimatedTowLbs > 0);
     const int margin = f.mtowLbs - f.estimatedTowLbs;
     m_towLine->setText(QString("TAKEOFF WEIGHT: %1 LB (%2 KG)  |  MTOW %3, MARGIN %4 LB")
                            .arg(f.estimatedTowLbs).arg(lbsToKg(f.estimatedTowLbs)).arg(f.mtowLbs).arg(margin));
-    m_towLine->setStyleSheet(f.mtowLbs > 0 && margin < 0 ? red + bold : plain);
+    m_towLine->setStyleSheet(themed(f.mtowLbs > 0 && margin < 0 ? red + bold : plain));
 }
 
 void MissionDialog::updateLiveSummary() {
@@ -1772,7 +1773,7 @@ void MissionDialog::updateLiveSummary() {
     m_performanceInfo->setText(performanceText());
     const bool noFit = (met.takeoff && met.takeoff->valid && (met.takeoff->exceedsLimit || met.takeoff->runwayMarginFt < 0)) ||
                        (met.landing && met.landing->valid && (!met.landing->hasFigures() || met.landing->tooLong()));
-    m_performanceInfo->setStyleSheet(QString("font-family:'Courier New',monospace; font-size:12px; color:%1;").arg(noFit ? "#900000" : "#000000"));
+    m_performanceInfo->setStyleSheet(themed(QString("font-family:'Courier New',monospace; font-size:12px; color:%1;").arg(noFit ? "#900000" : "#000000")));
 
     QStringList local;
     if (dep) local << dep->icao + " " + localTimesText(localTimes(*dep, parseUtcDateTime(preview.departureDateTimeUtc)));
@@ -1819,7 +1820,7 @@ void MissionDialog::updateLiveSummary() {
         if (!met.wb.available) {
             m_wbLine->setText(ac ? "W&B: no basic empty weight / MTOW for this aircraft (Fleet > Edit > Weight & Balance)."
                                  : "W&B: select an aircraft.");
-            m_wbLine->setStyleSheet("color:#444444;");
+            m_wbLine->setStyleSheet(themed("color:#444444;"));
         } else {
             auto cond = [](const WbCondition& c, const QString& tag) {
                 QString t = QString("%1 %2").arg(tag).arg(c.weightLbs);
@@ -1835,7 +1836,7 @@ void MissionDialog::updateLiveSummary() {
                                   .arg(cond(met.wb.zeroFuel, "ZFW"), cond(met.wb.ramp, "RAMP"),
                                        cond(met.wb.takeoff, "TOW"), cond(met.wb.landing, "LDW"),
                                        met.wb.cgComputed ? QString() : QString("  |  CG not computed")));
-            m_wbLine->setStyleSheet(bad ? "color:#900000; font-weight:bold;" : "color:#005c1c;");
+            m_wbLine->setStyleSheet(themed(bad ? "color:#900000; font-weight:bold;" : "color:#005c1c;"));
         }
     }
 
@@ -1854,10 +1855,10 @@ void MissionDialog::updateLiveSummary() {
     } else {
         m_alertBanner->setVisible(true);
         m_alertBanner->setText(warns.join("\n"));
-        m_alertBanner->setStyleSheet(
+        m_alertBanner->setStyleSheet(themed(
             hasDanger
                 ? "background:#ffe4e4; color:#900000; border:1px solid #a80000; padding:4px 6px;"
-                : "background:#ffffcc; color:#5a4500; border:1px solid #997a00; padding:4px 6px;");
+                : "background:#ffffcc; color:#5a4500; border:1px solid #997a00; padding:4px 6px;"));
     }
 }
 

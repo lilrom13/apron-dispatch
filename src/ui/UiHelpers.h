@@ -7,12 +7,15 @@
 
 class QAbstractItemView;
 class QAction;
+class QApplication;
 class QMenu;
 class QPushButton;
 class QTableWidget;
 class QWidget;
 
 namespace apron {
+
+void applyTheme(QApplication& app); // palette, font and the style sheet of all windows
 
 QFont monoFont(qreal pointSize, bool bold = false);
 

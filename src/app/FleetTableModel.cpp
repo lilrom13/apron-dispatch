@@ -1,4 +1,5 @@
 #include "FleetTableModel.h"
+#include "app/Theme.h"
 #include "domain/FuelPlanner.h"
 #include "domain/WeightBalance.h"
 
@@ -157,7 +158,7 @@ QVariant FleetTableModel::data(const QModelIndex& index, int role) const {
     }
 
     if (role == Qt::ForegroundRole && index.column() == ColFuelProfile && m_fuel[index.row()].estimate) {
-        return QColor("#c00000");
+        return ink(QColor("#c00000"));
     }
 
     if (role == Qt::FontRole) {

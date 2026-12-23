@@ -204,6 +204,8 @@ add_library(apron_app STATIC
     src/app/ChangeHistory.h
     src/app/PassengerTableModel.h
     src/app/PassengerTableModel.cpp
+    src/app/Theme.h
+    src/app/Theme.cpp
     src/app/RouteProfilePainter.h
     src/app/RouteProfilePainter.cpp
     src/app/WorldMapData.h

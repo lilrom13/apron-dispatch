@@ -6,6 +6,7 @@
 #include "app/DispatchController.h"
 #include "app/MissionFilterProxyModel.h"
 #include "app/MissionTableModel.h"
+#include "app/Theme.h"
 #include "domain/AviationCalc.h"
 #include "domain/NextStep.h"
 
@@ -38,14 +39,14 @@ OperationsTab::OperationsTab(DispatchController* controller, QWidget* parent)
     auto addStat = [&](const QString& label, QLabel** valPtr) {
         auto* frame = new QFrame(this);
         frame->setFrameStyle(QFrame::Panel | QFrame::Sunken);
-        frame->setStyleSheet("QFrame { background:#ffffff; }");
+        frame->setStyleSheet(themed("QFrame { background:#ffffff; }"));
         auto* lay = new QHBoxLayout(frame);
         lay->setContentsMargins(8, 3, 8, 3);
         lay->setSpacing(6);
         auto* k = new QLabel(label, frame);
-        k->setStyleSheet("color:#222222; font-weight:bold; font-size:11px;");
+        k->setStyleSheet(themed("color:#222222; font-weight:bold; font-size:11px;"));
         auto* v = new QLabel("0", frame);
-        v->setStyleSheet("color:#0a246a; font-family:'Courier New',monospace; font-weight:bold; font-size:14px;");
+        v->setStyleSheet(themed("color:#0a246a; font-family:'Courier New',monospace; font-weight:bold; font-size:14px;"));
         lay->addWidget(k);
         lay->addWidget(v);
         *valPtr = v;
@@ -92,7 +93,7 @@ OperationsTab::OperationsTab(DispatchController* controller, QWidget* parent)
 
     auto* inspTop = new QHBoxLayout();
     m_inspHeader = new QLabel("No mission selected.", inspBox);
-    m_inspHeader->setStyleSheet("color:#0a246a; font-family:'Courier New',monospace; font-weight:bold;");
+    m_inspHeader->setStyleSheet(themed("color:#0a246a; font-family:'Courier New',monospace; font-weight:bold;"));
     auto* more = new QMenu(inspBox);
     more->addActions({m_actions->nextLeg, m_actions->duplicate, m_actions->repeat, m_actions->routeWeather, m_actions->performanceTables});
     more->addSeparator();
@@ -109,7 +110,7 @@ OperationsTab::OperationsTab(DispatchController* controller, QWidget* parent)
     m_nextStep = new QLabel(inspBox);
     m_nextStep->setTextFormat(Qt::PlainText);
     m_nextStep->setWordWrap(true);
-    m_nextStep->setStyleSheet("font-weight:bold;");
+    m_nextStep->setStyleSheet(themed("font-weight:bold;"));
     m_btnNextStep = new QPushButton(inspBox);
     connect(m_btnNextStep, &QPushButton::clicked, this, &OperationsTab::doNextStep);
     next->addWidget(m_btnNextStep);
@@ -130,7 +131,7 @@ OperationsTab::OperationsTab(DispatchController* controller, QWidget* parent)
 
     auto addField = [&](QFormLayout* form, const QString& key, QLabel** valOut) {
         auto* k = new QLabel(key, inspBox);
-        k->setStyleSheet("font-weight:bold; color:#333333;");
+        k->setStyleSheet(themed("font-weight:bold; color:#333333;"));
         auto* v = new QLabel("-", inspBox);
         v->setTextFormat(Qt::PlainText);
         v->setWordWrap(true);
@@ -235,11 +236,11 @@ void OperationsTab::onDataChanged() {
     m_statAlerts->setText(stats.dangerCount > 0
                               ? QString("%1 DANGER / %2").arg(stats.dangerCount).arg(stats.alertCount)
                               : QString::number(stats.alertCount));
-    m_statAlerts->setStyleSheet(QString("color:%1; font-family:'Courier New',monospace; font-weight:bold; font-size:14px;")
-                                    .arg(stats.dangerCount > 0 ? "#a80000" : (stats.alertCount > 0 ? "#8a5a00" : "#0a246a")));
+    m_statAlerts->setStyleSheet(themed(QString("color:%1; font-family:'Courier New',monospace; font-weight:bold; font-size:14px;")
+                                    .arg(stats.dangerCount > 0 ? "#a80000" : (stats.alertCount > 0 ? "#8a5a00" : "#0a246a"))));
     m_statMaint->setText(QString::number(stats.maintenanceDue));
-    m_statMaint->setStyleSheet(QString("color:%1; font-family:'Courier New',monospace; font-weight:bold; font-size:14px;")
-                                   .arg(stats.maintenanceDue > 0 ? "#8a5a00" : "#0a246a"));
+    m_statMaint->setStyleSheet(themed(QString("color:%1; font-family:'Courier New',monospace; font-weight:bold; font-size:14px;")
+                                   .arg(stats.maintenanceDue > 0 ? "#8a5a00" : "#0a246a")));
 
     m_table->fitColumns();
     m_schedule->refresh();
@@ -336,8 +337,8 @@ void OperationsTab::updateInspector() {
         alertLines << QString("%1 %2").arg(a.level == AlertLevel::Danger ? "[DANGER]" : "[WARN]", a.title);
     }
     m_inspAlerts->setText(alertLines.isEmpty() ? "None" : alertLines.join("\n"));
-    m_inspAlerts->setStyleSheet(met.countAlerts(AlertLevel::Danger) > 0 ? "color:#a80000; font-weight:bold;"
-                                : (alertLines.isEmpty() ? "color:#005c1c;" : "color:#8a5a00;"));
+    m_inspAlerts->setStyleSheet(themed(met.countAlerts(AlertLevel::Danger) > 0 ? "color:#a80000; font-weight:bold;"
+                                : (alertLines.isEmpty() ? "color:#005c1c;" : "color:#8a5a00;")));
 
     if (sel->weather.stations.isEmpty()) {
         m_inspWeather->setText("Not fetched (Edit > Weather)");

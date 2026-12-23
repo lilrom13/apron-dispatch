@@ -2,6 +2,7 @@
 #include "FlightWeatherMapWidget.h"
 #include "UiHelpers.h"
 #include "app/DispatchController.h"
+#include "app/Theme.h"
 #include "domain/PostFlight.h"
 #include "services/TrackExport.h"
 
@@ -47,7 +48,7 @@ protected:
     void paintEvent(QPaintEvent*) override {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        p.fillRect(rect(), Qt::white);
+        p.fillRect(rect(), paper(Qt::white));
         const QRectF plot = area();
         QPainterPath altitude(QPointF(x(m_track.first().epochSec), plot.bottom())), speed;
         for (qsizetype i = 0; i < m_track.size(); ++i) {
@@ -58,18 +59,18 @@ protected:
         }
         altitude.lineTo(x(m_track.last().epochSec), plot.bottom());
         p.fillPath(altitude, QColor(10, 36, 106, 60));
-        p.setPen(QPen(QColor("#b45309"), 1.5));
+        p.setPen(QPen(ink(QColor("#b45309")), 1.5));
         p.drawPath(speed);
 
-        p.setPen(QColor("#0a246a"));
+        p.setPen(ink(QColor("#0a246a")));
         p.drawText(QRectF(4, plot.top() - 4, 62, 16), Qt::AlignLeft, QString("%1 ft").arg(qRound(m_topFt)));
-        p.setPen(QColor("#b45309"));
+        p.setPen(ink(QColor("#b45309")));
         p.drawText(QRectF(4, plot.top() + 13, 62, 16), Qt::AlignLeft, QString("%1 kt").arg(qRound(m_topKts)));
-        p.setPen(QColor("#444444"));
+        p.setPen(ink(QColor("#444444")));
         const auto clock = [](qint64 s) { return QDateTime::fromSecsSinceEpoch(s, QTimeZone::utc()).toString("HH:mm") + "Z"; };
         p.drawText(QRectF(plot.left(), plot.bottom() + 2, 60, 16), Qt::AlignLeft, clock(m_track.first().epochSec));
         p.drawText(QRectF(plot.right() - 60, plot.bottom() + 2, 60, 16), Qt::AlignRight, clock(m_track.last().epochSec));
-        p.setPen(QPen(QColor("#a80000"), 1.5));
+        p.setPen(QPen(ink(QColor("#a80000")), 1.5));
         p.drawLine(QPointF(x(m_now), plot.top()), QPointF(x(m_now), plot.bottom()));
     }
     void mousePressEvent(QMouseEvent* e) override { choose(e->position().x()); }
@@ -128,7 +129,7 @@ ReplayDialog::ReplayDialog(DispatchController* controller, const QString& missio
     auto* bar = new QHBoxLayout();
     m_play = new QPushButton("Play", this);
     m_play->setCheckable(true);
-    m_play->setStyleSheet("font-weight:bold;");
+    m_play->setStyleSheet(themed("font-weight:bold;"));
     m_speed = new QComboBox(this);
     for (int factor : {10, 30, 60, 120, 300}) m_speed->addItem(QString("%1 x").arg(factor), factor);
     m_speed->setCurrentIndex(2);

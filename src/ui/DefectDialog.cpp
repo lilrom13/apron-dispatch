@@ -1,4 +1,5 @@
 #include "DefectDialog.h"
+#include "app/Theme.h"
 #include "domain/TechnicalLog.h"
 
 #include <QCheckBox>
@@ -126,7 +127,7 @@ void DefectDialog::showState() {
     m_state->setText(state == DefectState::Fixed      ? "The aircraft can fly."
                      : state == DefectState::Deferred ? "The aircraft can fly. The defect and its limits are on every briefing."
                                                       : "The aircraft stays on the ground: its missions get a danger alert until this is fixed or deferred.");
-    m_state->setStyleSheet(isOnTheGround(state) ? "color:#900000; font-weight:bold;" : "color:#0a246a;");
+    m_state->setStyleSheet(themed(isOnTheGround(state) ? "color:#900000; font-weight:bold;" : "color:#0a246a;"));
 }
 
 } // namespace apron

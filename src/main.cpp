@@ -1,9 +1,11 @@
 #include "app/DispatchController.h"
+#include "app/Theme.h"
 #include "domain/AppInfo.h"
 #include "services/CrashReport.h"
 #include "services/JsonDataStore.h"
 #include "services/LogFile.h"
 #include "ui/MainWindow.h"
+#include "ui/UiHelpers.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -11,97 +13,11 @@
 #include <QFileInfo>
 #include <QTabWidget>
 #include <QTimer>
-#include <QFont>
 #include <QIcon>
-#include <QPalette>
+#include <QSettings>
 #include <QStandardPaths>
-#include <QStyleFactory>
 #include <QSysInfo>
 #include <memory>
-
-namespace {
-void applyClassicAviationStyle(QApplication& app) {
-    // Authentic classic Win32 / Windows 2000 widget rendering
-    if (auto* style = QStyleFactory::create("Windows")) {
-        app.setStyle(style);
-    }
-
-    QPalette pal;
-    const QColor winGray(212, 208, 200);       // #D4D0C8 classic battleship gray
-    const QColor light(255, 255, 255);
-    const QColor midlight(236, 233, 216);
-    const QColor dark(128, 128, 128);
-    const QColor mid(160, 160, 160);
-    const QColor shadow(64, 64, 64);
-    const QColor text(0, 0, 0);
-    const QColor navy(10, 36, 106);            // #0A246A classic active navy
-    const QColor altRow(244, 246, 249);
-
-    pal.setColor(QPalette::Window, winGray);
-    pal.setColor(QPalette::WindowText, text);
-    pal.setColor(QPalette::Base, light);
-    pal.setColor(QPalette::AlternateBase, altRow);
-    pal.setColor(QPalette::ToolTipBase, QColor(255, 255, 225));
-    pal.setColor(QPalette::ToolTipText, text);
-    pal.setColor(QPalette::Text, text);
-    pal.setColor(QPalette::Button, winGray);
-    pal.setColor(QPalette::ButtonText, text);
-    pal.setColor(QPalette::BrightText, light);
-    pal.setColor(QPalette::Light, light);
-    pal.setColor(QPalette::Midlight, midlight);
-    pal.setColor(QPalette::Mid, mid);
-    pal.setColor(QPalette::Dark, dark);
-    pal.setColor(QPalette::Shadow, shadow);
-    pal.setColor(QPalette::Highlight, navy);
-    pal.setColor(QPalette::HighlightedText, light);
-    pal.setColor(QPalette::Disabled, QPalette::Text, dark);
-    pal.setColor(QPalette::Disabled, QPalette::ButtonText, dark);
-    app.setPalette(pal);
-
-    QFont uiFont("Tahoma");
-    uiFont.setPointSizeF(9.5);
-    uiFont.setStyleStrategy(QFont::PreferAntialias);
-    app.setFont(uiFont);
-
-    // Subtle classic gridlines & readable padding without overriding Win32 bevels
-    app.setStyleSheet(R"(
-        QTableView, QTableWidget {
-            gridline-color: #b4b4b4;
-            selection-background-color: #0a246a;
-            selection-color: #ffffff;
-        }
-        QTableView::item, QTableWidget::item {
-            padding: 2px 5px;
-        }
-        QHeaderView::section {
-            background-color: #d4d0c8;
-            color: #000000;
-            font-weight: bold;
-            padding: 4px 8px;
-            border-top: 1px solid #ffffff;
-            border-left: 1px solid #ffffff;
-            border-right: 1px solid #808080;
-            border-bottom: 1px solid #404040;
-        }
-        QGroupBox {
-            font-weight: bold;
-            color: #0a246a;
-            margin-top: 10px;
-        }
-        QGroupBox::title {
-            subcontrol-origin: margin;
-            left: 8px;
-            padding: 0 5px;
-        }
-        QToolBar {
-            spacing: 4px;
-            padding: 4px 6px;
-            border-bottom: 1px solid #808080;
-        }
-    )");
-}
-
-} // namespace
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
@@ -131,7 +47,8 @@ int main(int argc, char* argv[]) {
     parser.addPositionalArgument("file", "A Little Navmap flight plan (.lnmpln) for a new mission, or an aircraft file (.json) to add.", "[file]");
     parser.process(app);
 
-    applyClassicAviationStyle(app);
+    apron::setCurrentTheme(QSettings().value("ui/theme").toString() == "dark" ? apron::Theme::Dark : apron::Theme::Classic);
+    apron::applyTheme(app);
 
     QString dataPath = parser.value(dataFileOpt);
     if (dataPath.isEmpty()) {

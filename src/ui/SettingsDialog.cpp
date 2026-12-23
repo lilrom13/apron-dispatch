@@ -1,4 +1,5 @@
 #include "SettingsDialog.h"
+#include "app/Theme.h"
 #include "domain/ChartLink.h"
 #include "services/PluginInstaller.h"
 #include "services/XPlaneWeatherReader.h"
@@ -92,7 +93,7 @@ SettingsDialog::SettingsDialog(const DispatchSettings& settings, QWidget* parent
         "X-Plane UDP (default port 49000) streams live flight telemetry and weather radar with no plugin required.",
         this);
     note->setWordWrap(true);
-    note->setStyleSheet("color:#444444;");
+    note->setStyleSheet(themed("color:#444444;"));
     root->addWidget(note);
     root->addStretch();
 

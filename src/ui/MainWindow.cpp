@@ -11,11 +11,13 @@
 #include "UiHelpers.h"
 #include "app/DispatchController.h"
 #include "app/WeatherWebServer.h"
+#include "app/Theme.h"
 #include "domain/AppInfo.h"
 #include "printing/Colours.h"
 #include "services/XPlaneClient.h"
 
 #include <QAction>
+#include <QActionGroup>
 #include <QApplication>
 #include <QColor>
 #include <QDateTime>
@@ -96,7 +98,7 @@ QWidget* MainWindow::buildBanner(QWidget* parent) {
     lay->setSpacing(8);
 
     auto* logo = new QLabel(banner);
-    logo->setStyleSheet("background:transparent; border:none;");
+    logo->setStyleSheet(themed("background:transparent; border:none;"));
     logo->setPixmap(QApplication::windowIcon().pixmap(QSize(64, 64)).scaled(
         QSize(30, 30) * devicePixelRatioF(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
     logo->setScaledContents(true);
@@ -104,9 +106,9 @@ QWidget* MainWindow::buildBanner(QWidget* parent) {
     logo->setVisible(!logo->pixmap().isNull());
 
     m_badge = new QLabel(banner);
-    m_badge->setStyleSheet(
+    m_badge->setStyleSheet(themed(
         "background:#ffffff; color:#0a246a; font-family:'Courier New',monospace; "
-        "font-weight:bold; font-size:12px; padding:2px 6px; border:1px solid #000000;");
+        "font-weight:bold; font-size:12px; padding:2px 6px; border:1px solid #000000;"));
     m_airline = new QLabel(banner);
     m_airline->setTextFormat(Qt::PlainText);
     auto* sub = new QLabel("FLIGHT DISPATCH & MISSION BRIEFING", banner);
@@ -114,9 +116,9 @@ QWidget* MainWindow::buildBanner(QWidget* parent) {
     colourBanner({});
 
     m_clockBanner = new QLabel("0000-00-00  00:00:00Z", banner);
-    m_clockBanner->setStyleSheet(
+    m_clockBanner->setStyleSheet(themed(
         "background:#000000; color:#33ff66; font-family:'Courier New',monospace; "
-        "font-weight:bold; font-size:14px; padding:3px 10px; border:1px inset #606060;");
+        "font-weight:bold; font-size:14px; padding:3px 10px; border:1px inset #606060;"));
 
     lay->addWidget(logo);
     lay->addWidget(m_badge);
@@ -131,11 +133,11 @@ QWidget* MainWindow::buildBanner(QWidget* parent) {
 void MainWindow::colourBanner(const QString& name) {
     const QColor colour(name);
     const QString text = colour.isValid() ? readableOn(colour).name() : "#ffffff";
-    m_banner->setStyleSheet(QString("QFrame { background: %1; border-bottom: 1px solid #404040; }")
+    m_banner->setStyleSheet(themed(QString("QFrame { background: %1; border-bottom: 1px solid #404040; }")
                                 .arg(colour.isValid() ? colour.name()
-                                                      : "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0a246a, stop:0.65 #1c448e, stop:1 #3a6ea5)"));
-    m_airline->setStyleSheet(QString("color:%1; font-weight:bold; font-size:14px; background:transparent; border:none;").arg(text));
-    m_bannerText->setStyleSheet(QString("color:%1; font-size:11px; background:transparent; border:none;").arg(colour.isValid() ? text : "#e0ecff"));
+                                                      : "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0a246a, stop:0.65 #1c448e, stop:1 #3a6ea5)")));
+    m_airline->setStyleSheet(themed(QString("color:%1; font-weight:bold; font-size:14px; background:transparent; border:none;").arg(text)));
+    m_bannerText->setStyleSheet(themed(QString("color:%1; font-size:11px; background:transparent; border:none;").arg(colour.isValid() ? text : "#e0ecff")));
     m_bannerColour = name;
 }
 
@@ -171,7 +173,7 @@ void MainWindow::buildStatusBar() {
     const auto makePanel = [this](const QString& text, const char* colours = "color:#000000;") {
         auto* lbl = new QLabel(text, this);
         lbl->setFrameStyle(QFrame::Panel | QFrame::Sunken);
-        lbl->setStyleSheet(QString("font-family:'Courier New',monospace; font-size:11px; padding:2px 7px; %1").arg(colours));
+        lbl->setStyleSheet(themed(QString("font-family:'Courier New',monospace; font-size:11px; padding:2px 7px; %1").arg(colours)));
         return lbl;
     };
     const bool readOnly = m_controller->isReadOnly();
@@ -379,6 +381,17 @@ void MainWindow::buildMenus() {
     }
     view->addSeparator();
     auto* textSize = view->addMenu("Text &Size");
+    auto* look = view->addMenu("&Look");
+    auto* looks = new QActionGroup(look);
+    for (const auto& [name, key] : {std::pair("Classic", "classic"), {"Dark", "dark"}}) {
+        auto* action = look->addAction(name, this, [this, key = QString(key)]() {
+            QSettings().setValue("ui/theme", key);
+            setStatusMsg("THE NEW LOOK COMES WITH THE NEXT START OF THE PROGRAM.");
+        });
+        action->setCheckable(true);
+        action->setChecked(QSettings().value("ui/theme", "classic").toString() == key);
+        looks->addAction(action);
+    }
     for (const auto& [name, pt] : {std::pair("Compact", 8.5), {"Standard", 9.5}, {"Large", 10.5}, {"Extra Large", 11.5}}) {
         textSize->addAction(QString("%1 (%2 pt)").arg(name).arg(pt), this, [this, pt = pt]() { applyUiFontSize(pt, true); });
     }
@@ -400,7 +413,7 @@ void MainWindow::buildToolBar() {
     tb->setFloatable(false);
 
     auto* newMission = new QPushButton("New Mission", tb);
-    newMission->setStyleSheet("font-weight:bold;");
+    newMission->setStyleSheet(themed("font-weight:bold;"));
     connect(newMission, &QPushButton::clicked, m_newMission, &QAction::trigger);
     auto* openPlan = new QPushButton("Open Flight Plan", tb);
     openPlan->setToolTip(m_openPlan->toolTip());
@@ -412,7 +425,7 @@ void MainWindow::buildToolBar() {
     spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     tb->addWidget(spacer);
     m_stationLabel = new QLabel(tb);
-    m_stationLabel->setStyleSheet("font-family:'Courier New',monospace; font-size:11px; font-weight:bold; color:#222222;");
+    m_stationLabel->setStyleSheet(themed("font-family:'Courier New',monospace; font-size:11px; font-weight:bold; color:#222222;"));
     tb->addWidget(m_stationLabel);
 }
 

@@ -3,6 +3,7 @@
 #include "UiHelpers.h"
 #include "app/AirportTableModel.h"
 #include "app/DispatchController.h"
+#include "app/Theme.h"
 
 #include <QHBoxLayout>
 #include <QLabel>
@@ -30,7 +31,7 @@ AirportsTab::AirportsTab(DispatchController* controller, QWidget* parent)
     bar->addWidget(m_search);
 
     m_countLabel = new QLabel("(0 records)", this);
-    m_countLabel->setStyleSheet("color:#444444;");
+    m_countLabel->setStyleSheet(themed("color:#444444;"));
     bar->addWidget(m_countLabel);
     bar->addStretch();
 

@@ -30,7 +30,6 @@ New ideas, not sorted yet.
 ## Usability
 
 - French translation, with the language in the settings.
-- A modern light and dark theme next to the classic look.
 - Kilograms or pounds, litres or gallons, chosen in the settings.
 - Faster mission entry from the keyboard.
 

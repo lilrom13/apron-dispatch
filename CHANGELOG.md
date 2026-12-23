@@ -10,6 +10,7 @@
 - **Duty and rest of the crew**: a mission warns when a pilot would be on duty for too long without a full rest, or fly too many hours in 28 days. Set the limits in *Airline → Airline Profile and Crew*, or switch them off.
 - **Trips**: *Mission → New Trip...* plans several legs in one go from a line like `LFPB LFMN LSGG LFPB`. The legs stay together: the lists show *Leg 2/3*, the briefing and the tablet page show the whole trip, and when the departure of one leg changes the later ones can move with it. *Add Next Leg...* adds to the trip.
 - **Flight statistics**: *Statistics...* in the *Pilot Logbook* shows the block hours of each month, and the landing rate, the punctuality and the fuel against the plan of the last 40 flights, for all flights or for one pilot, one aircraft or the last months. A double-click opens the debrief of a flight.
+- **Dark look** for flying at night: *View > Look > Dark*, from the next start of the program. The printed briefing stays black on white.
 - **Suggest...** for the alternate shows the fuel each airport needs and its wind, and puts those with bad weather last.
 - **On Time** on the live tab and the tablet: late or early against the plan while you fly, and how long the aircraft then has before its next flight.
 - **Save Track...** in the replay of a flight writes the flown track for Google Earth (KML) or for map programs (GPX).

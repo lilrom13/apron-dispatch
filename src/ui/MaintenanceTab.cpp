@@ -2,6 +2,7 @@
 #include "DefectDialog.h"
 #include "UiHelpers.h"
 #include "app/DispatchController.h"
+#include "app/Theme.h"
 #include "domain/PostFlight.h"
 #include "domain/TechnicalLog.h"
 
@@ -24,9 +25,9 @@ namespace apron {
 namespace {
 QColor stateColor(MaintenanceState s) {
     switch (s) {
-        case MaintenanceState::Overdue: return QColor("#ffd6d6");
-        case MaintenanceState::DueSoon: return QColor("#fff3c4");
-        case MaintenanceState::Ok: return QColor("#e3f4e3");
+        case MaintenanceState::Overdue: return paper(QColor("#ffd6d6"));
+        case MaintenanceState::DueSoon: return paper(QColor("#fff3c4"));
+        case MaintenanceState::Ok: return paper(QColor("#e3f4e3"));
         case MaintenanceState::NotTracked: break;
     }
     return QColor();
@@ -50,7 +51,7 @@ MaintenanceTab::MaintenanceTab(DispatchController* controller, QWidget* parent)
     auto* il = new QVBoxLayout(itemsBox);
     auto* bar = new QHBoxLayout();
     m_itemsLabel = new QLabel("Select an aircraft.", itemsBox);
-    m_itemsLabel->setStyleSheet("font-family:'Courier New',monospace; font-weight:bold; color:#0a246a;");
+    m_itemsLabel->setStyleSheet(themed("font-family:'Courier New',monospace; font-weight:bold; color:#0a246a;"));
     m_btnDone = new QPushButton("Mark Selected Item Done Now", itemsBox);
     m_btnDone->setToolTip("Record the item as done at the current airframe hours, cycles and today's date");
     m_btnEdit = new QPushButton("Edit Items...", itemsBox);

@@ -4,6 +4,7 @@
 #include "UiHelpers.h"
 #include "WeatherLayerPicker.h"
 #include "app/DispatchController.h"
+#include "app/Theme.h"
 #include "domain/AviationCalc.h"
 #include "domain/Geo.h"
 #include "domain/NavLog.h"
@@ -38,7 +39,7 @@ namespace {
 // A line of a form whose value is filled in later.
 QLabel* addReadout(QFormLayout* form, const QString& name) {
     auto* key = new QLabel(name);
-    key->setStyleSheet("font-weight:bold; color:#222222;");
+    key->setStyleSheet(themed("font-weight:bold; color:#222222;"));
     auto* value = new QLabel("---");
     value->setFont(monoFont(9.0));
     value->setTextFormat(Qt::PlainText);
@@ -123,11 +124,11 @@ QLayout* FlightTrackerTab::buildTopBar() {
     m_linkBadge = new QLabel("X-PLANE: DISCONNECTED", this);
     m_linkBadge->setFrameStyle(QFrame::Panel | QFrame::Sunken);
     m_linkBadge->setFont(monoFont(9.5, true));
-    m_linkBadge->setStyleSheet("background:#e4e4e4; color:#333333; padding:3px 8px;");
+    m_linkBadge->setStyleSheet(themed("background:#e4e4e4; color:#333333; padding:3px 8px;"));
     topBar->addWidget(m_linkBadge);
 
     m_btnConnect = new QPushButton("Connect X-Plane", this);
-    m_btnConnect->setStyleSheet("font-weight:bold; color:#0a246a;");
+    m_btnConnect->setStyleSheet(themed("font-weight:bold; color:#0a246a;"));
     topBar->addWidget(m_btnConnect);
 
     topBar->addStretch();
@@ -243,13 +244,13 @@ QWidget* FlightTrackerTab::buildWeatherWatchBar(QWidget* parent) {
     m_watchStatusBadge = new QLabel("WATCH: STANDBY", m_watchFrame);
     m_watchStatusBadge->setFont(monoFont(8.5, true));
     m_watchStatusBadge->setTextFormat(Qt::PlainText);
-    m_watchStatusBadge->setStyleSheet("background:#e4e4e4; color:#222222; padding:2px 6px; border:1px solid #888888;");
+    m_watchStatusBadge->setStyleSheet(themed("background:#e4e4e4; color:#222222; padding:2px 6px; border:1px solid #888888;"));
     lay->addWidget(m_watchStatusBadge);
 
     m_watchPluginBadge = new QLabel("PLUGIN: NOT CONNECTED", m_watchFrame);
     m_watchPluginBadge->setFont(monoFont(8.5, true));
     m_watchPluginBadge->setTextFormat(Qt::PlainText);
-    m_watchPluginBadge->setStyleSheet("background:#e4e4e4; color:#444444; padding:2px 6px; border:1px solid #888888;");
+    m_watchPluginBadge->setStyleSheet(themed("background:#e4e4e4; color:#444444; padding:2px 6px; border:1px solid #888888;"));
     lay->addWidget(m_watchPluginBadge);
 
     m_watchText = new QLabel("Weather watch starts automatically while flying with X-Plane real weather.", m_watchFrame);
@@ -275,9 +276,9 @@ void FlightTrackerTab::updateWeatherWatchBar() {
     const bool pluginLinked = m_controller->pluginLinkServer() && m_controller->pluginLinkServer()->isPluginConnected();
 
     m_watchPluginBadge->setText(pluginLinked ? "PLUGIN: LINKED" : "PLUGIN: NOT CONNECTED");
-    m_watchPluginBadge->setStyleSheet(pluginLinked
+    m_watchPluginBadge->setStyleSheet(themed(pluginLinked
                                           ? "background:#d6f5d6; color:#0b5d1e; padding:2px 6px; border:1px solid #0b5d1e;"
-                                          : "background:#e4e4e4; color:#444444; padding:2px 6px; border:1px solid #888888;");
+                                          : "background:#e4e4e4; color:#444444; padding:2px 6px; border:1px solid #888888;"));
 
     const bool xpConnected = m_controller->isXPlaneConnected();
     const bool watchOn = xpConnected && (st.status == WeatherWatchStatus::On);
@@ -317,9 +318,9 @@ void FlightTrackerTab::updateWeatherWatchBar() {
         }
     }
     m_watchStatusBadge->setText(statusLabel);
-    m_watchStatusBadge->setStyleSheet(watchOn
+    m_watchStatusBadge->setStyleSheet(themed(watchOn
                                           ? "background:#0a246a; color:#ffffff; padding:2px 6px; border:1px solid #0a246a;"
-                                          : "background:#e4e4e4; color:#333333; padding:2px 6px; border:1px solid #888888;");
+                                          : "background:#e4e4e4; color:#333333; padding:2px 6px; border:1px solid #888888;"));
 
     // Pick highest-priority open alert (unacknowledged Warning > unacknowledged Caution > acknowledged)
     const WatchAlert* shown = nullptr;
@@ -350,11 +351,11 @@ void FlightTrackerTab::updateWeatherWatchBar() {
 
         m_watchText->setText(detail);
         if (shown->acknowledged) {
-            m_watchFrame->setStyleSheet("QFrame { background:#ecebe6; }");
+            m_watchFrame->setStyleSheet(themed("QFrame { background:#ecebe6; }"));
         } else if (isWarn) {
-            m_watchFrame->setStyleSheet("QFrame { background:#f8d7da; }");
+            m_watchFrame->setStyleSheet(themed("QFrame { background:#f8d7da; }"));
         } else {
-            m_watchFrame->setStyleSheet("QFrame { background:#fff3cd; }");
+            m_watchFrame->setStyleSheet(themed("QFrame { background:#fff3cd; }"));
         }
         if (!shown->acknowledged) {
             m_activeWatchAlertId = shown->id;
@@ -370,7 +371,7 @@ void FlightTrackerTab::updateWeatherWatchBar() {
         if (!hz.lines.isEmpty()) txt += "  |  " + hz.lines.first();
         if (st.nearbyHazards.size() > 1) txt += QString("  (+%1 more)").arg(st.nearbyHazards.size() - 1);
         m_watchText->setText(txt);
-        m_watchFrame->setStyleSheet("QFrame { background:#eef4fb; }");
+        m_watchFrame->setStyleSheet(themed("QFrame { background:#eef4fb; }"));
         return;
     }
 
@@ -396,7 +397,7 @@ QWidget* FlightTrackerTab::buildTelemetryPanel(QWidget* parent) {
     m_phaseBanner = new QLabel("WAITING FOR X-PLANE TELEMETRY", telemBox);
     m_phaseBanner->setFrameStyle(QFrame::Panel | QFrame::Sunken);
     m_phaseBanner->setFont(monoFont(9.5, true));
-    m_phaseBanner->setStyleSheet("background:#0a246a; color:#ffffff; padding:3px 6px;");
+    m_phaseBanner->setStyleSheet(themed("background:#0a246a; color:#ffffff; padding:3px 6px;"));
     telemLay->addWidget(m_phaseBanner);
 
     auto* tf = new QFormLayout();
@@ -444,7 +445,7 @@ QWidget* FlightTrackerTab::buildRouteWeatherPanel(QWidget* parent) {
 
     m_wxSourceLabel = new QLabel("Source: ---", routeWxBox);
     m_wxSourceLabel->setTextFormat(Qt::PlainText);
-    m_wxSourceLabel->setStyleSheet("color:#333333; font-size:10px;");
+    m_wxSourceLabel->setStyleSheet(themed("color:#333333; font-size:10px;"));
     rwLay->addWidget(m_wxSourceLabel);
 
     m_wxTable = makeRecordTable(routeWxBox, {"ICAO", "ROLE", "CAT", "WIND", "CEIL / VIS", "TEMP / QNH"});
@@ -458,7 +459,7 @@ QWidget* FlightTrackerTab::buildRouteWeatherPanel(QWidget* parent) {
     m_selectedMetarLabel->setFont(monoFont(8.5));
     m_selectedMetarLabel->setTextFormat(Qt::PlainText);
     m_selectedMetarLabel->setWordWrap(true);
-    m_selectedMetarLabel->setStyleSheet("background:#ffffff; color:#000000; padding:3px 5px;");
+    m_selectedMetarLabel->setStyleSheet(themed("background:#ffffff; color:#000000; padding:3px 5px;"));
     rwLay->addWidget(m_selectedMetarLabel);
 
     connect(m_wxTable, &QTableWidget::itemSelectionChanged, this, &FlightTrackerTab::onStationTableSelectionChanged);
@@ -516,7 +517,7 @@ void FlightTrackerTab::showNavLog(const Mission* mission) {
             QFont font = m_navLog->font();
             font.setBold(f.passed);
             cell->setFont(font);
-            if (fuel && f.fuelLbs < r.minimumFuelLbs) cell->setBackground(QColor("#ffd6d6"));
+            if (fuel && f.fuelLbs < r.minimumFuelLbs) cell->setBackground(paper(QColor("#ffd6d6")));
             if (c > 0) cell->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
             m_navLog->setItem(row, c, cell);
         }
@@ -632,9 +633,9 @@ void FlightTrackerTab::showLinkState(XPlaneLinkState link) {
     m_linkBadge->setText(live ? "X-PLANE: LIVE" + target : waiting ? "X-PLANE: WAITING" + target : "X-PLANE: DISCONNECTED");
     if (link == m_shownLink) return; // a style sheet is slow to set, and this runs at every update
     m_shownLink = link;
-    m_linkBadge->setStyleSheet(live      ? "background:#000000; color:#33ff66; padding:3px 8px;"
+    m_linkBadge->setStyleSheet(themed(live      ? "background:#000000; color:#33ff66; padding:3px 8px;"
                                : waiting ? "background:#ffffcc; color:#663300; padding:3px 8px;"
-                                         : "background:#e4e4e4; color:#333333; padding:3px 8px;");
+                                         : "background:#e4e4e4; color:#333333; padding:3px 8px;"));
     m_btnConnect->setText(live || waiting ? "Disconnect" : "Connect X-Plane");
     updateWeatherWatchBar();
 }
@@ -813,8 +814,8 @@ void FlightTrackerTab::updateTelemetryPanels() {
     m_valFuel->setText(fuelLine);
     const auto outlook = met ? fuelOutlook(*met, prog, st) : std::nullopt;
     m_valFuelPlan->setText(outlook ? describeFuelOutlook(*outlook) : QString("---"));
-    m_valFuelPlan->setStyleSheet(!outlook || outlook->atLandingLbs >= outlook->minimumLbs ? QString()
-                                 : outlook->atLandingLbs < outlook->reserveLbs ? "color:#900000; font-weight:bold;" : "color:#8a4b00;");
+    m_valFuelPlan->setStyleSheet(themed(!outlook || outlook->atLandingLbs >= outlook->minimumLbs ? QString()
+                                 : outlook->atLandingLbs < outlook->reserveLbs ? "color:#900000; font-weight:bold;" : "color:#8a4b00;"));
 
     if (prog.hasRoute) {
         const QString xtkDir = std::abs(prog.crossTrackErrorNm) < 0.05
@@ -840,7 +841,7 @@ void FlightTrackerTab::updateTelemetryPanels() {
 
     const auto onTime = m_controller->arrivalOutlook(prog);
     m_valOnTime->setText(!onTime ? QString("---") : lateOrEarly(onTime->delayMin) + (onTime->next.isEmpty() ? QString() : " | " + onTime->next));
-    m_valOnTime->setStyleSheet(onTime && onTime->nextIsLate ? "color:#8a4b00;" : QString());
+    m_valOnTime->setStyleSheet(themed(onTime && onTime->nextIsLate ? "color:#8a4b00;" : QString()));
 
     // X-Plane Weather at Aircraft
     const double isaAtAlt = geo::isaTempC(st.altitudeMslFt);
@@ -904,10 +905,10 @@ void FlightTrackerTab::populateWeatherTable() {
 
         auto* catItem = makeItem(st.weather.flightCategory.isEmpty() ? "---" : st.weather.flightCategory, true);
         const QString cat = st.weather.flightCategory;
-        if (cat == "VFR") catItem->setForeground(QColor("#005c1c"));
-        else if (cat == "MVFR") catItem->setForeground(QColor("#0a246a"));
-        else if (cat == "IFR") catItem->setForeground(QColor("#900000"));
-        else if (cat == "LIFR") catItem->setForeground(QColor("#800080"));
+        if (cat == "VFR") catItem->setForeground(ink(QColor("#005c1c")));
+        else if (cat == "MVFR") catItem->setForeground(ink(QColor("#0a246a")));
+        else if (cat == "IFR") catItem->setForeground(ink(QColor("#900000")));
+        else if (cat == "LIFR") catItem->setForeground(ink(QColor("#800080")));
         m_wxTable->setItem(r, 2, catItem);
 
         m_wxTable->setItem(r, 3, makeItem(st.weather.metarRaw.isEmpty() ? "---" : formatWind(st.weather)));

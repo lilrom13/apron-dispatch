@@ -12,6 +12,8 @@
 #include "ui/TripDialog.h"
 #include "ui/QuickFindDialog.h"
 #include "ui/StatisticsDialog.h"
+#include "app/Theme.h"
+#include "printing/Colours.h"
 #include "ui/BriefingTab.h"
 #include "ui/FleetTab.h"
 #include "ui/DebriefDialog.h"
@@ -39,7 +41,6 @@
 #include "ui/WebViewDialog.h"
 #include "app/KneeboardData.h"
 #include "printing/BriefingDocument.h"
-#include "printing/Colours.h"
 
 #include <QApplication>
 #include <QAbstractButton>
@@ -677,6 +678,28 @@ private slots:
         QCOMPARE(legs->item(1, 1)->text(), QString("LFMN"));
         line->setText("LFPB LFMN LSG");
         QVERIFY(!create->isEnabled() && legs->rowCount() == 0);
+    }
+
+    void theDarkLookIsReadable() {
+        const auto back = qScopeGuard([]() { setCurrentTheme(Theme::Classic); });
+        QCOMPARE(themed("color:#0a246a; background:#ffffff;"), QString("color:#0a246a; background:#ffffff;"));
+        QCOMPARE(ink(QColor("#0a246a")), QColor("#0a246a"));
+        setCurrentTheme(Theme::Dark);
+        // Every colour that the windows write with, on every surface that they write on
+        for (const char* text : {"#000000", "#0a246a", "#900000", "#005c1c", "#8a4b00", "#444444", "#663300", "#800080", "#c00000", "#595959", "#555"}) {
+            for (const char* surface : {"#ffffff", "#d4d0c8", "#f4f6f9", "#ffffcc", "#e4e4e4", "#fff3cd", "#f8d7da", "#ffd6d6", "#e6f4ea", "#bcd3f5"}) {
+                const double c = contrast(ink(QColor(text)), paper(QColor(surface)));
+                QVERIFY2(c >= kReadableContrast, qPrintable(QString("%1 on %2: %3").arg(text, surface).arg(c)));
+            }
+        }
+        QCOMPARE(ink(QColor("#ffffff")), QColor("#ffffff"));   // white on a dark bar stays
+        QCOMPARE(paper(QColor("#0a246a")), QColor("#0a246a"));
+        QVERIFY(contrast(ink(Qt::black), themePalette().color(QPalette::Window)) > 7.0);
+        const QString css = themed("QFrame { background: #ffffff; border-bottom: 1px solid #404040; } <a href='https://x.org/#123456'>");
+        QVERIFY2(css.startsWith("QFrame { background: #") && !css.contains("#ffffff") && css.contains("1px solid #") && css.endsWith("x.org/#123456'>"), qPrintable(css));
+        MainWindow w(m_ctl.get()); // draws with it
+        w.show();
+        QVERIFY(!w.grab().isNull());
     }
 
     void goToFindsMissionsAndCommands() {

@@ -1,4 +1,5 @@
 #include "PostFlightDialog.h"
+#include "app/Theme.h"
 #include "domain/AviationCalc.h"
 #include "domain/PostFlight.h"
 
@@ -126,7 +127,7 @@ PostFlightDialog::PostFlightDialog(const Mission& mission, const QList<Airport>&
     m_summary = new QLabel(this);
     m_summary->setFrameStyle(QFrame::Panel | QFrame::Sunken);
     m_summary->setWordWrap(true);
-    m_summary->setStyleSheet("background:#ffffff; font-family:'Courier New',monospace; padding:4px 6px;");
+    m_summary->setStyleSheet(themed("background:#ffffff; font-family:'Courier New',monospace; padding:4px 6px;"));
     root->addWidget(m_summary);
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, this);
@@ -194,8 +195,8 @@ void PostFlightDialog::updateSummary() {
     const QStringList problems = validatePostFlight(r);
     if (!problems.isEmpty()) text += "\n" + problems.join("\n");
     m_summary->setText(text);
-    m_summary->setStyleSheet(QString("background:#ffffff; font-family:'Courier New',monospace; padding:4px 6px; color:%1;")
-                                 .arg(problems.isEmpty() ? "#0a246a" : "#900000"));
+    m_summary->setStyleSheet(themed(QString("background:#ffffff; font-family:'Courier New',monospace; padding:4px 6px; color:%1;")
+                                 .arg(problems.isEmpty() ? "#0a246a" : "#900000")));
 }
 
 void PostFlightDialog::onAccept() {
