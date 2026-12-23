@@ -14,7 +14,9 @@
 
 A weight left at 0 comes from the [aircraft file](Aircraft-Files.md#which-value-is-used) of the type; the field shows it as *From file: ...*. Enter arms, stations and the envelope from your aircraft's documentation to enable the CG check.
 
-**From X-Plane.** While the program is connected to X-Plane, a button takes the weights of the loaded aircraft: BOW is its empty weight and one pilot, MTOW its maximum weight. Add a second pilot, bags and catering yourself. The *Live Flight* tab compares both during the flight, in the line *Aircraft*: another type, a BOW that leaves no room for a crew or is far too high, or another MTOW.
+**From X-Plane.** While the program is connected to X-Plane, a button takes the weights of the loaded aircraft: BOW is its empty weight and one pilot, MTOW its maximum weight. Add a second pilot, bags and catering yourself. The check before the takeoff (below) compares both: another type, a BOW that leaves no room for a crew or is far too high, or another MTOW.
+
+**Before takeoff.** As long as the followed mission has not taken off, the program compares the aircraft in X-Plane with the plan: is it at the departure airport, is the planned fuel on board, is it over its takeoff weight or its landing weight on arrival, is the load the planned one. The line *Before Takeoff* of the *Live Flight* tab, the tablet and the window in the cockpit (in amber) say what is not as planned, and the program says it once more when the aircraft leaves the stand.
 
 Checks when saving, with the aircraft's own weights completed by the file: BOW below MTOW, MLW not above MTOW, max ramp not below MTOW, MZFW above BOW.
 

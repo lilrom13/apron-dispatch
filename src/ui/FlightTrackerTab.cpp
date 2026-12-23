@@ -414,7 +414,9 @@ QWidget* FlightTrackerTab::buildTelemetryPanel(QWidget* parent) {
     m_valActiveLeg = addReadout(tf, "Active Leg:");
     m_valRemaining = addReadout(tf, "Rem / ETA:");
     m_valRemaining->setToolTip("The ETA is on the clock of the cockpit");
-    m_valAircraft = addReadout(tf, "Aircraft:");
+    m_valReady = addReadout(tf, "Before Takeoff:");
+    m_valReady->setToolTip("The aircraft as it stands in X-Plane against the plan: place, fuel, weights and type.\n"
+                           "Wrong weights in the plan are corrected in Fleet Registry > Edit > Weight & Balance; From X-Plane fills them in there.");
     m_valOnTime = addReadout(tf, "On Time:");
     m_valOnTime->setToolTip("The ETA against the plan, and the next flight of this aircraft.\nEmpty when you fly more than three hours away from the planned time.");
     m_valMilestones = addReadout(tf, "OOOI Actuals:");
@@ -760,8 +762,8 @@ void FlightTrackerTab::updateTelemetryPanels() {
                                           .arg(static_cast<int>(std::lround(prog.totalRouteNm)))
                                     : "---");
         m_valRemaining->setText("---");
-        m_valAircraft->setText("---");
-        m_valAircraft->setStyleSheet({});
+        m_valReady->setText("---");
+        m_valReady->setStyleSheet({});
         m_valOnTime->setText("---");
         m_valOnTime->setStyleSheet({});
         m_valOat->setText("---");
@@ -842,13 +844,9 @@ void FlightTrackerTab::updateTelemetryPanels() {
         m_valRemaining->setText("---");
     }
 
-    const auto planned = mission ? m_controller->plannedAircraft(*mission) : std::nullopt;
-    const QStringList differences = planned ? differencesFromSim(*planned, st.simAircraft) : QStringList();
-    const bool known = st.simAircraft.emptyLbs > 0 || !st.simAircraft.type.isEmpty();
-    m_valAircraft->setText(!planned || !known ? QString("---") : differences.isEmpty() ? QString("As planned") : differences.join(" "));
-    m_valAircraft->setStyleSheet(themed(differences.isEmpty() ? QString() : QString("color:#8a4b00;")));
-    m_valAircraft->setToolTip("The type and the weights of the aircraft loaded in X-Plane against the one of the mission.\n"
-                              "Correct the weights in Fleet Registry > Edit > Weight & Balance; From X-Plane fills them in there.");
+    const auto problems = m_controller->departureProblems();
+    m_valReady->setText(!problems ? QString("---") : problems->isEmpty() ? QString("All as planned") : problems->join("\n"));
+    m_valReady->setStyleSheet(themed(!problems ? QString() : problems->isEmpty() ? QString("color:#006400;") : QString("color:#a80000; font-weight:bold;")));
 
     const auto onTime = m_controller->arrivalOutlook(prog);
     m_valOnTime->setText(!onTime ? QString("---") : lateOrEarly(onTime->delayMin) + (onTime->next.isEmpty() ? QString() : " | " + onTime->next));

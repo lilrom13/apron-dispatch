@@ -7,6 +7,7 @@
 #include "domain/Taf.h"
 #include "domain/TechnicalLog.h"
 #include "domain/ChartLink.h"
+#include "domain/DepartureCheck.h"
 #include "domain/Economy.h"
 #include "domain/FlightStatistics.h"
 #include "domain/Visibility.h"
@@ -1795,6 +1796,45 @@ private slots:
         }
         const auto late = readTypedFlight("LFPB LSGG", {p, g}, {}, parseUtcDateTime("2026-12-31T23:10"));
         QCOMPARE(late->departureUtc, parseUtcDateTime("2027-01-01T01:00"));
+    }
+
+    void theDepartureIsCheckedAgainstThePlan() {
+        Airport dep;
+        dep.icao = "LFPB";
+        dep.latitude = 48.97;
+        dep.longitude = 2.44;
+        MissionMetrics plan;
+        plan.fuel.available = true;
+        plan.fuel.taxiFuelLbs = 100;
+        plan.fuel.tripFuelLbs = 900;
+        plan.fuel.totalRequiredLbs = 1800;
+        plan.wb.available = true;
+        plan.wb.zeroFuel.weightLbs = 6200;
+        plan.wb.takeoff.limitLbs = 8645;
+        plan.wb.landing.limitLbs = 8000;
+        XPlaneAircraftState st;
+        st.latitude = dep.latitude;
+        st.longitude = dep.longitude;
+        const auto check = [&](double fuel, double zeroFuel) {
+            st.fuelTotalLbs = fuel;
+            st.grossWeightLbs = fuel + zeroFuel;
+            return departureProblems(plan, &dep, nullptr, st).value_or(QStringList("nothing"));
+        };
+        QCOMPARE(check(1800, 6200), QStringList("nothing")); // X-Plane is not connected
+        st.valid = true;
+        QVERIFY(check(1800, 6200).isEmpty());
+        QVERIFY(check(1790, 6230).isEmpty()); // not to the pound
+        QCOMPARE(check(72, 6200), QStringList("Fuel 72 lb: 1728 lb less than planned."));
+        QCOMPARE(check(1800, 5800), QStringList("Loaded 400 lb less than planned (without fuel)."));
+        QCOMPARE(check(2800, 6200), QStringList("255 lb over the max takeoff weight."));
+        plan.wb.landing.limitLbs = 7500;
+        QCOMPARE(check(2400, 6200), QStringList("100 lb over the max landing weight on arrival."));
+        st.engineRunning = true;
+        QVERIFY(check(1705, 6200).isEmpty()); // the taxi fuel is on its way out
+        st.latitude += 1.0;
+        QCOMPARE(check(1705, 6200), QStringList("The aircraft is 60 NM away from LFPB."));
+        st.onGround = false;
+        QCOMPARE(check(1705, 6200), QStringList("nothing"));
     }
 
     void theAircraftInTheSimulatorIsCompared() {

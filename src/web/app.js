@@ -619,6 +619,7 @@ function updatePanel() {
       if (state.onTime && state.onTime.next) rows.push(['Next flight', state.onTime.next]);
       if (state.fuel) rows.push(['Fuel', state.fuel]);
     }
+    if (state.departure) rows.push(['Before takeoff', state.departure.length ? state.departure.join(' ') : 'All as planned']);
     fill($('flight-values'), rows);
   }
   $('here-box').hidden = !w;
