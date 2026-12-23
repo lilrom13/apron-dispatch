@@ -46,6 +46,7 @@ class QTimer;
 
 namespace apron {
 
+struct XPlaneAirport;
 class WeatherApiClient;
 class RunwayDataClient;
 class WeatherWatchRunner;
