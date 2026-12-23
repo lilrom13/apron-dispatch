@@ -239,6 +239,9 @@ constexpr auto aircraftFields = [](auto& io, auto& ac) {
     io.positive("charterPricePerHour", ac.charterPricePerHour);
     io.positive("costPerHour", ac.costPerHour);
     io.filled("checklists", ac.checklists);
+    io.filled("atcCallsign", ac.atc.callsign);
+    io.filled("atcEquipment", ac.atc.equipment);
+    io.filled("atcPbn", ac.atc.pbn);
     io.list("defects", ac.defects, [](auto& in, auto& d) {
         in("id", d.id);
         in("reportedOn", d.reportedOn);

@@ -5,6 +5,7 @@
 #include "domain/FuelStops.h"
 #include "domain/NearbyAirports.h"
 #include "domain/QuickFind.h"
+#include "domain/AtcFlightPlan.h"
 #include "domain/Taf.h"
 #include "domain/WeatherWords.h"
 #include "domain/TechnicalLog.h"
@@ -1877,6 +1878,65 @@ private slots:
         QCOMPARE(lines[3], QString("From 12:00Z on the 23rd: Variable wind, 2 knots; visibility more than 6 miles; no clouds."));
         QVERIFY(weatherInWords("").isEmpty());
         QVERIFY(weatherInWords("nothing of this is a report ///// //// Q////").isEmpty());
+    }
+
+    void theAtcFlightPlanHasTheIcaoForm() {
+        Airport dep = makeAirport("LFPB", 48.97, 2.44), arr = makeAirport("LFMN", 43.67, 7.21), alt = makeAirport("LFML", 43.44, 5.22);
+        Aircraft ac;
+        ac.tailNumber = "F-HVLD";
+        ac.icaoType = "C510";
+        Mission m;
+        m.departureDateTimeUtc = "2026-12-15T08:05";
+        m.captainName = "Ann";
+        m.proposedRoute.hasRoute = true;
+        m.proposedRoute.departureIdent = "LFPB";
+        m.proposedRoute.destinationIdent = "LFMN";
+        m.proposedRoute.routeString = "LFPB/25 NOVAN UM133 ABUDA DCT 47N005E LFMN";
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        in.alt = &alt;
+        in.ac = &ac;
+        in.airlineName = "Aéro-Taxi";
+        MissionMetrics met;
+        met.estimatedMinutes = 83;
+        met.cruiseAltitudeFt = 35000;
+        met.paxCount = 3;
+        met.fuel.available = true;
+        met.fuel.mtowLbs = 8645;
+        met.fuel.taxiFuelLbs = 100;
+        met.fuel.totalRequiredLbs = 1900;
+        met.flightProfile = FlightProfile{};
+        met.flightProfile->valid = true;
+        met.flightProfile->cruiseKtas = 335;
+        AtcFlightPlan plan = atcFlightPlan(m, in, met, {}, "New (pilot)");
+        QCOMPARE(plan.text, QString("(FPL-FHVLD-IN\n-C510/L-SDFGRWY/S\n-LFPB0805\n-N0335F350 NOVAN UM133 ABUDA DCT 47N005E\n-LFMN0123 LFML\n"
+                                    "-PBN/B2D2O2S1 DOF/261215 REG/FHVLD OPR/AERO TAXI RMK/NEW PILOT)"));
+        QVERIFY(plan.problems.isEmpty());
+        QCOMPARE(plan.persons, 4);
+        QVERIFY(plan.enduranceMin > 60);
+        const QUrl url = vatsimPrefileUrl(plan);
+        QCOMPARE(url.host(), QString("my.vatsim.net"));
+        QVERIFY(url.toEncoded().contains("raw=%28FPL-FHVLD-IN%20-C510%2FL-SDFGRWY%2FS%20"));
+        QVERIFY(url.toEncoded().contains("&fuel_time=0"));
+
+        // As the pilot files it, and with an airport and a type that have no code
+        ac.atc = {"vla 12", "SGY/C", ""};
+        ac.icaoType.clear();
+        ac.model = "Home-Built";
+        arr.icao = "LF0651";
+        arr.name = "Pré";
+        m.proposedRoute = {};
+        met.fuel.mtowLbs = 40000;
+        met.cruiseAltitudeFt = 9000;
+        m.flightType = "Owner Flight";
+        plan = atcFlightPlan(m, in, met);
+        QCOMPARE(plan.text, QString("(FPL-VLA12-IG\n-ZZZZ/M-SGY/C\n-LFPB0805\n-N0335A090 DCT\n-ZZZZ0123 LFML\n"
+                                    "-DEST/LF0651 PRE DOF/261215 REG/FHVLD TYP/HOME BUILT)"));
+        QCOMPARE(plan.problems.size(), 2); // no type, no route
+
+        plan = atcFlightPlan(Mission{}, MissionInputs{}, MissionMetrics{});
+        QVERIFY(plan.text.startsWith("(FPL-") && plan.problems.size() >= 5);
     }
 
     void aFuelStopIsOnTheWay() {
