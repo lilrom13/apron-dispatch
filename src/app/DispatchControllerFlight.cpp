@@ -168,6 +168,12 @@ QList<FlownFlight> DispatchController::flownFlights() const {
     return out;
 }
 
+std::optional<double> DispatchController::hardLandingFpm(const QString& missionId) const {
+    if (missionId != m_trackedMissionId) return std::nullopt;
+    const TouchdownReading& td = m_recorder.log().touchdown;
+    return td.rateFpm > kHardLandingFpm ? std::optional(td.rateFpm) : std::nullopt;
+}
+
 void DispatchController::saveTrackOf(const QString& missionId) {
     const QString path = trackFilePath(missionId);
     if (path.isEmpty() || isReadOnly() || missionId != m_trackedMissionId || !m_recorder.milestones().airborneSeen) return;

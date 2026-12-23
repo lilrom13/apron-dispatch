@@ -231,6 +231,17 @@ constexpr auto aircraftFields = [](auto& io, auto& ac) {
     io.positive("charterPricePerHour", ac.charterPricePerHour);
     io.positive("costPerHour", ac.costPerHour);
     io.filled("checklists", ac.checklists);
+    io.list("defects", ac.defects, [](auto& in, auto& d) {
+        in("id", d.id);
+        in("reportedOn", d.reportedOn);
+        in.filled("missionCode", d.missionCode);
+        in("text", d.text);
+        in.filled("deferredTo", d.deferredTo);
+        in.positive("maxFlightLevel", d.maxFlightLevel);
+        in.filled("restriction", d.restriction);
+        in.filled("fixedOn", d.fixedOn);
+        in.filled("work", d.work);
+    }, false);
     io("createdAt", ac.createdAt);
     io("updatedAt", ac.updatedAt);
 };

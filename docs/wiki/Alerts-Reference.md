@@ -66,3 +66,7 @@ Alerts appear on the briefing, the state line of the briefing tab and the operat
 | MAINTENANCE OVERDUE | Danger | The aircraft has an overdue inspection. |
 | MAINTENANCE DUE BEFORE ARRIVAL | Danger | An inspection falls due during the flight: too few hours or landings left, or the due date is before arrival. The planned flights of the aircraft that leave before this one count too; drafts do not. |
 | MAINTENANCE DUE SOON | Warning | The aircraft has an inspection due soon. |
+| DEFECT NOT CLEARED | Danger | The [technical log](Maintenance.md#technical-log) has a defect that is neither fixed nor deferred. |
+| DEFECT PAST ITS DATE | Danger | A deferred defect has to be fixed before this flight lands. |
+| CRUISE ABOVE THE LIMIT OF A DEFECT | Danger | A deferred defect limits the flight level, and the planned cruise is higher. |
+| DEFERRED DEFECT | Warning / Info | The aircraft flies with a deferred defect. A warning when it has a restriction. |

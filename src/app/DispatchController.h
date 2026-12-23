@@ -169,6 +169,8 @@ public:
     bool deleteMission(const QString& missionId);
     std::optional<Mission> transitionMissionStatus(const QString& missionId, MissionStatus to,
                                                    QString* errorOut = nullptr);
+    // Adds the defect, or replaces the one with its id.
+    std::optional<Aircraft> saveDefect(const QString& aircraftId, Defect defect, QString* errorOut = nullptr);
     std::optional<Mission> recordPostFlight(const QString& missionId, const PostFlightRecord& record,
                                             QString* errorOut = nullptr);
 
@@ -275,6 +277,7 @@ public:
     QList<TrackPoint> savedTrack(const QString& missionId) const;
     Debrief debriefOf(const QString& missionId) const;
     RouteProgress currentRouteProgress() const;
+    std::optional<double> hardLandingFpm(const QString& missionId) const; // of the flight being followed; none when it was softer
     MissionEndCheck currentMissionEndCheck() const;
     XPlaneRouteWeatherReport resolveXPlaneRouteWeather(const QString& missionId) const;
     bool isXPlaneConnected() const;

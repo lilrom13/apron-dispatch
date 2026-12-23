@@ -182,6 +182,18 @@ struct MaintenanceItem {
     QString notes;
 };
 
+struct Defect { // of an aircraft, see TechnicalLog.h
+    QString id;
+    QString reportedOn;  // yyyy-MM-dd, as the other dates
+    QString missionCode; // of the flight it was found on
+    QString text;
+    QString deferredTo; // may be flown with until the end of this day; empty = keeps the aircraft on the ground
+    int maxFlightLevel = 0; // 0 = no limit
+    QString restriction;
+    QString fixedOn; // empty = not yet
+    QString work;
+};
+
 struct Aircraft {
     QString id;
     QString tailNumber;
@@ -208,6 +220,7 @@ struct Aircraft {
     int charterPricePerHour = 0; // what a customer pays, for a block hour as planned
     int costPerHour = 0;         // maintenance, insurance, lease: without fuel and crew
     QString checklists; // text for parseChecklists(); empty = those of another tail of its type, else the standard ones
+    QList<Defect> defects;
 };
 
 struct Passenger {

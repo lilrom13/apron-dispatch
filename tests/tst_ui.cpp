@@ -20,6 +20,7 @@
 #include "ui/FlightWeatherMapWidget.h"
 #include "ui/MainWindow.h"
 #include "ui/OperationsTab.h"
+#include "ui/DefectDialog.h"
 #include "ui/MaintenanceTab.h"
 #include "ui/MissionDialog.h"
 #include "ui/PerformanceTablesDialog.h"
@@ -1000,6 +1001,47 @@ private slots:
         week.grab();
         week.setFirstDay(day.addDays(30));
         QVERIFY(week.barOf(m.id).isNull());
+    }
+
+    void defectsAreReportedAndDeferred() {
+        const Aircraft ac = m_ctl->data().aircraft.first();
+        Defect d;
+        QVERIFY(!m_ctl->saveDefect(ac.id, d)); // nothing written
+        d.text = " Weather radar\n inoperative ";
+        d.missionCode = "VA-1";
+        QVERIFY(m_ctl->saveDefect(ac.id, d));
+        const int onTheGround = m_ctl->computeOpsStats().maintenanceDue;
+        const Defect saved = m_ctl->findAircraft(ac.id)->defects.last();
+        QCOMPARE(saved.text, QString("Weather radar inoperative"));
+        QVERIFY(!saved.id.isEmpty() && !saved.reportedOn.isEmpty());
+
+        MaintenanceTab tab(m_ctl.get());
+        tab.show();
+        const auto tables = tab.findChildren<QTableWidget*>();
+        const auto log = std::find_if(tables.cbegin(), tables.cend(), [](QTableWidget* t) { return t->horizontalHeaderItem(0)->text() == "Reported"; });
+        QVERIFY(log != tables.cend());
+        QTRY_COMPARE((*log)->rowCount(), 1);
+        QCOMPARE((*log)->item(0, 1)->text(), QString("NOT CLEARED"));
+
+        DefectDialog dialog(saved, ac.tailNumber, QDate::currentDate());
+        QVERIFY(dialog.defect().deferredTo.isEmpty());
+        for (QPushButton* b : dialog.findChildren<QPushButton*>()) if (b->text().startsWith("C ")) b->click();
+        const Defect deferred = dialog.defect();
+        QCOMPARE(deferred.id, saved.id);
+        QCOMPARE(deferred.deferredTo, QDate::fromString(saved.reportedOn, Qt::ISODate).addDays(10).toString(Qt::ISODate));
+        QVERIFY(m_ctl->saveDefect(ac.id, deferred));
+        QCOMPARE(m_ctl->findAircraft(ac.id)->defects.size(), 1); // the same one
+        QCOMPARE(m_ctl->computeOpsStats().maintenanceDue, onTheGround - 1);
+        QTRY_COMPARE((*log)->item(0, 1)->text(), QString("DEFERRED"));
+
+        Defect fixed = deferred;
+        fixed.fixedOn = fixed.reportedOn;
+        QVERIFY(m_ctl->saveDefect(ac.id, fixed));
+        QTRY_COMPARE((*log)->rowCount(), 0);
+
+        // Editing the aircraft keeps its log
+        AircraftDialog edit(*m_ctl->findAircraft(ac.id), {});
+        QCOMPARE(edit.resultAircraft().defects.size(), 1);
     }
 
     void missionsAreDraggedInTheWeekView() {

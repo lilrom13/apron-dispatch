@@ -1,5 +1,6 @@
 // Part of DispatchController: airports, runways, stands, the fleet, its maintenance and the aircraft files.
 #include "DispatchController.h"
+#include "domain/TechnicalLog.h"
 #include "domain/AviationCalc.h"
 #include "domain/Checklist.h"
 #include "domain/AircraftSpec.h"
@@ -14,6 +15,7 @@
 #include <QFileSystemWatcher>
 #include <QSaveFile>
 #include <QThread>
+#include <QUuid>
 #include <QTimer>
 #include <algorithm>
 #include <cmath>
@@ -130,7 +132,10 @@ DeleteResult DispatchController::deleteAirport(const QString& airportId) {
         return res;
     }
     checkStore(res);
-    if (change.before) m_history.add({"Delete " + change.before->icao, change});
+    if (change.before) {
+        m_history.add({"Delete " + change.before->icao, change});
+        m_withoutStands.remove(change.before->icao.trimmed().toUpper()); // looked up again if it comes back
+    }
     syncModels();
     emit statusMessage("DELETED AIRPORT " + label + ".");
     return {};
@@ -491,6 +496,27 @@ std::optional<Aircraft> DispatchController::markMaintenanceDone(
     }
     if (errorOut) *errorOut = "Maintenance item not found.";
     return std::nullopt;
+}
+
+std::optional<Aircraft> DispatchController::saveDefect(const QString& aircraftId, Defect defect, QString* errorOut) {
+    const Aircraft* found = findAircraft(aircraftId);
+    defect.text = defect.text.simplified();
+    if (!found || defect.text.isEmpty()) {
+        if (errorOut) *errorOut = found ? "Describe the defect." : "Aircraft not found.";
+        return std::nullopt;
+    }
+    Aircraft ac = *found;
+    if (defect.reportedOn.isEmpty()) defect.reportedOn = today().toString(Qt::ISODate);
+    const auto known = std::find_if(ac.defects.begin(), ac.defects.end(), [&](const Defect& d) { return !defect.id.isEmpty() && d.id == defect.id; });
+    if (known != ac.defects.end()) {
+        *known = defect;
+    } else {
+        if (defect.id.isEmpty()) defect.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        ac.defects.append(defect);
+    }
+    const auto saved = saveAircraft(ac, errorOut);
+    if (saved) emit statusMessage(QString("TECHNICAL LOG OF %1: %2.").arg(ac.tailNumber, defectText(defect, today())));
+    return saved;
 }
 
 QList<LogbookEntry> DispatchController::logbook() const {

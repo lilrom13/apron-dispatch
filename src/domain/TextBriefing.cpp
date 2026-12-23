@@ -1,4 +1,5 @@
 #include "AirportRadio.h"
+#include "TechnicalLog.h"
 #include "AviationCalc.h"
 #include "NavLog.h"
 #include "RouteWeather.h"
@@ -226,7 +227,15 @@ void TextBriefing::aircraftAndCrew() {
           << "";
 }
 
+// After the crew: what does not work
+static QStringList defectLines(const Aircraft& ac, const QDate& on) {
+    QStringList out;
+    for (const Defect& d : unfixedDefects(ac)) out << "TECH LOG     : " + defectText(d, on);
+    return out;
+}
+
 void TextBriefing::passengers() {
+    if (ac) lines << defectLines(*ac, parseUtcDateTime(mission.departureDateTimeUtc).date());
     lines << QString("--- 3. PASSENGER MANIFEST (%1 PAX) -------------------------------------").arg(m.paxCount);
 
     if (mission.passengers.isEmpty()) {

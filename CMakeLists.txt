@@ -92,6 +92,7 @@ add_library(apron_domain STATIC
     src/domain/QrCode.cpp
     src/domain/AviationCalc.h
     src/domain/AirportRadio.cpp
+    src/domain/TechnicalLog.cpp
     src/domain/AviationCalc.cpp
     src/domain/MissionMetrics.cpp
     src/domain/TextBriefing.cpp
@@ -289,6 +290,7 @@ add_library(apron_ui STATIC
     src/ui/LogbookTab.h
     src/ui/LogbookTab.cpp
     src/ui/MaintenanceTab.h
+    src/ui/DefectDialog.cpp
     src/ui/MaintenanceTab.cpp
 )
 target_include_directories(apron_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)

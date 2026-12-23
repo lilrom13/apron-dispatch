@@ -1,6 +1,7 @@
 #include "AviationCalc.h"
 #include "RouteWeather.h"
 #include "Geo.h"
+#include "TechnicalLog.h"
 
 #include <algorithm>
 #include <cmath>
@@ -236,6 +237,7 @@ public:
         altitudeLimits();
         weatherAlerts();
         maintenanceAlerts();
+        defectAlerts();
         return m;
     }
 
@@ -267,6 +269,7 @@ private:
     static RunwayState plannedState(const Airport& airport, const RunwayPlan& runway, const RunwaySurfaceChoice& surface);
     void weatherAlerts();
     void maintenanceAlerts();
+    void defectAlerts();
     bool fallsDueOnFlight(const MaintenanceStatus& st) const;
 
     const Mission& mission;
@@ -797,6 +800,22 @@ bool MetricsBuilder::fallsDueOnFlight(const MaintenanceStatus& st) const {
     return (st.hoursRemaining && *st.hoursRemaining < (usedBefore.minutes + m.estimatedMinutes) / 60.0) ||
            (st.cyclesRemaining && *st.cyclesRemaining < usedBefore.flights + 1) ||
            (st.dueDate.isValid() && m.etaUtc.isValid() && st.dueDate < m.etaUtc.date());
+}
+
+void MetricsBuilder::defectAlerts() {
+    if (!isActiveStatus(mission.status)) return;
+    const QDate landingDay = (m.etaUtc.isValid() ? m.etaUtc : parseUtcDateTime(mission.departureDateTimeUtc)).date();
+    for (const Defect& d : unfixedDefects(*ac)) {
+        const DefectState state = defectState(d, landingDay);
+        const QString text = defectText(d, landingDay) + ".";
+        if (isOnTheGround(state)) {
+            m.alerts.append({AlertLevel::Danger, QString("DEFECT %1 (%2)").arg(toString(state), ac->tailNumber), text});
+        } else if (d.maxFlightLevel > 0 && m.cruiseAltitudeFt > d.maxFlightLevel * 100) {
+            m.alerts.append({AlertLevel::Danger, QString("CRUISE ABOVE THE LIMIT OF A DEFECT (%1)").arg(ac->tailNumber), text});
+        } else {
+            m.alerts.append({d.restriction.isEmpty() ? AlertLevel::Info : AlertLevel::Warning, QString("DEFERRED DEFECT (%1)").arg(ac->tailNumber), text});
+        }
+    }
 }
 
 void MetricsBuilder::maintenanceAlerts() {

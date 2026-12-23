@@ -116,7 +116,11 @@ PostFlightDialog::PostFlightDialog(const Mission& mission, const QList<Airport>&
     m_remarks->setFixedHeight(60);
     cf->addRow("PIC *:", m_pic);
     cf->addRow("SIC:", m_sic);
-    cf->addRow("Remarks / Defects:", m_remarks);
+    cf->addRow("Remarks:", m_remarks);
+    m_defects = new QPlainTextEdit(crewBox);
+    m_defects->setFixedHeight(44);
+    m_defects->setPlaceholderText("What does not work, one per line. The aircraft stays on the ground until it is fixed or deferred on the Maintenance tab.");
+    cf->addRow("New Defects:", m_defects);
     root->addWidget(crewBox);
 
     m_summary = new QLabel(this);
@@ -162,6 +166,16 @@ PostFlightRecord PostFlightDialog::record() const {
     r.actualSic = m_sic->text().trimmed();
     r.remarks = m_remarks->toPlainText().trimmed();
     return r;
+}
+
+void PostFlightDialog::suggestDefect(const QString& text) { m_defects->setPlainText(text); }
+
+QStringList PostFlightDialog::defects() const {
+    QStringList out;
+    for (const QString& line : m_defects->toPlainText().split('\n')) {
+        if (const QString text = line.simplified(); !text.isEmpty()) out << text;
+    }
+    return out;
 }
 
 void PostFlightDialog::updateSummary() {

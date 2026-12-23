@@ -1,5 +1,6 @@
 // Unit tests for the domain layer: lifecycle, runways & wind, weight & balance,
 // post-flight records, logbook and maintenance.
+#include "domain/TechnicalLog.h"
 #include "domain/ChartLink.h"
 #include "domain/Economy.h"
 #include "domain/FlightStatistics.h"
@@ -688,6 +689,49 @@ private slots:
         m.status = MissionStatus::Completed;
         st.dueDate = QDate(2026, 12, 1);
         QVERIFY(alertFor(st).isEmpty());
+    }
+
+    void defectsKeepTheAircraftOnTheGround() {
+        const Airport dep = makeAirport("LFPB", 48.97, 2.44, 218), arr = makeAirport("LFMN", 43.67, 7.21, 12);
+        Aircraft ac;
+        ac.id = "ac";
+        ac.tailNumber = "F-TEST";
+        ac.cruiseSpeedKts = 400;
+        Defect d;
+        d.id = "1";
+        d.reportedOn = "2026-12-18";
+        d.text = "Weather radar inoperative";
+        Mission m;
+        m.departureDateTimeUtc = "2026-12-20T23:30"; // lands on the 21st
+        m.status = MissionStatus::Scheduled;
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        in.ac = &ac;
+        const auto alertFor = [&](const Defect& defect) {
+            ac.defects = {defect};
+            for (const MissionAlert& a : computeMissionMetrics(m, in).alerts) {
+                if (a.title.contains("DEFECT")) return QString("%1 %2").arg(static_cast<int>(a.level)).arg(a.title);
+            }
+            return QString();
+        };
+        const auto level = [](AlertLevel l) { return QString::number(static_cast<int>(l)) + " "; };
+        QCOMPARE(alertFor(d), level(AlertLevel::Danger) + "DEFECT NOT CLEARED (F-TEST)");
+        d.deferredTo = "2026-12-20";
+        QCOMPARE(alertFor(d), level(AlertLevel::Danger) + "DEFECT PAST ITS DATE (F-TEST)");
+        d.deferredTo = "2026-12-21";
+        QCOMPARE(alertFor(d), level(AlertLevel::Info) + "DEFERRED DEFECT (F-TEST)");
+        d.restriction = "Not into storms";
+        QCOMPARE(alertFor(d), level(AlertLevel::Warning) + "DEFERRED DEFECT (F-TEST)");
+        d.maxFlightLevel = 50;
+        QCOMPARE(alertFor(d), level(AlertLevel::Danger) + "CRUISE ABOVE THE LIMIT OF A DEFECT (F-TEST)");
+        QCOMPARE(defectText(d, QDate(2026, 12, 20)), QString("Weather radar inoperative | DEFERRED TO 2026-12-21 | NOT ABOVE FL050 | Not into storms"));
+        const QString briefing = buildPlainTextBriefing(m, in, computeMissionMetrics(m, in));
+        QVERIFY(briefing.contains("TECH LOG     : Weather radar"));
+        d.fixedOn = "2026-12-19";
+        QCOMPARE(alertFor(d), QString());
+        QVERIFY(unfixedDefects(ac).isEmpty());
+        QVERIFY(!buildPlainTextBriefing(m, in, computeMissionMetrics(m, in)).contains("TECH LOG"));
     }
 
     void maintenanceDueStates() {

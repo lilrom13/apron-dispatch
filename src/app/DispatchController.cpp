@@ -1,5 +1,6 @@
 #include "DispatchController.h"
 #include "WeatherWatchRunner.h"
+#include "domain/TechnicalLog.h"
 #include "domain/AircraftSpec.h"
 #include "domain/AviationCalc.h"
 #include "domain/Economy.h"
@@ -317,6 +318,9 @@ OpsStats DispatchController::computeOpsStats() const {
         for (const auto& st : list) {
             if (st.state == MaintenanceState::Overdue || st.state == MaintenanceState::DueSoon) ++stats.maintenanceDue;
         }
+    }
+    for (const Aircraft& ac : m_store->data().aircraft) {
+        for (const Defect& d : ac.defects) if (isOnTheGround(defectState(d, today()))) ++stats.maintenanceDue;
     }
     return stats;
 }
