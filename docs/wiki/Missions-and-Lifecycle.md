@@ -39,6 +39,15 @@ New missions start as **Draft** or **Scheduled**; they can never be created alre
 
 You can also load a plan into an existing mission: **Edit**, then **Open LNM Flight Plan**.
 
+## The route in X-Plane
+
+**Mission Briefing → More → Send Route to X-Plane** writes the route of the mission into X-Plane's folder `Output/FMS plans`, from where the FMC and the GPS units load it. The plan has the code of the mission without its dashes, for example `VA2612005`:
+
+- **FMC**: type the name into *CO ROUTE* on the route page.
+- **G1000, GNS 430 and 530**: choose it in the flight plan catalog.
+
+The route goes from point to point. The SID and the STAR of a Little Navmap plan are included when X-Plane's navigation data has them; the program says which ones you have to choose in the cockpit. A later *Send* writes over the plan of the same mission. X-Plane needs to be on the same computer.
+
 ## Starting from a SimBrief plan
 
 **Mission → Import from SimBrief...** asks for a SimBrief Pilot ID or user name, and starts a mission from the latest flight plan of that pilot: airports, alternate, runways, route, cruise level and departure time. The pilot ID of the default captain is filled in when it is in the [crew list](Airline-and-Crew.md).

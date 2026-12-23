@@ -6,6 +6,7 @@
 #include "services/LocalHttpServer.h"
 #include "services/LogFile.h"
 #include "services/OsmTileProvider.h"
+#include "services/FmsPlanWriter.h"
 #include "services/PluginInstaller.h"
 #include "services/RunwayDatabase.h"
 #include "services/TrackFile.h"
@@ -1190,6 +1191,58 @@ private slots:
         QVERIFY(!newerRelease(json({release("v9.0.0", false, "example.com")}), "0.3.0")); // only GitHub's own page is opened
         QString error;
         QVERIFY(!newerRelease(R"({"message":"rate limit"})", "0.3.0", &error) && !error.isEmpty());
+    }
+
+    void routeGoesToXPlane() {
+        QTemporaryDir xplane;
+        const auto write = [&](const QString& name, const QByteArray& bytes) {
+            const QString path = xplane.filePath(name);
+            QDir().mkpath(QFileInfo(path).absolutePath());
+            QFile f(path);
+            return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+        };
+        Mission m;
+        m.missionCode = "VA-2612-005";
+        QString error;
+        QVERIFY(!writeFmsPlan(m, xplane.path(), &error) && error.contains("no route"));
+
+        const auto point = [](const QString& ident, const QString& type, double lat, double lon) {
+            RouteWaypoint w;
+            w.ident = ident;
+            w.type = type;
+            w.latitude = lat;
+            w.longitude = lon;
+            return w;
+        };
+        ProposedRoute& r = m.proposedRoute;
+        r.hasRoute = true;
+        r.sourceFilePath = "/plans/a.lnmpln";
+        r.departureIdent = "LFMN";
+        r.departureRunway = "04L";
+        r.destinationIdent = "EINN";
+        r.sid = "NOVA1A";
+        r.star = "OLD2B";
+        r.waypoints = {point("LFMN", "AIRPORT", 43.6584, 7.2159), point("NOVAL", "WAYPOINT", 44.5, 6.25), point("DIN", "VORDME", 48.5, -2.0),
+                       point("MY POINT", "USER", 49.5, -5.125), point("EINN", "AIRPORT", 52.702, -8.9248)};
+        r.waypoints[2].airway = "UM616";
+        QVERIFY(write("Resources/default data/earth_nav.dat", "I\n1200 Version - data cycle 2112, build 20211202, metadata NavXP1200.\n"));
+        QVERIFY(write("Resources/default data/CIFP/LFMN.dat", "SID:010,5,OTHER1,RW04L,NOVAL;\nSID:010,5,NOVA1A,RW04L,NOVAL;\n"));
+        QVERIFY(write("Resources/default data/CIFP/EINN.dat", "STAR:010,2,NEW1A,ALL,DIN;\nSID:010,5,OLD2B,RW06,DIN;\n"));
+        const auto file = writeFmsPlan(m, xplane.path(), &error);
+        QVERIFY2(file.has_value(), qPrintable(error));
+        QCOMPARE(file->name, QString("VA2612005"));
+        QCOMPARE(file->leftOutProcedures, QStringList{"OLD2B"});
+        QFile out(xplane.filePath("Output/FMS plans/VA2612005.fms"));
+        QVERIFY(out.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromLatin1(out.readAll()), QString("I\n1100 Version\nCYCLE 2112\nADEP LFMN\nDEPRWY RW04L\nSID NOVA1A\nADES EINN\nNUMENR 5\n"
+            "1 LFMN ADEP 0.000000 43.658400 7.215900\n11 NOVAL DRCT 0.000000 44.500000 6.250000\n3 DIN DRCT 0.000000 48.500000 -2.000000\n"
+            "28 +49.500_-005.125 DRCT 0.000000 49.500000 -5.125000\n1 EINN ADES 0.000000 52.702000 -8.924800\n"));
+
+        // The user's own navigation data counts first
+        QVERIFY(write("Custom Data/earth_nav.dat", "I\n1200 Version - data cycle 2612, build 20261201\n"));
+        QVERIFY(writeFmsPlan(m, xplane.path(), &error).has_value());
+        out.close();
+        QVERIFY(out.open(QIODevice::ReadOnly) && out.readAll().contains("CYCLE 2612"));
     }
 
     void pluginIsInstalledForThisSystem() {
