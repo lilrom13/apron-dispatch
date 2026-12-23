@@ -168,6 +168,7 @@ QList<FlownFlight> DispatchController::flownFlights() const {
         f.fuelUsedLbs = fuelUsedLbs(m.postFlight);
         f.arrivalDelayMin = d.arrivalDelayMin;
         f.landingFpm = d.landingFpm;
+        if (d.passengers) f.passengerPoints = d.passengers->points;
         if (const auto money = flownMoney(data().settings.economy, m, inputsFor(m), *plan)) f.result = money->result();
         if (const auto burn = burnSample(m, plan)) f.fuelDifferencePct = qRound(100.0 * (burn->burnedLbs - burn->plannedLbs) / burn->plannedLbs);
         out.append(f);

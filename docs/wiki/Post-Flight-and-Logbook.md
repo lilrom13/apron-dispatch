@@ -54,6 +54,12 @@ The debrief compares a completed flight with its plan. Open it with **Flight Deb
 - **Without a recording** of X-Plane, or with one of an earlier version, only the times and the fuel (and the track) are there.
 - **Copy as Text** copies everything, for a message or a forum.
 
+### What the passengers say
+
+With passengers on board, and when the program saw the landing, the debrief ends with their rating. A flight without a complaint gets 4.5 stars. A punctual arrival and a smooth landing add a little. More than 15 minutes late, a firm or a hard landing, bounces, turbulence from 0.5 g and another airport than planned take some away, and the debrief says how much.
+
+The average of the newest 20 rated flights, with at least three, is the reputation of the airline. It stands in *Find a Flight*. When the program [counts money](Airline-and-Crew.md), customers there pay up to 10 % more for a good reputation and up to 25 % less for a bad one; four stars mean the usual price.
+
 ## Pilot logbook
 
 ![Logbook](../images/07-pilot-logbook.png)

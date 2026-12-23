@@ -26,6 +26,7 @@ struct FlownFlight {
     std::optional<int> fuelDifferencePct; // against the plan, taxi not counted
     std::optional<int> result;            // money, when the airline counts it
     std::optional<int> landingFpm;        // only when it was followed in X-Plane
+    std::optional<int> passengerPoints;   // of the debrief, 0 to 100
     bool placed = false; // both airports are in the directory
     double departureLat = 0.0, departureLon = 0.0, arrivalLat = 0.0, arrivalLon = 0.0;
 };
@@ -47,9 +48,15 @@ struct FlightTotals {
     std::optional<int> onTimePct;     // landed no later than 15 minutes after the plan
     std::optional<int> usualLandingFpm; // the middle one
     std::optional<int> usualFuelPct;
+    std::optional<int> passengerPoints; // on average
     std::optional<int> result;
 };
 FlightTotals totalsOf(const QList<FlownFlight>& flights);
+
+// What customers think of the airline: the average of its newest flights with passengers. Nothing with fewer than three.
+std::optional<int> reputationOf(const QList<FlownFlight>& flights);
+// What they pay for it, in per cent of the usual price
+int pricePercentFor(int reputation);
 
 struct MonthHours {
     QDate month; // its first day

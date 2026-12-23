@@ -604,6 +604,8 @@ QList<FlightOffer> DispatchController::flightOffers(const OfferRequest& request,
         else homeless << ac.tailNumber;
     }
     QRandomGenerator random(request.seed);
+    const std::optional<int> reputation = reputationOf(flownFlights());
+    const int priceForIt = reputation ? pricePercentFor(*reputation) : 100;
     QList<FlightOffer> out;
     QSet<QString> seen, flying;
     QMap<QString, QString> refused; // by tail
@@ -625,7 +627,7 @@ QList<FlightOffer> DispatchController::flightOffers(const OfferRequest& request,
         if (request.maxMinutes > 0 && offer.metrics.estimatedMinutes > request.maxMinutes) continue;
         if (const EconomySettings& economy = all.settings.economy; economy.enabled) {
             if (mission->flightType != "Owner Flight") {
-                offer.mission.agreedPrice = static_cast<int>(c.aircraft.charterPricePerHour * offer.metrics.estimatedMinutes / 60.0 * haggled / 100.0 / 50.0) * 50;
+                offer.mission.agreedPrice = static_cast<int>(c.aircraft.charterPricePerHour * offer.metrics.estimatedMinutes / 60.0 * haggled / 100.0 * priceForIt / 100.0 / 50.0) * 50;
             }
             offer.money = plannedMoney(economy, offer.mission, inputsFor(offer.mission), offer.metrics);
         }
@@ -637,6 +639,13 @@ QList<FlightOffer> DispatchController::flightOffers(const OfferRequest& request,
     if (notes) {
         QStringList said;
         if (all.aircraft.isEmpty()) said << "Add an aircraft first.";
+        if (reputation) {
+            QString text = QString("Your passengers give you %1 stars").arg(starsText(*reputation));
+            if (all.settings.economy.enabled && priceForIt != 100) {
+                text += QString(": customers pay %1 % %2 than usual").arg(std::abs(priceForIt - 100)).arg(priceForIt > 100 ? "more" : "less");
+            }
+            said << text + ".";
+        }
         if (!homeless.isEmpty()) said << QString("Nobody knows where %1 is: enter its home base, an airport of the directory.").arg(homeless.join(", "));
         for (auto it = refused.cbegin(); it != refused.cend(); ++it) {
             if (!flying.contains(it.key())) said << QString("Nothing for %1: %2.").arg(it.key(), it.value());

@@ -1853,6 +1853,43 @@ private slots:
         QVERIFY(differencesFromSim(ac, {"C510", 5400, 8645}).isEmpty()); // nothing to compare with
     }
 
+    void passengersRateTheFlight() {
+        Mission m;
+        m.passengers << Passenger{};
+        FlightLog log;
+        QVERIFY(!ratePassengers(m, log, 0, false)); // no landing was seen
+        log.touchdown.contacts = 1;
+        log.touchdown.rateFpm = 80;
+        const auto points = [&](std::optional<int> late, bool diverted) { return ratePassengers(m, log, late, diverted)->points; };
+        QCOMPARE(points(0, false), 100);
+        QCOMPARE(points({}, false), 95);
+        QCOMPARE(points(10, false), 95);
+        QVERIFY(points(20, false) > points(60, false));
+        QVERIFY(points(600, false) >= 50);
+        QCOMPARE(points(0, true), 55);
+        log.maxBumpG = 1.2;
+        QCOMPARE(points(0, false), 80);
+        log.touchdown.rateFpm = 900;
+        log.touchdown.contacts = 9;
+        QCOMPARE(points(600, true), 0); // never below
+
+        QList<FlownFlight> flights(2);
+        flights[0].passengerPoints = flights[1].passengerPoints = 60;
+        QVERIFY(!reputationOf(flights));
+        flights << FlownFlight{} << flights[0];
+        QCOMPARE(reputationOf(flights).value_or(0), 60);
+        QCOMPARE(totalsOf(flights).passengerPoints.value_or(0), 60);
+        for (int i = 0; i < 20; ++i) {
+            FlownFlight good;
+            good.passengerPoints = 100;
+            flights << good;
+        }
+        QCOMPARE(reputationOf(flights).value_or(0), 100); // the old ones are forgotten
+        QCOMPARE(pricePercentFor(80), 100);
+        QCOMPARE(pricePercentFor(100), 110);
+        QCOMPARE(pricePercentFor(0), 75);
+    }
+
     void theFuelInTheTanksIsKnownFromTheFlightBefore() {
         const auto flight = [](const QString& id, const QString& etd, int fuelIn) {
             Mission m;
@@ -2601,6 +2638,14 @@ private slots:
         QCOMPARE(d.phases[2].fuelLbs.value_or(0), 400);
         QCOMPARE(d.phases[3].toSec, rec.log().landing.epochSec);
         QVERIFY(debriefText(d).contains("CRUISE"));
+        // 23 minutes late, firm, one bounce: only with people on board
+        QVERIFY(!d.passengers);
+        Mission withGuests = m;
+        withGuests.passengers << Passenger{};
+        const Debrief rated = buildDebrief(withGuests, plan, &dep, &arr, rec.flownTrack(), rec.log());
+        QCOMPARE(rated.passengers.value_or(PassengerRating{}).points, 90 - 9 - 15 - 5);
+        QCOMPARE(rated.sections.last().title, QString("PASSENGERS"));
+        QCOMPARE(rated.sections.last().rows.first().flown, QString("3.1 OF 5"));
 
         // Corrected by hand: the PC's times count, which are far from the ETD
         Mission corrected = m;

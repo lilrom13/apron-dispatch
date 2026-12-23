@@ -349,6 +349,35 @@ QList<DebriefPhase> flightPhases(const QList<TrackPoint>& track, qint64 takeoffS
     return out;
 }
 
+namespace {
+QString stars(double points) { return QString::number(std::round(points / 2.0) / 10.0, 'f', 1); } // 20 points each
+} // namespace
+
+QString starsText(double points) { return stars(points) + " of 5"; }
+
+std::optional<PassengerRating> ratePassengers(const Mission& mission, const FlightLog& log, std::optional<int> arrivalDelayMin, bool diverted) {
+    if (mission.passengers.isEmpty() || log.touchdown.contacts <= 0 || log.landingEstimated) return std::nullopt;
+    PassengerRating r;
+    r.points = 90; // nothing to complain about
+    const auto remark = [&r](const QString& what, const QString& how, int points) {
+        r.remarks << PassengerRating::Remark{what, how, points};
+        r.points += points;
+    };
+    if (diverted) remark("Destination", "ANOTHER AIRPORT", -40);
+    else if (arrivalDelayMin) {
+        const int late = *arrivalDelayMin;
+        if (late > Debrief::kOnTimeMinutes) remark("Arrival", lateOrEarly(late), -std::min(40, 5 + (late - Debrief::kOnTimeMinutes) / 2));
+        else remark("Arrival", late > 0 ? lateOrEarly(late) : QString("PUNCTUAL"), late > 5 ? 0 : 5);
+    }
+    const double fpm = log.touchdown.rateFpm;
+    const QString landing = describeLanding(fpm);
+    remark("Landing", landing, fpm > kHardLandingFpm ? -35 : fpm > kFirmLandingFpm ? -15 : landing == "SMOOTH" ? 5 : 0);
+    if (const int bounces = log.touchdown.contacts - 1; bounces > 0) remark("Bounces", QString::number(bounces), -std::min(15, 5 * bounces));
+    if (log.maxBumpG >= 0.5) remark("Turbulence", describeBumps(log.maxBumpG).toUpper(), log.maxBumpG >= 1.0 ? -20 : -8);
+    r.points = std::clamp(r.points, 0, 100);
+    return r;
+}
+
 Debrief buildDebrief(const Mission& mission, const MissionMetrics& plan, const Airport* departure, const Airport* arrival,
                      const QList<TrackPoint>& track, const FlightLog& log, const QString& plannedArrivalIcao) {
     Debrief d;
@@ -384,6 +413,18 @@ Debrief buildDebrief(const Mission& mission, const MissionMetrics& plan, const A
     if (log.landing.known() && !log.landingEstimated) d.sections << landingSection(log, plan, arrival, diverted);
     if (log.takeoff.known()) d.sections << takeoffSection(log, plan, departure);
     if (track.size() >= 2) d.sections << flightSection(track, d.phases, plan, log);
+
+    d.passengers = ratePassengers(mission, log, d.arrivalDelayMin, diverted);
+    if (d.passengers) {
+        DebriefSection s{"PASSENGERS", {}, {}};
+        const int points = d.passengers->points;
+        s.rows << DebriefRow{"Rating", {}, starsText(points).toUpper(), {}, points >= 80 ? DebriefTone::Good : points < 60 ? DebriefTone::Bad : DebriefTone::Plain};
+        for (const PassengerRating::Remark& x : d.passengers->remarks) {
+            s.rows << DebriefRow{x.what, {}, x.how, x.points == 0 ? QString() : (x.points > 0 ? "+" : "") + stars(x.points),
+                                 x.points < 0 ? DebriefTone::Bad : x.points > 0 ? DebriefTone::Good : DebriefTone::Plain};
+        }
+        d.sections << s;
+    }
 
     QStringList head{QString("%1  %2 -> %3").arg(mission.missionCode, departure ? departure->icao : "----", arrival ? arrival->icao : "----")};
     if (diverted) {
