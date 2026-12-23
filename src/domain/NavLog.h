@@ -7,6 +7,8 @@
 #include <QDateTime>
 #include <QList>
 #include <QString>
+#include <QStringList>
+#include <optional>
 
 namespace apron {
 
@@ -78,5 +80,9 @@ struct FuelOutlook {
 std::optional<FuelOutlook> fuelOutlook(const MissionMetrics& plan, const RouteProgress& progress, const XPlaneAircraftState& state);
 // "+120 lb to plan, 1450 lb at landing (needs 900)"
 QString describeFuelOutlook(const FuelOutlook& outlook);
+
+// For the window in the cockpit: the next point with its time against the plan, and the fuel. Empty on the ground.
+QStringList cockpitFlightLines(const RouteProgress& progress, const QList<NavLogRow>& log, const QList<FlownPoint>& flown,
+                               const std::optional<FuelOutlook>& fuel, const XPlaneAircraftState& state);
 
 } // namespace apron

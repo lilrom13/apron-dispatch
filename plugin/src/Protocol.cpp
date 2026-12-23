@@ -614,6 +614,12 @@ ApplyResult applyServerMessage(PluginLinkState& state, const std::string& line, 
         return res;
     }
 
+    if (msg.type == "flight_info") {
+        state.flightInfoMissionId = std::move(msg.missionId);
+        state.flightInfo = std::move(msg.lines);
+        return res;
+    }
+
     if (msg.type == "missions") {
         state.missions = std::move(msg.items);
         state.selectedMissionId = std::move(msg.selectedId);
@@ -1059,7 +1065,7 @@ void markTimelineCompleted(MissionTimeline& tl, double simElapsedSec, int64_t si
 }
 
 void updateMissionTimeline(MissionTimeline& tl, const AircraftConfig& cfg,
-                           double simElapsedSec, int64_t simUtcSec,
+                           int64_t simUtcSec,
                            bool onGround, double acLat, double acLon,
                            double altMslFt, double aglFt, double vsFpm,
                            double groundSpeedKts, bool anyEngineRunning,

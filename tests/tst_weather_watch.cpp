@@ -333,6 +333,19 @@ private slots:
         QCOMPARE(announced.size(), 1);
     }
 
+    void flightLinesReachTheCockpitWindow() {
+        apron_plugin::PluginLinkState st;
+        const auto apply = [&](const QStringList& lines) {
+            const auto r = apron_plugin::applyServerMessage(st, PluginLinkServer::encodeFlightLines("m-1", lines).trimmed().toStdString(), 0, false);
+            QVERIFY(!r.openWindow && r.chimeLevel == 0); // it is no alert
+        };
+        apply({"Next \"DIN\": 42 NM", "Fuel 1234 lb"});
+        QCOMPARE(st.flightInfoMissionId, std::string("m-1"));
+        QCOMPARE(st.flightInfo, (std::vector<std::string>{"Next \"DIN\": 42 NM", "Fuel 1234 lb"}));
+        apply({});
+        QVERIFY(st.flightInfo.empty());
+    }
+
     void cockpitAlertsFollowTheAppsClockAndStayAcknowledged() {
         WatchAlert a;
         a.id = "storm-1";
