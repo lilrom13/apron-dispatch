@@ -238,6 +238,10 @@ MissionInputs DispatchController::inputsFor(const Mission& m) const {
         if (c.name == m.captainName) in.picLicence = c.licence;
         if (c.name == m.firstOfficerName) in.sicLicence = c.licence;
     }
+    if (isDiverted(m)) {
+        const Airport* at = findAirport(endAirportId(m));
+        in.landedIcao = at ? at->icao : "ANOTHER AIRPORT";
+    }
     if (in.ac) {
         const auto it = m_maintenance.constFind(in.ac->id);
         if (it != m_maintenance.constEnd()) in.maintenance = *it;

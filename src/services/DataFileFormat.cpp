@@ -300,6 +300,7 @@ constexpr auto postFlightFields = [](auto& io, auto& pf) {
     io("actualPic", pf.actualPic);
     io("actualSic", pf.actualSic);
     io.filled("remarks", pf.remarks);
+    io.filled("landedAirportId", pf.landedAirportId);
 };
 
 constexpr auto missionFields = [](auto& io, auto& m) {

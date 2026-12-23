@@ -1336,6 +1336,69 @@ private slots:
         QVERIFY(rec.remarks.contains("an estimate"));
     }
 
+    void diversionIsRecordedWhereItLanded() {
+        auto m = releasedMission("VA-DIV-1");
+        QVERIFY(m);
+        Airport other; // nobody plans to go there
+        other.icao = "LFLL";
+        other.name = "Lyon";
+        other.latitude = 45.7256;
+        other.longitude = 5.0811;
+        QVERIFY(m_ctl->saveAirport(other));
+        other = *m_ctl->findAirportByIcao("LFLL");
+        FakeSimulator sim;
+        QVERIFY(takeOff(sim, *m));
+        sim.values["sim/flightmodel/position/latitude"] = static_cast<float>(other.latitude);
+        sim.values["sim/flightmodel/position/longitude"] = static_cast<float>(other.longitude);
+        QTRY_VERIFY(!m_ctl->flightTrack().isEmpty() && std::abs(m_ctl->flightTrack().last().latitude - other.latitude) < 0.01);
+        QTRY_VERIFY(m_ctl->flightMilestones().airborneSeen);
+        parkAt(sim, other);
+        QTRY_VERIFY(m_ctl->currentMissionEndCheck().canCompleteHere());
+        QTest::qWait(300);
+        const MissionEndCheck check = m_ctl->currentMissionEndCheck();
+        QVERIFY(check.diverted() && !check.shouldComplete() && check.landedIcao == "LFLL");
+        QVERIFY(check.statusSummary().contains("At LFLL, not at"));
+        QVERIFY(m_ctl->findMission(m->id)->status == MissionStatus::InFlight); // it may only be a stop on the way
+
+        emit m_ctl->pluginLinkServer()->missionCompleteRequested(m->id);
+        const Mission done = *m_ctl->findMission(m->id);
+        QVERIFY(done.status == MissionStatus::Completed && isDiverted(done));
+        QCOMPARE(endAirportId(done), other.id);
+        QVERIFY(done.postFlight.remarks.contains("LFLL (diverted from "));
+        QCOMPARE(m_ctl->logbook().first().arrivalIcao, QString("LFLL"));
+        QVERIFY(!m_ctl->logbook().first().plannedArrivalIcao.isEmpty());
+        QCOMPARE(m_ctl->buildNextLeg(m->id)->departureAirportId, other.id);
+        QCOMPARE(m_ctl->inputsFor(done).landedIcao, QString("LFLL"));
+        QVERIFY(!m_ctl->deleteAirport(other.id).ok); // a flight ended there
+        const Debrief d = m_ctl->debriefOf(m->id);
+        QVERIFY(d.headline.contains("-> LFLL") && d.headline.contains("DIVERTED FROM") && !d.arrivalDelayMin);
+    }
+
+    void landingAtTheAlternateCompletesTheMission() {
+        auto m = releasedMission("VA-DIV-2");
+        QVERIFY(m);
+        const Airport alt = *std::find_if(m_ctl->data().airports.cbegin(), m_ctl->data().airports.cend(), [&](const Airport& a) {
+            return a.id != m->departureAirportId && a.id != m->arrivalAirportId;
+        });
+        m->alternateAirportId = alt.id;
+        MissionEndCheck check;
+        LiveFlightMilestones ms;
+        ms.airborneSeen = true;
+        ms.landingUtc = "2026-12-20T10:00";
+        XPlaneAircraftState st;
+        st.valid = true;
+        st.onGround = true;
+        st.parkingBrakeSet = true;
+        st.latitude = alt.latitude;
+        st.longitude = alt.longitude;
+        check = evaluateMissionEnd(*m, m_ctl->findAirport(m->arrivalAirportId), ms, st, m_ctl->data().airports);
+        QVERIFY(check.atAlternate && check.shouldComplete());
+        QCOMPARE(check.landedAirportId, alt.id);
+        st.latitude = 10.0; // nowhere
+        check = evaluateMissionEnd(*m, m_ctl->findAirport(m->arrivalAirportId), ms, st, m_ctl->data().airports);
+        QVERIFY(!check.diverted() && !check.canCompleteHere());
+    }
+
     void undoneAutomaticCompletionStaysUndone() {
         const auto m = releasedMission("VA-AUTO-1");
         QVERIFY(m);

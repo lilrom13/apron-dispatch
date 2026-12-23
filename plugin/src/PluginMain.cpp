@@ -153,6 +153,7 @@ struct PluginContext {
     Rect btnApplyLoad;
     Rect btnStartMission;
     Rect btnEndMission;
+    Rect btnEndHere; // landed at another airport than planned
     Rect btnBack;
     Rect btnScrollUp;
     Rect btnScrollDown;
@@ -178,6 +179,7 @@ struct PluginContext {
     bool showBtnStartMission = false;
     bool startMissionEnabled = false;
     bool showBtnEndMission = false;
+    bool showBtnEndHere = false;
     bool showBtnBack = false;
     bool showBtnScroll = false;
     std::vector<MissionRowHit> missionHits;
@@ -698,6 +700,7 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
     ctx->showBtnStartMission = false;
     ctx->startMissionEnabled = false;
     ctx->showBtnEndMission = false;
+    ctx->showBtnEndHere = false;
     ctx->showBtnBack = false;
     ctx->showBtnScroll = false;
     ctx->missionHits.clear();
@@ -1284,6 +1287,14 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
                       arr.parkingBrakeSet ? "[OK]" : "[!!]", arr.parkingBrakeSet ? "SET" : "OFF");
         XPLMDrawString((arr.enginesOff && arr.parkingBrakeSet) ? green : white, l + pad, y - 28,
                        line2, &contentW, xplmFont_Proportional);
+        if (arr.stopped && arr.enginesOff && arr.parkingBrakeSet && !arr.airportOk) {
+            const std::string note = fitText("Diverted? END HERE logs the flight at this airport.", contentW);
+            XPLMDrawString(muted, l + pad, y - 46, const_cast<char*>(note.c_str()), nullptr, xplmFont_Proportional);
+            ctx->btnEndHere = {bx, btnTop, bx + 92, btnBot};
+            ctx->showBtnEndHere = true;
+            drawButton(ctx->btnEndHere, "END HERE", ButtonStyle::Accent, ctx->linkState.connected);
+            bx += 98;
+        }
     } else {
         const double altFt = ctx->drElevMeters ? (XPLMGetDatad(ctx->drElevMeters) * 3.280839895) : 0.0;
         const double gsKts = ctx->drGroundSpeed ? std::max(0.0, static_cast<double>(XPLMGetDataf(ctx->drGroundSpeed)) * 1.943844492) : 0.0;
@@ -1461,6 +1472,11 @@ int onMouseClick(XPLMWindowID, int x, int y, XPLMMouseStatus status, void* inRef
     }
 
     // Active Mission Timeline view buttons
+    if (ctx->showBtnEndHere && ctx->btnEndHere.contains(x, y)) {
+        // The timeline stays: the program answers with the completed mission, or says there what is missing
+        if (ctx->tcp && ctx->tcp->isConnected()) ctx->tcp->sendLine(encodeCompleteMission(ctx->timeline.missionId));
+        return 1;
+    }
     if (ctx->showBtnEndMission && ctx->btnEndMission.contains(x, y)) {
         endActiveMission(*ctx);
         return 1;

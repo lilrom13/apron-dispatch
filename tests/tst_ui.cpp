@@ -518,11 +518,20 @@ private slots:
 
     void postFlightDialogDefaultsAreValid() {
         const Mission m = m_ctl->data().missions.first();
-        PostFlightDialog dlg(m, 2500, 1500);
+        PostFlightDialog dlg(m, m_ctl->data().airports, 2500, 1500);
         const PostFlightRecord rec = dlg.record();
         QVERIFY(rec.recorded);
         QCOMPARE(rec.fuelOutLbs, 2500);
         QCOMPARE(rec.fuelInLbs, 1000);
+        QVERIFY(rec.landedAirportId.isEmpty());
+        // The planned arrival comes first; another airport is a diversion
+        auto* landedAt = dlg.findChild<QComboBox*>();
+        QVERIFY(landedAt && landedAt->currentText().contains("(planned)"));
+        landedAt->setCurrentIndex(landedAt->findData(m.departureAirportId));
+        Mission back = m;
+        back.postFlight = dlg.record();
+        QVERIFY(isDiverted(back) && endAirportId(back) == m.departureAirportId);
+        QCOMPARE(PostFlightDialog(back, m_ctl->data().airports, 0, 0).record().landedAirportId, m.departureAirportId);
     }
 
     void performanceTablesFollowTheConditions() {

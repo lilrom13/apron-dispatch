@@ -35,7 +35,7 @@ Schedule::Schedule(const AppData& data, const QHash<QString, QDateTime>& arrival
         const QDateTime from = parseUtcDateTime(m.departureDateTimeUtc);
         const QDateTime to = arrivals.value(m.id);
         if (m.status == MissionStatus::Cancelled || !from.isValid() || !to.isValid()) continue;
-        m_flights.append({m.id, m.missionCode, m.aircraftId, m.departureAirportId, m.arrivalAirportId, m.captainName.trimmed(),
+        m_flights.append({m.id, m.missionCode, m.aircraftId, m.departureAirportId, endAirportId(m), m.captainName.trimmed(),
                           m.firstOfficerName.trimmed(), m.status, from, to});
     }
     std::stable_sort(m_flights.begin(), m_flights.end(), [](const ScheduledFlight& a, const ScheduledFlight& b) { return a.from < b.from; });
@@ -145,8 +145,8 @@ QStringList releaseConcerns(const Mission& mission, const MissionInputs& in, con
 Mission nextLegOf(const Mission& mission, const QDateTime& arrival) {
     Mission next;
     next.flightType = mission.flightType;
-    next.departureAirportId = mission.arrivalAirportId;
-    next.departureFbo = mission.arrivalFbo;
+    next.departureAirportId = endAirportId(mission);
+    if (!isDiverted(mission)) next.departureFbo = mission.arrivalFbo;
     next.aircraftId = mission.aircraftId;
     next.captainName = mission.captainName;
     next.firstOfficerName = mission.firstOfficerName;

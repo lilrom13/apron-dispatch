@@ -89,14 +89,15 @@ void DispatchController::connectPluginLink() {
             return;
         }
         if (m_trackedMissionId == id && m && !m_recorder.milestones().landingUtc.isEmpty() && m_xplane->aircraftState().valid) {
-            // Re-run telemetry handler once so auto-completion logs the flight if criteria are met.
             m_recorder.allowCompletionAgain();
-            onXPlaneStateUpdated(m_xplane->aircraftState());
+            const XPlaneAircraftState state = m_xplane->aircraftState();
+            completeMissionAtTheStand(state, state.receivedAtUtc.isValid() ? state.receivedAtUtc : QDateTime::currentDateTimeUtc(), true);
             if (const auto after = findMission(id); after && after->status == MissionStatus::Completed) {
                 clearMissionSession(id, QStringLiteral("COMPLETED"));
                 return;
             }
-            emit statusMessage(QString("MISSION %1 CANNOT AUTO-COMPLETE YET -- RECORD POST-FLIGHT IN APRON DISPATCH.")
+            emit statusMessage(QString("MISSION %1 CANNOT AUTO-COMPLETE HERE -- RECORD POST-FLIGHT IN APRON DISPATCH "
+                                       "(AN AIRPORT THAT IS NOT IN THE DIRECTORY HAS TO BE ADDED FIRST).")
                                    .arg(m->missionCode));
             return;
         }

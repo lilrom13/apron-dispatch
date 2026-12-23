@@ -33,6 +33,12 @@ int fuelUsedLbs(const PostFlightRecord& rec) {
     return std::max(0, rec.fuelOutLbs - rec.fuelInLbs);
 }
 
+bool isDiverted(const Mission& m) {
+    return m.postFlight.recorded && !m.postFlight.landedAirportId.isEmpty() && m.postFlight.landedAirportId != m.arrivalAirportId;
+}
+
+const QString& endAirportId(const Mission& m) { return isDiverted(m) ? m.postFlight.landedAirportId : m.arrivalAirportId; }
+
 QStringList validatePostFlight(const PostFlightRecord& rec) {
     QStringList errors;
     const QList<std::pair<QString, QString>> times = {
@@ -86,8 +92,10 @@ QList<LogbookEntry> buildLogbook(const AppData& data) {
         base.missionCode = m.missionCode;
         base.offBlockUtc = parseUtcDateTime(m.postFlight.offBlockUtc);
         base.dateUtc = base.offBlockUtc.date().toString(Qt::ISODate);
-        base.departureIcao = airports.value(m.departureAirportId) ? airports.value(m.departureAirportId)->icao : "????";
-        base.arrivalIcao = airports.value(m.arrivalAirportId) ? airports.value(m.arrivalAirportId)->icao : "????";
+        const auto icao = [&airports](const QString& id) { return airports.value(id) ? airports.value(id)->icao : QStringLiteral("????"); };
+        base.departureIcao = icao(m.departureAirportId);
+        base.arrivalIcao = icao(endAirportId(m));
+        if (isDiverted(m)) base.plannedArrivalIcao = icao(m.arrivalAirportId);
         if (const Aircraft* ac = fleet.value(m.aircraftId)) {
             base.aircraftTail = ac->tailNumber;
             base.aircraftType = ac->icaoType.isEmpty() ? ac->model : ac->icaoType;

@@ -155,8 +155,9 @@ QLayout* FlightTrackerTab::buildTopBar() {
             emit debriefRequested(id);
             return;
         }
-        const PostFlightRecord rec = m_controller->flightMilestones().toPostFlightRecord(
+        PostFlightRecord rec = m_controller->flightMilestones().toPostFlightRecord(
             *m, m_controller->data().defaultCaptain);
+        rec.landedAirportId = m_controller->currentMissionEndCheck().landedAirportId;
         emit postFlightWithActualsRequested(id, rec);
     });
     return topBar;

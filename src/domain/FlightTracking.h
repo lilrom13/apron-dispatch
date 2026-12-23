@@ -350,10 +350,20 @@ struct MissionEndCheck {
     QString parkedStandName;             // Stand of the arrival airport within 50 m of the aircraft, if any
 
     bool shouldComplete() const {
-        return eligible && onGroundStopped && enginesOff && parkingBrakeSet && arrivalAirportOk;
+        return eligible && onGroundStopped && enginesOff && parkingBrakeSet && (arrivalAirportOk || atAlternate);
+    }
+    // Anywhere else it may be a stop on the way: then only when the pilot asks for it.
+    bool canCompleteHere() const {
+        return eligible && onGroundStopped && enginesOff && parkingBrakeSet && (arrivalAirportOk || diverted());
     }
 
-    // "LSGG stand 69 (briefed 48A)", "LSGG stand 48A", "LSGG" or "destination".
+    // Set when it is not at the arrival but at another airport of the directory
+    QString landedAirportId;
+    QString landedIcao;
+    bool atAlternate = false;
+
+    bool diverted() const { return !landedAirportId.isEmpty(); }
+    // "LSGG stand 69 (briefed 48A)", "LSGG stand 48A", "LSGG", "LFLL stand 5 (diverted from LSGG)" or "destination".
     QString parkedAt() const;
 
     QString statusSummary() const;
@@ -363,7 +373,8 @@ MissionEndCheck evaluateMissionEnd(
     const Mission& mission,
     const Airport* arrivalAirport,
     const LiveFlightMilestones& milestones,
-    const XPlaneAircraftState& state
+    const XPlaneAircraftState& state,
+    const QList<Airport>& directory = {} // where else it can have landed
 );
 
 // Formats X-Plane's lowest significant cloud layer at the aircraft ("BKN 3200-8400 FT", "CLR").

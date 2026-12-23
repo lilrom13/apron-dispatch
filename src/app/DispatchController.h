@@ -328,7 +328,7 @@ private:
     std::optional<Mission> persistMission(Mission mission, const QString& message);
     void onXPlaneStateUpdated(const XPlaneAircraftState& state);
     void saveLiveFlightWhenDue(bool trackGrew);
-    void completeMissionAtTheStand(const XPlaneAircraftState& state, const QDateTime& nowUtc);
+    void completeMissionAtTheStand(const XPlaneAircraftState& state, const QDateTime& nowUtc, bool askedFor = false);
     void connectPluginLink();
     QString chooseDefaultTrackedMissionId() const;
     WeatherWatchJob buildWeatherWatchJob() const;

@@ -575,6 +575,10 @@ PostFlightRecord LiveFlightMilestones::toPostFlightRecord(
 }
 
 QString MissionEndCheck::parkedAt() const {
+    if (diverted()) {
+        return landedIcao + (parkedStandName.isEmpty() ? QString() : " stand " + parkedStandName) +
+               (arrivalIcao.isEmpty() ? QString() : QString(" (diverted from %1)").arg(arrivalIcao));
+    }
     const QString apt = arrivalIcao.isEmpty() ? QStringLiteral("destination") : arrivalIcao;
     if (parkedStandName.isEmpty()) return apt;
     if (!arrivalStandName.isEmpty() && parkedStandName.compare(arrivalStandName, Qt::CaseInsensitive) != 0) {
@@ -587,7 +591,10 @@ QString MissionEndCheck::statusSummary() const {
     if (!eligible) return {};
     if (shouldComplete()) return QString("Mission end detected at %1.").arg(parkedAt());
     if (!onGroundStopped) return {};
-    if (arrivalAirportKnown && !arrivalAirportOk) {
+    if (diverted() && !atAlternate && canCompleteHere()) {
+        return QString("At %1, not at %2 -- record the post-flight to end the mission here.").arg(landedIcao, arrivalIcao);
+    }
+    if (arrivalAirportKnown && !arrivalAirportOk && !diverted()) {
         return QString("Stopped %1 NM from %2 -- taxi/fly to destination to complete.")
             .arg(distanceToAirportNm, 0, 'f', 1)
             .arg(arrivalIcao);
@@ -603,7 +610,8 @@ MissionEndCheck evaluateMissionEnd(
     const Mission& mission,
     const Airport* arrivalAirport,
     const LiveFlightMilestones& milestones,
-    const XPlaneAircraftState& state
+    const XPlaneAircraftState& state,
+    const QList<Airport>& directory
 ) {
     MissionEndCheck chk;
     if (!state.valid) return chk;
@@ -633,14 +641,29 @@ MissionEndCheck evaluateMissionEnd(
                 chk.arrivalParkingOk = chk.distanceToParkingM <= MissionEndCheck::kArrivalParkingMaxDistanceM;
             }
         }
-        double nearestM = MissionEndCheck::kArrivalParkingMaxDistanceM;
-        for (const ParkingSpot& sp : arrivalAirport->parkingSpots) {
-            if (!geo::hasValidCoordinates(sp.latitude, sp.longitude)) continue;
-            const double m = geo::greatCircleNm(state.latitude, state.longitude, sp.latitude, sp.longitude) * 1852.0;
-            if (m <= nearestM) {
-                nearestM = m;
-                chk.parkedStandName = sp.name;
-            }
+    }
+
+    const Airport* here = arrivalAirport;
+    if (chk.arrivalAirportKnown && !chk.arrivalAirportOk) {
+        double nearestNm = MissionEndCheck::kArrivalAirportMaxDistanceNm;
+        for (const Airport& a : directory) {
+            if (a.id == arrivalAirport->id || !geo::hasValidCoordinates(a.latitude, a.longitude)) continue;
+            const double nm = geo::greatCircleNm(state.latitude, state.longitude, a.latitude, a.longitude);
+            if (nm > nearestNm) continue;
+            nearestNm = nm;
+            here = &a;
+            chk.landedAirportId = a.id;
+            chk.landedIcao = a.icao;
+        }
+        chk.atAlternate = chk.diverted() && chk.landedAirportId == mission.alternateAirportId;
+    }
+    double nearestM = MissionEndCheck::kArrivalParkingMaxDistanceM;
+    for (const ParkingSpot& sp : here ? here->parkingSpots : QList<ParkingSpot>{}) {
+        if (!geo::hasValidCoordinates(sp.latitude, sp.longitude)) continue;
+        const double m = geo::greatCircleNm(state.latitude, state.longitude, sp.latitude, sp.longitude) * 1852.0;
+        if (m <= nearestM) {
+            nearestM = m;
+            chk.parkedStandName = sp.name;
         }
     }
     return chk;

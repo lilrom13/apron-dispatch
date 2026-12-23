@@ -131,6 +131,7 @@ struct MissionInputs {
     QString airlineLogo; // as in DispatchSettings
     QString picLicence;
     QString sicLicence;
+    QString landedIcao; // after a diversion
 };
 
 QString crewNameWithLicence(const QString& name, const QString& licence, const QString& ifUnnamed);

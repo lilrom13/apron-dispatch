@@ -3,6 +3,7 @@
 #include "domain/PostFlight.h"
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDateTimeEdit>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -38,7 +39,7 @@ QDateTime utcOr(const QString& iso, const QDateTime& fallback) {
 }
 } // namespace
 
-PostFlightDialog::PostFlightDialog(const Mission& mission, int plannedRampFuelLbs, int plannedTripFuelLbs,
+PostFlightDialog::PostFlightDialog(const Mission& mission, const QList<Airport>& airports, int plannedRampFuelLbs, int plannedTripFuelLbs,
                                    QWidget* parent)
     : QDialog(parent), m_mission(mission), m_plannedTripFuelLbs(plannedTripFuelLbs) {
     setWindowTitle(QString("Post-Flight Record - %1").arg(mission.missionCode));
@@ -88,6 +89,23 @@ PostFlightDialog::PostFlightDialog(const Mission& mission, int plannedRampFuelLb
     ff->addRow("Fuel at Off-Block (out):", m_fuelOut);
     ff->addRow("Fuel at On-Block (in):", m_fuelIn);
     ff->addRow("Landings:", m_landings);
+    m_landedAt = new QComboBox(fuelBox);
+    m_landedAt->setToolTip("Another airport than planned: a diversion, or a return to the departure. The aircraft is then at that airport.");
+    const auto add = [this, &mission](const Airport& a) {
+        const QString role = a.id == mission.arrivalAirportId ? " (planned)" : a.id == mission.alternateAirportId ? " (alternate)"
+                           : a.id == mission.departureAirportId ? " (returned to departure)" : QString();
+        m_landedAt->addItem(a.icao + role + "  " + a.name, a.id);
+    };
+    const QStringList first{mission.arrivalAirportId, mission.alternateAirportId, mission.departureAirportId};
+    for (const QString& id : first) {
+        const auto it = std::find_if(airports.cbegin(), airports.cend(), [&id](const Airport& a) { return a.id == id; });
+        if (it != airports.cend() && m_landedAt->findData(id) < 0) add(*it);
+    }
+    for (const Airport& a : airports) {
+        if (!first.contains(a.id)) add(a);
+    }
+    m_landedAt->setCurrentIndex(std::max(0, m_landedAt->findData(endAirportId(mission))));
+    ff->addRow("Landed at:", m_landedAt);
     root->addWidget(fuelBox);
 
     auto* crewBox = new QGroupBox("Crew Flown", this);
@@ -139,6 +157,7 @@ PostFlightRecord PostFlightDialog::record() const {
     r.fuelOutLbs = m_fuelOut->value();
     r.fuelInLbs = m_fuelIn->value();
     r.landings = m_landings->value();
+    if (const QString at = m_landedAt->currentData().toString(); at != m_mission.arrivalAirportId) r.landedAirportId = at;
     r.actualPic = m_pic->text().trimmed();
     r.actualSic = m_sic->text().trimmed();
     r.remarks = m_remarks->toPlainText().trimmed();
