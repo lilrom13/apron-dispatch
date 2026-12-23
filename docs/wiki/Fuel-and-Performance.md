@@ -26,7 +26,7 @@ For aircraft with an [aircraft file](Aircraft-Files.md) that has a takeoff table
 - **Pressure altitude**: from the METAR QNH when weather has been fetched, otherwise the field elevation.
 - **Temperature**: the METAR temperature, otherwise ISA at that pressure altitude.
 - **Weight**: the takeoff weight from weight and balance.
-- **Flaps**: the setting chosen under *Takeoff Flaps* in the mission form. *Standard* is the first one in the aircraft file.
+- **Flaps**: the setting chosen under *Flaps*, *Departure* in the mission form. *Standard* is the first one in the aircraft file.
 - **Anti-ice**: as chosen in the mission form, see [below](#anti-ice).
 - **Wind**: a tailwind is counted, gusts included. A headwind is not: it may be gone when the aircraft gets there.
 - **Slope**: from the elevation of both runway ends.

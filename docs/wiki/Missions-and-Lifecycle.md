@@ -8,7 +8,12 @@
 
 ![Mission dialog](../images/dialog-mission.png)
 
-The form is in the order of the work: 1 identification, 2 passengers, 3 payload and fuel, 4 crew and notes, 5 weather, 6 routing and planning.
+The form has two steps, in the order of the work:
+
+1. **Flight Details**: identification, passengers, payload and fuel, crew and notes. **Go to Flight Planning** opens the next step.
+2. **Flight Planning**: weather, routing and planning, next to a [map of the flight](#the-map-of-the-flight). **Generate Mission** saves it. **Back to Flight Details** loses nothing.
+
+When you edit a saved mission, **Generate Mission** is on both steps, so a small correction does not need the second one.
 
 - **Code**: generated as `VA-YYMM-NNN`, starting with the code of [your airline](Airline-and-Crew.md), and unique; you can change it, but two missions can never share a code.
 - **Type**: Charter, Cargo / Payload, Owner Flight and others.
@@ -53,6 +58,18 @@ Everything the flight needs is planned in the mission form (**New Mission**, or 
 - **Get SimBrief Plan** takes your latest SimBrief plan into the form: route, level, runways, alternate, departure time, and SimBrief's flight time, fuel and weights in the notes (replacing those of an earlier plan). A plan for other airports is refused.
 
 **Generate Mission** asks before saving a mission without an aircraft, without weather or without a route.
+
+### The map of the flight
+
+![Flight planning](../images/dialog-mission-planning.png)
+
+*The wind in the picture is made up, on the plain grid that needs no internet.*
+
+The map shows the route with its waypoints, the alternate, and the airports with their flight category and wind once the weather is fetched. It follows every change in the form.
+
+- **Weather** chooses what to see on it: rain and clouds, cloud cover, tops and base, storms, turbulence, visibility, wind or temperature, with the level next to it. These are the layers of the [live map](Live-Flight-Map.md#choosing-the-weather-layer), from the forecast files that X-Plane downloads, so they need no *Fetch*. Without files for the time, the map says so. It also says when the forecast is not for the time of the flight.
+- **Fit Route**, the mouse wheel and dragging move the map. **Show on Map** turns the airports, wind barbs and waypoints on and off, and has the map styles.
+- Drag the line between the form and the map to give one of them more room.
 
 ## Statuses
 

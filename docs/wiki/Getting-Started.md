@@ -100,7 +100,7 @@ ApronDispatch.exe [--data-file <path>] [--screenshots <dir>] [--help] [--version
 1. Runways are downloaded automatically at the first start (about 4 MB). **Airports → Download Runways for Every Airport...** refreshes them any time.
 2. **Fleet Registry**: open `F-HVLD`, check the weights on the *Weight & Balance* page.
 3. **New Mission**: pick departure, arrival and aircraft, add passengers with their weights, set the ETD. Or **Open Flight Plan** to start from a Little Navmap flight plan.
-4. In the form's *Weather* section, **Fetch X-Plane Weather**. It shows the runways for the wind, the hazards on the route and the best cruise level.
+4. **Go to Flight Planning**, then **Fetch X-Plane Weather**. It shows the runways for the wind, the hazards on the route and the best cruise level, next to a map of the flight.
 5. Optional: **Plan in Little Navmap** or **Plan in SimBrief** for a real route, then bring it back into the form.
 6. **Generate Mission**. Read the alerts on the state line and the sheet of the briefing.
 7. **Status → Briefed**, then **Released**. Print or export the PDF.

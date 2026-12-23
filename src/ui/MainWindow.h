@@ -57,6 +57,7 @@ private:
     void onPostFlight(const QString& missionId);
     void onPostFlightWithActuals(const QString& missionId, const apron::PostFlightRecord& prefilled);
     void onOpenBriefing(const QString& missionId);
+    void onOpenDebrief(const QString& missionId);
     void onOpenRouteWeather(const QString& missionId);
     void onOpenPerformanceTables(const QString& missionId);
 

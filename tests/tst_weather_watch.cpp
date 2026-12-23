@@ -18,6 +18,7 @@
 #include <clocale>
 #include <cmath>
 #include <limits>
+#include <numeric>
 
 using namespace apron;
 
@@ -700,6 +701,7 @@ private slots:
         cfg.missionId = "m-1";
         cfg.missionCode = "VA-2612-001";
         cfg.aircraftLabel = "N510VA (C510)";
+        cfg.bowKg = 2517.4;
         cfg.payloadKg = 410.0;
         cfg.fuelKg = 839.1;
         cfg.fuelLbs = 1850;
@@ -739,6 +741,7 @@ private slots:
         QCOMPARE(pState.aircraftConfig.fuelLbs, 1850);
         QVERIFY(std::abs(pState.aircraftConfig.payloadKg - 410.0) < 0.2);
         QCOMPARE(pState.aircraftConfig.stationsKg.size(), size_t(3));
+        QVERIFY(std::abs(pState.aircraftConfig.bowKg - 2517.4) < 0.2);
 
         // Select second mission from plugin -> verify server emits missionSelectionRequested("m-2")
         const std::string sel = apron_plugin::encodeSelectMission("m-2");
@@ -768,6 +771,38 @@ private slots:
         // Verify CG envelope mapping onto [fwd, aft]
         const float cgMid = apron_plugin::computeTargetCgOffsetZ(pState.aircraftConfig, -0.20f, 0.40f);
         QVERIFY(std::abs(cgMid - 0.10f) < 0.001f); // 50% between -0.20 and +0.40 = +0.10 m
+    }
+
+    void pluginLoadsTheCrewInFront() {
+        using namespace apron_plugin;
+        const double empty = 5359 * 0.45359237, bow = 5550 * 0.45359237;
+        const double crew = crewWeightKg(bow, empty);
+        QVERIFY(std::abs(crew - 191 * 0.45359237) < 0.01);
+        QCOMPARE(crewWeightKg(empty, empty), 0.0);
+        QCOMPARE(crewWeightKg(empty - 100, empty), 0.0); // BOW below the empty weight
+        QCOMPARE(crewWeightKg(7600 * 0.45359237, empty), 0.0); // another aircraft
+        QCOMPARE(crewWeightKg(0.0, empty), 0.0);               // an app that does not send the BOW
+        QCOMPARE(crewWeightKg(bow, 0.0), 0.0);
+
+        const auto sum = [](const std::vector<float>& v) { return std::accumulate(v.begin(), v.end(), 0.0); };
+        // Nose and tail stations of 1 kg around two pilot seats, a cabin and a baggage hold.
+        const std::vector<float> maxKg = {1.0f, 110.0f, 110.0f, 400.0f, 150.0f, 1.0f, 0.0f, 0.0f, 0.0f};
+        const std::vector<float> refZ = {-5.0f, -2.0f, -2.0f, 0.5f, 3.0f, 6.0f, 0.0f, 0.0f, 0.0f};
+        for (const std::vector<double>& stations : {std::vector<double>{160.0, 40.0}, std::vector<double>{}}) {
+            const auto loads = distributePayloadToStations(200.0, stations, maxKg, refZ, 180.0);
+            QVERIFY(std::abs(sum(loads) - 380.0) < 0.1);
+            QCOMPARE(loads[0], 0.0f);
+            QCOMPARE(loads[5], 0.0f);
+            QVERIFY(loads[1] + loads[2] >= 180.0f - 0.1f);
+            for (size_t i = 0; i < maxKg.size(); ++i) QVERIFY(loads[i] <= maxKg[i] + 0.1f);
+        }
+        // No passengers: the crew alone.
+        const auto empties = distributePayloadToStations(0.0, {}, maxKg, refZ, crew);
+        QVERIFY(std::abs(empties[1] - crew) < 0.01);
+        QVERIFY(std::abs(sum(empties) - crew) < 0.01);
+        // Seats too small for everything: the weight is still all there.
+        QVERIFY(std::abs(sum(distributePayloadToStations(900.0, {}, maxKg, refZ, 180.0)) - 1080.0) < 0.1);
+        QVERIFY(std::abs(sum(distributePayloadToStations(900.0, {500.0, 400.0}, maxKg, refZ, 800.0)) - 1700.0) < 0.1);
     }
 
     void pluginPreflightAirportTimeGateAndStartHandshake() {

@@ -25,6 +25,8 @@ Aircraft without weights still work; the weight checks are then skipped and the 
 - **Fuel**: the required fuel from the fuel plan.
 - Passengers fill the Pax stations front to back; baggage and cargo go to their compartments. Compartment limits are checked.
 
+X-Plane's *empty weight* is not the BOW: it has no crew. The zero fuel weight of the briefing is therefore higher than X-Plane's empty weight by the crew and the load.
+
 ## The four checks
 
 | Condition | Weight | Limit |

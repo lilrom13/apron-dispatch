@@ -51,6 +51,8 @@ add_library(apron_domain STATIC
     src/domain/FlightTracking.cpp
     src/domain/FlightRecorder.h
     src/domain/FlightRecorder.cpp
+    src/domain/Debrief.h
+    src/domain/Debrief.cpp
     src/domain/WeatherForecast.h
     src/domain/WeatherForecast.cpp
     src/domain/WeatherLayers.h
@@ -216,6 +218,8 @@ add_library(apron_ui STATIC
     src/ui/BriefingTab.cpp
     src/ui/FlightWeatherMapWidget.h
     src/ui/FlightWeatherMapWidget.cpp
+    src/ui/WeatherLayerPicker.h
+    src/ui/WeatherLayerPicker.cpp
     src/ui/FlightTrackerTab.h
     src/ui/FlightTrackerTab.cpp
     src/ui/AirportsTab.h
@@ -253,6 +257,8 @@ add_library(apron_ui STATIC
     src/ui/PostFlightDialog.cpp
     src/ui/ReplayDialog.h
     src/ui/ReplayDialog.cpp
+    src/ui/DebriefDialog.h
+    src/ui/DebriefDialog.cpp
     src/ui/FleetScheduleWidget.h
     src/ui/FleetScheduleWidget.cpp
     src/ui/WeatherChartsDialog.h

@@ -19,19 +19,21 @@ public:
 
 signals:
     void openBriefingRequested(const QString& missionId);
+    void debriefRequested(const QString& missionId);
     void statusNotification(const QString& message);
 
 private:
     void refresh();
     void exportCsv();
     QString selectedMissionId() const;
-    void updateReplayButton();
+    void updateFlightButtons();
 
     DispatchController* m_controller = nullptr;
     QComboBox* m_pilotFilter = nullptr;
     QTableWidget* m_totals = nullptr;
     QTableWidget* m_entries = nullptr;
     QLabel* m_summary = nullptr;
+    QPushButton* m_debrief = nullptr;
     QPushButton* m_replay = nullptr;
 };
 

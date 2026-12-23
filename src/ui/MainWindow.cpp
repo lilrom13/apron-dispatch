@@ -236,11 +236,13 @@ void MainWindow::connectTabs() {
     connect(m_briefingTab, &BriefingTab::editMissionRequested, this, &MainWindow::onEditMission);
     connect(m_briefingTab, &BriefingTab::statusChangeRequested, this, &MainWindow::onStatusChange);
     connect(m_briefingTab, &BriefingTab::postFlightRequested, this, &MainWindow::onPostFlight);
+    connect(m_briefingTab, &BriefingTab::debriefRequested, this, &MainWindow::onOpenDebrief);
     connect(m_briefingTab, &BriefingTab::openRouteWeatherRequested, this, &MainWindow::onOpenRouteWeather);
     connect(m_briefingTab, &BriefingTab::openPerformanceTablesRequested, this, &MainWindow::onOpenPerformanceTables);
     connect(m_briefingTab, &BriefingTab::statusNotification, this, &MainWindow::setStatusMsg);
 
     connect(m_trackerTab, &FlightTrackerTab::postFlightWithActualsRequested, this, &MainWindow::onPostFlightWithActuals);
+    connect(m_trackerTab, &FlightTrackerTab::debriefRequested, this, &MainWindow::onOpenDebrief);
     connect(m_trackerTab, &FlightTrackerTab::openSettingsRequested, this, &MainWindow::onSettings);
     connect(m_trackerTab, &FlightTrackerTab::webViewRequested, this, &MainWindow::onWebView);
     connect(m_webServer, &WeatherWebServer::runningChanged, m_trackerTab, &FlightTrackerTab::setWebViewRunning);
@@ -257,6 +259,7 @@ void MainWindow::connectTabs() {
     connect(m_fleetTab, &FleetTab::editAircraftRequested, this, &MainWindow::onEditAircraft);
     connect(m_fleetTab, &FleetTab::deleteAircraftRequested, this, &MainWindow::onDeleteAircraft);
     connect(m_logbookTab, &LogbookTab::openBriefingRequested, this, &MainWindow::onOpenBriefing);
+    connect(m_logbookTab, &LogbookTab::debriefRequested, this, &MainWindow::onOpenDebrief);
     connect(m_logbookTab, &LogbookTab::statusNotification, this, &MainWindow::setStatusMsg);
     connect(m_maintenanceTab, &MaintenanceTab::editAircraftRequested, this, &MainWindow::onEditAircraft);
 }

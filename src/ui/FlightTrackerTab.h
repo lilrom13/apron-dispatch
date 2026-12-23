@@ -22,6 +22,7 @@ namespace apron {
 
 class DispatchController;
 class FlightWeatherMapWidget;
+class WeatherLayerPicker;
 class RefreshWhenShown;
 
 class FlightTrackerTab : public QWidget {
@@ -35,6 +36,7 @@ public:
 
 signals:
     void postFlightWithActualsRequested(const QString& missionId, const apron::PostFlightRecord& prefilled);
+    void debriefRequested(const QString& missionId);
     void openSettingsRequested();
     void webViewRequested();
 
@@ -56,8 +58,6 @@ private:
     void updateTelemetryPanels();
     void updateWeatherWatchBar();
     void populateWeatherTable();
-    void onWeatherLayerPicked(); // fills the level list
-    void showWeatherLayer();
 
     DispatchController* m_controller = nullptr;
     FlightWeatherMapWidget* m_map = nullptr;
@@ -82,8 +82,7 @@ private:
 
     // Map toolbar
     QPushButton* m_btnFollow = nullptr;
-    QComboBox* m_layerPicker = nullptr;
-    QComboBox* m_levelPicker = nullptr;
+    WeatherLayerPicker* m_layerPicker = nullptr;
     QAction* m_actRadar = nullptr;
 
     // Weather Watch banner
