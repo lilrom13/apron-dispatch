@@ -1,6 +1,7 @@
 // Unit tests for aircraft files: reading and checking them, takeoff and flight profile from their tables, and the
 // mission figures that depend on them. The figures come from the invented example aircraft that ships with the program.
 #include "domain/AviationCalc.h"
+#include "domain/BurnHistory.h"
 #include "domain/FuelPlanner.h"
 #include "domain/PerformanceTables.h"
 #include "domain/RunwayPerformance.h"
@@ -649,6 +650,11 @@ private slots:
         QVERIFY(hop.valid);
         QCOMPARE(hop.cruiseNm, 0);
         QCOMPARE(hop.climbNm + hop.descentNm, 50);
+        const PerformanceTables thirsty = withBurnCorrection(m_example, 10);
+        const FlightProfile more = computeFlightProfile(thirsty, 800, 35000, 11000);
+        QVERIFY(std::abs(more.tripFuelLbs - p.tripFuelLbs * 1.1) < p.tripFuelLbs * 0.005);
+        QCOMPARE(more.totalFlightMin, p.totalFlightMin);
+        QVERIFY(thirsty.identity().endsWith(", burn +10 %") && thirsty.identity() != m_example.identity());
         QVERIFY(!computeFlightProfile(m_example, 0, 35000, 11000).valid);
         QVERIFY(!computeFlightProfile(m_example, 800, 35000, 11000, "No such mode").valid);
     }

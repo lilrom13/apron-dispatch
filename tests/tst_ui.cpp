@@ -516,6 +516,20 @@ private slots:
         QCOMPARE(out.runways.first().heDisplacedThresholdFt, 2953); // hidden field preserved
     }
 
+    void aircraftDialogOffersTheMeasuredBurn() {
+        const Aircraft* ac = exampleJet();
+        QVERIFY(ac);
+        BurnHistory burn;
+        burn.flights = {{"A", 1000, 1080, 8}, {"B", 1000, 1070, 7}, {"C", 1000, 1060, 6}};
+        burn.measuredPct = 7;
+        AircraftDialog dlg(*ac, m_ctl->aircraftFiles().types, nullptr, burn);
+        QCOMPARE(dlg.resultAircraft().burnCorrectionPct, 0);
+        for (QPushButton* b : dlg.findChildren<QPushButton*>()) {
+            if (b->text() == "Use +7 %") b->click();
+        }
+        QCOMPARE(dlg.resultAircraft().burnCorrectionPct, 7);
+    }
+
     void postFlightDialogDefaultsAreValid() {
         const Mission m = m_ctl->data().missions.first();
         PostFlightDialog dlg(m, m_ctl->data().airports, 2500, 1500);

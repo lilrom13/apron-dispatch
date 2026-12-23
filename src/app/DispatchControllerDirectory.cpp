@@ -429,7 +429,17 @@ QList<LogbookEntry> DispatchController::logbook() const {
 // ---- Aircraft files -----------------------------------------------------------------------------
 
 const PerformanceTables* DispatchController::performanceTablesFor(const Aircraft* aircraft) const {
-    return findPerformanceTables(m_aircraftFiles.types, aircraft);
+    return performanceTablesFor(aircraft, aircraft ? aircraft->burnCorrectionPct : 0);
+}
+
+const PerformanceTables* DispatchController::performanceTablesFor(const Aircraft* aircraft, int burnCorrectionPct) const {
+    const PerformanceTables* file = findPerformanceTables(m_aircraftFiles.types, aircraft);
+    if (!file || burnCorrectionPct == 0) return file;
+    // identity() changes with the content of the file, so a copy made once stays right
+    const auto key = std::pair(file->identity(), burnCorrectionPct);
+    auto it = m_correctedTables.find(key);
+    if (it == m_correctedTables.end()) it = m_correctedTables.emplace(key, withBurnCorrection(*file, burnCorrectionPct)).first;
+    return &it->second;
 }
 
 void DispatchController::reloadAircraftFiles() {

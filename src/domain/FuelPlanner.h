@@ -52,6 +52,7 @@ struct CategoryFuel {
 CategoryFuel categoryFuel(const QString& category);
 
 // Cruise fuel flow: of the standard cruise mode at its highest level in the aircraft file, else of the category.
+// `tables` have the burn correction of the aircraft already.
 double typicalCruiseFuelFlowLph(const Aircraft& ac, const PerformanceTables* tables);
 
 struct AlternateLeg {

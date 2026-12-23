@@ -159,6 +159,8 @@ struct AltitudeForDistanceRow {
     int altitudeFt = 0;
 };
 
+QString signedPercent(int percent); // "+12 %"
+
 struct PerformanceTables {
     QString name;
     QStringList icaoTypes;
@@ -169,8 +171,9 @@ struct PerformanceTables {
     QString license;
     QString fileName;
     QString checksum; // of the file, 8 characters
+    int burnCorrectionPct = 0; // not of the file: withBurnCorrection() has changed its fuel figures
 
-    // "Example Light Jet, revision 2 [1A2B3C4D]", the same only for the same figures
+    // "Example Light Jet, revision 2 [1A2B3C4D]", with ", burn +12 %" when it is corrected; the same only for the same figures
     QString identity() const;
 
     WeightBalanceSpec weights;

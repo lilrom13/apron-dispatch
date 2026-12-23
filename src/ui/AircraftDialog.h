@@ -1,5 +1,6 @@
 #pragma once
 
+#include "domain/BurnHistory.h"
 #include "domain/Models.h"
 #include "domain/PerformanceTables.h"
 #include <QDialog>
@@ -22,7 +23,7 @@ public:
     // Fields left at 0 / "From file" take their value from the aircraft file of the type (domain/AircraftSpec.h):
     // the dialog shows that value, and saves 0 so a corrected aircraft file applies to the tail at once.
     explicit AircraftDialog(const std::optional<Aircraft>& initial, const QList<PerformanceTables>& tables = {},
-                            QWidget* parent = nullptr);
+                            QWidget* parent = nullptr, const BurnHistory& burn = {});
     Aircraft resultAircraft() const;
 
 private slots:
@@ -72,6 +73,7 @@ private:
     QSpinBox* m_range = nullptr;
     QSpinBox* m_minRwy = nullptr;
 
+    QSpinBox* m_burnCorrection = nullptr;
     QLabel* m_fuelInfo = nullptr; // where the fuel figures come from; red for an estimate
 
     QPlainTextEdit* m_notes = nullptr;

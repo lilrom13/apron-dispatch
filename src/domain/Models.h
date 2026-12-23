@@ -188,6 +188,7 @@ struct Aircraft {
     double baseAirframeHours = 0.0; // hours/cycles before tracking in this app
     int baseCycles = 0;
     QList<MaintenanceItem> maintenance;
+    int burnCorrectionPct = 0; // this tail burns so much more (or less) than its aircraft file or its category says
 };
 
 struct Passenger {
@@ -326,6 +327,7 @@ struct PostFlightRecord {
     QString actualSic;
     QString remarks;
     QString landedAirportId; // empty = the planned arrival, else a diversion or a return
+    int burnCorrectionPct = 0; // the aircraft's when it was flown: its plan stays the plan it was flown with
 };
 
 struct Mission {

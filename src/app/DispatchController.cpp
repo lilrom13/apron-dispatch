@@ -171,12 +171,16 @@ void DispatchController::rebuildMetricsCache() {
     QHash<QString, QDateTime> arrivals;
     for (auto it = m_metrics.cbegin(); it != m_metrics.cend(); ++it) arrivals.insert(it.key(), it->etaUtc);
     m_schedule = Schedule(snapshot, arrivals);
+    m_burn.clear();
+    for (const auto& ac : snapshot.aircraft) {
+        m_burn.insert(ac.id, burnHistory(ac.id, snapshot.missions, [this](const QString& id) { return metricsFor(id); }));
+    }
     for (const auto& m : snapshot.missions) {
         // Inspections depend on the flights before, which are known only now
         if (m_maintenance.contains(m.aircraftId) && isActiveStatus(m.status) && m_schedule.usedBefore(m).flights > 0) {
             m_metrics[m.id] = computeMissionMetrics(m, inputsFor(m));
         }
-        const QList<MissionAlert> alerts = m_schedule.alertsFor(m, arrivals.value(m.id));
+        const QList<MissionAlert> alerts = m_schedule.alertsFor(m, arrivals.value(m.id)) + burnAlert(m);
         if (!alerts.isEmpty()) m_metrics[m.id].alerts += alerts;
     }
 }
@@ -230,7 +234,9 @@ MissionInputs DispatchController::inputsFor(const Mission& m) const {
     in.arr = findAirport(m.arrivalAirportId);
     in.alt = findAirport(m.alternateAirportId);
     in.ac = findAircraft(m.aircraftId);
-    in.tables = performanceTablesFor(in.ac);
+    // A flown mission keeps the plan that it was flown with
+    if (in.ac) in.burnCorrectionPct = m.postFlight.recorded ? m.postFlight.burnCorrectionPct : in.ac->burnCorrectionPct;
+    in.tables = performanceTablesFor(in.ac, in.burnCorrectionPct);
     in.airlineName = data().settings.airlineName;
     in.airlineLogo = data().settings.airlineLogo;
     in.landingFactor = data().settings.landingFactor;
@@ -253,8 +259,19 @@ MissionInputs DispatchController::inputsFor(const Mission& m) const {
 
 MissionMetrics DispatchController::computeMetrics(const Mission& mission) const {
     MissionMetrics m = computeMissionMetrics(mission, inputsFor(mission));
-    m.alerts += m_schedule.alertsFor(mission, m.etaUtc);
+    m.alerts += m_schedule.alertsFor(mission, m.etaUtc) + burnAlert(mission);
     return m;
+}
+
+QList<MissionAlert> DispatchController::burnAlert(const Mission& mission) const {
+    const Aircraft* ac = isActiveStatus(mission.status) ? findAircraft(mission.aircraftId) : nullptr;
+    if (!ac) return {};
+    const BurnHistory burn = burnHistoryOf(ac->id);
+    if (!burn.differsFrom(ac->burnCorrectionPct)) return {};
+    const bool more = burn.measuredPct > ac->burnCorrectionPct;
+    return {{more ? AlertLevel::Warning : AlertLevel::Info, more ? "BURNS MORE FUEL THAN PLANNED" : "BURNS LESS FUEL THAN PLANNED",
+             QString("%1: %2 The correction in use is %3. Set it to %4 in the aircraft's form (Fuel & Burn).")
+                 .arg(ac->tailNumber, describeBurn(burn), signedPercent(ac->burnCorrectionPct), signedPercent(burn.measuredPct))}};
 }
 
 AircraftUse DispatchController::usedBefore(const Mission& mission) const { return m_schedule.usedBefore(mission); }
@@ -589,6 +606,9 @@ std::optional<Mission> DispatchController::recordPostFlight(
     Mission updated = *found;
     updated.postFlight = record;
     updated.postFlight.recorded = true;
+    const Aircraft* aircraft = findAircraft(found->aircraftId);
+    updated.postFlight.burnCorrectionPct = found->postFlight.recorded ? found->postFlight.burnCorrectionPct
+                                           : aircraft               ? aircraft->burnCorrectionPct : 0;
     updated.status = MissionStatus::Completed;
     updated.signedFingerprint = dispatchFingerprint(updated);
 
