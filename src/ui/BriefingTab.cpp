@@ -10,8 +10,11 @@
 #include <QClipboard>
 #include <QComboBox>
 #include <QDesktopServices>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
@@ -21,6 +24,7 @@
 #include <QPrinter>
 #include <QPushButton>
 #include <QStandardPaths>
+#include <QTableWidget>
 #include <QTextDocument>
 #include <QTextEdit>
 #include <QTimer>
@@ -88,6 +92,7 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
     m_airportCharts = more->addMenu("Airport Charts on the Web");
     connect(m_airportCharts, &QMenu::aboutToShow, this, &BriefingTab::fillAirportCharts);
     more->addActions({m_actToXPlane, m_actCopy, teletype});
+    more->addAction("Change History...", this, &BriefingTab::showHistory);
     more->addAction("Larger Text", this, [this]() { m_viewer->zoomIn(1); });
     more->addAction("Smaller Text", this, [this]() { m_viewer->zoomOut(1); });
 
@@ -266,6 +271,32 @@ void BriefingTab::copyPlainText() {
     const MissionMetrics metrics = m_controller->computeMetrics(*m);
     QApplication::clipboard()->setText(buildPlainTextBriefing(*m, inputs, metrics));
     emit statusNotification(QString("DISPATCH BRIEFING %1 COPIED TO CLIPBOARD.").arg(m->missionCode));
+}
+
+void BriefingTab::showHistory() {
+    const auto m = currentMission();
+    if (!m) return;
+    QDialog dlg(this);
+    dlg.setWindowTitle("Change History - " + m->missionCode);
+    dlg.resize(720, 360);
+    auto* lay = new QVBoxLayout(&dlg);
+    QTableWidget* table = makeRecordTable(&dlg, {"When (UTC)", "By", "What"});
+    table->setWordWrap(true);
+    for (auto it = m->history.crbegin(); it != m->history.crend(); ++it) { // the newest first
+        const int row = table->rowCount();
+        table->insertRow(row);
+        const QStringList cells{formatUtcDateTime(it->atUtc), it->by, it->what};
+        for (int c = 0; c < cells.size(); ++c) table->setItem(row, c, new QTableWidgetItem(cells[c]));
+    }
+    table->resizeColumnsToContents();
+    table->horizontalHeader()->setStretchLastSection(true);
+    table->resizeRowsToContents();
+    lay->addWidget(table, 1);
+    if (m->history.isEmpty()) lay->addWidget(new QLabel("Nothing yet: changes are kept from this version on.", &dlg));
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    lay->addWidget(buttons);
+    dlg.exec();
 }
 
 void BriefingTab::fillAirportCharts() {

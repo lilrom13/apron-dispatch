@@ -46,6 +46,7 @@ private:
     void copyPlainText();
     void sendRouteToXPlane();
     void fillAirportCharts();
+    void showHistory();
     std::optional<Mission> currentMission() const;
     void rebuildStatusMenu(const std::optional<Mission>& m);
     // Repaints the state line; called on render and every minute so the weather age stays current.

@@ -363,6 +363,12 @@ struct PostFlightRecord {
     int burnCorrectionPct = 0; // the aircraft's when it was flown: its plan stays the plan it was flown with
 };
 
+struct MissionChange { // one line of the history of a mission
+    QString atUtc; // yyyy-MM-ddTHH:mm
+    QString by;
+    QString what;
+};
+
 struct Mission {
     QString id;
     QString missionCode;
@@ -411,6 +417,7 @@ struct Mission {
     PostFlightRecord postFlight;
     int agreedPrice = 0; // for the whole flight; 0 = by the hour
     QString tripId; // of the mission that the trip began with; empty for that one and for a mission without a trip
+    QList<MissionChange> history;
 };
 
 // The same for all legs of a trip

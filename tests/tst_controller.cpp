@@ -1840,6 +1840,39 @@ private slots:
         QVERIFY(m_ctl->findMission(id));
     }
 
+    void missionsRememberTheirChanges() {
+        setDispatcher("D. Spatcher");
+        const auto added = m_ctl->saveMission(newMission("VA-HIS-1"));
+        QVERIFY(added);
+        QCOMPARE(added->history.size(), 1);
+        QCOMPARE(added->history.first().what, QString("Added"));
+        QCOMPARE(added->history.first().by, QString("D. Spatcher"));
+        QVERIFY(m_ctl->transitionMissionStatus(added->id, MissionStatus::Briefed));
+        Mission m = *m_ctl->findMission(added->id);
+        m.departureDateTimeUtc = "2026-12-20T10:30";
+        m.operationalNotes = "Only a note";
+        const auto edited = m_ctl->saveMission(m);
+        QVERIFY(edited);
+        QCOMPARE(edited->history.size(), 3);
+        QCOMPARE(edited->history[1].what, QString("Status Scheduled -> Briefed"));
+        QVERIFY(edited->history[2].what.startsWith("Status Briefed -> Scheduled; Departure ")); // why it has to be signed again
+        QVERIFY(edited->history[2].what.contains(" 09:00Z -> ") && edited->history[2].what.contains("10:30"));
+
+        m = *edited;
+        m.operationalNotes = "Another one";
+        QCOMPARE(m_ctl->saveMission(m)->history.size(), 3); // not worth an entry
+        QCOMPARE(m_ctl->duplicateMission(added->id)->history.size(), 1); // its own
+        for (int i = 0; i < 80; ++i) {
+            m = *m_ctl->findMission(added->id);
+            m.extraFuelLbs = 100 + i;
+            QVERIFY(m_ctl->saveMission(m));
+        }
+        const auto history = m_ctl->findMission(added->id)->history;
+        QCOMPARE(history.size(), 60);
+        QCOMPARE(history.first().what, QString("Added"));
+        QCOMPARE(history.last().what, QString("Extra fuel 178 lb -> 179 lb"));
+    }
+
     void flightsAreRepeated() {
         Mission m = newMission("VA-RPT-1");
         m.departureDateTimeUtc = "2031-03-03T09:00"; // a Monday

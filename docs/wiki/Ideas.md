@@ -27,7 +27,6 @@ New ideas, not sorted yet.
 ## Live flight and map
 
 - **Microsoft Flight Simulator** (SimConnect), next to X-Plane.
-- **Forecast time slider**, where X-Plane has files for later hours.
 
 ## Usability
 
@@ -40,7 +39,6 @@ New ideas, not sorted yet.
 
 - **SQLite storage** for several users on a shared drive and for years of logbook.
 - **Background work**: read the 4 MB runway file and recalculate large mission boards off the screen thread.
-- **Change history**: who changed what and when on each mission.
 - **`.lnmpln` file association** in the setup file; code signing against the SmartScreen warning; a macOS package.
 - **More tests**: UI tests of the status menu and post-flight flow.
 - **CI**: coverage on Linux, an MSVC build, `clang-tidy` and `clang-format`, several Qt versions.
