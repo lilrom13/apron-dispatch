@@ -102,6 +102,7 @@ struct PluginContext {
     XPLMDataRef drUseSystemTime = nullptr;
 
     // Aircraft weight, fuel & CG datarefs
+    XPLMDataRef drEmptyKg = nullptr;
     XPLMDataRef drStationMaxKg = nullptr;
     XPLMDataRef drStationRefZ = nullptr;
     XPLMDataRef drStationsKg = nullptr;
@@ -337,6 +338,10 @@ bool isAircraftOnGround(const PluginContext& ctx) {
     return true;
 }
 
+double crewKg(const PluginContext& ctx) {
+    return ctx.drEmptyKg ? crewWeightKg(ctx.linkState.aircraftConfig.bowKg, XPLMGetDataf(ctx.drEmptyKg)) : 0.0;
+}
+
 bool isBriefingLoadMatched(const PluginContext& ctx) {
     const AircraftConfig& cfg = ctx.linkState.aircraftConfig;
     if (!cfg.available) return false;
@@ -348,7 +353,8 @@ bool isBriefingLoadMatched(const PluginContext& ctx) {
         fuelOk = std::abs(actualFuelKg - cfg.fuelKg) <= std::max(60.0, cfg.fuelKg * 0.06);
     }
     bool payloadOk = true;
-    if (cfg.payloadKg > 1.0 && ctx.drFixedPayloadKg) {
+    const double loadKg = cfg.payloadKg + crewKg(ctx);
+    if (loadKg > 1.0 && ctx.drFixedPayloadKg) {
         double actualPayloadKg = static_cast<double>(XPLMGetDataf(ctx.drFixedPayloadKg));
         if (ctx.drStationsKg) {
             float st[16] = {};
@@ -357,7 +363,7 @@ bool isBriefingLoadMatched(const PluginContext& ctx) {
             for (int i = 0; i < n; ++i) sum += std::max(0.0f, st[i]);
             if (sum > 0.5) actualPayloadKg = sum;
         }
-        payloadOk = std::abs(actualPayloadKg - cfg.payloadKg) <= std::max(60.0, cfg.payloadKg * 0.08);
+        payloadOk = std::abs(actualPayloadKg - loadKg) <= std::max(60.0, loadKg * 0.08);
     }
     return fuelOk && payloadOk;
 }
@@ -456,21 +462,22 @@ void applyBriefingToAircraft(PluginContext& ctx) {
         return;
     }
 
+    const double crew = crewKg(ctx);
     bool wroteStations = false;
     if (ctx.drStationMaxKg && ctx.drStationsKg) {
         std::vector<float> maxKg(9, 0.0f);
         std::vector<float> refZ(9, 0.0f);
         XPLMGetDatavf(ctx.drStationMaxKg, maxKg.data(), 0, 9);
         if (ctx.drStationRefZ) XPLMGetDatavf(ctx.drStationRefZ, refZ.data(), 0, 9);
-        const bool hasActiveStation = std::any_of(maxKg.begin(), maxKg.end(), [](float v) { return v > 0.5f; });
+        const bool hasActiveStation = std::any_of(maxKg.begin(), maxKg.end(), [](float v) { return v > kMinStationKg; });
         if (hasActiveStation) {
-            std::vector<float> loads = distributePayloadToStations(cfg.payloadKg, cfg.stationsKg, maxKg, refZ);
+            std::vector<float> loads = distributePayloadToStations(cfg.payloadKg, cfg.stationsKg, maxKg, refZ, crew);
             XPLMSetDatavf(ctx.drStationsKg, loads.data(), 0, 9);
             wroteStations = true;
         }
     }
     if (!wroteStations && ctx.drFixedPayloadKg) {
-        XPLMSetDataf(ctx.drFixedPayloadKg, static_cast<float>(std::max(0.0, cfg.payloadKg)));
+        XPLMSetDataf(ctx.drFixedPayloadKg, static_cast<float>(std::max(0.0, cfg.payloadKg) + crew));
     }
 
     if (ctx.drFuelTanksKg && cfg.fuelKg > 0.0) {
@@ -492,13 +499,21 @@ void applyBriefingToAircraft(PluginContext& ctx) {
     }
 
     ctx.configuredMissionId = cfg.missionId;
-    const float actualPayloadKg = ctx.drFixedPayloadKg ? XPLMGetDataf(ctx.drFixedPayloadKg) : static_cast<float>(cfg.payloadKg);
+    const float actualPayloadKg = ctx.drFixedPayloadKg ? XPLMGetDataf(ctx.drFixedPayloadKg) : static_cast<float>(cfg.payloadKg + crew);
     const float actualFuelKg = ctx.drFuelTotalKg ? XPLMGetDataf(ctx.drFuelTotalKg) : static_cast<float>(cfg.fuelKg);
     const int actualFuelLbs = static_cast<int>(std::lround(actualFuelKg * 2.20462));
 
     char buf[160];
-    std::snprintf(buf, sizeof(buf), "Load applied: %d kg payload, %d lb (%d kg) fuel%s.",
-                  static_cast<int>(std::lround(actualPayloadKg)),
+    const double emptyKg = ctx.drEmptyKg ? XPLMGetDataf(ctx.drEmptyKg) : 0.0;
+    if (crew <= 0.0 && cfg.bowKg > 0.0 && emptyKg > 0.0 && std::abs(cfg.bowKg - emptyKg) > 30.0) {
+        std::snprintf(buf, sizeof(buf), "Load applied without crew: BOW %.0f lb, but X-Plane's empty weight is %.0f lb.",
+                      cfg.bowKg * 2.20462, emptyKg * 2.20462);
+        ctx.setupFeedback = buf;
+        ctx.setupFeedbackOk = false;
+        return;
+    }
+    std::snprintf(buf, sizeof(buf), "Load applied: %d kg with %.0f kg crew, %d lb (%d kg) fuel%s.",
+                  static_cast<int>(std::lround(actualPayloadKg)), crew,
                   actualFuelLbs,
                   static_cast<int>(std::lround(actualFuelKg)),
                   wroteCg ? ", CG set" : "");
@@ -881,12 +896,13 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
         // Row 4: Briefing Load / Fuel / CG check + [ APPLY LOAD ]
         {
             char buf[140];
+            const double crew = crewKg(*ctx);
             if (cfg.hasCg && cfg.cgEnvelopePct >= 0.0) {
-                std::snprintf(buf, sizeof(buf), "%s Load: %.0f kg | Fuel: %d lb | CG: %.0f%%",
-                              rd.loadOk ? "[OK]" : "[!!]", cfg.payloadKg, cfg.fuelLbs, cfg.cgEnvelopePct);
+                std::snprintf(buf, sizeof(buf), "%s Load: %.0f kg + crew %.0f | Fuel: %d lb | CG: %.0f%%",
+                              rd.loadOk ? "[OK]" : "[!!]", cfg.payloadKg, crew, cfg.fuelLbs, cfg.cgEnvelopePct);
             } else {
-                std::snprintf(buf, sizeof(buf), "%s Load: %.0f kg | Fuel: %d lb",
-                              rd.loadOk ? "[OK]" : "[!!]", cfg.payloadKg, cfg.fuelLbs);
+                std::snprintf(buf, sizeof(buf), "%s Load: %.0f kg + crew %.0f | Fuel: %d lb",
+                              rd.loadOk ? "[OK]" : "[!!]", cfg.payloadKg, crew, cfg.fuelLbs);
             }
             const std::string line = fitText(buf, rowTextW);
             XPLMDrawString(rd.loadOk ? green : red, l + pad, y - 5, const_cast<char*>(line.c_str()), nullptr, xplmFont_Proportional);
@@ -1640,6 +1656,7 @@ PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc) {
     g_ctx->drLocalDateDays = XPLMFindDataRef("sim/time/local_date_days");
     g_ctx->drUseSystemTime = XPLMFindDataRef("sim/time/use_system_time");
 
+    g_ctx->drEmptyKg = XPLMFindDataRef("sim/aircraft/weight/acf_m_empty");
     g_ctx->drStationMaxKg = XPLMFindDataRef("sim/aircraft/weight/acf_m_station_max");
     g_ctx->drStationRefZ = XPLMFindDataRef("sim/aircraft/weight/acf_stations_ref_z");
     g_ctx->drStationsKg = XPLMFindDataRef("sim/flightmodel/weight/m_stations");

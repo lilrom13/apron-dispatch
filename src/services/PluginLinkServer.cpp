@@ -133,6 +133,7 @@ QByteArray PluginLinkServer::encodeAircraftConfig(const PluginAircraftConfig& cf
         {"arrivalParkingHdg", std::round(cfg.arrivalParkingHdg * 10.0) / 10.0},
         {"missionStarted", cfg.missionStarted},
         {"missionCompleted", cfg.missionCompleted},
+        {"bowKg", std::round(std::max(0.0, cfg.bowKg) * 10.0) / 10.0},
         {"payloadKg", std::round(std::max(0.0, cfg.payloadKg) * 10.0) / 10.0},
         {"fuelKg", std::round(std::max(0.0, cfg.fuelKg) * 10.0) / 10.0},
         {"fuelLbs", std::max(0, cfg.fuelLbs)},

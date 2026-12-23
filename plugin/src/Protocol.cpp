@@ -358,6 +358,7 @@ struct FlatMessage {
     double arrivalParkingHdg = 0.0;
     bool missionStarted = false;
     bool missionCompleted = false;
+    double bowKg = 0.0;
     double payloadKg = 0.0;
     double fuelKg = 0.0;
     int fuelLbs = 0;
@@ -451,6 +452,7 @@ bool parseFlatJsonObject(const std::string& line, FlatMessage& out) {
             else if (key == "arrivalParkingHdg") out.arrivalParkingHdg = parseDouble(tok);
             else if (key == "missionStarted") out.missionStarted = (tok == "true");
             else if (key == "missionCompleted") out.missionCompleted = (tok == "true");
+            else if (key == "bowKg") out.bowKg = parseDouble(tok);
             else if (key == "payloadKg") out.payloadKg = parseDouble(tok);
             else if (key == "fuelKg") out.fuelKg = parseDouble(tok);
             else if (key == "fuelLbs") out.fuelLbs = std::atoi(tok.c_str());
@@ -646,6 +648,7 @@ ApplyResult applyServerMessage(PluginLinkState& state, const std::string& line, 
         cfg.arrivalParkingHdg = msg.arrivalParkingHdg;
         cfg.missionStarted = msg.missionStarted;
         cfg.missionCompleted = msg.missionCompleted;
+        cfg.bowKg = msg.bowKg;
         cfg.payloadKg = msg.payloadKg;
         cfg.fuelKg = msg.fuelKg;
         cfg.fuelLbs = msg.fuelLbs;
@@ -1135,17 +1138,24 @@ void updateMissionTimeline(MissionTimeline& tl, const AircraftConfig& cfg,
     }
 }
 
+double crewWeightKg(double bowKg, double xpEmptyKg) {
+    constexpr double kMaxCrewShare = 0.15; // of the BOW, with the catering and the crew's bags
+    const double crew = bowKg - xpEmptyKg;
+    return xpEmptyKg > 0.0 && crew > 0.0 && crew <= bowKg * kMaxCrewShare ? crew : 0.0;
+}
+
 std::vector<float> distributePayloadToStations(double totalPayloadKg,
                                                const std::vector<double>& briefingStationsKg,
                                                const std::vector<float>& xpStationMaxKg,
-                                               const std::vector<float>& xpStationRefZ) {
+                                               const std::vector<float>& xpStationRefZ,
+                                               double crewKg) {
     const size_t n = xpStationMaxKg.size();
     std::vector<float> out(n, 0.0f);
-    if (n == 0 || totalPayloadKg <= 0.0) return out;
+    if (n == 0 || (totalPayloadKg <= 0.0 && crewKg <= 0.0)) return out;
 
     std::vector<size_t> active;
     for (size_t i = 0; i < n; ++i) {
-        if (xpStationMaxKg[i] > 0.5f) active.push_back(i);
+        if (xpStationMaxKg[i] > kMinStationKg) active.push_back(i);
     }
     if (active.empty()) return out;
 
@@ -1154,6 +1164,15 @@ std::vector<float> distributePayloadToStations(double totalPayloadKg,
             return xpStationRefZ[a] < xpStationRefZ[b];
         });
     }
+
+    double crewLeft = std::max(0.0, crewKg);
+    for (size_t idx : active) {
+        const double put = std::min<double>(crewLeft, xpStationMaxKg[idx]);
+        out[idx] = static_cast<float>(put);
+        crewLeft -= put;
+    }
+    if (crewLeft > 0.01) out[active.front()] += static_cast<float>(crewLeft);
+    if (totalPayloadKg <= 0.0) return out;
 
     if (!briefingStationsKg.empty()) {
         double sumBrief = 0.0;
@@ -1194,12 +1213,14 @@ std::vector<float> distributePayloadToStations(double totalPayloadKg,
         return out;
     }
 
-    double maxSum = 0.0;
-    for (size_t idx : active) maxSum += xpStationMaxKg[idx];
-    if (maxSum > 0.0) {
-        for (size_t idx : active) {
-            out[idx] = static_cast<float>(totalPayloadKg * (xpStationMaxKg[idx] / maxSum));
-        }
+    double roomSum = 0.0;
+    for (size_t idx : active) roomSum += std::max(0.0f, xpStationMaxKg[idx] - out[idx]);
+    if (roomSum <= 0.0) {
+        out[active.back()] += static_cast<float>(totalPayloadKg);
+        return out;
+    }
+    for (size_t idx : active) {
+        out[idx] += static_cast<float>(totalPayloadKg * (std::max(0.0f, xpStationMaxKg[idx] - out[idx]) / roomSum));
     }
     return out;
 }

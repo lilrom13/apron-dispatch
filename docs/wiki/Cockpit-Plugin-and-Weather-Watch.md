@@ -1,6 +1,6 @@
 # Cockpit Plugin & Weather Watch
 
-Apron Dispatch includes an optional native **X-Plane 12 cockpit plugin (`v0.6.3`)** and a live **Weather Watch** engine. Basic flight tracking and map radar work over UDP without the plugin; installing the plugin adds an in-cockpit mission desk, pre-flight setup and loading, an in-flight timeline, and audible Weather Watch alerts.
+Apron Dispatch includes an optional native **X-Plane 12 cockpit plugin (`v0.6.4`)** and a live **Weather Watch** engine. Basic flight tracking and map radar work over UDP without the plugin; installing the plugin adds an in-cockpit mission desk, pre-flight setup and loading, an in-flight timeline, and audible Weather Watch alerts.
 
 ## Installing or updating the plugin
 
@@ -26,7 +26,7 @@ Open the floating window from X-Plane's **Plugins → Apron Dispatch → Show wi
    - **On ground & departure airport** (within 5 NM) and **briefed parking stand** (within 50 m, when assigned) — if you are elsewhere, the line says **Restart at stand**: start the flight at that stand from X-Plane's **Flight Configuration**, where the stands have the same names. X-Plane then clears the stand and puts you on it. The plugin does not move the aircraft itself: doing so crashed or froze X-Plane, or put the aircraft into another one parked at the stand.
    - **Simulator UTC time** (within ±1 hour of ETD) — use **SET `<HH:MMZ>`** to set X-Plane 15 minutes before ETD.
    - **X-Plane Live Real Weather** — use **ENABLE LIVE WX** to switch X-Plane to real weather.
-   - **Payload, fuel and CG** — use **APPLY LOAD** (or **RE-APPLY**) to load the mission's briefing weights and CG offset into the aircraft.
+   - **Payload, fuel and CG** — use **APPLY LOAD** (or **RE-APPLY**) to load the mission's briefing weights and CG offset into the aircraft. X-Plane's empty weight has no crew, so the plugin adds it in the front seats: the aircraft's BOW less X-Plane's empty weight. When the two do not fit (BOW below the empty weight, or a crew above 15% of the BOW), it loads no crew and says so: check the BOW in the Fleet Registry, or the aircraft loaded in X-Plane.
 3. **Active Mission:** shows a 7-stage flight timeline (`START → T/O → CRZ → DES → LDG → PARK → END`), elapsed mission timer (`T+HH:MM:SS`), live Weather Watch alerts (**ACKNOWLEDGE**, `<`/`>` pager), and arrival completion status.
    - When you park at the destination, at the planned arrival stand or any other one (it can be taken, or ATC may give you another), with engines shut down and the parking brake set, the plugin shows *"Arrived -- waiting for Apron Dispatch to log the flight..."* until Apron Dispatch confirms completion, or lets you click **COMPLETE MISSION**.
    - **Plugins → Apron Dispatch → Abort active mission** aborts an unlanded flight; if a landing has already been recorded, Apron Dispatch protects the track until post-flight is saved.

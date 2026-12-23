@@ -17,7 +17,7 @@
 - **Turbulence between the wind levels**: the briefing looked for turbulence only at the 13 levels of the wind forecast and missed it at FL210, FL270 or FL410. It now reads all levels of X-Plane's turbulence file, every 1,000 ft.
 - **Weather Watch**: a briefed storm more than 60 minutes ahead was called cleared, and a storm that grew slowly was never announced again.
 - **Weather section of the mission form**: after a change of the route, the hazards and the cruise level were still judged with the forecast of the route before. It now asks for the weather to be fetched again.
-- **Cockpit plugin `v0.6.3`**: spoken times were wrong when X-Plane's clock differs from the PC's, and acknowledged alerts came back after a reconnect. Update it from *File > Settings*.
+- **Cockpit plugin `v0.6.4`**: *APPLY LOAD* left out the crew, so X-Plane's aircraft was lighter than the briefing. The crew is now loaded in the front seats, as the briefing's BOW less X-Plane's empty weight. Spoken times were wrong when X-Plane's clock differs from the PC's, and acknowledged alerts came back after a reconnect. Update it from *File > Settings*.
 - **Plan in Little Navmap and SimBrief** sent the airports twice when the route names their runways (`LFPB/25 ... LSGG/22`).
 - **A mission that is refused**, for example for a code already in use, no longer leaves its new airports in the directory.
 - **Best cruise level** of the mission form is looked for within 6,000 ft of the planned one: a jet could be sent down to 4,000 ft to avoid a little turbulence in the descent.
