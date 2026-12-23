@@ -18,12 +18,12 @@ void setCurrentTheme(Theme theme) { g_theme = theme; }
 
 QColor ink(const QColor& c) {
     if (g_theme == Theme::Classic || !c.isValid() || c.lightnessF() >= 0.6) return c;
-    return withLightness(c, 0.88 - 0.19 * c.hslSaturationF() * (c.lightnessF() > 0.0 ? 1.0 : 0.0), 0.75);
+    return withLightness(c, 0.88 - 0.14 * c.hslSaturationF() * (c.lightnessF() > 0.0 ? 1.0 : 0.0), 0.85);
 }
 
 QColor paper(const QColor& c) {
     if (g_theme == Theme::Classic || !c.isValid() || c.lightnessF() <= 0.4) return c;
-    return withLightness(c, 0.12 + (1.0 - c.lightnessF()) * 0.30, 0.45);
+    return withLightness(c, 0.11 + (1.0 - c.lightnessF()) * 0.26, 0.4);
 }
 
 QColor edge(const QColor& c) {
