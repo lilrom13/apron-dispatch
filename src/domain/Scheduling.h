@@ -20,6 +20,7 @@ struct ScheduledFlight {
     MissionStatus status = MissionStatus::Draft;
     QDateTime from;
     QDateTime to;
+    QString tripKey;
 };
 
 // What depends on the other missions and on the crew list: two flights at once for an aircraft or a pilot, an aircraft
@@ -34,6 +35,9 @@ public:
 
     // Alerts for one planned mission. Drafts are checked, but they do not block other missions.
     QList<MissionAlert> alertsFor(const Mission& mission, const QDateTime& arrival) const;
+
+    // All legs of the trip of this mission by departure time, empty when it is the only one.
+    QList<TripLeg> tripOf(const Mission& mission) const;
 
     // The flights of its aircraft that leave before it and are not in the logbook yet. Drafts do not count.
     AircraftUse usedBefore(const Mission& mission) const;
@@ -69,7 +73,10 @@ private:
 QStringList releaseConcerns(const Mission& mission, const MissionInputs& inputs, const MissionMetrics& metrics,
                             const QDateTime& nowUtc);
 
-// A mission from where this one ends, with the same aircraft and crew, as soon as the aircraft is ready again.
-Mission nextLegOf(const Mission& mission, const QDateTime& arrival);
+inline constexpr int kTurnaroundMin = 45;
+
+// A mission from where this one ends, with the same aircraft and crew, as soon as the aircraft is ready again. It is in
+// the same trip.
+Mission nextLegOf(const Mission& mission, const QDateTime& arrival, int turnaroundMin = kTurnaroundMin);
 
 } // namespace apron

@@ -247,6 +247,8 @@ add_library(apron_ui STATIC
     src/ui/UiHelpers.h
     src/ui/AirlineDialog.h
     src/ui/AirlineDialog.cpp
+    src/ui/TripDialog.cpp
+    src/ui/TripDialog.h
     src/ui/MainWindowActions.cpp
     src/ui/UiHelpers.cpp
     src/ui/RecordTable.h

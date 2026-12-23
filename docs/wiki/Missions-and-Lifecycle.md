@@ -142,5 +142,7 @@ The climb, the cruise and the descent are counted at their own rates from the ai
 
 ![Week view](../images/operations-week.png)
 
-- **Add Next Leg...** (under **More**, or with a right-click) starts a mission from where this one ends, with the same aircraft and crew, 45 minutes after the arrival.
+- **Mission → New Trip...** (`Ctrl+T`) plans several legs in one go: type the airports in order, for example `LFPB LFMN LSGG LFPB`, choose the first departure, the time on the ground, the aircraft and the crew. The table shows the times, the distances and the danger alerts of every leg as you type. *Create Missions* makes a draft of each leg.
+- **Add Next Leg...** (under **More**, or with a right-click) starts a mission from where this one ends, with the same aircraft and crew, 45 minutes after the arrival. It joins the same trip.
+- The legs of a trip belong together: the lists show *Leg 2/3* in front of the title, and the briefing and the tablet page list all legs with their times. When you change the departure time of a leg, you are asked whether the later legs move by the same time. Legs that were briefed or released have to be signed again then. A cancelled leg leaves the trip.
 - Missions are checked against each other: an aircraft or a pilot in two places at once, and an aircraft that is not where the mission starts. See the [alerts](Alerts-Reference.md).

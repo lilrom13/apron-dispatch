@@ -117,6 +117,21 @@ struct AircraftUse {
 };
 
 // Everything a mission's metrics depend on besides the mission itself.
+// One mission of a trip
+struct TripLeg {
+    QString missionId;
+    QString missionCode;
+    QString departureIcao;
+    QString arrivalIcao;
+    QDateTime from;
+    QDateTime to;
+};
+
+// "LEG 2 OF 3", empty when the mission is not one of them
+QString tripPlace(const QList<TripLeg>& trip, const QString& missionId);
+// "3 legs, 4h 35m of flight, 2026-12-15 08:00Z to 2026-12-16 11:10Z"
+QString tripSummary(const QList<TripLeg>& trip);
+
 struct MissionInputs {
     const Airport* dep = nullptr;
     const Airport* arr = nullptr;
@@ -133,6 +148,7 @@ struct MissionInputs {
     QString sicLicence;
     QString landedIcao; // after a diversion
     int burnCorrectionPct = 0; // in `tables` already; the estimate for a category needs it
+    QList<TripLeg> trip;       // all legs by departure time, empty for a single flight
 };
 
 QString crewNameWithLicence(const QString& name, const QString& licence, const QString& ifUnnamed);

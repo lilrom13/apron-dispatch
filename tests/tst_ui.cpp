@@ -8,6 +8,7 @@
 #include "services/JsonDataStore.h"
 #include "ui/AircraftDialog.h"
 #include "ui/AirlineDialog.h"
+#include "ui/TripDialog.h"
 #include "ui/BriefingTab.h"
 #include "ui/DebriefDialog.h"
 #include "ui/LogbookTab.h"
@@ -505,6 +506,24 @@ private slots:
             QCOMPARE(out.maintenance[i].id, ac->maintenance[i].id);
             QCOMPARE(out.maintenance[i].lastDoneDate, ac->maintenance[i].lastDoneDate);
         }
+    }
+
+    void tripDialogShowsTheLegs() {
+        TripDialog dlg(m_ctl.get());
+        auto* create = [&]() -> QPushButton* {
+            for (auto* b : dlg.findChildren<QPushButton*>()) if (b->text() == "Create Missions") return b;
+            return nullptr;
+        }();
+        QVERIFY(create && !create->isEnabled());
+        auto* line = dlg.findChild<QLineEdit*>();
+        line->setText("lfpb, LFMN -> lsgg");
+        QCOMPARE(dlg.request().airports, (QStringList{"LFPB", "LFMN", "LSGG"}));
+        QVERIFY(create->isEnabled());
+        auto* legs = dlg.findChild<QTableWidget*>();
+        QCOMPARE(legs->rowCount(), 2);
+        QCOMPARE(legs->item(1, 1)->text(), QString("LFMN"));
+        line->setText("LFPB LFMN LSG");
+        QVERIFY(!create->isEnabled() && legs->rowCount() == 0);
     }
 
     void airportDialogRoundTripKeepsRunways() {

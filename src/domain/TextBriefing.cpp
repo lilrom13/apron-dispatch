@@ -126,6 +126,13 @@ void TextBriefing::routing() {
                  .arg(m.distanceFromRoute ? QString(" [GC %1 NM]").arg(m.greatCircleNm) : "")
                  .arg(m.initialBearing, 3, 10, QChar('0'))
           << QString("EST. ETE     : %1").arg(formatDuration(m.estimatedMinutes));
+    if (!in.trip.isEmpty()) {
+        lines << QString("TRIP         : %1 -- %2").arg(tripPlace(in.trip, mission.id), tripSummary(in.trip));
+        for (const TripLeg& leg : in.trip) {
+            lines << QString("               %1 %2-%3  %4 - %5  %6").arg(leg.from.toString("dd MMM").toUpper(), leg.departureIcao, leg.arrivalIcao,
+                                                                       formatUtcTimeOnly(leg.from), formatUtcTimeOnly(leg.to), leg.missionCode);
+        }
+    }
     if (dep) lines << "DEP RUNWAY   : " + runwayLine(m.depRunway, false);
     if (arr) lines << "ARR RUNWAY   : " + runwayLine(m.arrRunway, true);
 }

@@ -377,7 +377,11 @@ struct Mission {
     QString signedAircraftFile; // identity() of the aircraft file at sign-off, "none" without one; empty = not known
     WeatherBriefing weather;
     PostFlightRecord postFlight;
+    QString tripId; // of the mission that the trip began with; empty for that one and for a mission without a trip
 };
+
+// The same for all legs of a trip
+inline QString tripKey(const Mission& m) { return m.tripId.isEmpty() ? m.id : m.tripId; }
 
 // Someone flying or working for the airline. Missions keep the name only, so they stay as flown.
 struct CrewMember {

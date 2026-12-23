@@ -312,6 +312,7 @@ constexpr auto missionFields = [](auto& io, auto& m) {
     io("id", m.id);
     io("missionCode", m.missionCode);
     io.filled("title", m.title);
+    io.filled("tripId", m.tripId);
     io("status", m.status);
     io("flightType", m.flightType);
     io("departureAirportId", m.departureAirportId);

@@ -4,6 +4,7 @@
 #include <QBrush>
 #include <QColor>
 #include <QFont>
+#include <algorithm>
 
 namespace apron {
 
@@ -26,6 +27,17 @@ void MissionTableModel::setDataSnapshot(const AppData& data, const QHash<QString
     m_aircraftIndex.clear();
     for (int i = 0; i < m_data.airports.size(); ++i) m_airportIndex.insert(m_data.airports[i].id, i);
     for (int i = 0; i < m_data.aircraft.size(); ++i) m_aircraftIndex.insert(m_data.aircraft[i].id, i);
+    QHash<QString, QStringList> trips; // by departure time, without cancelled ones
+    QList<const Mission*> byTime;
+    for (const Mission& m : m_data.missions) {
+        if (m.status != MissionStatus::Cancelled) byTime.append(&m);
+    }
+    std::stable_sort(byTime.begin(), byTime.end(), [](const Mission* a, const Mission* b) { return a->departureDateTimeUtc < b->departureDateTimeUtc; });
+    for (const Mission* m : byTime) trips[tripKey(*m)].append(m->id);
+    m_tripPlace.clear();
+    for (const QStringList& ids : trips) {
+        for (int i = 0; ids.size() > 1 && i < ids.size(); ++i) m_tripPlace.insert(ids[i], QString("%1/%2").arg(i + 1).arg(ids.size()));
+    }
     endResetModel();
 }
 
@@ -168,7 +180,11 @@ QVariant MissionTableModel::data(const QModelIndex& index, int role) const {
                 if (dangers > 0) return QString("DANGER %1").arg(dangers + warnings);
                 if (warnings > 0) return QString("WARN %1").arg(warnings);
                 return "OK";
-            case ColTitle: return m.title.isEmpty() ? "-" : m.title;
+            case ColTitle: {
+                const QString leg = m_tripPlace.value(m.id);
+                if (leg.isEmpty()) return m.title.isEmpty() ? "-" : m.title;
+                return QString("Leg %1  %2").arg(leg, m.title).trimmed();
+            }
             default: return {};
         }
     }
