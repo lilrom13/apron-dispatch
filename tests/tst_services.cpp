@@ -994,17 +994,19 @@ private slots:
 
     // The names of the fields are those of plans seen in the past
     void simBriefPlansBringTheirNotams() {
-        const auto withNotam = [](const char* notam) {
-            return QByteArray(simBriefSample()).replace("{\"icao_code\":\"LFMN\"", QByteArray("{\"icao_code\":\"LFMN\",\"notam\":") + notam);
+        const auto withNotam = [](const char* notam) { // with ' for ", easier to read
+            return QByteArray(simBriefSample()).replace("{\"icao_code\":\"LFMN\"",
+                                                        QByteArray("{'icao_code':'LFMN','notam':").append(notam).replace('\'', '"'));
         };
-        const auto one = parseSimBriefPlan(withNotam(R"({"notam_id":"A1/26","date_effective":"2026-12-20T06:00:00Z","date_expire":"2026-12-25T18:00:00Z",
-            "notam_text":"RWY 04L\/22R CLSD<br>DUE WIP","notam_raw":{}})"));
+        const auto one = parseSimBriefPlan(withNotam("{'notam_id':'A1/26','date_effective':'2026-12-20T06:00:00Z','date_expire':'2026-12-25T18:00:00Z',"
+                                                     "'notam_text':'RWY 04L/22R CLSD<br>DUE WIP','notam_raw':{}}"));
         QVERIFY(one);
         QCOMPARE(one->notices.size(), 1);
         const AirportNotice n = one->notices.first().notice;
         QVERIFY(one->notices.first().icao == "LFMN" && n.number == "A1/26" && n.closes == "04L/22R" && n.untilUtc == "2026-12-25T18:00");
         QCOMPARE(n.text, QString("RWY 04L/22R CLSD DUE WIP"));
-        const auto raw = parseSimBriefPlan(withNotam(R"([{"notam_id":"A2/26","notam_text":"x","notam_raw":"A0002\/26 NOTAMN\nA) LFMN B) 2612200600 C) PERM\nE) AD CLSD"},{"notam_id":"A3/26"},7])"));
+        const auto raw = parseSimBriefPlan(withNotam("[{'notam_id':'A2/26','notam_text':'x','notam_raw':'A0002/26 NOTAMN\\nA) LFMN B) 2612200600 C) PERM\\nE) AD CLSD'},"
+                                                     "{'notam_id':'A3/26'},7]"));
         QVERIFY(raw && raw->notices.size() == 1);
         QCOMPARE(raw->notices.first().notice.number, QString("A0002/26"));
         QCOMPARE(raw->notices.first().notice.closes, kClosesAirport);
