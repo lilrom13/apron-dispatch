@@ -323,6 +323,8 @@ void MainWindow::buildMenus() {
     };
     connect(m_controller, &DispatchController::dataChanged, this, updateEdit);
     updateEdit();
+    edit->addSeparator();
+    edit->addAction("&Go To...", QKeySequence("Ctrl+K"), this, &MainWindow::onGoTo);
 
     auto* mission = menuBar()->addMenu("&Mission");
     m_newMission = mission->addAction("&New Mission...", QKeySequence("Ctrl+N"), this, &MainWindow::onNewMission);

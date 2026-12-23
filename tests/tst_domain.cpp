@@ -2,6 +2,7 @@
 // post-flight records, logbook and maintenance.
 #include "domain/AirportNotices.h"
 #include "domain/Daylight.h"
+#include "domain/QuickFind.h"
 #include "domain/Taf.h"
 #include "domain/TechnicalLog.h"
 #include "domain/ChartLink.h"
@@ -1317,6 +1318,25 @@ private slots:
     }
 
     // ---- TAF ----------------------------------------------------------------------------------------
+    void quickFindRanksTheTitleFirst() {
+        const QList<FindItem> items{{"Mission", "m1", "VA-2612-005", "LFPB Paris to LFMN Nice, Scheduled"},
+                                    {"Airport", "a1", "LFMN / NCE", QString::fromUtf8("Nice C\xc3\xb4te d'Azur Airport, Nice, France")},
+                                    {"Command", "c1", "Nicer Things", "Menu View"},
+                                    {"Airport", "a2", "LFPB / LBG", "Paris Le Bourget"}};
+        const auto ids = [&](const QString& query) {
+            QStringList out;
+            for (const FindItem& i : quickFind(items, query)) out << i.id;
+            return out;
+        };
+        QCOMPARE(ids(""), QStringList({"m1", "a1", "c1", "a2"}));
+        QCOMPARE(ids("lfmn"), QStringList({"a1", "m1"}));
+        QCOMPARE(ids("nice"), QStringList({"c1", "m1", "a1"}));
+        QCOMPARE(ids("  Cote nice "), QStringList({"a1"}));
+        QCOMPARE(ids("airport paris"), QStringList({"a2"}));
+        QVERIFY(ids("nowhere").isEmpty());
+        QCOMPARE(quickFind(items, "", 2).size(), 2);
+    }
+
     void sunAndLocalTimes() {
         const auto utc = [](int year, int month, int day, int hour, int minute) { return QDateTime(QDate(year, month, day), QTime(hour, minute), QTimeZone::utc()); };
         const auto near = [](const QDateTime& a, const QDateTime& b) { return a.isValid() && std::abs(a.secsTo(b)) <= 180; };
