@@ -26,12 +26,12 @@ constexpr int kStepMinutes = 15; // a dragged mission leaves on the quarter hour
 
 QColor colorOf(MissionStatus status) {
     switch (status) {
-        case MissionStatus::Draft:     return paper(QColor("#e7e9ee"));
-        case MissionStatus::Scheduled: return paper(QColor("#bcd3f5"));
-        case MissionStatus::Briefed:   return paper(QColor("#f5e3a1"));
-        case MissionStatus::Released:  return paper(QColor("#b4e0b4"));
-        case MissionStatus::InFlight:  return paper(QColor("#f7c38b"));
-        case MissionStatus::Completed: return paper(QColor("#c9cfc9"));
+        case MissionStatus::Draft:     return mark(QColor("#e7e9ee"));
+        case MissionStatus::Scheduled: return mark(QColor("#bcd3f5"));
+        case MissionStatus::Briefed:   return mark(QColor("#f5e3a1"));
+        case MissionStatus::Released:  return mark(QColor("#b4e0b4"));
+        case MissionStatus::InFlight:  return mark(QColor("#f7c38b"));
+        case MissionStatus::Completed: return mark(QColor("#c9cfc9"));
         case MissionStatus::Cancelled: break;
     }
     return paper(Qt::white);
@@ -185,7 +185,7 @@ void FleetScheduleWidget::paintGrid(QPainter& p) const {
     const QDateTime now = QDateTime::currentDateTimeUtc();
     const double dayWidth = (width() - kNameWidth) / kDays;
     const double end = bottom();
-    const QColor line("#b5bac3");
+    const QColor line = edge(QColor("#b5bac3"));
     QFont bold = font();
     bold.setBold(true);
 
