@@ -9,6 +9,7 @@
 #include "ui/AircraftDialog.h"
 #include "ui/AirlineDialog.h"
 #include "ui/TripDialog.h"
+#include "ui/StatisticsDialog.h"
 #include "ui/BriefingTab.h"
 #include "ui/DebriefDialog.h"
 #include "ui/LogbookTab.h"
@@ -92,6 +93,24 @@ private:
         jet.model = "Example Light Jet";
         const auto saved = m_ctl->saveAircraft(jet);
         return saved ? m_ctl->findAircraft(saved->id) : nullptr;
+    }
+
+    // A mission flown on 20 December 2026 from 09:00 to 10:10; without an id when it could not be made.
+    Mission completedFlight() {
+        Mission m = m_ctl->data().missions.first();
+        for (const Mission& other : m_ctl->data().missions) if (other.status == MissionStatus::Released) m = other;
+        m.status = MissionStatus::Released;
+        if (!m_ctl->saveMission(m)) return {};
+        PostFlightRecord rec;
+        rec.offBlockUtc = "2026-12-20T09:00";
+        rec.takeoffUtc = "2026-12-20T09:10";
+        rec.landingUtc = "2026-12-20T10:00";
+        rec.onBlockUtc = "2026-12-20T10:10";
+        rec.fuelOutLbs = 2000;
+        rec.fuelInLbs = 1000;
+        rec.actualPic = "Capt. Test";
+        rec.landings = 1;
+        return m_ctl->recordPostFlight(m.id, rec) ? *m_ctl->findMission(m.id) : Mission{};
     }
 
 private slots:
@@ -506,6 +525,38 @@ private slots:
             QCOMPARE(out.maintenance[i].id, ac->maintenance[i].id);
             QCOMPARE(out.maintenance[i].lastDoneDate, ac->maintenance[i].lastDoneDate);
         }
+    }
+
+    void statisticsShowTheFlights() {
+        const Mission m = completedFlight();
+        const QList<FlownFlight> flights = m_ctl->flownFlights();
+        const auto flown = std::find_if(flights.cbegin(), flights.cend(), [&](const FlownFlight& f) { return f.missionId == m.id; });
+        QVERIFY(flown != flights.cend());
+        QCOMPARE(flown->blockMinutes, 70);
+        QCOMPARE(flown->fuelUsedLbs, 1000);
+        QVERIFY(!flown->landingFpm); // it was not followed in X-Plane
+        StatisticsDialog dlg(m_ctl.get());
+        const auto charts = dlg.findChildren<StatChart*>();
+        QCOMPARE(charts.size(), 4);
+        QCOMPARE(charts[0]->marks().size(), 12);
+        QVERIFY(dlg.findChild<QLabel*>("totals")->text().contains(QString(">%1<").arg(flights.size())));
+        for (StatChart* chart : charts) {
+            chart->resize(400, 220);
+            chart->setReading(0);
+            QVERIFY(!chart->grab().isNull());
+        }
+        // Only the flights of one aircraft that has none
+        Aircraft other = *exampleJet();
+        other.id.clear();
+        other.tailNumber = "N-NONE";
+        QVERIFY(m_ctl->saveAircraft(other));
+        StatisticsDialog again(m_ctl.get());
+        QComboBox* tails = nullptr;
+        for (auto* box : again.findChildren<QComboBox*>()) if (box->findText("N-NONE") > 0) tails = box;
+        QVERIFY(tails);
+        tails->setCurrentText("N-NONE");
+        QVERIFY(again.findChild<QLabel*>("totals")->text().contains(">0<"));
+        for (StatChart* chart : again.findChildren<StatChart*>()) QVERIFY(!chart->grab().isNull());
     }
 
     void tripDialogShowsTheLegs() {
@@ -1252,23 +1303,8 @@ private slots:
     }
 
     void debriefShowsACompletedFlight() {
-        Mission m = m_ctl->data().missions.first();
-        for (const Mission& other : m_ctl->data().missions) if (other.status == MissionStatus::Released) m = other;
-        if (m.status != MissionStatus::Released) {
-            m.status = MissionStatus::Released;
-            QVERIFY(m_ctl->saveMission(m));
-        }
-        PostFlightRecord rec;
-        rec.offBlockUtc = "2026-12-20T09:00";
-        rec.takeoffUtc = "2026-12-20T09:10";
-        rec.landingUtc = "2026-12-20T10:00";
-        rec.onBlockUtc = "2026-12-20T10:10";
-        rec.fuelOutLbs = 2000;
-        rec.fuelInLbs = 1000;
-        rec.actualPic = "Capt. Test";
-        rec.landings = 1;
-        QString err;
-        QVERIFY2(m_ctl->recordPostFlight(m.id, rec, &err), qPrintable(err));
+        const Mission m = completedFlight();
+        QVERIFY(!m.id.isEmpty());
 
         // Not followed in X-Plane: the times and the fuel, and no diagram
         DebriefDialog dlg(m_ctl.get(), m.id);

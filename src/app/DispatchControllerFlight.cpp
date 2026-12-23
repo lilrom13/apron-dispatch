@@ -98,9 +98,43 @@ Debrief DispatchController::debriefOf(const QString& missionId) const {
                         findAirport(endAirportId(*mission)), loadTrackFile(path), loadFlightLog(path), planned ? planned->icao : QString());
 }
 
+QList<FlownFlight> DispatchController::flownFlights() const {
+    QList<FlownFlight> out;
+    for (const Mission& m : data().missions) {
+        const auto block = blockMinutes(m.postFlight);
+        const MissionMetrics* plan = metricsFor(m.id);
+        if (m.status != MissionStatus::Completed || !m.postFlight.recorded || !block || !plan) continue;
+        auto log = m_flightLogs.constFind(m.id);
+        if (log == m_flightLogs.constEnd()) log = m_flightLogs.insert(m.id, hasSavedTrack(m.id) ? loadFlightLog(trackFilePath(m.id)) : FlightLog{});
+        const Airport* from = findAirport(m.departureAirportId);
+        const Airport* to = findAirport(endAirportId(m));
+        const Airport* planned = isDiverted(m) ? findAirport(m.arrivalAirportId) : nullptr;
+        const Debrief d = buildDebrief(m, *plan, from, to, {}, *log, planned ? planned->icao : QString());
+        FlownFlight f;
+        f.missionId = m.id;
+        f.missionCode = m.missionCode;
+        f.departureIcao = from ? from->icao : "----";
+        f.arrivalIcao = to ? to->icao : "----";
+        f.aircraftId = m.aircraftId;
+        f.pic = m.postFlight.actualPic.trimmed().isEmpty() ? m.captainName.trimmed() : m.postFlight.actualPic.trimmed();
+        f.sic = m.postFlight.actualSic.trimmed();
+        f.offBlockUtc = parseUtcDateTime(m.postFlight.offBlockUtc);
+        f.blockMinutes = *block;
+        f.distanceNm = isDiverted(m) && from && to ? calculateDistanceNm(*from, *to) : plan->distanceNm;
+        f.fuelUsedLbs = fuelUsedLbs(m.postFlight);
+        f.arrivalDelayMin = d.arrivalDelayMin;
+        f.landingFpm = d.landingFpm;
+        if (const auto burn = burnSample(m, plan)) f.fuelDifferencePct = qRound(100.0 * (burn->burnedLbs - burn->plannedLbs) / burn->plannedLbs);
+        out.append(f);
+    }
+    std::stable_sort(out.begin(), out.end(), [](const FlownFlight& a, const FlownFlight& b) { return a.offBlockUtc < b.offBlockUtc; });
+    return out;
+}
+
 void DispatchController::saveTrackOf(const QString& missionId) {
     const QString path = trackFilePath(missionId);
     if (path.isEmpty() || isReadOnly() || missionId != m_trackedMissionId || !m_recorder.milestones().airborneSeen) return;
+    m_flightLogs.remove(missionId);
     const QList<TrackPoint> flight = m_recorder.flownTrack();
     QString error;
     if (flight.size() >= 2 && !saveTrackFile(path, flight, &error, m_recorder.log())) emit statusMessage("FLOWN TRACK NOT SAVED: " + error);

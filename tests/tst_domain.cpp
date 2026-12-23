@@ -1,5 +1,6 @@
 // Unit tests for the domain layer: lifecycle, runways & wind, weight & balance,
 // post-flight records, logbook and maintenance.
+#include "domain/FlightStatistics.h"
 #include "domain/AviationCalc.h"
 #include "domain/Debrief.h"
 #include "domain/FlightRecorder.h"
@@ -1397,6 +1398,41 @@ private slots:
         QVERIFY(releaseConcerns(m, in, computeMissionMetrics(m, in), now).first().startsWith("The weather is old"));
         m.weather.fetchedAtUtc = "2026-12-20T06:50Z";
         QCOMPARE(releaseConcerns(m, in, computeMissionMetrics(m, in), now).first(), QString("There is no weather report for LFBB."));
+    }
+
+    void statisticsAddUp() {
+        const auto flown = [](const QString& day, int minutes, std::optional<int> late, std::optional<int> fpm, std::optional<int> fuel) {
+            FlownFlight f;
+            f.departureIcao = "LFAA";
+            f.arrivalIcao = day.endsWith('1') ? "LFBB" : "LFCC";
+            f.offBlockUtc = QDateTime(QDate::fromString(day, Qt::ISODate), QTime(23, 30), QTimeZone::utc());
+            f.blockMinutes = minutes;
+            f.distanceNm = 100;
+            f.fuelUsedLbs = 500;
+            f.arrivalDelayMin = late;
+            f.landingFpm = fpm;
+            f.fuelDifferencePct = fuel;
+            return f;
+        };
+        const QList<FlownFlight> flights{flown("2026-01-31", 60, 15, 100, 4), flown("2026-12-01", 90, 16, 400, {}), flown("2026-12-31", 30, -20, 200, -3), flown("2025-12-31", 10, {}, {}, {})};
+        const FlightTotals t = totalsOf(flights);
+        QCOMPARE(t.flights, 4);
+        QCOMPARE(t.blockMinutes, 190);
+        QCOMPARE(t.distanceNm, 400);
+        QCOMPARE(t.fuelUsedLbs, 2000);
+        QCOMPARE(t.airports, 2);
+        QCOMPARE(t.onTimePct, std::optional<int>(67));
+        QCOMPARE(t.usualLandingFpm, std::optional<int>(200));
+        QCOMPARE(t.usualFuelPct, std::optional<int>(1)); // 0.5
+        QVERIFY(!totalsOf({}).onTimePct && !totalsOf({}).usualLandingFpm);
+
+        const QList<MonthHours> months = hoursByMonth(flights, 12, QDate(2026, 12, 31));
+        QCOMPARE(months.size(), 12);
+        QCOMPARE(months.first().month, QDate(2026, 1, 1));
+        QCOMPARE(months.first().minutes, 60);
+        QCOMPARE(months.last().minutes, 120);
+        QCOMPARE(months.last().flights, 2);
+        QCOMPARE(months[5].flights, 0);
     }
 
     void nextLegStartsWhereTheAircraftIs() {
