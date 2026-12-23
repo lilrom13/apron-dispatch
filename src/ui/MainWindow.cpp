@@ -225,6 +225,9 @@ void MainWindow::connectController() {
 
 void MainWindow::connectTabs() {
     connect(m_opsTab, &OperationsTab::missionRescheduled, this, &MainWindow::offerToMoveLaterLegs);
+    connect(m_opsTab, &OperationsTab::statusChangeRequested, this, &MainWindow::onStatusChange);
+    connect(m_opsTab, &OperationsTab::postFlightRequested, this, &MainWindow::onPostFlight);
+    connect(m_opsTab, &OperationsTab::debriefRequested, this, &MainWindow::onOpenDebrief);
     for (const MissionActions* actions : {m_opsTab->actions(), m_missionsTab->actions()}) {
         connect(actions, &MissionActions::openBriefingRequested, this, &MainWindow::onOpenBriefing);
         connect(actions, &MissionActions::editMissionRequested, this, &MainWindow::onEditMission);

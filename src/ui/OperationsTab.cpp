@@ -7,6 +7,7 @@
 #include "app/MissionFilterProxyModel.h"
 #include "app/MissionTableModel.h"
 #include "domain/AviationCalc.h"
+#include "domain/NextStep.h"
 
 #include <QComboBox>
 #include <QDateTime>
@@ -103,6 +104,17 @@ OperationsTab::OperationsTab(DispatchController* controller, QWidget* parent)
     inspTop->addWidget(makeButton(m_actions->edit, inspBox));
     inspTop->addWidget(makeMenuButton("More", more, inspBox));
     inspLay->addLayout(inspTop);
+
+    auto* next = new QHBoxLayout();
+    m_nextStep = new QLabel(inspBox);
+    m_nextStep->setTextFormat(Qt::PlainText);
+    m_nextStep->setWordWrap(true);
+    m_nextStep->setStyleSheet("font-weight:bold;");
+    m_btnNextStep = new QPushButton(inspBox);
+    connect(m_btnNextStep, &QPushButton::clicked, this, &OperationsTab::doNextStep);
+    next->addWidget(m_btnNextStep);
+    next->addWidget(m_nextStep, 1);
+    inspLay->addLayout(next);
 
     auto* cols = new QHBoxLayout();
     cols->setSpacing(18);
@@ -234,6 +246,20 @@ void OperationsTab::onDataChanged() {
     updateInspector();
 }
 
+void OperationsTab::doNextStep() {
+    const auto m = m_controller->findMission(m_table->selectedId());
+    if (!m) return;
+    const NextStep step = nextStepOf(*m, m_controller->inputsFor(*m), m_controller->computeMetrics(*m), QDateTime::currentDateTimeUtc());
+    switch (step.action) {
+        case NextStep::Edit: m_actions->edit->trigger(); break;
+        case NextStep::FetchWeather: m_controller->fetchWeather(m->id); break;
+        case NextStep::ChangeStatus: emit statusChangeRequested(m->id, step.status); break;
+        case NextStep::PostFlight: emit postFlightRequested(m->id); break;
+        case NextStep::Debrief: emit debriefRequested(m->id); break;
+        case NextStep::Nothing: break;
+    }
+}
+
 void OperationsTab::updateInspector() {
     m_schedule->setSelected(m_table->selectedId());
     const auto sel = m_controller->findMission(m_table->selectedId());
@@ -243,6 +269,8 @@ void OperationsTab::updateInspector() {
                           m_inspDepFbo, m_inspArrFbo, m_inspNotes, m_inspAlerts, m_inspWeather}) {
             lbl->setText("-");
         }
+        m_nextStep->clear();
+        m_btnNextStep->hide();
         return;
     }
 
@@ -252,6 +280,11 @@ void OperationsTab::updateInspector() {
     const Aircraft* ac = m_controller->findAircraft(sel->aircraftId);
     const MissionMetrics* cached = m_controller->metricsFor(sel->id);
     const MissionMetrics met = cached ? *cached : m_controller->computeMetrics(*sel);
+
+    const NextStep step = nextStepOf(*sel, m_controller->inputsFor(*sel), met, QDateTime::currentDateTimeUtc());
+    m_nextStep->setText("Next: " + step.text);
+    m_btnNextStep->setText(step.button);
+    m_btnNextStep->setVisible(step.action != NextStep::Nothing);
 
     m_inspHeader->setText(
         QString("MISSION %1  (%2 -> %3%4)  |  %5 NM  |  ETE %6  |  FUEL: %7")

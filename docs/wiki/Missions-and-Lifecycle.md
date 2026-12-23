@@ -131,6 +131,10 @@ Rules enforced by the app:
 - **Completed** is reached by recording post-flight data manually or via automatic end-of-mission detection when flying in X-Plane (see [Post-flight and logbook](Post-Flight-and-Logbook.md)).
 - Releasing generates a release code and stamps the sign-off with the dispatcher, PIC and time.
 
+### The next step
+
+The summary under the list of the Operations Board says what the selected mission needs next, with a button that does it: choose an aircraft, attach a route, solve a danger alert, fetch the weather, sign, release, record the flight. It is advice; every step can still be done in another order. The weather comes in the last 24 hours before the departure, because earlier it says nothing about the flight.
+
 ## Editing a signed mission
 
 The app keeps a fingerprint of everything that affects the plan: code, type, airports, aircraft, ETD, crew, passengers, payload, planned runways, flaps, anti-ice and the flight plan (route, cruise level, distance). If you edit a **Briefed** or **Released** mission and the fingerprint changes, the mission goes back to **Scheduled** and the sign-off is cleared, so a printed release can never disagree with the data. Editing notes, FBO, catering or ground transport, or fetching weather, does not withdraw it. If the edit was a mistake, **Edit → Undo** brings back the mission with its sign-off. **More → Change History...** on the Briefing tab lists what was changed, when, and by which dispatcher; the last 60 changes are kept with the mission.
