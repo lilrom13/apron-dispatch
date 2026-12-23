@@ -476,6 +476,7 @@ struct DispatchSettings {
     CrewLimits crewLimits;
     EconomySettings economy;
     QString chartWebsite = "https://chartfox.org/{icao}"; // empty = none
+    int minTurnaroundMin = 30; // of an aircraft between two flights, 0 = not checked
 };
 
 struct AppData {

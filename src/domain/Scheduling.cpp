@@ -5,6 +5,7 @@
 #include <QSet>
 #include <QTimeZone>
 #include <algorithm>
+#include <cmath>
 
 namespace apron {
 
@@ -26,7 +27,8 @@ QString describe(const ScheduledFlight& f) {
 
 } // namespace
 
-Schedule::Schedule(const AppData& data, const QHash<QString, QDateTime>& arrivals) : m_limits(data.settings.crewLimits) {
+Schedule::Schedule(const AppData& data, const QHash<QString, QDateTime>& arrivals)
+    : m_limits(data.settings.crewLimits), m_minTurnaroundMin(data.settings.minTurnaroundMin) {
     for (const Airport& a : data.airports) m_icao.insert(a.id, a.icao);
     for (const CrewMember& c : data.crew) {
         m_papers.insert(pilotKey(c.name), {QDate::fromString(c.licenceExpiry, Qt::ISODate), QDate::fromString(c.medicalExpiry, Qt::ISODate)});
@@ -38,8 +40,11 @@ Schedule::Schedule(const AppData& data, const QHash<QString, QDateTime>& arrival
         const QDateTime from = parseUtcDateTime(m.departureDateTimeUtc);
         const QDateTime to = arrivals.value(m.id);
         if (m.status == MissionStatus::Cancelled || !from.isValid() || !to.isValid()) continue;
+        // A late arrival counts; a flight that was flown on another day or at another time of it does not
+        const QDateTime flown = m.postFlight.recorded ? parseUtcDateTime(m.postFlight.onBlockUtc) : QDateTime();
+        const bool sameTime = flown.isValid() && std::abs(to.secsTo(flown)) < 3 * 3600;
         m_flights.append({m.id, m.missionCode, m.aircraftId, m.departureAirportId, endAirportId(m), m.captainName.trimmed(),
-                          m.firstOfficerName.trimmed(), m.status, from, to, tripKey(m)});
+                          m.firstOfficerName.trimmed(), m.status, from, to, tripKey(m), sameTime ? flown : to});
     }
     for (const Mission& m : data.missions) {
         if (m.status == MissionStatus::Cancelled || m.status == MissionStatus::Draft) continue;
@@ -117,6 +122,15 @@ void Schedule::checkOtherFlights(const Mission& mission, const QDateTime& from, 
         out.append({AlertLevel::Warning, "AIRCRAFT NOT AT DEPARTURE",
                     QString("After %1 the aircraft is at %2, not at %3. Plan a positioning flight or another aircraft.")
                         .arg(before->missionCode, icao(before->arrivalAirportId), icao(mission.departureAirportId))});
+    }
+    if (before && m_minTurnaroundMin > 0) {
+        const qint64 minutes = before->onBlock.secsTo(from) / 60;
+        if (minutes < m_minTurnaroundMin) {
+            const QString when = QString("%1 arrives at %2").arg(before->missionCode, formatUtcTimeOnly(before->onBlock));
+            out.append({AlertLevel::Warning, "SHORT TURNAROUND",
+                        minutes < 0 ? QString("%1, after this flight is to leave. Move it by %2 minutes or more.").arg(when).arg(m_minTurnaroundMin - minutes)
+                                    : QString("%1: %2 minutes on the ground, the airline plans %3.").arg(when).arg(minutes).arg(m_minTurnaroundMin)});
+        }
     }
 }
 

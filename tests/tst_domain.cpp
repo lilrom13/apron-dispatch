@@ -1344,8 +1344,36 @@ private slots:
         QCOMPARE(titles(s.alertsFor(flight("X", a, b, "2026-12-20T10:00", "jet", "Bob"), at("2026-12-20T11:00"))),
                  QStringList({"AIRCRAFT NOT AT DEPARTURE"})); // it is at LFBB after M1
         QVERIFY(s.alertsFor(flight("X", a, b, "2026-12-20T10:00", "jet", "Bob"), at("2026-12-20T11:00")).first().detail.contains("at LFBB, not at LFAA"));
-        QVERIFY(s.alertsFor(flight("X", b, a, "2026-12-20T09:30", "jet", "Ann"), at("2026-12-20T12:00")).isEmpty()); // one after the other
+        QCOMPARE(titles(s.alertsFor(flight("X", b, a, "2026-12-20T09:30", "jet", "Ann"), at("2026-12-20T12:00"))),
+                 QStringList({"SHORT TURNAROUND"})); // one right after the other
+        QVERIFY(s.alertsFor(flight("X", b, a, "2026-12-20T10:00", "jet", "Ann"), at("2026-12-20T12:00")).isEmpty());
         QVERIFY(s.alertsFor(flight("X", b, a, "2026-12-20T09:00", "jet", "Ann", MissionStatus::Completed), at("2026-12-20T10:00")).isEmpty());
+    }
+
+    void turnaroundsNeedTime() {
+        AppData d;
+        d.airports = {makeAirport("LFAA", 48, 2), makeAirport("LFBB", 48, 5)};
+        const QString a = d.airports[0].id, b = d.airports[1].id;
+        d.missions = {flight("M1", a, b, "2026-12-20T08:00", "jet", "Ann")};
+        const QHash<QString, QDateTime> arrivals{{"M1", at("2026-12-20T09:30")}};
+        const Mission next = flight("M2", b, a, "2026-12-20T10:00", "jet", "Ann");
+        const auto alerts = [&]() { return Schedule(d, arrivals).alertsFor(next, at("2026-12-20T11:30")); };
+        QVERIFY(alerts().isEmpty());
+        d.settings.minTurnaroundMin = 45;
+        QCOMPARE(titles(alerts()), QStringList({"SHORT TURNAROUND"}));
+        QVERIFY(alerts().first().detail.contains("30 minutes on the ground, the airline plans 45"));
+        d.settings.minTurnaroundMin = 0;
+        QVERIFY(alerts().isEmpty());
+
+        // It landed 40 minutes late: the next one cannot leave on time
+        d.settings.minTurnaroundMin = 30;
+        d.missions.first().status = MissionStatus::Completed;
+        d.missions.first().postFlight = flightRecord("2026-12-20T08:40", "2026-12-20T08:50", "2026-12-20T10:00", "2026-12-20T10:10");
+        QCOMPARE(titles(alerts()), QStringList({"SHORT TURNAROUND"}));
+        QVERIFY2(alerts().first().detail.contains("Move it by 40 minutes"), qPrintable(alerts().first().detail));
+        // Flown in the evening instead: that says nothing about the plan
+        d.missions.first().postFlight = flightRecord("2026-12-20T18:40", "2026-12-20T18:50", "2026-12-20T20:00", "2026-12-20T20:10");
+        QVERIFY(alerts().isEmpty());
     }
 
     void crewPapersAndLandingsAreChecked() {

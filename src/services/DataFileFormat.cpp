@@ -423,6 +423,7 @@ constexpr auto settingsFields = [](auto& io, auto& s) {
     io.filled("xplaneFolder", s.xplaneFolder);
     io.filled("littleNavmapPath", s.littleNavmapPath);
     io("chartWebsite", s.chartWebsite);
+    io("minTurnaroundMin", s.minTurnaroundMin);
     io("webServerPort", s.webServerPort);
     io.filled("webServerCode", s.webServerCode);
     io("webServerAutoStart", s.webServerAutoStart);
@@ -464,6 +465,7 @@ DispatchSettings checkedSettings(DispatchSettings s) {
     s.littleNavmapPath = s.littleNavmapPath.trimmed();
     if (s.webServerPort < 1024 || s.webServerPort > 65535) s.webServerPort = defaults.webServerPort;
     s.webServerCode = s.webServerCode.trimmed();
+    if (s.minTurnaroundMin < 0) s.minTurnaroundMin = 0;
     return s;
 }
 

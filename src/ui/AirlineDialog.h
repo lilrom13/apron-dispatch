@@ -50,6 +50,7 @@ private:
     QSpinBox* m_maxDuty = nullptr;
     QSpinBox* m_minRest = nullptr;
     QSpinBox* m_maxHours = nullptr;
+    QSpinBox* m_turnaround = nullptr;
 };
 
 } // namespace apron

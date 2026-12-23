@@ -21,10 +21,11 @@ struct ScheduledFlight {
     QDateTime from;
     QDateTime to;
     QString tripKey;
+    QDateTime onBlock; // as flown when it was recorded, else `to`
 };
 
 // What depends on the other missions and on the crew list: two flights at once for an aircraft or a pilot, an aircraft
-// that is somewhere else, expired papers, landing currency and too much work.
+// that is somewhere else or has too little time on the ground, expired papers, landing currency and too much work.
 class Schedule {
 public:
     Schedule() = default;
@@ -65,6 +66,7 @@ private:
     QHash<QString, Papers> m_papers;            // by pilot name in lower case
     QHash<QString, QList<Flown>> m_flown;       // the same: flights without drafts, by departure time, as flown when recorded
     CrewLimits m_limits;
+    int m_minTurnaroundMin = 0;
     QHash<QString, QList<Landings>> m_landings; // the same; only pilots with flights in the logbook
 };
 
