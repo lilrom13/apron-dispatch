@@ -282,11 +282,16 @@ public:
 
     // Real-world rain and cloud forecast for the time of the simulator's weather. The note says why there
     // is none, or that the simulator is not using it.
-    WeatherForecastPtr xplaneForecast(QString* note = nullptr) const;
+    // Without a time: for now.
+    WeatherForecastPtr xplaneForecast(QString* note = nullptr, const QDateTime& at = {}) const;
+    QList<QDateTime> xplaneForecastTimes() const; // the files within a day of now
+    // The time to look at for a mission: the middle of the flight if X-Plane has a forecast for then. While X-Plane is
+    // connected its own time counts, since that is the weather the flight will be in.
+    QDateTime forecastTimeFor(const Mission& mission) const;
     // The same for a flight being planned: the note also says when the forecast is for another time than the flight.
     WeatherForecastPtr xplaneForecastFor(const Mission& mission, int flightMinutes, QString* note) const;
     // One map layer of the same forecast, see XPlaneForecastReader::loadField.
-    WeatherFieldPtr xplaneWeatherField(WeatherLayer layer, int level) const;
+    WeatherFieldPtr xplaneWeatherField(WeatherLayer layer, int level, const QDateTime& at = {}) const;
     // Forecast turbulence (EDR) at the aircraft; none below FL100, above FL450 or without real weather.
     std::optional<double> forecastTurbulenceAtAircraft() const;
     // The same forecast along the route of a mission, from the side.

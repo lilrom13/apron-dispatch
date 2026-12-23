@@ -58,7 +58,7 @@ void WeatherLayerPicker::showOnMap() {
     if (!chosen) return;
     const int level = std::max(0, m_levels->currentIndex());
     const bool isField = !weatherLayerInfo(*chosen).continuesRadar();
-    m_map->setWeatherLayer(*chosen, level, isField ? m_controller->xplaneWeatherField(*chosen, level) : WeatherFieldPtr{});
+    m_map->setWeatherLayer(*chosen, level, isField ? m_controller->xplaneWeatherField(*chosen, level, m_at) : WeatherFieldPtr{});
 }
 
 } // namespace apron

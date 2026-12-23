@@ -2,6 +2,7 @@
 
 #include "domain/WeatherLayers.h"
 
+#include <QDateTime>
 #include <QWidget>
 #include <optional>
 
@@ -21,6 +22,7 @@ public:
 
     std::optional<WeatherLayer> layer() const; // none: "Off"
     void showOnMap();                          // again, when there are newer files
+    void setTime(const QDateTime& at) { m_at = at; } // of the forecast; none: now
 
 signals:
     void layerChanged();
@@ -32,6 +34,7 @@ private:
     FlightWeatherMapWidget* m_map = nullptr;
     QComboBox* m_layers = nullptr;
     QComboBox* m_levels = nullptr;
+    QDateTime m_at;
 };
 
 } // namespace apron

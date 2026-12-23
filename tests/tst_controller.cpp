@@ -26,6 +26,7 @@
 #include <QUrl>
 #include <QtTest>
 
+#include "GribSample.h"
 #include "SimBriefSample.h"
 #include <memory>
 
@@ -955,6 +956,52 @@ private slots:
         // Closing the program does not wait for a search, nor crash on one
         QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, s));
         m_ctl.reset();
+    }
+
+    void planningUsesTheForecastOfTheFlight() {
+        const QString wx = m_dir->filePath("xp") + "/Output/real weather";
+        QVERIFY(QDir().mkpath(wx));
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        const QDateTime hour(now.date(), QTime(now.time().hour(), 0), QTimeZone::utc());
+        const auto writeForecast = [&](const QDateTime& valid) {
+            const QString name = wx + "/GRIB-" + valid.toString("yyyy-MM-dd-HH.mm") + "-ZULU-";
+            const auto dated = [&](QByteArray message) { // the sample is for a fixed day
+                message[28] = static_cast<char>(valid.date().year() >> 8);
+                message[29] = static_cast<char>(valid.date().year() & 0xFF);
+                message[30] = static_cast<char>(valid.date().month());
+                message[31] = static_cast<char>(valid.date().day());
+                message[32] = static_cast<char>(valid.time().hour());
+                return message;
+            };
+            const QList<qint64> v(12, 0);
+            const auto write = [](const QString& path, const QByteArray& bytes) {
+                QFile f(path);
+                return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+            };
+            return write(name + "ccov.grib", dated(gribMessage(6, 3, 0, v)) + dated(gribMessage(6, 4, 0, v)) + dated(gribMessage(6, 5, 0, v))) &&
+                   write(name + "prcp.grib", dated(gribMessage(1, 7, 0, v)));
+        };
+        const QDateTime later = hour.addSecs(12 * 3600);
+        QVERIFY(writeForecast(hour) && writeForecast(later));
+        DispatchSettings s = m_ctl->data().settings;
+        s.xplaneFolder = m_dir->filePath("xp");
+        QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, s));
+        QCOMPARE(m_ctl->xplaneForecastTimes(), (QList<QDateTime>{hour, later}));
+        QVERIFY(m_ctl->xplaneForecast());
+        QCOMPARE(m_ctl->xplaneForecast()->validUtc, hour);
+        QCOMPARE(m_ctl->xplaneForecast(nullptr, later)->validUtc, later);
+
+        Mission m = newMission("VA-FCST");
+        m.arrivalAirportId = m.departureAirportId; // short: the middle of the flight is near its departure
+        const auto usedFor = [&](const QDateTime& departure) {
+            m.departureDateTimeUtc = departure.toString("yyyy-MM-ddTHH:mm");
+            const WeatherForecastPtr f = m_ctl->xplaneForecast(nullptr, m_ctl->forecastTimeFor(m));
+            return f ? f->validUtc : QDateTime();
+        };
+        QCOMPARE(usedFor(later.addSecs(-1800)), later);
+        QCOMPARE(usedFor(hour.addSecs(7200)), hour);
+        QCOMPARE(usedFor(later.addDays(3)), hour);  // no file for then
+        QCOMPARE(usedFor(hour.addDays(-3)), hour);  // in the past: flown now, if at all
     }
 
     void metricsCacheFollowsChanges() {
