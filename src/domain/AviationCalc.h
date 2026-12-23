@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Taf.h"
 #include "Units.h"
 #include "FuelPlanner.h"
 #include "Models.h"
@@ -106,9 +107,14 @@ struct MissionMetrics {
     int oneEngineCeilingFt = 0;                 // 0 = not in the aircraft file
     RunwaySurfaceChoice depSurface;
     RunwaySurfaceChoice arrSurface;
+    std::optional<TafOutlook> depForecast; // from the TAF, at the departure
+    std::optional<TafOutlook> arrForecast; // and at the arrival
+    std::optional<TafOutlook> altForecast;
     QList<MissionAlert> alerts;
 
     int countAlerts(AlertLevel level) const;
+    // "AT ETA 14:35Z  IFR, 310/12KT, ..." for each time the flight needs this airport; without a TAF for it empty
+    QStringList forecastLines(const QString& icao) const;
 };
 
 // What the planned flights of an aircraft take before a mission starts.

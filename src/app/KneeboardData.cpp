@@ -164,6 +164,16 @@ Card radioCard(const QList<AirportRadio>& radio) {
     return c;
 }
 
+Card forecastCard(const MissionInputs& in, const MissionMetrics& met) {
+    Card c("Forecast");
+    const struct { const Airport* airport; const std::optional<TafOutlook>& forecast; } all[] = {{in.dep, met.depForecast}, {in.arr, met.arrForecast}, {in.alt, met.altForecast}};
+    for (const auto& a : all) {
+        if (a.airport && a.forecast) c.row(a.airport->icao + " " + formatUtcTimeOnly(a.forecast->at), tafOutlookText(*a.forecast).replace("; ", "\n"));
+    }
+    c.note("From the TAF, for the planned times.");
+    return c;
+}
+
 Card landingCard(const Airport& arr, const MissionMetrics& met) {
     const LandingResult& l = *met.landing;
     Card c("Landing " + arr.icao);
@@ -195,6 +205,7 @@ QJsonObject kneeboardJson(const Mission& mission, const MissionInputs& in, const
     if (in.ac && !unfixedDefects(*in.ac).isEmpty()) {
         cards.append(technicalLogCard(unfixedDefects(*in.ac), parseUtcDateTime(mission.departureDateTimeUtc).date()).json());
     }
+    if (met.depForecast || met.arrForecast || met.altForecast) cards.append(forecastCard(in, met).json());
     if (const QList<AirportRadio> radio = radioOf(in, met); !radio.isEmpty()) cards.append(radioCard(radio).json());
     if (met.fuel.available) cards.append(fuelCard(met).json());
     if (met.wb.available) cards.append(weightCard(met.wb).json());

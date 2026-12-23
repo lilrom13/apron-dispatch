@@ -1,5 +1,6 @@
 // Unit tests for the domain layer: lifecycle, runways & wind, weight & balance,
 // post-flight records, logbook and maintenance.
+#include "domain/Taf.h"
 #include "domain/TechnicalLog.h"
 #include "domain/ChartLink.h"
 #include "domain/Economy.h"
@@ -1303,6 +1304,120 @@ private slots:
         in.arr = &other;
         const MissionMetrics moved = computeMissionMetrics(m, in);
         QVERIFY(!moved.cruiseWind && !has(moved, "STORMS ON THE ROUTE"));
+    }
+
+    // ---- TAF ----------------------------------------------------------------------------------------
+    void tafIsReadForAMoment() {
+        const QDateTime ref = at("2026-12-31T17:20");
+        const Taf eu = parseTaf("TAF AMD LFMN 311700Z 3118/0124 24012KT 9999 SCT030 BKN045 TX12/0114Z TEMPO 3120/3124 3000 -SHRA BKN012 "
+                                "PROB30 TEMPO 0102/0106 VRB20G35KT 1200 +TSRA BKN005CB BECMG 0108/0110 31018G28KT CAVOK=", ref);
+        QVERIFY(eu.isValid());
+        QCOMPARE(eu.icao, QString("LFMN"));
+        QCOMPARE(eu.from, at("2026-12-31T18:00"));
+        QCOMPARE(eu.to, at("2027-01-02T00:00")); // over the new year, and hour 24
+        QCOMPARE(eu.groups.size(), 4);
+        const auto evening = tafAt(eu, at("2026-12-31T18:30"));
+        QVERIFY(evening && !evening->worseIsPossible());
+        QCOMPARE(evening->expected.category(), QString("VFR"));
+        QCOMPARE(evening->expected.ceilingFt, std::optional<int>(4500));
+        QVERIFY(!evening->alternateNeeded());
+        const auto showers = tafAt(eu, at("2026-12-31T19:30")); // within an hour of the TEMPO
+        QCOMPARE(showers->possibleKind, QString("TEMPO"));
+        QCOMPARE(showers->possible.category(), QString("IFR"));
+        QCOMPARE(showers->possible.windDirDegTrue, std::optional<int>(240)); // what it does not mention stays
+        QCOMPARE(showers->planningCategory(), QString("IFR"));
+        QVERIFY(showers->alternateNeeded());
+        const auto storm = tafAt(eu, at("2027-01-01T04:00"));
+        QCOMPARE(storm->possibleKind, QString("PROB30"));
+        QVERIFY(storm->possible.thunderstorm && storm->possible.windVariable);
+        QCOMPARE(storm->possible.category(), QString("LIFR"));
+        QCOMPARE(storm->planningCategory(), QString("VFR")); // not likely enough
+        QVERIFY(!storm->alternateNeeded());
+        QCOMPARE(tafAt(eu, at("2027-01-01T09:00"))->expected.ceilingFt, std::optional<int>(4500)); // still changing: the worse one
+        const auto later = tafAt(eu, at("2027-01-01T15:00"));
+        QCOMPARE(later->expected.gustKts, std::optional<int>(28));
+        QVERIFY(!later->expected.ceilingFt);
+        QCOMPARE(tafOutlookText(*later), QString("VFR, 310/18G28KT, CAVOK"));
+        QVERIFY(!tafAt(eu, at("2027-01-02T01:00")) && !tafAt(eu, at("2026-12-31T17:00")));
+
+        const Taf us = parseTaf("KBOS 151130Z 1512/1618 05015G25KT P6SM OVC025 WS020/08045KT FM151800 08010KT 1 1/2SM -RA BR OVC008 "
+                                "FM160030 VRB03KT 1/4SM FG VV002", at("2026-12-15T12:00"));
+        QCOMPARE(us.groups.size(), 3);
+        QCOMPARE(tafAt(us, at("2026-12-15T17:59"))->expected.category(), QString("MVFR"));
+        const auto rain = tafAt(us, at("2026-12-15T18:00"));
+        QCOMPARE(rain->expected.visibilitySm, std::optional<double>(1.5));
+        QCOMPARE(rain->expected.category(), QString("IFR"));
+        QCOMPARE(tafOutlookText(*rain), QString("IFR, 080/10KT, 1 1/2SM, CEILING 800 FT, -RA BR"));
+        QCOMPARE(tafAt(us, at("2026-12-16T01:00"))->expected.category(), QString("LIFR"));
+
+        const Taf metric = parseTaf("TAF UUEE 151100Z 1512/1612 18005G12MPS 4000 BR OVC004", at("2026-12-15T12:00"));
+        QCOMPARE(metric.groups.first().conditions.windKts, std::optional<int>(10));
+        QCOMPARE(metric.groups.first().conditions.gustKts, std::optional<int>(23));
+        for (const char* bad : {"", "TAF LFPB 151100Z NIL", "TAF LFPB 151100Z 1512/1612 CNL", "TAF LFPB 1512/1612 9999 TEMPO", "TAF LFPB 3545/3646 9999", "hello"}) {
+            QVERIFY2(!parseTaf(bad, ref).isValid(), bad);
+        }
+    }
+
+    void planningUsesTheForecastAtArrival() {
+        Airport dep = makeAirport("LFPB", 48.97, 2.44), arr = makeAirport("LFMN", 43.66, 7.21), alt = makeAirport("LFML", 43.44, 5.21);
+        Aircraft ac;
+        ac.id = "ac";
+        ac.tailNumber = "F-TEST";
+        ac.cruiseSpeedKts = 400;
+        ac.limits.maxCrosswindKts = 25;
+        Mission m;
+        m.departureAirportId = dep.id;
+        m.arrivalAirportId = arr.id;
+        m.status = MissionStatus::Scheduled;
+        m.departureDateTimeUtc = "2026-12-15T18:00";
+        m.estimatedFlightMinutes = 90;
+        m.weather.fetchedAtUtc = "2026-12-15T12:05Z";
+        StationWeather now;
+        now.icao = "LFMN";
+        now.observedUtc = "2026-12-15T12:00Z";
+        now.flightCategory = "VFR";
+        now.tafRaw = "TAF LFMN 151100Z 1512/1618 24008KT 9999 SCT030 FM151900 05030KT 0800 +TSRA BKN003CB";
+        m.weather.stations = {now};
+        arr.runways = {Runway{}};
+        Runway& rwy = arr.runways.first();
+        rwy.leIdent = "13";
+        rwy.heIdent = "31";
+        rwy.leHeadingTrue = 135;
+        rwy.heHeadingTrue = 315;
+        rwy.lengthFt = 9000;
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        in.ac = &ac;
+        const auto titlesOf = [&]() { return titles(computeMissionMetrics(m, in).alerts); };
+        QStringList found = titlesOf();
+        QVERIFY2(found.contains("FORECAST LIFR AT ARR (LFMN)"), qPrintable(found.join(", ")));
+        QVERIFY(found.contains("FORECAST IMC AT ARR WITHOUT ALTERNATE (LFMN)"));
+        QVERIFY(found.contains("THUNDERSTORMS FORECAST AT ARR (LFMN)"));
+        QVERIFY2(!found.filter("FORECAST CROSSWIND AT ARR").isEmpty(), qPrintable(found.join(", ")));
+        QVERIFY(buildPlainTextBriefing(m, in, computeMissionMetrics(m, in)).contains("LFMN FORECAST: AT ETA 19:30Z  LIFR, 050/30KT, 0800 M, CEILING 300 FT, +TSRA"));
+
+        // Before the change it is fine
+        m.departureDateTimeUtc = "2026-12-15T15:00";
+        QVERIFY(titlesOf().filter("FORECAST").isEmpty());
+        // The report of now is bad, but the forecast for the arrival is good
+        m.weather.stations.first().flightCategory = "LIFR";
+        QVERIFY(titlesOf().filter("LIFR AT ARR").isEmpty());
+        m.departureDateTimeUtc = "2026-12-15T11:30"; // arrives within the hour of the report
+        QVERIFY(titlesOf().contains("LIFR AT ARR (LFMN)"));
+        // Low clouds that need an alternate, and one that has them too
+        m.departureDateTimeUtc = "2026-12-15T15:00";
+        m.weather.stations.first().tafRaw = "TAF LFMN 151100Z 1512/1618 24008KT 6000 BKN015";
+        QVERIFY(titlesOf().contains("ALTERNATE NEEDED (LFMN)"));
+        StationWeather other = now;
+        other.icao = "LFML";
+        other.tafRaw = "TAF LFML 151100Z 1512/1618 24008KT 0500 FG VV001";
+        m.weather.stations << other;
+        m.alternateAirportId = alt.id;
+        in.alt = &alt;
+        found = titlesOf();
+        QVERIFY(!found.contains("ALTERNATE NEEDED (LFMN)"));
+        QVERIFY2(found.contains("FORECAST LIFR AT ALT (LFML)"), qPrintable(found.join(", ")));
     }
 
     // ---- Schedule and crew --------------------------------------------------------------------------

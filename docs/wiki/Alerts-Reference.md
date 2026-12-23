@@ -62,6 +62,10 @@ Alerts appear on the briefing, the state line of the briefing tab and the operat
 | CREW DUTY TOO LONG | Warning | A pilot is on duty for more than 13 hours, from an hour before the first flight to half an hour after the last. Flights with less than 10 hours of rest between them are one duty. The [limits](Airline-and-Crew.md#duty-limits) are yours to set. |
 | CHEAPER FUEL AT DEPARTURE | Info | Only with [Money](Airline-and-Crew.md#money): it pays to take fuel for the next flight along. |
 | CREW FLIGHT HOURS | Warning | More than 100 hours of flight in the 28 days up to the end of this flight. |
+| FORECAST LIFR / IMC ... | Warning | The same as the alerts for low clouds and visibility above, but from the [TAF for the time you are there](Weather.md#the-forecast-for-your-arrival). |
+| ALTERNATE NEEDED | Warning | No alternate, and the TAF has a ceiling below 2,000 ft or less than 3 SM within an hour of the arrival. |
+| THUNDERSTORMS FORECAST AT DEP / ARR | Warning | The TAF has thunderstorms or CB within an hour of the departure or the arrival. |
+| FORECAST CROSSWIND / TAILWIND AT DEP / ARR | Warning | The wind of the TAF is above the crosswind limit on the planned runway, or gives 5 kt or more of tailwind. |
 | STORMS ON THE ROUTE | Warning | Storm clouds reach the flight path, in the climb, the cruise or the descent, see [Weather](Weather.md#along-the-route). |
 | TURBULENCE ON THE ROUTE | Warning / Info | Severe / moderate turbulence within 2,000 ft of the flight path, in the climb, the cruise or the descent. |
 | MAINTENANCE OVERDUE | Danger | The aircraft has an overdue inspection. |
