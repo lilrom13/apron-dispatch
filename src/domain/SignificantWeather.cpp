@@ -12,7 +12,6 @@ namespace {
 
 constexpr float kNone = std::numeric_limits<float>::quiet_NaN();
 constexpr int kTurbulenceReachFt = 2000;
-constexpr int kTurbulenceLowestFt = 10000;
 constexpr float kIcingCoverPct = 50.0f; // broken or more
 constexpr float kIcingColdestC = -20.0f;
 constexpr int kMaxCellsAcross = 400;

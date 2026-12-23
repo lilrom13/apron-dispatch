@@ -2,12 +2,15 @@
 #include "DispatchController.h"
 #include "WeatherWatchRunner.h"
 #include "domain/AviationCalc.h"
+#include "domain/NavLog.h"
 #include "domain/RouteWeather.h"
 #include "domain/RunwayPlanning.h"
+#include "services/FmsPlanWriter.h"
 
 #include <QDateTime>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace apron {
@@ -88,18 +91,39 @@ void DispatchController::connectPluginLink() {
             return;
         }
         if (m_trackedMissionId == id && m && !m_recorder.milestones().landingUtc.isEmpty() && m_xplane->aircraftState().valid) {
-            // Re-run telemetry handler once so auto-completion logs the flight if criteria are met.
             m_recorder.allowCompletionAgain();
-            onXPlaneStateUpdated(m_xplane->aircraftState());
+            const XPlaneAircraftState state = m_xplane->aircraftState();
+            completeMissionAtTheStand(state, state.receivedAtUtc.isValid() ? state.receivedAtUtc : QDateTime::currentDateTimeUtc(), true);
             if (const auto after = findMission(id); after && after->status == MissionStatus::Completed) {
                 clearMissionSession(id, QStringLiteral("COMPLETED"));
                 return;
             }
-            emit statusMessage(QString("MISSION %1 CANNOT AUTO-COMPLETE YET -- RECORD POST-FLIGHT IN APRON DISPATCH.")
+            emit statusMessage(QString("MISSION %1 CANNOT AUTO-COMPLETE HERE -- RECORD POST-FLIGHT IN APRON DISPATCH "
+                                       "(AN AIRPORT THAT IS NOT IN THE DIRECTORY HAS TO BE ADDED FIRST).")
                                    .arg(m->missionCode));
             return;
         }
         clearMissionSession(id, QStringLiteral("ENDED"));
+    });
+    connect(m_pluginLink, &PluginLinkServer::flightPlanRequested, this, [this](const QString& id) {
+        const auto m = findMission(id);
+        if (!m) {
+            m_pluginLink->sendFlightPlan(id, false, {}, {}, "The mission is not in Apron Dispatch.");
+            return;
+        }
+        const MissionInputs in = inputsFor(*m);
+        QString error;
+        const auto plan = buildFmsPlan(*m, data().settings.xplaneFolder, &error);
+        if (!plan || !routeFitsAirports(m->proposedRoute, in.dep, in.arr)) {
+            m_pluginLink->sendFlightPlan(id, false, {}, {}, plan ? "The route is for other airports. Find a new one in the mission form." : error);
+            return;
+        }
+        // Also as a file: for an X-Plane before 12.1, and for an aircraft with an FMC of its own
+        writeFmsPlan(*m, data().settings.xplaneFolder, nullptr);
+        const QString note = plan->leftOutProcedures.isEmpty()
+            ? QString() : QString("Not in X-Plane's data, choose it yourself: %1.").arg(plan->leftOutProcedures.join(", "));
+        m_pluginLink->sendFlightPlan(id, true, plan->name, plan->text, note);
+        emit statusMessage(QString("FLIGHT PLAN OF %1 SENT TO THE COCKPIT.").arg(m->missionCode));
     });
     m_pluginLink->setAlertClock([this]() { return xplaneWeatherTimeUtc(); });
     connect(m_pluginLink, &PluginLinkServer::pluginConnected, this, [this](const QString& ver) {
@@ -182,6 +206,10 @@ WeatherWatchJob DispatchController::buildWeatherWatchJob() const {
             in.arrivalRunway = met->arrRunway.end;
             in.reserveFuelLbs = met->fuel.reserveFuelLbs;
             in.contingencyFuelLbs = met->fuel.contingencyFuelLbs;
+            if (const auto fuel = fuelOutlook(*met, currentRouteProgress(), in.aircraft)) {
+                in.toGoBurnLbs = static_cast<int>(std::lround(in.aircraft.fuelTotalLbs)) - fuel->atLandingLbs;
+                in.toGoMin = fuel->toGoMin;
+            }
         }
         if (ac) {
             const Aircraft eff = effectiveAircraft(*ac, performanceTablesFor(ac));
@@ -262,17 +290,31 @@ void DispatchController::syncPluginLinkState() {
 void DispatchController::syncPluginMissionList() {
     if (!m_pluginLink) return;
     QList<PluginMissionItem> items;
-    const auto& missions = m_store->data().missions;
+    // What can still be flown, the nearest departure first. The plugin takes one line of 16 KB: a list of every
+    // mission ever flown was too long for it, and then it showed none.
+    constexpr qsizetype kMostMissions = 60;
+    QList<Mission> missions;
+    for (const Mission& m : m_store->data().missions) {
+        if (isActiveStatus(m.status) || m.id == m_trackedMissionId) missions << m;
+    }
+    const auto away = [now = xplaneWeatherTimeUtc(), this](const Mission& m) {
+        const QDateTime etd = parseUtcDateTime(m.departureDateTimeUtc);
+        return m.id == m_trackedMissionId ? qint64(-1) : etd.isValid() ? qAbs(now.secsTo(etd)) : std::numeric_limits<qint64>::max();
+    };
+    std::stable_sort(missions.begin(), missions.end(), [&away](const Mission& a, const Mission& b) { return away(a) < away(b); });
+    if (missions.size() > kMostMissions) missions.resize(kMostMissions);
     items.reserve(missions.size());
     for (const Mission& m : missions) {
         const Airport* dep = findAirport(m.departureAirportId);
         const Airport* arr = findAirport(m.arrivalAirportId);
         PluginMissionItem item;
         item.id = m.id;
-        item.label = QString("%1 (%2 -> %3) [%4]")
+        const QDateTime etd = parseUtcDateTime(m.departureDateTimeUtc);
+        item.label = QString("%1 (%2 -> %3) %4 [%5]")
                          .arg(m.missionCode,
                               dep ? dep->icao : "----",
                               arr ? arr->icao : "----",
+                              etd.isValid() ? etd.toString("dd MMM HH:mm'Z'") : QStringLiteral("no ETD"),
                               toString(m.status).toUpper());
         items.append(std::move(item));
     }
@@ -312,6 +354,7 @@ void DispatchController::syncPluginMissionList() {
                 cfg.arrivalParkingHdg = spot->headingTrueDeg;
             }
         }
+        if (const Airport* alternate = findAirport(m->alternateAirportId)) cfg.alternateIcao = alternate->icao;
         const QDateTime depUtc = parseUtcDateTime(m->departureDateTimeUtc);
         if (depUtc.isValid()) {
             cfg.departureUtc = depUtc.toUTC().toString(Qt::ISODate);
@@ -328,18 +371,20 @@ void DispatchController::syncPluginMissionList() {
             computed = computeMetrics(*m);
             met = &computed;
         }
+        cfg.loadsInPounds = loadUnit() == LoadUnit::Pounds;
+        cfg.weightsInKilograms = weightUnit() == WeightUnit::Kilograms;
         cfg.paxCount = met->paxCount;
-        cfg.baggageKg = met->baggageWeightKg;
-        cfg.cargoKg = met->cargoWeightKg;
+        cfg.baggageKg = static_cast<int>(std::lround(met->baggageWeightKg));
+        cfg.cargoKg = static_cast<int>(std::lround(met->cargoWeightKg));
         cfg.plannedCruiseAltFt = met->cruiseAltitudeFt;
-        if (met->wb.available) cfg.bowKg = met->wb.spec.bowLbs * 0.45359237;
+        if (met->wb.available) cfg.bowKg = met->wb.spec.bowLbs / kLbsPerKg;
         cfg.payloadKg = met->wb.available && met->wb.payloadLbs > 0
-            ? met->wb.payloadLbs * 0.45359237
-            : static_cast<double>(met->totalLoadKg);
+            ? met->wb.payloadLbs / kLbsPerKg
+            : met->totalLoadKg;
 
         if (met->fuel.available && met->fuel.totalRequiredLbs > 0) {
             cfg.fuelLbs = met->fuel.totalRequiredLbs;
-            cfg.fuelKg = met->fuel.totalRequiredLbs * 0.45359237;
+            cfg.fuelKg = met->fuel.totalRequiredLbs / kLbsPerKg;
         }
 
         if (met->wb.cgComputed) {
@@ -363,7 +408,7 @@ void DispatchController::syncPluginMissionList() {
             std::stable_sort(sorted.begin(), sorted.end(),
                              [](const StationLoad& a, const StationLoad& b) { return a.armIn < b.armIn; });
             for (const StationLoad& sl : sorted) {
-                cfg.stationsKg.append(sl.lbs * 0.45359237);
+                cfg.stationsKg.append(sl.lbs / kLbsPerKg);
             }
         }
     }

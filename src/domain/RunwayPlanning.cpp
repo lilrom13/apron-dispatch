@@ -4,6 +4,7 @@
 #include <QRegularExpression>
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 
 namespace apron {
 
@@ -11,7 +12,7 @@ QString toString(RunwaySource source) {
     switch (source) {
         case RunwaySource::None: return "NONE";
         case RunwaySource::Planned: return "PLANNED";
-        case RunwaySource::FlightPlan: return "LNM PLAN";
+        case RunwaySource::FlightPlan: return "ROUTE";
         case RunwaySource::BestWind: return "BEST WIND";
         case RunwaySource::Longest: return "LONGEST";
     }
@@ -27,6 +28,12 @@ QString normalizeRunwayIdent(const QString& ident) {
     const auto m = single.match(s);
     if (m.hasMatch()) s = "0" + m.captured(1) + m.captured(2);
     return s;
+}
+
+QString runwayNumber(const QString& ident) {
+    static const QRegularExpression number("^(0[1-9]|[12]\\d|3[0-6])[LCR]?$");
+    const QString r = normalizeRunwayIdent(ident);
+    return number.match(r).hasMatch() ? r : QString();
 }
 
 QStringList routeWithoutAirports(const QString& route, const QString& departureIcao, const QString& arrivalIcao) {
@@ -102,6 +109,15 @@ std::optional<double> runwaySlopePercent(const Airport& airport, const RunwayEnd
     const double percent = 100.0 * (*other->elevationFt - *end.elevationFt) / end.lengthFt;
     if (std::abs(percent) > kSteepestPercent) return std::nullopt;
     return percent;
+}
+
+bool isPavedRunway(const QString& surface) {
+    const QString s = surface.toUpper();
+    const auto has = [&s](std::initializer_list<const char*> words) {
+        return std::any_of(words.begin(), words.end(), [&s](const char* w) { return s.contains(QLatin1String(w)); });
+    };
+    if (has({"ASP", "CON", "BIT", "PEM", "TAR", "PAVED"})) return !s.startsWith("UNPAVED");
+    return !has({"GRS", "GRASS", "TURF", "GRV", "GRAVEL", "GRE", "DIRT", "SAND", "SOIL", "CLAY", "EARTH", "LATER", "CORAL", "WATER", "SNOW", "ICE"});
 }
 
 RunwaySurface surfaceFromMetar(const QString& metarRaw) {
@@ -185,6 +201,9 @@ RunwaySelection selectRunway(
         if (usable(e) >= preferMinLengthFt) ends.append(e);
     }
     if (ends.isEmpty()) ends = all;
+    if (std::any_of(ends.cbegin(), ends.cend(), [](const RunwayEnd& e) { return isPavedRunway(e.surface); })) {
+        ends.removeIf([](const RunwayEnd& e) { return !isPavedRunway(e.surface); });
+    }
 
     const bool windKnown = weather && weather->windDirDegTrue.has_value() && weather->windSpeedKts > 0;
     if (windKnown) {

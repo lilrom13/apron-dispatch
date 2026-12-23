@@ -55,6 +55,9 @@ struct PluginAircraftConfig {
     int baggageKg = 0;
     int cargoKg = 0;
     int plannedCruiseAltFt = 0;
+    QString alternateIcao;       // empty without one
+    bool loadsInPounds = false;  // how the window shows the load
+    bool weightsInKilograms = false; // and the fuel
     bool hasCg = false;
     double cgArmIn = 0.0;
     double cgEnvelopePct = -1.0; // 0..100 between fwd & aft limits (-1 if unknown)
@@ -89,10 +92,15 @@ public:
     void setCurrentState(WeatherWatchStatus status, const QDateTime& checkedUtc, const QString& missionCode,
                          const QList<WatchAlert>& openAlerts);
     void setMissionList(const QList<PluginMissionItem>& missions, const QString& selectedId);
+    const QList<PluginMissionItem>& missionList() const { return m_missions; }
     void setAircraftConfig(const PluginAircraftConfig& config);
     void sendStatus(WeatherWatchStatus status, const QDateTime& checkedUtc, const QString& missionCode);
     void sendMissionStarted(const QString& missionId, bool ok, const QString& message);
     void sendMissionCompleted(const QString& missionId, const QString& message);
+    // The answer to flightPlanRequested: the plan in X-Plane's format, or why there is none
+    void sendFlightPlan(const QString& missionId, bool ok, const QString& name, const QString& plan, const QString& message);
+    // Lines for the window during the flight; sent when they changed
+    void sendFlightLines(const QString& missionId, const QStringList& lines);
     void sendAlert(const WatchAlert& alert, bool forceSilent = false);
     void sendClear(const QString& id, const QString& reason);
     // The clock that the times of the alerts are in: X-Plane's own when its weather follows it. Without one: the PC's.
@@ -105,6 +113,8 @@ public:
     static QByteArray encodeAircraftConfig(const PluginAircraftConfig& config);
     static QByteArray encodeMissionStarted(const QString& missionId, bool ok, const QString& message);
     static QByteArray encodeMissionCompleted(const QString& missionId, const QString& message);
+    static QByteArray encodeFlightPlan(const QString& missionId, bool ok, const QString& name, const QString& plan, const QString& message);
+    static QByteArray encodeFlightLines(const QString& missionId, const QStringList& lines);
     static QByteArray encodeAlert(const WatchAlert& alert, bool forceSilent = false, const QDateTime& nowUtc = {});
     static QByteArray encodeClear(const QString& id, const QString& reason);
     static QByteArray encodePing();
@@ -120,6 +130,7 @@ signals:
     void missionEndRequested(const QString& missionId);
     void missionAbortRequested(const QString& missionId);
     void missionCompleteRequested(const QString& missionId);
+    void flightPlanRequested(const QString& missionId);
 
 private:
     void onNewConnection();
@@ -146,6 +157,7 @@ private:
     QDateTime m_checkedUtc;
     QString m_missionCode;
     QList<WatchAlert> m_openAlerts;
+    QByteArray m_flightLines; // as sent last
     QList<PluginMissionItem> m_missions;
     QString m_selectedMissionId;
     PluginAircraftConfig m_aircraftConfig;

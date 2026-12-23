@@ -38,8 +38,8 @@ struct WbCondition {
 
 struct WeightBalanceInput {
     QList<Passenger> passengers;
-    int baggageKg = 0;
-    int cargoKg = 0;
+    double baggageKg = 0;
+    double cargoKg = 0;
     int rampFuelLbs = 0;  // fuel loaded before taxi
     int taxiFuelLbs = 0;
     int tripFuelLbs = 0;

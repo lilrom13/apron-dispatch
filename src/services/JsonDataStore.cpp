@@ -263,9 +263,10 @@ StoreResult JsonDataStore::saveAirports(QList<Airport>& airports) {
 
 DeleteResult JsonDataStore::deleteAirport(const QString& id) {
     for (const auto& m : m_data.missions) {
-        if (m.departureAirportId == id || m.arrivalAirportId == id || m.alternateAirportId == id) {
+        if (m.departureAirportId == id || m.arrivalAirportId == id || m.alternateAirportId == id ||
+            m.postFlight.landedAirportId == id) {
             return {false, QString("Cannot delete this airport because mission %1 uses it as departure, "
-                                   "arrival or alternate.").arg(m.missionCode)};
+                                   "arrival or alternate, or landed there.").arg(m.missionCode)};
         }
     }
     m_data.airports.erase(

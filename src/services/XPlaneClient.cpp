@@ -1,5 +1,6 @@
 #include "XPlaneClient.h"
 #include "domain/Geo.h"
+#include "domain/Units.h"
 
 #include <QDateTime>
 #include <QHostInfo>
@@ -17,7 +18,6 @@ namespace {
 
 constexpr double kMetersToFeet = 3.280839895;
 constexpr double kMpsToKnots = 1.943844492;
-constexpr double kKgToLbs = 2.2046226218;
 constexpr int kDefaultRadrPointsPerFrame = 75;
 // X-Plane scans a regular grid around the aircraft: one cell per NM (1/60 deg of latitude, and
 // 1/60 deg / cos(latitude) of longitude), about 63,000 points, refreshed every 15 to 40 seconds.
@@ -51,6 +51,11 @@ enum DatarefId : qint32 {
     DrefLocalSec,
     DrefLocalDay,
     DrefLoadFactor,
+    DrefReplay,
+    DrefEmptyKg,
+    DrefMaxKg,
+    DrefType0, // one id per letter
+    DrefType3 = DrefType0 + 3,
 
     // X-Plane 12 aircraft & regional weather
     DrefXp12TempC = 100,
@@ -95,6 +100,8 @@ struct SubscriptionSpec {
 };
 
 constexpr SubscriptionSpec kSubscriptions[] = {
+    // As often as the fastest ones, so that it is known before the first position of a replay
+    {DrefReplay,     20, "sim/time/is_in_replay"},
     {DrefLat,         5, "sim/flightmodel/position/latitude"},
     {DrefLon,         5, "sim/flightmodel/position/longitude"},
     {DrefElevM,       5, "sim/flightmodel/position/elevation"},
@@ -121,6 +128,12 @@ constexpr SubscriptionSpec kSubscriptions[] = {
     {DrefLocalDay,    1, "sim/time/local_date_days"},
     {DrefLocalVyMps, 20, "sim/flightmodel/position/local_vy"},
     {DrefLoadFactor, 20, "sim/flightmodel/forces/g_nrml"},
+    {DrefEmptyKg,     1, "sim/aircraft/weight/acf_m_empty"},
+    {DrefMaxKg,       1, "sim/aircraft/weight/acf_m_max"},
+    {DrefType0 + 0,   1, "sim/aircraft/view/acf_ICAO[0]"},
+    {DrefType0 + 1,   1, "sim/aircraft/view/acf_ICAO[1]"},
+    {DrefType0 + 2,   1, "sim/aircraft/view/acf_ICAO[2]"},
+    {DrefType0 + 3,   1, "sim/aircraft/view/acf_ICAO[3]"},
 
     // X-Plane 12 weather datarefs
     {DrefXp12TempC,      1, "sim/weather/aircraft/temperature_ambient_deg_c"},
@@ -429,6 +442,8 @@ void XPlaneClient::connectToSim(const QString& host, quint16 port) {
     m_probe.forgetPlace();
     m_state.bumpG.reset();
     m_engRunning.fill(false);
+    m_type.fill('\0');
+    m_state.simAircraft = {};
     m_state.engineRunning = false;
     m_hasXp12Temp = false;
     m_hasXp12Wind = false;
@@ -587,14 +602,23 @@ void XPlaneClient::applyDatarefValue(qint32 id, float v) {
         case DrefPitch:       m_state.pitchDeg = v; break;
         case DrefRoll:        m_state.rollDeg = v; break;
         case DrefVsFpm:       m_state.verticalSpeedFpm = v; break;
-        case DrefFuelTotalKg: m_state.fuelTotalLbs = std::max(0.0, v * kKgToLbs); break;
-        case DrefGrossWtKg:   m_state.grossWeightLbs = std::max(0.0, v * kKgToLbs); break;
+        case DrefFuelTotalKg: m_state.fuelTotalLbs = std::max(0.0, v * kLbsPerKg); break;
+        case DrefGrossWtKg:   m_state.grossWeightLbs = std::max(0.0, v * kLbsPerKg); break;
+        case DrefEmptyKg:     m_state.simAircraft.emptyLbs = std::max(0, static_cast<int>(std::lround(v * kLbsPerKg))); break;
+        case DrefMaxKg:       m_state.simAircraft.maxLbs = std::max(0, static_cast<int>(std::lround(v * kLbsPerKg))); break;
+        case DrefType0: case DrefType0 + 1: case DrefType0 + 2: case DrefType3: {
+            m_type[static_cast<size_t>(id - DrefType0)] = v > 32.0f && v < 127.0f ? static_cast<char>(v) : '\0';
+            m_state.simAircraft.type = QString::fromLatin1(m_type.data(), qstrnlen(m_type.data(), m_type.size())).toUpper();
+            break;
+        }
         case DrefOnGround:
             m_state.onGround = (v > 0.5f);
-            m_probe.ground(QDateTime::currentMSecsSinceEpoch(), m_state.onGround);
+            if (!m_state.simReplay) m_probe.ground(QDateTime::currentMSecsSinceEpoch(), m_state.onGround);
             m_state.touchdown = m_probe.reading();
             break;
-        case DrefLocalVyMps: m_probe.verticalSpeed(v * kMetersToFeet * 60.0); break;
+        case DrefLocalVyMps:
+            if (!m_state.simReplay) m_probe.verticalSpeed(v * kMetersToFeet * 60.0);
+            break;
         case DrefParkBrake:   m_state.parkingBrakeSet = (v > 0.25f); break;
         case DrefEngRunning0:
         case DrefEngRunning1:
@@ -603,15 +627,19 @@ void XPlaneClient::applyDatarefValue(qint32 id, float v) {
             m_engRunning[static_cast<size_t>(id - DrefEngRunning0)] = (v > 0.5f);
             m_state.engineRunning = m_engRunning[0] || m_engRunning[1] || m_engRunning[2] || m_engRunning[3];
             break;
+        case DrefReplay:
+            if (m_state.simReplay != (v > 0.5f)) m_probe.forgetPlace();
+            m_state.simReplay = (v > 0.5f);
+            break;
         case DrefPaused:      m_state.simPaused = (v > 0.5f); break;
         case DrefZuluSec:     m_state.simZuluSec = v; break;
         case DrefLocalSec:    m_state.simLocalSec = v; break;
         case DrefLocalDay:    m_state.simLocalDayOfYear = static_cast<int>(std::lround(v)); break;
         case DrefLoadFactor:
-            if (m_state.onGround) m_bumps.clear();
+            if (m_state.onGround || m_state.simReplay) m_bumps.clear();
             else if (!m_state.simPaused) m_bumps.add(QDateTime::currentMSecsSinceEpoch(), v);
             m_state.bumpG = m_bumps.peakG();
-            m_probe.loadFactor(QDateTime::currentMSecsSinceEpoch(), v);
+            if (!m_state.simReplay) m_probe.loadFactor(QDateTime::currentMSecsSinceEpoch(), v);
             m_state.touchdown = m_probe.reading();
             break;
         case DrefXp12WxSource:     m_state.weatherSource = static_cast<int>(std::lround(v)); break;

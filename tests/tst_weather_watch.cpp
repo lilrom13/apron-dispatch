@@ -266,6 +266,45 @@ private slots:
         QCOMPARE(notes(-20.0).size(), 1); // gone indeed
     }
 
+    // Two storms close to each other share an alert: it tells of the nearer one, and one check does not count twice
+    void stormsCloseTogetherShareAnAlert() {
+        const QDateTime t0(QDate(2026, 12, 15), QTime(18, 0), QTimeZone::utc());
+        const QDateTime t1 = t0.addSecs(3 * 3600);
+        const auto twoStorms = [](const QDateTime& t) -> WeatherFieldPtr {
+            auto f = QSharedPointer<WeatherField>::create(*makeStormField(t, 0.0, 4.0, 0.15, 15.0f));
+            paintDisk(f->values, 0.0, 4.6, 0.15, 38000.0f);
+            paintDisk(f->stormBaseFt, 0.0, 4.6, 0.15, 4000.0f);
+            paintDisk(f->stormCoverPct, 0.0, 4.6, 0.15, 15.0f);
+            return f;
+        };
+        WeatherWatchInput in = baseInput(t0, 0.0, 420.0);
+        in.forecastBefore = {t0, makeSource(t0, twoStorms(t0))};
+        in.forecastAfter = {t1, makeSource(t1, twoStorms(t1))};
+        in.forecastKey = "a|b";
+        WeatherWatchState st;
+        QList<int> sent;
+        for (int i = 0; i < 6; ++i) {
+            in.nowUtc = t0.addSecs(i * 60);
+            in.aircraft.longitude = i * 7.0 / 60.0;
+            const auto out = evaluateWeatherWatch(in, st);
+            st = out.state;
+            sent << static_cast<int>(out.toSend.size());
+            for (const WatchAlert& a : out.toSend) QVERIFY2(a.distanceNm < 240.0, qPrintable(QString::number(a.distanceNm)));
+        }
+        QCOMPARE(sent[0], 0); // not confirmed yet
+        QCOMPARE(sent[1], 1);
+        QCOMPARE(st.alerts.size(), 1);
+        QVERIFY(st.alerts.first().fromNm < 255.0);
+    }
+
+    void replayIsNoFlight() {
+        const QDateTime t0(QDate(2026, 12, 15), QTime(18, 0), QTimeZone::utc());
+        WeatherWatchInput in = baseInput(t0);
+        in.aircraft.simReplay = true;
+        const auto out = evaluateWeatherWatch(in, {});
+        QVERIFY(out.state.status == WeatherWatchStatus::OffPaused && out.toSend.isEmpty());
+    }
+
     void slowGrowthIsAnnounced() {
         const QDateTime t0(QDate(2026, 12, 15), QTime(18, 0), QTimeZone::utc());
         const QDateTime t1 = t0.addSecs(3 * 3600);
@@ -292,6 +331,19 @@ private slots:
         announced.clear();
         for (int i = 0; i < 14; ++i) check(i, 8.0, 1.0, i * 7.0 / 60.0);
         QCOMPARE(announced.size(), 1);
+    }
+
+    void flightLinesReachTheCockpitWindow() {
+        apron_plugin::PluginLinkState st;
+        const auto apply = [&](const QStringList& lines) {
+            const auto r = apron_plugin::applyServerMessage(st, PluginLinkServer::encodeFlightLines("m-1", lines).trimmed().toStdString(), 0, false);
+            QVERIFY(!r.openWindow && r.chimeLevel == 0); // it is no alert
+        };
+        apply({"Next \"DIN\": 42 NM", "Fuel 1234 lb"});
+        QCOMPARE(st.flightInfoMissionId, std::string("m-1"));
+        QCOMPARE(st.flightInfo, (std::vector<std::string>{"Next \"DIN\": 42 NM", "Fuel 1234 lb"}));
+        apply({});
+        QVERIFY(st.flightInfo.empty());
     }
 
     void cockpitAlertsFollowTheAppsClockAndStayAcknowledged() {
@@ -684,6 +736,29 @@ private slots:
         QVERIFY(!lowState.alerts.front().heldBelowAgl);
     }
 
+    void heldAlertsAreNotAcknowledgedUnseen() {
+        apron_plugin::PluginLinkState st;
+        QCOMPARE(apron_plugin::currentAlert(st), size_t(0)); // none
+        apron_plugin::stepAlert(st, 1);
+        for (const char* id : {"a", "b", "c", "d"}) {
+            apron_plugin::CockpitAlert alert;
+            alert.id = id;
+            alert.heldBelowAgl = *id == 'a' || *id == 'c';
+            st.alerts.push_back(alert);
+        }
+        st.currentIndex = 0; // held: the first on show counts
+        const auto current = [&st] { return QString::fromStdString(st.alerts[apron_plugin::currentAlert(st)].id); };
+        QCOMPARE(current(), QString("b"));
+        apron_plugin::stepAlert(st, 1);
+        QCOMPARE(current(), QString("d"));
+        apron_plugin::stepAlert(st, 1);
+        QCOMPARE(current(), QString("b"));
+        apron_plugin::stepAlert(st, -1);
+        QCOMPARE(current(), QString("d"));
+        for (auto& alert : st.alerts) alert.heldBelowAgl = true;
+        QCOMPARE(apron_plugin::currentAlert(st), st.alerts.size());
+    }
+
     void pluginMissionPickerAndAircraftConfigRoundTrip() {
         PluginLinkServer server("0.1.0");
         QVERIFY(server.start(0));
@@ -771,6 +846,38 @@ private slots:
         // Verify CG envelope mapping onto [fwd, aft]
         const float cgMid = apron_plugin::computeTargetCgOffsetZ(pState.aircraftConfig, -0.20f, 0.40f);
         QVERIFY(std::abs(cgMid - 0.10f) < 0.001f); // 50% between -0.20 and +0.40 = +0.10 m
+    }
+
+    void cockpitAsksForTheFlightPlan() {
+        PluginLinkServer server("0.1.0");
+        QVERIFY(server.start(0));
+        QSignalSpy asked(&server, &PluginLinkServer::flightPlanRequested);
+        QTcpSocket client;
+        client.connectToHost(QHostAddress::LocalHost, server.port());
+        QVERIFY(client.waitForConnected(2000));
+        client.write(QByteArray::fromStdString(apron_plugin::encodeRequestFlightPlan("m-1")));
+        QTRY_COMPARE(asked.count(), 1);
+        QCOMPARE(asked.first().first().toString(), QString("m-1"));
+
+        apron_plugin::PluginLinkState st;
+        const auto answer = [&st](const QByteArray& line) {
+            return apron_plugin::applyServerMessage(st, line.trimmed().toStdString(), 0, false);
+        };
+        // X-Plane reads it line by line: they must arrive as they were
+        const QString plan = "I\n1100 Version\nCYCLE 2112\nADEP LFPB\nNUMENR 2\n28 +49.500_-005.125 DRCT 0.000000 49.500000 -5.125000\n";
+        const auto good = answer(PluginLinkServer::encodeFlightPlan("m-1", true, "VA2612001", plan, "Choose it yourself: OLD2B."));
+        QVERIFY(good.flightPlanReply);
+        QCOMPARE(QString::fromStdString(good.flightPlanText), plan);
+        QCOMPARE(QString::fromStdString(good.flightPlanMissionId), QString("m-1"));
+        QCOMPARE(QString::fromStdString(good.flightPlanName), QString("VA2612001"));
+        QCOMPARE(QString::fromStdString(good.flightPlanMessage), QString("Choose it yourself: OLD2B."));
+        const auto none = answer(PluginLinkServer::encodeFlightPlan("m-1", false, {}, {}, "No route."));
+        QVERIFY(none.flightPlanReply && none.flightPlanText.empty());
+        QCOMPARE(QString::fromStdString(none.flightPlanMessage), QString("No route."));
+        // More than the plugin reads in one line: it says so, and is not lost
+        const QByteArray tooLong = PluginLinkServer::encodeFlightPlan("m-1", true, "A", plan.repeated(200), {});
+        QVERIFY(tooLong.size() < 1024);
+        QVERIFY(answer(tooLong).flightPlanText.empty() && !answer(tooLong).flightPlanMessage.empty());
     }
 
     void pluginLoadsTheCrewInFront() {
@@ -969,9 +1076,9 @@ private slots:
         buf.setData(sampleApt);
         QVERIFY(buf.open(QIODevice::ReadOnly));
 
-        const auto parsed = parseAptDatParkingSpots(buf, {"LFPB"});
+        const auto parsed = parseAptDat(buf, {"LFPB"});
         QCOMPARE(parsed.size(), 1);
-        const QList<ParkingSpot> spots = parsed.value("LFPB");
+        const QList<ParkingSpot> spots = parsed.value("LFPB").stands;
         QCOMPARE(spots.size(), 2);
         // Sorted alphabetically: "D Falcon 1" then "G1_1"
         QCOMPARE(spots[0].name, QString("D Falcon 1"));
@@ -1144,6 +1251,15 @@ private slots:
         apron_plugin::PluginLinkState pState;
         apron_plugin::applyServerMessage(pState, PluginLinkServer::encodeAircraftConfig(cfg).trimmed().toStdString(), 1797517800, false);
         QCOMPARE(pState.aircraftConfig.plannedCruiseAltFt, 35000);
+        const auto form = [&] { return QString::fromStdString(apron_plugin::flightPlanFormText(pState.aircraftConfig)); };
+        QCOMPARE(form(), QString("X-Plane's flight plan form: no alternate, altitude 35,000 ft"));
+        cfg.alternateIcao = "LFLY";
+        cfg.plannedCruiseAltFt = 900;
+        apron_plugin::applyServerMessage(pState, PluginLinkServer::encodeAircraftConfig(cfg).trimmed().toStdString(), 1797517800, false);
+        QCOMPARE(form(), QString("X-Plane's flight plan form: alternate LFLY, altitude 900 ft"));
+        pState.aircraftConfig.plannedCruiseAltFt = 0;
+        QCOMPARE(form(), QString("X-Plane's flight plan form: alternate LFLY"));
+        pState.aircraftConfig.plannedCruiseAltFt = 35000; // as before for what follows
 
         const int64_t depEpoch = pState.aircraftConfig.departureEpochSec;
         int dDays = 0;
@@ -1182,38 +1298,38 @@ private slots:
         QVERIFY(tl.stage == apron_plugin::TimelineStage::PreTakeoff);
 
         // Takeoff
-        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, 1000.0, tStart + 900,
+        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, tStart + 900,
                                             false, 43.70, 7.15, 2500.0, 2400.0, 2200.0, 180.0, true, false);
         QCOMPARE(tl.takeoffUtcSec, tStart + 900);
         QVERIFY(tl.stage == apron_plugin::TimelineStage::Takeoff);
 
         // Cruise at FL350
-        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, 1900.0, tStart + 1800,
+        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, tStart + 1800,
                                             false, 45.00, 6.65, 35000.0, 32000.0, 50.0, 340.0, true, false);
         QCOMPARE(tl.cruiseUtcSec, tStart + 1800);
         QVERIFY(tl.stage == apron_plugin::TimelineStage::Cruise);
 
         // Descent
-        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, 2800.0, tStart + 2700,
+        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, tStart + 2700,
                                             false, 45.80, 6.30, 28000.0, 25000.0, -1800.0, 290.0, true, false);
         QCOMPARE(tl.descentUtcSec, tStart + 2700);
         QVERIFY(tl.stage == apron_plugin::TimelineStage::Descent);
 
         // Touchdown at LSGG
-        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, 3700.0, tStart + 3600,
+        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, tStart + 3600,
                                             true, 46.2381, 6.1089, 1411.0, 0.0, 0.0, 60.0, true, false);
         QCOMPARE(tl.landingUtcSec, tStart + 3600);
         QVERIFY(tl.stage == apron_plugin::TimelineStage::Landing);
         QVERIFY(!tl.completed);
 
         // Stopped during taxi with the engine still running -> not parked yet (any stand would do once shut down)
-        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, 3800.0, tStart + 3700,
+        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, tStart + 3700,
                                             true, 46.237305, 6.113204, 1411.0, 0.0, 0.0, 0.0, true, true);
         QVERIFY(!tl.completed);
         QVERIFY(!tl.awaitingAppCompletion);
 
         // Stopped on stand 48A with engines OFF & parking brake SET -> PARK & awaiting Apron Dispatch confirmation
-        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, 3825.0, tStart + 3725,
+        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, tStart + 3725,
                                             true, 46.245390, 6.124880, 1411.0, 0.0, 0.0, 0.0, false, true);
         QVERIFY(tl.awaitingAppCompletion);
         QVERIFY(!tl.completed);
@@ -1301,6 +1417,18 @@ private slots:
             if (a.kind == WatchHazardKind::AirportCeilingVis) sawDestAlert = true;
         }
         QVERIFY(sawFuelWarning);  // 4-hour burn must trigger low-fuel warning immediately
+        // The plan knows better: less in the descent, more against the wind
+        const auto warns = [&](int burnLbs, int minutes) {
+            WeatherWatchInput planned = in;
+            planned.toGoBurnLbs = burnLbs;
+            planned.toGoMin = minutes;
+            const WeatherWatchOutput first = evaluateWeatherWatch(planned, {}, cfg);
+            planned.nowUtc = planned.nowUtc.addSecs(60);
+            const WeatherWatchOutput second = evaluateWeatherWatch(planned, first.state, cfg);
+            return std::any_of(second.toSend.cbegin(), second.toSend.cend(), [](const WatchAlert& a) { return a.kind == WatchHazardKind::LandingFuel; });
+        };
+        QVERIFY(!warns(1400, 240)); // 2100 left
+        QVERIFY(warns(1400, 150));
         QVERIFY(!sawDestAlert);   // destination is ~4h away (> 60 min), must NOT fire cockpit alert yet
 
         bool sawDestNearby = false;

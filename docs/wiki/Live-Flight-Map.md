@@ -39,6 +39,10 @@ Pick a layer under **Weather**, and a level next to it where there is a choice:
 | **Wind** | Surface, 2,000 ft to FL530 | Speed as colour, direction and speed as wind barbs |
 | **Temperature** | Surface, 2,000 ft to FL530 | Degrees Celsius; blue is below freezing |
 
+The box after the level chooses the **time of the forecast**. *Now* follows the time of X-Plane's weather; the others are the files X-Plane has downloaded within a day of it, usually one every three hours. The live radar is hidden while you look at another time.
+
+The map in the mission form, the weather charts and the route winds that count in the fuel use the forecast for the middle of the flight when X-Plane has one and is not running. While it is running they follow its time, because that is the weather you will fly in.
+
 The live radar is shown with the two rain layers only. The altitudes are standard pressure levels, so over high ground the lowest ones lie below the surface. Cloud tops and bases are averages of the hours before the forecast time, shown where the forecast has at least 10 % cloud.
 
 X-Plane's datarefs only describe the weather around the aircraft. Everything beyond comes from these files, the same ones X-Plane's own weather map draws as GRIB layers. The turbulence colours start at EDR 0.15, 0.20 and 0.45, the usual limits for a medium-weight airliner. A light jet feels the same air more strongly.
@@ -82,6 +86,18 @@ Turbulence has two values, both at the aircraft:
 
 The two can differ: the forecast is an average over a wide area. X-Plane's own turbulence datarefs are not used, they stay close to zero even in severe turbulence.
 
+## Nav log in flight
+
+The page **4. Nav Log** next to the weather table lists the points of the attached route with the plan and what became of it:
+
+- **Bold**: points that were passed, with the time since takeoff and the fuel on board there.
+- The others are **expected**: the rest of the flight takes as long and burns as much as planned, counted from the last point.
+- **TIME +/-** and **FUEL +/-** compare with the plan: *+3* is three minutes later, *-120* is 120 lb less than planned.
+- A **red** line has less fuel than the rest of the trip, the alternate and the reserve need from there.
+- *left out*: the point was not flown, for example after a direct clearance.
+
+The *Plan* page of the tablet shows the same, and the [debrief](Post-Flight-and-Logbook.md#flight-debrief) keeps it.
+
 ## Map controls
 
 - Drag to move, mouse wheel to zoom. **Follow Aircraft** keeps the aircraft centred; **Fit Route** shows the whole route.
@@ -112,7 +128,8 @@ The page shows the mission chosen under **Tracked Mission**:
 - **Map**: the route and track, live radar, forecast, the weather at the aircraft, and METARs and TAFs. Tap an airport for its reports, or the map for the values there. **Layers** has the same choice of weather and level, and the dark map.
 - **Side view**: clouds, icing, storms, turbulence and wind along the route by altitude, see [Weather](Weather.md#along-the-route).
 - **Flight plan**: alerts, times, takeoff and landing data, fuel and weights. They follow every change on the PC.
-- **Notes**: one page for each mission, to type or to write on with a finger or a pencil, for example a clearance. Notes stay on the device.
+- **Checklists**: one list at a time over the whole page, chosen at the top. Tap an item to tick it; the next one is marked, and when a list is complete a button leads to the one after it. The speeds, fuel, runways, flaps and QNH of the mission are filled in. What is ticked stays on the device, for each mission. See [below](#checklists) to write your own.
+- **Notes**: one page for each mission, to type or to write on with a finger or a pencil. Behind the writing is a form with a box for every part of the ATIS, the clearance, the taxi route and the approach; the **Form** button takes it away. Notes stay on the device.
 
 | Side view | Flight plan | Notes |
 |---|---|---|
@@ -127,6 +144,30 @@ Things to know:
 - Tick **Start the web view together with the application** to have it on every time.
 - A web page cannot keep the iPad awake. For a long flight, set *Settings > Display & Brightness > Auto-Lock* on the iPad.
 
+### Nearest airports on the tablet
+
+Under the flight data, **Nearest airports** opens the same list as [below](#nearest-airports), up to date with the flight.
+
+### Checklists
+
+![Checklists on the tablet](../images/ipad-checklists.png)
+
+Open the aircraft in the *Fleet Registry* and write its checklists in the tab **Checklists**:
+
+```
+# Before start
+Parking brake ... SET
+Fuel on board ... {FUEL}
+
+# Before takeoff
+V1 / VR / V2 ... {V1} / {VR} / {V2}
+Flaps ... {TO FLAPS}
+```
+
+A line with `#` begins a list, every other line is an item, with its answer after two or more dots. The names in braces are filled in from the mission; the window lists them all. *Start from Standard Checklists* gives you lists for any aircraft to change.
+
+An aircraft without checklists uses those of another aircraft with the same ICAO type, otherwise the standard ones. An item loses its tick when its figure changes, for example after more fuel was planned: check it again.
+
 If the page does not open:
 
 - Check that both devices are on the same network, and not on a guest Wi-Fi.
@@ -136,8 +177,27 @@ If the page does not open:
 ## During the flight
 
 - The right side shows position, speeds, fuel, distance off course, time remaining and the weather at the aircraft.
+- **Fuel to Plan** compares the fuel on board with the [navigation log](Missions-and-Lifecycle.md#navigation-log) at the point of the route where you are, and says what is left at the landing when the rest burns as planned. It turns amber when that is less than the alternate and the reserve, and red below the reserve. The tablet page has the same line.
+- **Descent** counts down to the top of descent. It takes the planned descent from the height you fly at, and gives the rate for your ground speed now.
+- **Landing** has the approach speeds and the runway distance for the weight you will land with, and the wind of X-Plane's newest report for the arrival. It names another runway when the planned one has a tailwind, and turns red when the runway is too short. The figures need an [aircraft file](Aircraft-Files.md).
+- **Before Takeoff** says what is not as planned as long as you stand on the ground; see [Weight and Balance](Weight-and-Balance.md).
+- **On Time** says how late or early you will land against the plan, and how long the aircraft then has before its next flight. It turns amber when that is less than the [time on the ground](Airline-and-Crew.md#limits-of-the-airline) your airline plans. It stays empty when you fly more than three hours away from the planned time. The times are on the clock of the cockpit, like the ETA.
 - With **Live Flight → Set Released Missions In Flight at Takeoff** ticked, a Released mission moves to In Flight at takeoff.
 - Off-block, takeoff, landing and on-block times are recorded. **Record Post-Flight...** opens the post-flight form with them filled in.
 - **Automatic end-of-mission detection:** after landing, once stopped at the destination with engines shut down and the parking brake set, Apron Dispatch completes the mission automatically and saves the flown track. The [flight debrief](Post-Flight-and-Logbook.md#flight-debrief) is then behind the button that was *Record Post-Flight...*. Any stand of the arrival airport will do, not only the planned one: X-Plane's parked or AI aircraft can take it, and a plugin cannot keep it free. The stand you stopped at (within 50 m) goes into the logbook remarks, such as *LSGG stand 69 (briefed 48A)*.
 - **Track cleanup:** pre-departure ground positions away from the departure airport and simulator teleport jumps are filtered out so cross-country lines are not drawn on the map.
 - **Weather Watch bar:** shows the live `WATCH:` and `PLUGIN:` status, active/nearby enroute weather alerts, and an **Acknowledge** button (see [Cockpit plugin & Weather Watch](Cockpit-Plugin-and-Weather-Watch.md)).
+
+### Nearest airports
+
+A passenger is ill, or a warning light comes on: **Nearest Airports...** lists the ten airports closest to the aircraft where it could land.
+
+| Column | Meaning |
+|---|---|
+| Course | True course to it |
+| Distance, Time | In a straight line without wind, with some minutes for the approach |
+| Longest Runway | Only paved runways, at least as long as the *Min Runway* of the tracked aircraft (3,000 ft without one) |
+| Fuel Left | What would be in the tanks there, in red when it is not enough |
+| Weather | The flight category of X-Plane's report. Select a line to read the report. |
+
+All airports with an ICAO code are in it, not only those of your directory. They come from the runway list of OurAirports; until that is downloaded (*Airports → Download Runways for Every Airport*) you see only your own. The list does not look at the performance tables, the wind or the width of the runway: it is a first idea for a simulator, not a decision.

@@ -2,6 +2,7 @@
 
 #include <QWidget>
 
+class QCheckBox;
 class QLabel;
 class QPushButton;
 class QTableWidget;
@@ -22,6 +23,9 @@ signals:
 private:
     void refresh();
     void refreshItems();
+    void refreshDefects();
+    void editDefect(bool isNew);
+    QWidget* buildTechnicalLog();
     QString selectedAircraftId() const;
 
     DispatchController* m_controller = nullptr;
@@ -30,6 +34,10 @@ private:
     QLabel* m_itemsLabel = nullptr;
     QPushButton* m_btnDone = nullptr;
     QPushButton* m_btnEdit = nullptr;
+    QTableWidget* m_defects = nullptr;
+    QCheckBox* m_showFixed = nullptr;
+    QPushButton* m_btnReport = nullptr;
+    QPushButton* m_btnDefect = nullptr;
 };
 
 } // namespace apron

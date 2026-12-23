@@ -3,6 +3,7 @@
 #include "UiHelpers.h"
 #include "app/AirportTableModel.h"
 #include "app/DispatchController.h"
+#include "app/Theme.h"
 
 #include <QHBoxLayout>
 #include <QLabel>
@@ -30,7 +31,7 @@ AirportsTab::AirportsTab(DispatchController* controller, QWidget* parent)
     bar->addWidget(m_search);
 
     m_countLabel = new QLabel("(0 records)", this);
-    m_countLabel->setStyleSheet("color:#444444;");
+    m_countLabel->setStyleSheet(themed("color:#444444;"));
     bar->addWidget(m_countLabel);
     bar->addStretch();
 
@@ -48,11 +49,14 @@ AirportsTab::AirportsTab(DispatchController* controller, QWidget* parent)
     connect(btnParking, &QPushButton::clicked, this, &AirportsTab::importXPlaneParkingRequested);
     m_btnEdit = new QPushButton("Edit...", this);
     m_btnDel = new QPushButton("Delete...", this);
+    m_btnNotices = new QPushButton("Notices...", this);
+    m_btnNotices->setToolTip("NOTAMs of the selected airport: what they close is left out of the planning");
 
     bar->addWidget(makeMenuButton("Add Airport", addMenu, this));
     bar->addWidget(btnRunways);
     bar->addWidget(btnParking);
     bar->addWidget(m_btnEdit);
+    bar->addWidget(m_btnNotices);
     bar->addWidget(m_btnDel);
     root->addLayout(bar);
 
@@ -81,6 +85,7 @@ AirportsTab::AirportsTab(DispatchController* controller, QWidget* parent)
     connect(m_table, &RecordTable::selectedRecordChanged, this, &AirportsTab::updateButtons);
     connect(m_table, &RecordTable::recordOpened, this, &AirportsTab::editAirportRequested);
     connect(m_btnEdit, &QPushButton::clicked, this, [this]() { emit editAirportRequested(m_table->selectedId()); });
+    connect(m_btnNotices, &QPushButton::clicked, this, [this]() { emit noticesRequested(m_table->selectedId()); });
     connect(m_btnDel, &QPushButton::clicked, this, [this]() { emit deleteAirportRequested(m_table->selectedId()); });
     updateButtons();
     m_refresh->request();
@@ -90,6 +95,7 @@ void AirportsTab::updateButtons() {
     const bool has = !m_table->selectedId().isEmpty();
     m_btnEdit->setEnabled(has);
     m_btnDel->setEnabled(has);
+    m_btnNotices->setEnabled(has);
 }
 
 } // namespace apron

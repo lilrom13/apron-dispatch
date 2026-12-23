@@ -21,7 +21,9 @@ public:
     void operator()(const char* key, const T& value, const T& /*whenMissing*/ = T()) { set(key, value); }
     // Written only when there is something to write
     void filled(const char* key, const QString& text) { if (!text.isEmpty()) set(key, text); }
-    void positive(const char* key, int value) { if (value > 0) set(key, value); }
+    template <class T>
+    void positive(const char* key, T value) { if (value > 0) set(key, value); }
+    void nonZero(const char* key, int value) { if (value != 0) set(key, value); }
     template <class T>
     void filled(const char* key, const std::optional<T>& value) { if (value) set(key, *value); }
     template <class T>
@@ -68,7 +70,9 @@ public:
         (*this)(key, field);
     }
     void filled(const char* key, QString& text) { (*this)(key, text); }
-    void positive(const char* key, int& number) { (*this)(key, number); }
+    template <class T>
+    void positive(const char* key, T& number) { (*this)(key, number); }
+    void nonZero(const char* key, int& number) { (*this)(key, number); }
     template <class T>
     void filled(const char* key, std::optional<T>& field) {
         if (value(key).isUndefined() || value(key).isNull()) return;
@@ -152,6 +156,27 @@ constexpr auto airportFields = [](auto& io, auto& a) {
     io.filled("notes", a.notes);
     io.list("runways", a.runways, runwayFields, false);
     io.list("parkingSpots", a.parkingSpots, parkingSpotFields, false);
+    io.positive("fuelPricePerGal", a.fuelPricePerGal);
+    io.list("frequencies", a.frequencies, [](auto& in, auto& f) {
+        in("kind", f.kind);
+        in("khz", f.khz);
+    }, false);
+    io.list("landingAids", a.landingAids, [](auto& in, auto& l) {
+        in("runway", l.runway);
+        in("ident", l.ident);
+        in("category", l.category);
+        in("khz", l.khz);
+        in("courseMag", l.courseMag);
+    }, false);
+    io.filled("timeZone", a.timeZone);
+    io.filled("openingHours", a.openingHours);
+    io.list("notices", a.notices, [](auto& in, auto& n) {
+        in.filled("number", n.number);
+        in("text", n.text);
+        in.filled("fromUtc", n.fromUtc);
+        in.filled("untilUtc", n.untilUtc);
+        in.filled("closes", n.closes);
+    }, false);
     io("createdAt", a.createdAt);
     io("updatedAt", a.updatedAt);
 };
@@ -211,6 +236,25 @@ constexpr auto aircraftFields = [](auto& io, auto& ac) {
     io("baseAirframeHours", ac.baseAirframeHours);
     io("baseCycles", ac.baseCycles);
     io.list("maintenance", ac.maintenance, maintenanceFields);
+    io.nonZero("burnCorrectionPct", ac.burnCorrectionPct);
+    io.positive("charterPricePerHour", ac.charterPricePerHour);
+    io.positive("costPerHour", ac.costPerHour);
+    io.filled("checklists", ac.checklists);
+    io.filled("atcCallsign", ac.atc.callsign);
+    io.filled("atcEquipment", ac.atc.equipment);
+    io.filled("atcPbn", ac.atc.pbn);
+    io.filled("xplaneFile", ac.xplaneFile);
+    io.list("defects", ac.defects, [](auto& in, auto& d) {
+        in("id", d.id);
+        in("reportedOn", d.reportedOn);
+        in.filled("missionCode", d.missionCode);
+        in("text", d.text);
+        in.filled("deferredTo", d.deferredTo);
+        in.positive("maxFlightLevel", d.maxFlightLevel);
+        in.filled("restriction", d.restriction);
+        in.filled("fixedOn", d.fixedOn);
+        in.filled("work", d.work);
+    }, false);
     io("createdAt", ac.createdAt);
     io("updatedAt", ac.updatedAt);
 };
@@ -221,7 +265,7 @@ constexpr auto passengerFields = [](auto& io, auto& p) {
     io("role", p.role, QString("Guest"));
     io.filled("documentRef", p.documentRef);
     io("hasCarryOn", p.hasCarryOn);
-    io("baggageKg", p.baggageKg, p.hasCarryOn ? 8 : 0);
+    io("baggageKg", p.baggageKg, p.hasCarryOn ? double(kCarryOnKg) : 0.0);
     io("weightKg", p.weightKg);
     io.filled("notes", p.notes);
 };
@@ -229,6 +273,7 @@ constexpr auto passengerFields = [](auto& io, auto& p) {
 constexpr auto routeFields = [](auto& io, auto& r) {
     io("hasRoute", r.hasRoute);
     io.filled("sourceFilePath", r.sourceFilePath);
+    io.filled("origin", r.origin);
     io("flightRules", r.flightRules);
     io("cruisingAltFt", r.cruisingAltFt);
     io.filled("departureIdent", r.departureIdent);
@@ -300,12 +345,21 @@ constexpr auto postFlightFields = [](auto& io, auto& pf) {
     io("actualPic", pf.actualPic);
     io("actualSic", pf.actualSic);
     io.filled("remarks", pf.remarks);
+    io.filled("landedAirportId", pf.landedAirportId);
+    io.nonZero("burnCorrectionPct", pf.burnCorrectionPct);
 };
 
 constexpr auto missionFields = [](auto& io, auto& m) {
     io("id", m.id);
     io("missionCode", m.missionCode);
     io.filled("title", m.title);
+    io.filled("tripId", m.tripId);
+    io.positive("agreedPrice", m.agreedPrice);
+    io.list("history", m.history, [](auto& in, auto& c) {
+        in("atUtc", c.atUtc);
+        in.filled("by", c.by);
+        in("what", c.what);
+    }, false);
     io("status", m.status);
     io("flightType", m.flightType);
     io("departureAirportId", m.departureAirportId);
@@ -381,15 +435,37 @@ constexpr auto settingsFields = [](auto& io, auto& s) {
     io("xplaneUdpPort", s.xplaneUdpPort);
     io.filled("xplaneFolder", s.xplaneFolder);
     io.filled("littleNavmapPath", s.littleNavmapPath);
+    io("chartWebsite", s.chartWebsite);
+    io("loadsInPounds", s.loadsInPounds);
+    io("weightsInKilograms", s.weightsInKilograms);
+    io("minTurnaroundMin", s.minTurnaroundMin);
     io("webServerPort", s.webServerPort);
     io.filled("webServerCode", s.webServerCode);
     io("webServerAutoStart", s.webServerAutoStart);
     io("webServerBriefing", s.webServerBriefing);
+    io.object("economy", s.economy, [](auto& in, auto& economy) {
+        in("enabled", economy.enabled);
+        in("currency", economy.currency);
+        in("fuelPricePerGal", economy.fuelPricePerGal);
+        in("crewCostPerHour", economy.crewCostPerHour);
+        in("airportFee", economy.airportFee);
+    });
+    io.object("weatherMinimums", s.minimums, [](auto& in, auto& minimums) {
+        in("ceilingFt", minimums.ceilingFt);
+        in("visibilitySm", minimums.visibilitySm);
+        in("maxWindKts", minimums.maxWindKts);
+    });
+    io.object("crewLimits", s.crewLimits, [](auto& in, auto& limits) {
+        in("maxDutyHours", limits.maxDutyHours);
+        in("minRestHours", limits.minRestHours);
+        in("maxFlightHours28Days", limits.maxFlightHours28Days);
+    });
 };
 
 constexpr auto rootFields = [](auto& io, auto& data) {
     io("companyName", data.settings.airlineName);
     io.filled("companyLogo", data.settings.airlineLogo);
+    io.filled("companyColour", data.settings.airlineColour);
     io.filled("defaultCaptain", data.defaultCaptain);
     io.object("settings", data.settings, settingsFields);
     io.list("crew", data.crew, crewFields, false);
@@ -410,6 +486,7 @@ DispatchSettings checkedSettings(DispatchSettings s) {
     s.littleNavmapPath = s.littleNavmapPath.trimmed();
     if (s.webServerPort < 1024 || s.webServerPort > 65535) s.webServerPort = defaults.webServerPort;
     s.webServerCode = s.webServerCode.trimmed();
+    if (s.minTurnaroundMin < 0) s.minTurnaroundMin = 0;
     return s;
 }
 

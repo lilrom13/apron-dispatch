@@ -2,16 +2,22 @@
 #include "FlightWeatherMapWidget.h"
 #include "UiHelpers.h"
 #include "app/DispatchController.h"
+#include "app/Theme.h"
+#include "domain/PostFlight.h"
+#include "services/TrackExport.h"
 
 #include <QComboBox>
+#include <QFileDialog>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSlider>
+#include <QStandardPaths>
 #include <QTimeZone>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -42,7 +48,7 @@ protected:
     void paintEvent(QPaintEvent*) override {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        p.fillRect(rect(), Qt::white);
+        p.fillRect(rect(), paper(Qt::white));
         const QRectF plot = area();
         QPainterPath altitude(QPointF(x(m_track.first().epochSec), plot.bottom())), speed;
         for (qsizetype i = 0; i < m_track.size(); ++i) {
@@ -53,18 +59,18 @@ protected:
         }
         altitude.lineTo(x(m_track.last().epochSec), plot.bottom());
         p.fillPath(altitude, QColor(10, 36, 106, 60));
-        p.setPen(QPen(QColor("#b45309"), 1.5));
+        p.setPen(QPen(ink(QColor("#b45309")), 1.5));
         p.drawPath(speed);
 
-        p.setPen(QColor("#0a246a"));
+        p.setPen(ink(QColor("#0a246a")));
         p.drawText(QRectF(4, plot.top() - 4, 62, 16), Qt::AlignLeft, QString("%1 ft").arg(qRound(m_topFt)));
-        p.setPen(QColor("#b45309"));
+        p.setPen(ink(QColor("#b45309")));
         p.drawText(QRectF(4, plot.top() + 13, 62, 16), Qt::AlignLeft, QString("%1 kt").arg(qRound(m_topKts)));
-        p.setPen(QColor("#444444"));
+        p.setPen(ink(QColor("#444444")));
         const auto clock = [](qint64 s) { return QDateTime::fromSecsSinceEpoch(s, QTimeZone::utc()).toString("HH:mm") + "Z"; };
         p.drawText(QRectF(plot.left(), plot.bottom() + 2, 60, 16), Qt::AlignLeft, clock(m_track.first().epochSec));
         p.drawText(QRectF(plot.right() - 60, plot.bottom() + 2, 60, 16), Qt::AlignRight, clock(m_track.last().epochSec));
-        p.setPen(QPen(QColor("#a80000"), 1.5));
+        p.setPen(QPen(ink(QColor("#a80000")), 1.5));
         p.drawLine(QPointF(x(m_now), plot.top()), QPointF(x(m_now), plot.bottom()));
     }
     void mousePressEvent(QMouseEvent* e) override { choose(e->position().x()); }
@@ -108,6 +114,9 @@ ReplayDialog::ReplayDialog(DispatchController* controller, const QString& missio
                                buildRouteNodes(&*m, controller->findAirport(m->departureAirportId), controller->findAirport(m->arrivalAirportId)),
                                nullptr, RouteProgress{});
         setWindowTitle("Replay Flight " + m->missionCode);
+        const Airport *dep = controller->findAirport(m->departureAirportId), *arr = controller->findAirport(endAirportId(*m));
+        m_name = m->missionCode;
+        m_description = QString("%1 to %2, %3%4").arg(dep ? dep->icao : "----", arr ? arr->icao : "----", m->departureDateTimeUtc.left(10), ac ? ", " + ac->tailNumber : "");
     }
     m_map->setReplay(true);
     m_map->setShowForecast(false);
@@ -120,16 +129,19 @@ ReplayDialog::ReplayDialog(DispatchController* controller, const QString& missio
     auto* bar = new QHBoxLayout();
     m_play = new QPushButton("Play", this);
     m_play->setCheckable(true);
-    m_play->setStyleSheet("font-weight:bold;");
+    m_play->setStyleSheet(themed("font-weight:bold;"));
     m_speed = new QComboBox(this);
     for (int factor : {10, 30, 60, 120, 300}) m_speed->addItem(QString("%1 x").arg(factor), factor);
     m_speed->setCurrentIndex(2);
     m_time = new QSlider(Qt::Horizontal, this);
     m_time->setRange(0, static_cast<int>(std::min<qint64>(m_track.last().epochSec - m_track.first().epochSec, 7 * 86400)));
+    auto* save = new QPushButton("Save Track...", this);
+    save->setToolTip("As a KML file for Google Earth, or as a GPX file for map programs");
     auto* close = new QPushButton("Close", this);
     bar->addWidget(m_play);
     bar->addWidget(m_speed);
     bar->addWidget(m_time, 1);
+    bar->addWidget(save);
     bar->addWidget(close);
     root->addLayout(bar);
 
@@ -137,9 +149,21 @@ ReplayDialog::ReplayDialog(DispatchController* controller, const QString& missio
     connect(&m_timer, &QTimer::timeout, this, &ReplayDialog::step);
     connect(m_play, &QPushButton::toggled, this, &ReplayDialog::play);
     connect(m_time, &QSlider::valueChanged, this, [this](int s) { showTime(m_track.first().epochSec + s); });
+    connect(save, &QPushButton::clicked, this, &ReplayDialog::saveTrack);
     connect(close, &QPushButton::clicked, this, &QDialog::accept);
     showTime(m_track.first().epochSec);
     QTimer::singleShot(0, m_map, &FlightWeatherMapWidget::fitToRoute);
+}
+
+void ReplayDialog::saveTrack() {
+    const QString docs = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    const QString kml = "Google Earth (*.kml)", gpx = "GPX, for map programs (*.gpx)";
+    QString chosen = kml;
+    QString path = QFileDialog::getSaveFileName(this, "Save Track", docs + "/Track-" + m_name + ".kml", kml + ";;" + gpx, &chosen);
+    if (path.isEmpty()) return;
+    if (chosen == gpx && path.endsWith(".kml", Qt::CaseInsensitive)) path = path.chopped(4) + ".gpx"; // the name was made for the other one
+    QString error;
+    if (!exportTrack(path, m_track, m_name, m_description, &error)) QMessageBox::warning(this, "Track Not Saved", error);
 }
 
 void ReplayDialog::showTime(qint64 epochSec) {

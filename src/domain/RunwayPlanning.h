@@ -26,6 +26,9 @@ struct RunwaySurface {
     bool wet = false;
     bool snowOrIce = false; // the runway may be covered, which only a runway report can tell
 };
+// By the code of OurAirports; one that is not known counts as paved.
+bool isPavedRunway(const QString& surface);
+
 // Rain or snow falling at the airport now, from the METAR.
 RunwaySurface surfaceFromMetar(const QString& metarRaw);
 // Engines and wings can ice up on the ground: 10 C or colder with rain, snow or fog, the usual definition.
@@ -50,6 +53,7 @@ struct RunwaySelection {
 
 // "RW27", "27 ", "rwy 09l" -> "27", "09L"
 QString normalizeRunwayIdent(const QString& ident);
+QString runwayNumber(const QString& ident); // "04L"; empty for a helipad or a runway named by a direction
 
 // The parts of a route between its airports, in upper case: "LFML/31R MTL UN852 LFPO" -> MTL, UN852.
 QStringList routeWithoutAirports(const QString& route, const QString& departureIcao, const QString& arrivalIcao);

@@ -9,12 +9,6 @@ namespace apron {
 
 namespace {
 
-QString runwayNumber(const QString& ident) {
-    static const QRegularExpression number("^(0[1-9]|[12]\\d|3[0-6])[LCR]?$");
-    const QString r = normalizeRunwayIdent(ident);
-    return number.match(r).hasMatch() ? r : QString();
-}
-
 QString runwayFor(const QString& planned, const RunwayPlan* plan) {
     if (const QString r = runwayNumber(planned); !r.isEmpty()) return r;
     return plan && plan->end ? runwayNumber(plan->end->ident) : QString();
@@ -30,7 +24,7 @@ QString littleNavmapRouteDescription(const Mission& mission, const Airport* dep,
     const QString arrRwy = runwayFor(mission.arrivalRunway, metrics ? &metrics->arrRunway : nullptr);
 
     QStringList parts{depRwy.isEmpty() ? from : from + "/" + depRwy};
-    if (mission.proposedRoute.hasRoute) {
+    if (routeFitsAirports(mission.proposedRoute, dep, arr)) {
         QStringList middle = routeWithoutAirports(mission.proposedRoute.routeString, from, to);
         middle.removeAll("DCT");
         parts << middle;

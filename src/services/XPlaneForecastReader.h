@@ -44,6 +44,9 @@ public:
     // The forecast closest to nowUtc, or null when there is none within three hours.
     WeatherForecastPtr load(const QString& xplaneFolder, const QDateTime& nowUtc);
 
+    // The times there are files for, within a day of nowUtc, in order.
+    static QList<QDateTime> times(const QString& xplaneFolder, const QDateTime& nowUtc);
+
     // One map layer of the closest forecast, or null when its file is missing.
     WeatherFieldPtr loadField(const QString& xplaneFolder, const QDateTime& nowUtc, WeatherLayer layer, int level);
 

@@ -1,6 +1,7 @@
 // Part of DispatchController: missions from Little Navmap and SimBrief plans.
 #include "DispatchController.h"
 #include "domain/LittleNavmapLink.h"
+#include "domain/RunwayPlanning.h"
 #include "services/LnmPlanParser.h"
 
 #include <QDateTime>
@@ -9,6 +10,45 @@
 #include <utility>
 
 namespace apron {
+
+// ---- Own routes ---------------------------------------------------------------------------------
+
+std::optional<ProposedRoute> DispatchController::routeFor(const Mission& mission, const Airport& departure, const Airport& arrival,
+                                                          const MissionMetrics& metrics, const QString& typed, QString* errorOut) const {
+    const auto fail = [errorOut](const QString& why) -> std::optional<ProposedRoute> {
+        if (errorOut) *errorOut = why;
+        return std::nullopt;
+    };
+    const QString xplane = XPlaneWeatherReader::detectXPlaneFolder(data().settings.xplaneFolder);
+    if (xplane.isEmpty()) return fail("X-Plane was not found, and the route comes from its navigation data. Choose its folder in File > Settings.");
+    if (m_navDataFrom != xplane || m_navData.isEmpty()) {
+        m_navData = loadNavData(xplane);
+        m_navDataFrom = xplane;
+    }
+    if (m_navData.isEmpty()) return fail("X-Plane's navigation data was not found in " + xplane + "/Resources/default data.");
+
+    RouteRequest r;
+    r.departure = departure;
+    r.arrival = arrival;
+    r.departureRunway = metrics.depRunway.end ? normalizeRunwayIdent(metrics.depRunway.end->ident) : QString();
+    r.arrivalRunway = metrics.arrRunway.end ? normalizeRunwayIdent(metrics.arrRunway.end->ident) : QString();
+    r.cruiseFt = metrics.cruiseAltitudeFt;
+    const QByteArray from = readCifp(xplane, departure.icao), to = readCifp(xplane, arrival.icao);
+    // What the user types may be for another runway
+    r.departures = departuresOf(from, typed.isEmpty() ? r.departureRunway : QString());
+    r.arrivals = arrivalsOf(to, typed.isEmpty() ? r.arrivalRunway : QString());
+    std::optional<ProposedRoute> route;
+    if (typed.isEmpty()) {
+        route = findRoute(m_navData, r);
+        if (!route) return fail("There is no way between these airports in X-Plane's navigation data.");
+    } else {
+        const TypedRoute read = readRoute(m_navData, r, typed);
+        if (!read.route.hasRoute) return fail(read.error);
+        route = read.route;
+    }
+    route->flightRules = mission.proposedRoute.flightRules;
+    return route;
+}
 
 // ---- Little Navmap ----------------------------------------------------------------------------
 
@@ -85,6 +125,12 @@ PlanDraft DispatchController::buildDraftMissionFromSimBrief(const SimBriefPlan& 
     Mission& m = draft.mission;
     if (!plan.departureTimeUtc.isEmpty()) m.departureDateTimeUtc = plan.departureTimeUtc;
     m.operationalNotes = plan.summary(); // to compare with the plan of this program
+    addNotices(plan.notices);
+    for (Airport& a : draft.pendingAirports) {
+        QList<AirportNotice> own;
+        for (const NoticeOf& n : plan.notices) if (n.icao == a.icao) own << n.notice;
+        a.notices = mergeNotices({}, own, QDateTime::currentDateTimeUtc());
+    }
 
     const auto& fleet = data().aircraft;
     const auto use = [&](auto matches) {
@@ -124,7 +170,7 @@ PlanDraft DispatchController::draftFromPlan(const LnmPlanParseResult& plan, cons
     m.departureAirportId = resolve(parsed->departureAirport);
     m.arrivalAirportId = resolve(parsed->destinationAirport);
     m.alternateAirportId = resolve(parsed->alternateAirport);
-    m.departureDateTimeUtc = QDateTime::currentDateTimeUtc().addDays(1).toString("yyyy-MM-ddTHH:mm");
+    m.departureDateTimeUtc = QDateTime::currentDateTimeUtc().toString("yyyy-MM-ddTHH:mm"); // as any new mission
     m.captainName = snapshot.defaultCaptain;
     m.proposedRoute = parsed->route;
 

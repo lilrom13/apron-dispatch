@@ -163,14 +163,10 @@ StationWeather parseRawMetarLine(const QString& rawLine, const QDateTime& around
     static const QRegularExpression kAltimRe("^A(\\d{4})$");
 
     std::optional<double> visSm;
-    bool inRemarks = false;
 
     for (int i = idx; i < tokens.size(); ++i) {
         const QString& t = tokens[i];
-        if (t == "RMK" || t == "TEMPO" || t == "BECMG") {
-            inRemarks = true;
-            break;
-        }
+        if (t == "RMK" || t == "TEMPO" || t == "BECMG") break;
         if (t == "AUTO" || t == "COR" || t == "RTD") continue;
 
         // Wind
@@ -273,7 +269,6 @@ StationWeather parseRawMetarLine(const QString& rawLine, const QDateTime& around
         }
     }
 
-    Q_UNUSED(inRemarks);
     out.flightCategory = deriveFlightCategory(out.ceilingFt, visSm);
     return out;
 }
@@ -369,7 +364,9 @@ QString XPlaneWeatherReader::detectXPlaneFolder(const QString& configuredFolder)
         home + "/X-Plane 12",
         "C:/Program Files (x86)/Steam/steamapps/common/X-Plane 12",
         "D:/SteamLibrary/steamapps/common/X-Plane 12",
-        "E:/SteamLibrary/steamapps/common/X-Plane 12"
+        "E:/SteamLibrary/steamapps/common/X-Plane 12",
+        home + "/.steam/steam/steamapps/common/X-Plane 12",
+        home + "/.local/share/Steam/steamapps/common/X-Plane 12"
     };
     for (const QString& p : commonPaths) {
         const QDir d(p);
@@ -405,6 +402,25 @@ QString XPlaneWeatherReader::findXPlaneMetarFile(const QString& xplaneFolder, co
     }
     if (fileTimeUtc) *fileTimeUtc = bestTime;
     return best;
+}
+
+void XPlaneWeatherReader::readFile(const QString& metarFile) {
+    const QDateTime modified = QFileInfo(metarFile).lastModified();
+    if (m_cachedFilePath == metarFile && m_cachedMtime == modified) return;
+    QFile f(metarFile);
+    if (!f.open(QIODevice::ReadOnly)) return;
+    m_cachedBytes = f.readAll();
+    m_cachedFilePath = metarFile;
+    m_cachedMtime = modified;
+}
+
+QHash<QString, StationWeather> XPlaneWeatherReader::reportsFor(const QString& configuredXPlaneFolder, const QSet<QString>& icaos,
+                                                               const QDateTime& weatherTimeUtc) {
+    QDateTime reportsUtc;
+    const QString file = icaos.isEmpty() ? QString() : findXPlaneMetarFile(detectXPlaneFolder(configuredXPlaneFolder), weatherTimeUtc, &reportsUtc);
+    if (file.isEmpty()) return {};
+    readFile(file);
+    return parseXPlaneMetarFile(m_cachedBytes, icaos, reportsUtc);
 }
 
 XPlaneRouteWeatherReport XPlaneWeatherReader::resolveRouteAndVicinityWeather(
@@ -499,18 +515,10 @@ XPlaneRouteWeatherReport XPlaneWeatherReader::resolveRouteAndVicinityWeather(
     QHash<QString, StationWeather> xpMetars;
 
     if (!metarFile.isEmpty()) {
-        const QFileInfo fi(metarFile);
         report.metarFilePath = metarFile;
         report.sourceDescription = "X-Plane real weather, " + timeLabel(report.reportsUtc);
 
-        if (m_cachedFilePath != metarFile || m_cachedMtime != fi.lastModified()) {
-            QFile f(metarFile);
-            if (f.open(QIODevice::ReadOnly)) {
-                m_cachedBytes = f.readAll();
-                m_cachedFilePath = metarFile;
-                m_cachedMtime = fi.lastModified();
-            }
-        }
+        readFile(metarFile);
 
         QSet<QString> wanted;
         for (auto it = candidates.cbegin(); it != candidates.cend(); ++it) {

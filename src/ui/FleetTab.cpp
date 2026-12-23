@@ -3,6 +3,7 @@
 #include "UiHelpers.h"
 #include "app/DispatchController.h"
 #include "app/FleetTableModel.h"
+#include "app/Theme.h"
 
 #include <QMenu>
 #include <QHBoxLayout>
@@ -22,7 +23,7 @@ FleetTab::FleetTab(DispatchController* controller, QWidget* parent)
     auto* bar = new QHBoxLayout();
     bar->setSpacing(6);
     m_countLabel = new QLabel("(0 aircraft)", this);
-    m_countLabel->setStyleSheet("color:#444444;");
+    m_countLabel->setStyleSheet(themed("color:#444444;"));
 
     bar->addWidget(m_countLabel);
     bar->addStretch();

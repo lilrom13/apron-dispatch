@@ -13,6 +13,7 @@
 
 !define NAME "Apron Dispatch"
 !define EXE "ApronDispatch.exe"
+!define PLAN_ID "ApronDispatch.FlightPlan"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ApronDispatch"
 
 Name "${NAME}"
@@ -96,6 +97,12 @@ Section "${NAME}" SecProgram
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortCut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${EXE}"
 
+  ; "Open with" for Little Navmap's flight plans. The program that opens them on a double-click stays the same.
+  WriteRegStr HKCU "Software\Classes\${PLAN_ID}" "" "Flight plan"
+  WriteRegStr HKCU "Software\Classes\${PLAN_ID}" "FriendlyAppName" "${NAME}"
+  WriteRegStr HKCU "Software\Classes\${PLAN_ID}\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
+  WriteRegStr HKCU "Software\Classes\.lnmpln\OpenWithProgids" "${PLAN_ID}" ""
+
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${NAME}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "${NAME}"
@@ -129,5 +136,7 @@ Section "Uninstall"
   RMDir "$INSTDIR" ; only when it is empty
   Delete "$SMPROGRAMS\${NAME}.lnk"
   Delete "$DESKTOP\${NAME}.lnk"
+  DeleteRegKey HKCU "Software\Classes\${PLAN_ID}"
+  DeleteRegValue HKCU "Software\Classes\.lnmpln\OpenWithProgids" "${PLAN_ID}"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
 SectionEnd

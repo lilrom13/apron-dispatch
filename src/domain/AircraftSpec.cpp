@@ -1,6 +1,8 @@
 #include "AircraftSpec.h"
+#include "Units.h"
 
 #include <cmath>
+#include <cstdlib>
 
 namespace apron {
 
@@ -25,8 +27,6 @@ CategoryFigures categoryFigures(const QString& category) {
     if (category == "Turboprop") return {9, 1000, 270, 1500, 3000};
     return {8, 1000, 450, 3000, 4500};
 }
-
-int lbsToKg(int lbs) { return static_cast<int>(std::lround(lbs / 2.20462)); }
 
 // The cruise speed of the file: as given, or the fastest of its standard cruise mode at the highest altitude.
 int fileCruiseKtas(const PerformanceTables& t) {
@@ -88,14 +88,14 @@ ResolvedAircraft resolve(const Aircraft& own, const PerformanceTables* tables) {
     pick(ac.wb.mlwLbs, s.mlwLbs, own.wb.mlwLbs, t.weights.mlwLbs);
     pick(ac.wb.mzfwLbs, s.mzfwLbs, own.wb.mzfwLbs, t.weights.mzfwLbs);
 
-    pick(ac.maxPayloadKg, s.maxPayloadKg, own.maxPayloadKg, t.maxPayloadLbs > 0 ? lbsToKg(t.maxPayloadLbs) : 0);
+    pick(ac.maxPayloadKg, s.maxPayloadKg, own.maxPayloadKg, t.maxPayloadLbs > 0 ? lbsToExactKg(t.maxPayloadLbs) : 0.0);
     if (s.maxPayloadKg == ValueSource::None && ac.wb.mzfwLbs > ac.wb.bowLbs && ac.wb.bowLbs > 0) {
-        estimateIfNone(ac.maxPayloadKg, s.maxPayloadKg, lbsToKg(ac.wb.mzfwLbs - ac.wb.bowLbs));
+        estimateIfNone(ac.maxPayloadKg, s.maxPayloadKg, lbsToExactKg(ac.wb.mzfwLbs - ac.wb.bowLbs));
     }
 
     const CategoryFigures c = categoryFigures(ac.category);
     estimateIfNone(ac.maxPassengers, s.maxPassengers, c.passengers);
-    estimateIfNone(ac.maxPayloadKg, s.maxPayloadKg, c.payloadKg);
+    estimateIfNone(ac.maxPayloadKg, s.maxPayloadKg, static_cast<double>(c.payloadKg));
     estimateIfNone(ac.cruiseSpeedKts, s.cruiseSpeedKts, c.cruiseKts);
     estimateIfNone(ac.maxRangeNm, s.maxRangeNm, c.rangeNm);
     estimateIfNone(ac.minRunwayFt, s.minRunwayFt, c.runwayFt);
@@ -127,6 +127,26 @@ ResolvedAircraft aircraftFileDefaults(const Aircraft& identity, const Performanc
     blank.maxRangeNm = 0;
     blank.minRunwayFt = 0;
     return resolve(blank, tables);
+}
+
+QStringList differencesFromSim(const Aircraft& planned, const SimAircraft& sim) {
+    constexpr double kMaxCrewShare = 0.15; // of the BOW, with catering and bags; the plugin has the same limit
+    constexpr double kSameWeight = 0.02;
+    const QString type = planned.icaoType.trimmed().toUpper();
+    if (!sim.type.isEmpty() && !type.isEmpty() && sim.type != type) {
+        return {QString("X-Plane has a %1 loaded, planned is a %2.").arg(sim.type, type)}; // its weights say nothing then
+    }
+    QStringList out;
+    const WeightBalanceSpec& wb = planned.wb;
+    if (sim.emptyLbs > 0 && wb.bowLbs > 0) {
+        const int crew = wb.bowLbs - sim.emptyLbs;
+        if (crew <= 0) out << QString("BOW %1 leaves no room for a crew: empty in X-Plane is %2.").arg(weightText(wb.bowLbs)).arg(weightText(sim.emptyLbs));
+        else if (crew > wb.bowLbs * kMaxCrewShare) out << QString("BOW %1 is %2 over empty in X-Plane, too much for a crew.").arg(weightText(wb.bowLbs)).arg(weightText(crew));
+    }
+    if (sim.maxLbs > 0 && wb.mtowLbs > 0 && std::abs(sim.maxLbs - wb.mtowLbs) > wb.mtowLbs * kSameWeight) {
+        out << QString("MTOW is %1 in X-Plane, planned with %2.").arg(weightText(sim.maxLbs)).arg(weightText(wb.mtowLbs));
+    }
+    return out;
 }
 
 } // namespace apron

@@ -14,6 +14,8 @@ param([Parameter(Mandatory)][string]$Setup)
 $ErrorActionPreference = 'Stop'
 $setupPath = (Resolve-Path $Setup).Path
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ApronDispatch'
+$planKey = 'HKCU:\Software\Classes\ApronDispatch.FlightPlan\shell\open\command'
+$openWith = 'HKCU:\Software\Classes\.lnmpln\OpenWithProgids'
 $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Apron Dispatch.lnk'
 if ((Test-Path $key) -or (Test-Path $shortcut)) { throw 'Apron Dispatch is installed for this user. Remove it first.' }
 
@@ -40,6 +42,8 @@ try {
     Assert ((Test-Path $exe) -and (Test-Path (Join-Path $target 'platforms\qwindows.dll'))) 'the files are there'
     Assert ((Get-ItemProperty $key).InstallLocation -eq $target) 'it is in the list of installed apps'
     Assert (Test-Path $shortcut) 'it is in the Start menu'
+    Assert ((Get-ItemProperty $planKey).'(default)' -eq "`"$exe`" `"%1`"") 'it can open flight plans'
+    Assert ((Get-Item $openWith).Property -contains 'ApronDispatch.FlightPlan') 'and is offered for them'
 
     $run = Start-Process $exe -ArgumentList "$data --screenshots `"$(Join-Path $work 'shots')`"" -Wait -PassThru
     Assert ($run.ExitCode -eq 0) 'the installed program starts and draws every tab'
@@ -57,6 +61,7 @@ try {
 
     Uninstall
     Assert (-not (Test-Path $key) -and -not (Test-Path $shortcut)) 'removes itself from Windows'
+    Assert (-not (Test-Path $planKey) -and (Get-Item $openWith).Property -notcontains 'ApronDispatch.FlightPlan') 'and from the flight plans'
     $left = @(Get-ChildItem $target -Recurse -File | ForEach-Object Name)
     Assert (($left.Count -eq 1) -and ($left[0] -eq 'my notes.txt')) "deletes its own files only (left: $($left -join ', '))"
     Assert (Test-Path (Join-Path $work 'data.json')) 'the data file stays'

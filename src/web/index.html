@@ -23,6 +23,7 @@
     <button data-page="map" aria-pressed="true">Map</button>
     <button data-page="side" aria-pressed="false">Side view</button>
     <button data-page="plan" aria-pressed="false">Flight plan</button>
+    <button data-page="check" aria-pressed="false">Checklists</button>
     <button data-page="notes" aria-pressed="false">Notes</button>
   </nav>
   <span id="link" class="badge">Connecting</span>
@@ -79,6 +80,13 @@
       <h2>Weather at the aircraft</h2>
       <dl id="here-values"></dl>
     </section>
+    <section id="nearest-box" hidden>
+      <details id="nearest-details">
+        <summary>Nearest airports</summary>
+        <ul id="nearest"></ul>
+        <p class="muted">With a paved runway that is long enough. Time and fuel are to an approach there, without wind.</p>
+      </details>
+    </section>
     <section>
       <h2>Airports</h2>
       <ul id="stations"></ul>
@@ -96,6 +104,7 @@
 <main id="page-plan" class="page" hidden>
   <p id="plan-empty" class="muted">No mission yet. Select one in Apron Dispatch, on the live map.</p>
   <ul id="plan-alerts"></ul>
+  <p id="plan-charts" hidden></p>
   <div id="plan-cards"></div>
   <section id="plan-sheet-box" hidden>
     <h2>Briefing sheet</h2>
@@ -103,14 +112,27 @@
   </section>
 </main>
 
+<main id="page-check" class="page" hidden>
+  <div id="check-tabs" role="tablist" aria-label="Checklists"></div>
+  <div class="tools">
+    <strong id="check-title">Checklists</strong>
+    <span id="check-count" class="muted"></span>
+    <button id="check-next" hidden></button>
+    <button id="check-reset">Untick all</button>
+  </div>
+  <p id="check-note" class="muted"></p>
+  <div id="check-list"></div>
+</main>
+
 <main id="page-notes" class="page" hidden>
   <div class="tools">
     <strong id="notes-title">Notes</strong>
+    <button id="note-form" aria-pressed="true">Form</button>
     <button id="undo-ink">Undo</button>
     <button id="clear-ink">Clear drawing</button>
   </div>
   <label for="note-text">Typed notes</label>
-  <textarea id="note-text" rows="5" autocapitalize="characters" autocomplete="off" spellcheck="false"></textarea>
+  <textarea id="note-text" rows="3" autocapitalize="characters" autocomplete="off" spellcheck="false"></textarea>
   <span>Write here with a finger or a pencil</span>
   <canvas id="ink" aria-label="Handwritten notes"></canvas>
   <p class="muted">Notes stay on this device, one page for each mission.</p>

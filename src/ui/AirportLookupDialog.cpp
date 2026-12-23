@@ -1,4 +1,5 @@
 #include "AirportLookupDialog.h"
+#include "app/Theme.h"
 #include "domain/AviationCalc.h"
 
 #include <QComboBox>
@@ -58,7 +59,7 @@ AirportLookupDialog::AirportLookupDialog(QWidget* parent)
     m_name->setPlaceholderText("e.g. Cannes, Geneva, Farnborough");
 
     m_btnSearch = new QPushButton("Search AirportsAPI", filterGroup);
-    m_btnSearch->setStyleSheet("font-weight:bold;");
+    m_btnSearch->setStyleSheet(themed("font-weight:bold;"));
 
     fg->addWidget(new QLabel("Continent:", filterGroup), 0, 0);
     fg->addWidget(m_continent, 0, 1);
@@ -101,10 +102,10 @@ AirportLookupDialog::AirportLookupDialog(QWidget* parent)
 
     m_status = new QLabel("Loading country catalog from airportsapi.com...", this);
     m_status->setFrameStyle(QFrame::Panel | QFrame::Sunken);
-    m_status->setStyleSheet("font-family:'Courier New',monospace; font-size:11px; color:#000000; padding:3px 7px;");
+    m_status->setStyleSheet(themed("font-family:'Courier New',monospace; font-size:11px; color:#000000; padding:3px 7px;"));
 
     m_btnImport = new QPushButton("Import Selected", this);
-    m_btnImport->setStyleSheet("font-weight:bold;");
+    m_btnImport->setStyleSheet(themed("font-weight:bold;"));
     m_btnImport->setEnabled(false);
     auto* btnClose = new QPushButton("Cancel", this);
 

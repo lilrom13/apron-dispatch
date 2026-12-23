@@ -1,12 +1,15 @@
 #include "RunwayDatabase.h"
 #include "domain/AppInfo.h"
 #include "domain/Geo.h"
+#include "domain/RunwayPlanning.h"
 
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QUrl>
+#include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace apron {
 
@@ -130,6 +133,57 @@ QHash<QString, QList<Runway>> parseOurAirportsRunways(
     return out;
 }
 
+QList<Airfield> parseAirfields(const QByteArray& csv) {
+    constexpr int kShortestFt = 1500;
+    const qsizetype headerEnd = csv.indexOf('\n');
+    if (headerEnd < 0) return {};
+    const QStringList header = splitCsvLine(QString::fromUtf8(csv.left(headerEnd)).trimmed());
+    enum Field { Ident, Length, Surface, Closed, Lat1, Lon1, Elevation, Lat2, Lon2, FieldCount };
+    static const char* const names[FieldCount] = {"airport_ident", "length_ft", "surface", "closed", "le_latitude_deg", "le_longitude_deg",
+                                                  "le_elevation_ft", "he_latitude_deg", "he_longitude_deg"};
+    QList<int> wantedAs(header.size(), -1);
+    for (int f = 0; f < FieldCount; ++f) {
+        const qsizetype column = header.indexOf(QString::fromLatin1(names[f]));
+        if (column < 0) return {};
+        wantedAs[column] = f;
+    }
+
+    QHash<QByteArray, Airfield> found;
+    QByteArray fields[FieldCount];
+    for (qsizetype at = headerEnd + 1; at < csv.size();) {
+        qsizetype end = csv.indexOf('\n', at);
+        if (end < 0) end = csv.size();
+        for (QByteArray& f : fields) f.clear();
+        bool quoted = false;
+        int column = 0;
+        for (qsizetype i = at; i < end && column < wantedAs.size(); ++i) {
+            const char c = csv[i];
+            if (c == '"') quoted = !quoted;
+            else if (c == ',' && !quoted) ++column;
+            else if (wantedAs[column] >= 0 && c != '\r') fields[wantedAs[column]].append(c);
+        }
+        at = end + 1;
+        const QByteArray& ident = fields[Ident];
+        if (ident.size() != 4 || !std::all_of(ident.cbegin(), ident.cend(), [](char c) { return c >= 'A' && c <= 'Z'; })) continue;
+        const int length = fields[Length].toInt();
+        if (length < kShortestFt || fields[Closed] == "1" || !isPavedRunway(QString::fromUtf8(fields[Surface]))) continue;
+        bool known1 = false, known2 = false, elevationKnown = false;
+        const double lat1 = fields[Lat1].toDouble(&known1), lon1 = fields[Lon1].toDouble();
+        const double lat2 = fields[Lat2].toDouble(&known2), lon2 = fields[Lon2].toDouble();
+        if (!known1 && !known2) continue;
+        Airfield& a = found[ident];
+        if (length <= a.longestPavedFt) continue;
+        a.icao = QString::fromLatin1(ident);
+        a.longestPavedFt = length;
+        const bool middle = known1 && known2 && std::abs(lon1 - lon2) < 1.0; // not across the date line
+        a.latitude = middle ? (lat1 + lat2) / 2.0 : known1 ? lat1 : lat2;
+        a.longitude = middle ? (lon1 + lon2) / 2.0 : known1 ? lon1 : lon2;
+        const double elevation = fields[Elevation].toDouble(&elevationKnown);
+        a.elevationFt = elevationKnown ? std::optional<int>(static_cast<int>(std::lround(elevation))) : std::nullopt;
+    }
+    return found.values();
+}
+
 RunwayDataClient::RunwayDataClient(QObject* parent)
     : QObject(parent), m_nam(new QNetworkAccessManager(this)) {}
 
@@ -138,7 +192,7 @@ bool RunwayDataClient::isBusy() const {
 }
 
 void RunwayDataClient::download() {
-    if (m_reply) m_reply->abort();
+    if (QNetworkReply* old = std::exchange(m_reply, nullptr)) old->abort();
     QNetworkRequest req{m_source};
     req.setHeader(QNetworkRequest::UserAgentHeader, kUserAgent);
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
@@ -148,7 +202,7 @@ void RunwayDataClient::download() {
     connect(reply, &QNetworkReply::downloadProgress, this, &RunwayDataClient::progress);
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         reply->deleteLater();
-        if (reply->error() == QNetworkReply::OperationCanceledError) return;
+        if (m_reply != reply) return; // superseded; a timeout also counts as cancelled, but has to be told
         if (reply->error() != QNetworkReply::NoError) {
             emit failed(reply->errorString());
             return;

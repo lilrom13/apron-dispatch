@@ -1,4 +1,5 @@
 #include "FuelPlanner.h"
+#include "Units.h"
 
 #include <QStringList>
 #include <algorithm>
@@ -7,6 +8,8 @@
 namespace apron {
 
 namespace {
+
+double burnFactor(const Aircraft& ac) { return 1.0 + ac.burnCorrectionPct / 100.0; }
 
 int roundLbs(double v) { return static_cast<int>(std::lround(v)); }
 
@@ -24,7 +27,8 @@ double fillFromTables(FuelPlan& fp, const PerformanceTables& tables, const Fligh
 // Strategy 2: no climb, cruise and descent tables for this flight: typical burn for the aircraft category, so a
 // plan is always available. What the aircraft file does give (usable, taxi, contingency) is still used.
 double fillFromCategory(FuelPlan& fp, const Aircraft& ac, const PerformanceTables* tables, int estimatedMinutes) {
-    const CategoryFuel c = categoryFuel(ac.category);
+    CategoryFuel c = categoryFuel(ac.category);
+    c.burnLph *= burnFactor(ac);
     fp.isCategoryEstimate = true;
     fp.sourceLabel = "Category Est.";
     fp.taxiFuelLbs = tables ? tables->taxiFuelLbs : c.taxiLbs;
@@ -62,7 +66,7 @@ double typicalCruiseFuelFlowLph(const Aircraft& ac, const PerformanceTables* tab
         }
         if (flow > 0.0) return flow;
     }
-    return categoryFuel(ac.category).burnLph;
+    return categoryFuel(ac.category).burnLph * burnFactor(ac);
 }
 
 AlternateLeg planAlternateLeg(const Aircraft& ac, const PerformanceTables* tables, int alternateDistanceNm,
@@ -85,6 +89,8 @@ AlternateLeg planAlternateLeg(const Aircraft& ac, const PerformanceTables* table
     return leg;
 }
 
+double fuelLbsPerGallon(const PerformanceTables* tables) { return tables && tables->avgas() ? 6.0 : 6.7; }
+
 FuelPlan planFuel(
     const Aircraft& ac,
     const PerformanceTables* tables,
@@ -101,21 +107,29 @@ FuelPlan planFuel(
     const bool fromTables = tables && profile.has_value() && profile->valid;
     if (fromTables) altBurn = fillFromTables(fp, *tables, *profile);
     else altBurn = fillFromCategory(fp, ac, tables, estimatedMinutes);
+    if (ac.burnCorrectionPct != 0) fp.sourceLabel += " " + signedPercent(ac.burnCorrectionPct);
     fp.routing = routing;
     if (fromTables) fp.tripFuelLbs += routing.fuelLbs;
     else fp.routing.fuelLbs = roundLbs(routing.minutes / 60.0 * altBurn); // in the estimated minutes already
     fp.extraFuelLbs = std::max(0, extraFuelLbs);
 
-    const double lbsPerGal = tables && tables->avgas() ? 6.0 : 6.7;
     fp.alternateFuelLbs = planAlternateLeg(ac, tables, alternateDistanceNm, altBurn, fromTables && profile->antiIce).fuelLbs;
-    fp.usableFuelKg = static_cast<int>(std::lround(fp.usableFuelLbs / 2.20462));
+    fp.usableFuelKg = lbsToKg(fp.usableFuelLbs);
     fp.contingencyFuelLbs = roundLbs(fp.tripFuelLbs * (fp.contingencyPercent / 100.0));
     fp.totalRequiredLbs = fp.taxiFuelLbs + fp.tripFuelLbs + fp.contingencyFuelLbs +
                           fp.alternateFuelLbs + fp.reserveFuelLbs + fp.extraFuelLbs;
-    fp.totalRequiredKg = static_cast<int>(std::lround(fp.totalRequiredLbs / 2.20462));
-    fp.totalRequiredGal = roundLbs(fp.totalRequiredLbs / lbsPerGal);
+    fp.totalRequiredKg = lbsToKg(fp.totalRequiredLbs);
+    fp.totalRequiredGal = roundLbs(fp.totalRequiredLbs / fuelLbsPerGallon(tables));
     fp.marginLbs = fp.usableFuelLbs - fp.totalRequiredLbs;
     return fp;
+}
+
+QString describeUplift(const FuelPlan& p) {
+    if (!p.available || p.inTanks.lbs <= 0 || p.totalRequiredLbs <= 0) return {};
+    const QString left = QString("%1 are left from %2").arg(weightText(p.inTanks.lbs).toUpper()).arg(p.inTanks.from);
+    const int more = p.totalRequiredLbs - p.inTanks.lbs;
+    if (more <= 0) return QString("NONE, %1").arg(left) + (more < 0 ? QString(", %1 more than needed").arg(shownWeight(-more)) : QString());
+    return QString("%1 (~%2) more, %3").arg(weightText(more).toUpper()).arg(volumeText(static_cast<double>(more) * p.totalRequiredGal / p.totalRequiredLbs).toUpper()).arg(left);
 }
 
 RoutingAllowance routingAllowance(const FlightProfile& p, int distanceNm, bool fromRoute, int headwindKts) {
@@ -134,7 +148,8 @@ QString describeRouting(const RoutingAllowance& r) {
     QStringList parts;
     if (r.extraNm > 0) parts << QString("%1 NM MORE THAN THE STRAIGHT LINE").arg(r.extraNm);
     if (r.procedures) parts << "DEPARTURE AND APPROACH";
-    return QString("%1: %2 MIN, %3 LB").arg(parts.join(", ")).arg(r.minutes).arg(r.fuelLbs);
+    if (r.enteredMinutes > 0) parts << QString("%1 MIN FOR THE ENTERED TIME").arg(r.enteredMinutes);
+    return QString("%1: %2 MIN, %3").arg(parts.join(", ")).arg(r.minutes).arg(weightText(r.fuelLbs).toUpper());
 }
 
 } // namespace apron

@@ -1,7 +1,9 @@
 #include "LogbookTab.h"
 #include "ReplayDialog.h"
+#include "StatisticsDialog.h"
 #include "UiHelpers.h"
 #include "app/DispatchController.h"
+#include "app/Theme.h"
 #include "domain/AviationCalc.h"
 #include "domain/PostFlight.h"
 
@@ -46,8 +48,12 @@ LogbookTab::LogbookTab(DispatchController* controller, QWidget* parent)
     m_pilotFilter->setMinimumWidth(200);
     bar->addWidget(m_pilotFilter);
     m_summary = new QLabel(this);
-    m_summary->setStyleSheet("font-family:'Courier New',monospace; font-weight:bold; color:#0a246a;");
+    m_summary->setStyleSheet(themed("font-family:'Courier New',monospace; font-weight:bold; color:#0a246a;"));
     bar->addWidget(m_summary, 1);
+    auto* statistics = new QPushButton("Statistics...", this);
+    statistics->setToolTip("Hours, landings, punctuality and fuel of all completed flights, or of one pilot or aircraft.");
+    connect(statistics, &QPushButton::clicked, this, [this]() { StatisticsDialog(m_controller, this).exec(); });
+    bar->addWidget(statistics);
     m_debrief = new QPushButton("Flight Debrief...", this);
     m_debrief->setToolTip("The selected flight against its plan: late or early, fuel, phases, takeoff and landing.");
     bar->addWidget(m_debrief);
@@ -60,7 +66,7 @@ LogbookTab::LogbookTab(DispatchController* controller, QWidget* parent)
 
     auto* totalsBox = new QGroupBox("Pilot Totals", this);
     auto* tl = new QVBoxLayout(totalsBox);
-    m_totals = makeRecordTable(totalsBox, {"Pilot", "Flights", "Block", "Flight", "PIC", "SIC", "Landings", "Last Flight"});
+    m_totals = makeRecordTable(totalsBox, {"Pilot", "Flights", "Block", "Flight", "PIC", "SIC", "Night", "Landings", "At Night", "Last Flight"});
     m_totals->setMaximumHeight(170);
     tl->addWidget(m_totals);
     root->addWidget(totalsBox);
@@ -68,7 +74,7 @@ LogbookTab::LogbookTab(DispatchController* controller, QWidget* parent)
     auto* entriesBox = new QGroupBox("Logbook Entries (completed flights with post-flight records)", this);
     auto* el = new QVBoxLayout(entriesBox);
     m_entries = makeRecordTable(entriesBox, {"Date", "Mission", "From", "To", "Aircraft", "Type", "Pilot", "Role",
-                                       "Block", "Flight", "Ldg"});
+                                       "Block", "Flight", "Night", "Ldg"});
     el->addWidget(m_entries);
     root->addWidget(entriesBox, 1);
 
@@ -120,7 +126,8 @@ void LogbookTab::refresh() {
         const int r = m_totals->rowCount();
         m_totals->insertRow(r);
         const QStringList cells = {t.pilot, QString::number(t.flights), hhmm(t.blockMinutes), hhmm(t.airborneMinutes),
-                                   hhmm(t.picMinutes), hhmm(t.sicMinutes), QString::number(t.landings), t.lastFlightUtc};
+                                   hhmm(t.picMinutes), hhmm(t.sicMinutes), hhmm(t.nightMinutes), QString::number(t.landings),
+                                   QString::number(t.nightLandings), t.lastFlightUtc};
         for (int c = 0; c < cells.size(); ++c) m_totals->setItem(r, c, new QTableWidgetItem(cells[c]));
     }
     m_totals->resizeColumnsToContents();
@@ -129,6 +136,7 @@ void LogbookTab::refresh() {
     m_entries->setRowCount(0);
     int block = 0;
     int air = 0;
+    int night = 0;
     int shown = 0;
     for (const auto& e : all) {
         if (!pilot.isEmpty() && e.pilot != pilot) continue;
@@ -136,14 +144,19 @@ void LogbookTab::refresh() {
         m_entries->insertRow(r);
         const QStringList cells = {e.dateUtc, e.missionCode, e.departureIcao, e.arrivalIcao, e.aircraftTail,
                                    e.aircraftType, e.pilot, e.role, hhmm(e.blockMinutes), hhmm(e.airborneMinutes),
-                                   QString::number(e.landings)};
+                                   hhmm(e.nightMinutes), QString::number(e.landings) + (e.nightLandings > 0 ? " N" : "")};
         for (int c = 0; c < cells.size(); ++c) {
             auto* item = new QTableWidgetItem(cells[c]);
             if (c == 1) item->setData(Qt::UserRole, e.missionId);
+            if (c == 3 && !e.plannedArrivalIcao.isEmpty()) {
+                item->setText(e.arrivalIcao + " (DIV)");
+                item->setToolTip(QString("Diverted, planned to %1").arg(e.plannedArrivalIcao));
+            }
             m_entries->setItem(r, c, item);
         }
         block += e.blockMinutes;
         air += e.airborneMinutes;
+        night += e.nightMinutes;
         ++shown;
     }
     updateFlightButtons();
@@ -151,7 +164,7 @@ void LogbookTab::refresh() {
     m_entries->horizontalHeader()->setStretchLastSection(true);
     m_summary->setText(all.isEmpty()
                            ? QString("No completed flights yet. Record actuals on the Briefing tab (More > Post-Flight...).")
-                           : QString("%1 ENTRIES | BLOCK %2 | FLIGHT %3").arg(shown).arg(hhmm(block), hhmm(air)));
+                           : QString("%1 ENTRIES | BLOCK %2 | FLIGHT %3 | NIGHT %4").arg(shown).arg(hhmm(block), hhmm(air), hhmm(night)));
 }
 
 void LogbookTab::exportCsv() {
@@ -165,14 +178,15 @@ void LogbookTab::exportCsv() {
         return;
     }
     QTextStream out(&f);
-    out << "date_utc,mission,from,to,aircraft,type,pilot,role,block_min,flight_min,landings\n";
+    out << "date_utc,mission,from,to,aircraft,type,pilot,role,block_min,flight_min,landings,diverted_from,night_min,night_landings\n";
     const QString pilot = m_pilotFilter->currentData().toString();
     for (const auto& e : m_controller->logbook()) {
         if (!pilot.isEmpty() && e.pilot != pilot) continue;
         out << QStringList{csvField(e.dateUtc), csvField(e.missionCode), csvField(e.departureIcao),
                            csvField(e.arrivalIcao), csvField(e.aircraftTail), csvField(e.aircraftType),
                            csvField(e.pilot), e.role, QString::number(e.blockMinutes),
-                           QString::number(e.airborneMinutes), QString::number(e.landings)}
+                           QString::number(e.airborneMinutes), QString::number(e.landings), csvField(e.plannedArrivalIcao),
+                           QString::number(e.nightMinutes), QString::number(e.nightLandings)}
                    .join(',')
             << "\n";
     }

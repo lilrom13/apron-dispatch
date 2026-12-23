@@ -24,7 +24,7 @@ public slots:
         WeatherWatchInput input = job.input;
         const bool parkedOnGround = input.aircraft.onGround && input.aircraft.groundSpeedKts < 2.0 &&
                                     input.aircraft.parkingBrakeSet && !input.aircraft.engineRunning;
-        const bool skipDiskReads = !input.aircraft.valid || input.aircraft.simPaused ||
+        const bool skipDiskReads = !input.aircraft.valid || input.aircraft.simPaused || input.aircraft.simReplay ||
                                    input.aircraft.weatherSource != 1 || parkedOnGround;
         const QString xpFolder = skipDiskReads
             ? QString()

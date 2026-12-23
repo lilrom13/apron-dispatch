@@ -3,6 +3,7 @@
 #include "Models.h"
 
 #include <QDate>
+#include <QDateTime>
 #include <QList>
 #include <QString>
 #include <optional>
@@ -16,6 +17,9 @@ std::optional<int> airborneMinutes(const PostFlightRecord& rec);
 int fuelUsedLbs(const PostFlightRecord& rec);
 
 // Problems that block saving a post-flight record ("Landing before takeoff", ...).
+// Where the flight ended: the planned arrival, unless a record says that it diverted.
+const QString& endAirportId(const Mission& mission);
+bool isDiverted(const Mission& mission);
 QStringList validatePostFlight(const PostFlightRecord& rec);
 
 // ---- Pilot logbook ------------------------------------------------------------------
@@ -33,6 +37,10 @@ struct LogbookEntry {
     int blockMinutes = 0;
     int airborneMinutes = 0;
     int landings = 0;
+    QDateTime offBlockUtc;
+    QString plannedArrivalIcao; // only of a flight that landed somewhere else
+    int nightMinutes = 0;       // of the block time, on the shortest way at a steady speed
+    int nightLandings = 0;
 };
 
 struct PilotTotals {
@@ -44,6 +52,8 @@ struct PilotTotals {
     int sicMinutes = 0;
     int landings = 0;
     QString lastFlightUtc;
+    int nightMinutes = 0;
+    int nightLandings = 0;
 };
 
 // One entry per pilot per completed flight with recorded actuals, newest first.

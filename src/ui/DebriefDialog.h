@@ -5,6 +5,8 @@
 #include <QDialog>
 #include <QWidget>
 
+class QPainter;
+
 namespace apron {
 
 class DispatchController;
@@ -18,6 +20,7 @@ public:
 
     bool hasFuel() const { return m_topFuel > 0.0; }
     void showTime(qint64 epochSec); // 0 = no reading
+    void draw(QPainter& p) const;    // in the size of the widget
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -42,6 +45,16 @@ class DebriefDialog : public QDialog {
     Q_OBJECT
 public:
     DebriefDialog(DispatchController* controller, const QString& missionId, QWidget* parent = nullptr);
+
+    bool savePdf(const QString& path) const; // everything on one page
+
+private:
+    void askAndSavePdf();
+
+    QString m_code;
+    QString m_headline;
+    QString m_figures; // HTML in the classic colours
+    DebriefChart* m_chart = nullptr;
 };
 
 } // namespace apron

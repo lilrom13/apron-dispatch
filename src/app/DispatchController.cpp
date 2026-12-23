@@ -1,6 +1,11 @@
 #include "DispatchController.h"
 #include "WeatherWatchRunner.h"
+#include "domain/CalendarFile.h"
+#include "domain/MissionChanges.h"
+#include "domain/TechnicalLog.h"
+#include "domain/AircraftSpec.h"
 #include "domain/AviationCalc.h"
+#include "domain/Economy.h"
 #include "services/RunwayDatabase.h"
 #include "services/WeatherService.h"
 
@@ -9,6 +14,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QMap>
+#include <QSet>
 #include <QTimer>
 #include <QUuid>
 #include <algorithm>
@@ -171,17 +178,23 @@ void DispatchController::rebuildMetricsCache() {
     QHash<QString, QDateTime> arrivals;
     for (auto it = m_metrics.cbegin(); it != m_metrics.cend(); ++it) arrivals.insert(it.key(), it->etaUtc);
     m_schedule = Schedule(snapshot, arrivals);
+    m_burn.clear();
+    for (const auto& ac : snapshot.aircraft) {
+        m_burn.insert(ac.id, burnHistory(ac.id, snapshot.missions, [this](const QString& id) { return metricsFor(id); }));
+    }
     for (const auto& m : snapshot.missions) {
         // Inspections depend on the flights before, which are known only now
         if (m_maintenance.contains(m.aircraftId) && isActiveStatus(m.status) && m_schedule.usedBefore(m).flights > 0) {
             m_metrics[m.id] = computeMissionMetrics(m, inputsFor(m));
         }
-        const QList<MissionAlert> alerts = m_schedule.alertsFor(m, arrivals.value(m.id));
+        const QList<MissionAlert> alerts = m_schedule.alertsFor(m, arrivals.value(m.id)) + burnAlert(m) + tankeringAlert(m, m_metrics[m.id]);
         if (!alerts.isEmpty()) m_metrics[m.id].alerts += alerts;
     }
 }
 
 void DispatchController::syncModels() {
+    setLoadUnit(data().settings.loadsInPounds ? LoadUnit::Pounds : LoadUnit::Kilograms);
+    setWeightUnit(data().settings.weightsInKilograms ? WeightUnit::Kilograms : WeightUnit::Pounds);
     rebuildMetricsCache();
     const AppData& snapshot = m_store->data();
     if (!findMission(m_trackedMissionId)) setTrackedMissionId(chooseDefaultTrackedMissionId());
@@ -230,13 +243,23 @@ MissionInputs DispatchController::inputsFor(const Mission& m) const {
     in.arr = findAirport(m.arrivalAirportId);
     in.alt = findAirport(m.alternateAirportId);
     in.ac = findAircraft(m.aircraftId);
-    in.tables = performanceTablesFor(in.ac);
+    // A flown mission keeps the plan that it was flown with
+    if (in.ac) in.burnCorrectionPct = m.postFlight.recorded ? m.postFlight.burnCorrectionPct : in.ac->burnCorrectionPct;
+    in.tables = performanceTablesFor(in.ac, in.burnCorrectionPct);
     in.airlineName = data().settings.airlineName;
     in.airlineLogo = data().settings.airlineLogo;
+    in.airlineColour = data().settings.airlineColour;
     in.landingFactor = data().settings.landingFactor;
+    in.minimums = data().settings.minimums;
     for (const CrewMember& c : data().crew) {
         if (c.name == m.captainName) in.picLicence = c.licence;
         if (c.name == m.firstOfficerName) in.sicLicence = c.licence;
+    }
+    in.trip = m_schedule.tripOf(m);
+    in.inTanks = fuelInTanksBefore(data().missions, m);
+    if (isDiverted(m)) {
+        const Airport* at = findAirport(endAirportId(m));
+        in.landedIcao = at ? at->icao : "ANOTHER AIRPORT";
     }
     if (in.ac) {
         const auto it = m_maintenance.constFind(in.ac->id);
@@ -244,13 +267,52 @@ MissionInputs DispatchController::inputsFor(const Mission& m) const {
         else if (!in.ac->maintenance.isEmpty()) in.maintenance = maintenanceStatuses(*in.ac, data().missions, today());
         if (!in.maintenance.isEmpty()) in.usedBefore = m_schedule.usedBefore(m);
     }
+    applyNotices(in, m);
     return in;
 }
 
 MissionMetrics DispatchController::computeMetrics(const Mission& mission) const {
     MissionMetrics m = computeMissionMetrics(mission, inputsFor(mission));
-    m.alerts += m_schedule.alertsFor(mission, m.etaUtc);
+    m.alerts += m_schedule.alertsFor(mission, m.etaUtc) + burnAlert(mission) + tankeringAlert(mission, m);
     return m;
+}
+
+QList<CrewStatusRow> DispatchController::crewStatus(const QDateTime& now) const {
+    QList<CrewStatusRow> out;
+    const auto add = [&](const QString& name, const QString& position) {
+        const QString clean = name.trimmed();
+        const auto same = [&](const CrewStatusRow& r) { return r.name.compare(clean, Qt::CaseInsensitive) == 0; };
+        if (!clean.isEmpty() && std::none_of(out.cbegin(), out.cend(), same)) out.append({clean, position, m_schedule.pilotStatus(clean, now)});
+    };
+    for (const CrewMember& c : data().crew) if (c.position != "Cabin Crew") add(c.name, c.position);
+    for (const Mission& m : data().missions) {
+        if (m.status == MissionStatus::Cancelled || m.status == MissionStatus::Draft) continue;
+        const PostFlightRecord& r = m.postFlight;
+        add(r.recorded && !r.actualPic.trimmed().isEmpty() ? r.actualPic : m.captainName, {});
+        add(r.recorded && !r.actualSic.trimmed().isEmpty() ? r.actualSic : m.firstOfficerName, {});
+    }
+    return out;
+}
+
+QList<MissionAlert> DispatchController::tankeringAlert(const Mission& mission, const MissionMetrics& metrics) const {
+    const EconomySettings& economy = data().settings.economy;
+    if (!economy.enabled || !isActiveStatus(mission.status) || mission.status == MissionStatus::InFlight) return {};
+    const MissionInputs in = inputsFor(mission);
+    const auto offer = tankeringOffer(economy, in, metrics);
+    if (!offer) return {};
+    return {{AlertLevel::Info, "CHEAPER FUEL AT DEPARTURE",
+             QString("A gallon costs %1 at %2 and %3 at %4. Up to %5 more for the next flight save about %6. Enter them as Extra Fuel.").arg(fuelPriceAt(economy, in.dep), 0, 'f', 2).arg(in.dep->icao).arg(fuelPriceAt(economy, in.arr), 0, 'f', 2).arg(in.arr->icao).arg(weightText(offer->extraLbs).toUpper()).arg(moneyText(offer->saving, economy.currency))}};
+}
+
+QList<MissionAlert> DispatchController::burnAlert(const Mission& mission) const {
+    const Aircraft* ac = isActiveStatus(mission.status) ? findAircraft(mission.aircraftId) : nullptr;
+    if (!ac) return {};
+    const BurnHistory burn = burnHistoryOf(ac->id);
+    if (!burn.differsFrom(ac->burnCorrectionPct)) return {};
+    const bool more = burn.measuredPct > ac->burnCorrectionPct;
+    return {{more ? AlertLevel::Warning : AlertLevel::Info, more ? "BURNS MORE FUEL THAN PLANNED" : "BURNS LESS FUEL THAN PLANNED",
+             QString("%1: %2 The correction in use is %3. Set it to %4 in the aircraft's form (Fuel & Burn).")
+                 .arg(ac->tailNumber, describeBurn(burn), signedPercent(ac->burnCorrectionPct), signedPercent(burn.measuredPct))}};
 }
 
 AircraftUse DispatchController::usedBefore(const Mission& mission) const { return m_schedule.usedBefore(mission); }
@@ -279,6 +341,9 @@ OpsStats DispatchController::computeOpsStats() const {
         for (const auto& st : list) {
             if (st.state == MaintenanceState::Overdue || st.state == MaintenanceState::DueSoon) ++stats.maintenanceDue;
         }
+    }
+    for (const Aircraft& ac : m_store->data().aircraft) {
+        for (const Defect& d : ac.defects) if (isOnTheGround(defectState(d, today()))) ++stats.maintenanceDue;
     }
     return stats;
 }
@@ -351,6 +416,12 @@ QString DispatchController::applySignOffRules(Mission& m, MissionStatus from) co
 
 std::optional<Mission> DispatchController::persistMission(Mission mission, const QString& message) {
     const auto before = findMission(mission.id);
+    const QStringList changes = !before ? QStringList{"Added"} : describeChanges(*before, mission, [this](const QString& id) {
+        const Airport* airport = findAirport(id);
+        const Aircraft* aircraft = airport ? nullptr : findAircraft(id);
+        return airport ? airport->icao : aircraft ? aircraft->tailNumber : QString("?");
+    });
+    addToHistory(mission, changes, data().settings.dispatcherName, QDateTime::currentDateTimeUtc());
     const StoreResult res = m_store->saveMission(mission);
     checkStore(res);
     const QString what = !before ? "Add " : before->status != mission.status ? "Status of " : "Edit ";
@@ -495,19 +566,326 @@ std::optional<Mission> DispatchController::buildNextLeg(const QString& missionId
     return nextLegOf(*found, metrics ? metrics->etaUtc : QDateTime());
 }
 
+QList<Mission> DispatchController::planTrip(const TripRequest& request, QString* errorOut) const {
+    const auto fail = [errorOut](const QString& e) {
+        if (errorOut) *errorOut = e;
+        return QList<Mission>();
+    };
+    if (request.airports.size() < 2) return fail("A trip needs two airports or more.");
+    if (!request.departureUtc.isValid()) return fail("A trip needs a departure time.");
+    QStringList unknown;
+    for (const QString& icao : request.airports) {
+        if (!findAirportByIcao(icao) && !unknown.contains(icao)) unknown << icao;
+    }
+    if (!unknown.isEmpty()) return fail(QString("Not in the airport directory: %1.").arg(unknown.join(", ")));
+
+    QList<Mission> legs;
+    for (int i = 0; i + 1 < request.airports.size(); ++i) {
+        const Airport* from = findAirportByIcao(request.airports[i]);
+        const Airport* to = findAirportByIcao(request.airports[i + 1]);
+        if (from == to) return fail(QString("%1 is there twice in a row.").arg(from->icao));
+        Mission leg;
+        if (!legs.isEmpty()) leg = nextLegOf(legs.last(), computeMetrics(legs.last()).etaUtc, request.turnaroundMin);
+        else leg.departureDateTimeUtc = request.departureUtc.toUTC().toString("yyyy-MM-ddTHH:mm");
+        leg.tripId.clear(); // known once the first one is saved
+        leg.title = request.title;
+        leg.flightType = request.flightType;
+        leg.departureAirportId = from->id;
+        leg.arrivalAirportId = to->id;
+        leg.aircraftId = request.aircraftId;
+        leg.captainName = request.captain;
+        leg.firstOfficerName = request.firstOfficer;
+        if (request.withRoutes) {
+            if (const auto route = routeFor(leg, *from, *to, computeMetrics(leg), {}, nullptr)) leg.proposedRoute = *route;
+        }
+        legs.append(leg);
+    }
+    return legs;
+}
+
+QList<FlightOffer> DispatchController::flightOffers(const OfferRequest& request, QString* notes) const {
+    const AppData& all = data();
+    QHash<QString, QDateTime> arrivals;
+    for (auto it = m_metrics.cbegin(); it != m_metrics.cend(); ++it) arrivals.insert(it.key(), it->etaUtc);
+    struct Candidate {
+        Aircraft aircraft;
+        AircraftPlace place;
+    };
+    QList<Candidate> candidates;
+    QStringList homeless;
+    for (const Aircraft& ac : all.aircraft) {
+        if (!request.aircraftId.isEmpty() && ac.id != request.aircraftId) continue;
+        const AircraftPlace place = placeOf(all, ac, arrivals);
+        if (place.airport) candidates.append(Candidate{effectiveAircraft(ac, performanceTablesFor(&ac)), place});
+        else homeless << ac.tailNumber;
+    }
+    QRandomGenerator random(request.seed);
+    const std::optional<int> reputation = reputationOf(flownFlights());
+    const int priceForIt = reputation ? pricePercentFor(*reputation) : 100;
+    QList<FlightOffer> out;
+    QSet<QString> seen, flying;
+    QMap<QString, QString> refused; // by tail
+    for (int attempt = 0; !candidates.isEmpty() && attempt < request.count * 5 && out.size() < request.count; ++attempt) {
+        const Candidate& c = candidates[attempt % candidates.size()];
+        auto mission = makeOffer(all, c.aircraft, c.place, request, random);
+        if (!mission) continue;
+        const int haggled = 85 + random.bounded(51); // per cent of the usual price
+        const QString key = mission->title + mission->arrivalAirportId;
+        if (seen.contains(key)) continue;
+        mission->captainName = all.defaultCaptain;
+        FlightOffer offer{*mission, computeMetrics(*mission), {}};
+        // Only what this aircraft can do
+        const auto danger = std::find_if(offer.metrics.alerts.cbegin(), offer.metrics.alerts.cend(), [](const MissionAlert& a) { return a.level == AlertLevel::Danger; });
+        if (danger != offer.metrics.alerts.cend()) {
+            refused.insert(c.aircraft.tailNumber, danger->title);
+            continue;
+        }
+        if (request.maxMinutes > 0 && offer.metrics.estimatedMinutes > request.maxMinutes) continue;
+        if (const EconomySettings& economy = all.settings.economy; economy.enabled) {
+            if (mission->flightType != "Owner Flight") {
+                offer.mission.agreedPrice = static_cast<int>(c.aircraft.charterPricePerHour * offer.metrics.estimatedMinutes / 60.0 * haggled / 100.0 * priceForIt / 100.0 / 50.0) * 50;
+            }
+            offer.money = plannedMoney(economy, offer.mission, inputsFor(offer.mission), offer.metrics);
+        }
+        seen.insert(key);
+        flying.insert(c.aircraft.tailNumber);
+        out.append(offer);
+    }
+    std::sort(out.begin(), out.end(), [](const FlightOffer& a, const FlightOffer& b) { return a.mission.departureDateTimeUtc < b.mission.departureDateTimeUtc; });
+    if (notes) {
+        QStringList said;
+        if (all.aircraft.isEmpty()) said << "Add an aircraft first.";
+        if (reputation) {
+            QString text = QString("Your passengers give you %1 stars").arg(starsText(*reputation));
+            if (all.settings.economy.enabled && priceForIt != 100) {
+                text += QString(": customers pay %1 % %2 than usual").arg(std::abs(priceForIt - 100)).arg(priceForIt > 100 ? "more" : "less");
+            }
+            said << text + ".";
+        }
+        if (!homeless.isEmpty()) said << QString("Nobody knows where %1 is: enter its home base, an airport of the directory.").arg(homeless.join(", "));
+        for (auto it = refused.cbegin(); it != refused.cend(); ++it) {
+            if (!flying.contains(it.key())) said << QString("Nothing for %1: %2.").arg(it.key(), it.value());
+        }
+        if (out.isEmpty() && said.isEmpty()) said << "No airport of the directory is in reach with a runway that is long enough. Add some, or allow a longer flight.";
+        *notes = said.join(" ");
+    }
+    return out;
+}
+
+std::optional<Mission> DispatchController::createTrip(const TripRequest& request, QString* errorOut) {
+    std::optional<Mission> first;
+    const QList<Mission> legs = planTrip(request, errorOut);
+    const ChangeHistory::Together oneStep(m_history, "New trip " + request.airports.join('-'));
+    for (Mission leg : legs) {
+        leg.missionCode = nextMissionCode();
+        if (first) leg.tripId = first->id;
+        const auto saved = saveMission(std::move(leg), errorOut);
+        if (!saved) return std::nullopt;
+        if (!first) first = saved;
+    }
+    if (first) emit statusMessage(QString("TRIP CREATED: %1 LEGS FROM %2 ON.").arg(legs.size()).arg(first->missionCode));
+    return first;
+}
+
+QList<FuelStop> DispatchController::fuelStops(const Mission& mission, int groundMin) const {
+    const Airport *from = findAirport(mission.departureAirportId), *to = findAirport(mission.arrivalAirportId);
+    const Aircraft* own = findAircraft(mission.aircraftId);
+    if (!from || !to || !own) return {};
+    const auto ac = effectiveAircraft(own, performanceTablesFor(own));
+    FuelStopRequest request;
+    request.from = {from->icao.toUpper(), from->latitude, from->longitude, 0, from->elevationFt};
+    request.to = {to->icao.toUpper(), to->latitude, to->longitude, 0, to->elevationFt};
+    request.minRunwayFt = ac->minRunwayFt;
+    request.longestLegNm = ac->maxRangeNm;
+    const QList<FuelStopPlace> places = fuelStopPlaces(airfields(), data().airports, request);
+
+    QList<Airport> stops; // as they would be in the directory
+    QList<Airport*> toFill;
+    QSet<QString> icaos;
+    for (const FuelStopPlace& p : places) {
+        const Airport* known = findAirport(p.airportId);
+        stops.append(known ? *known : airportFromField(p.field, {}));
+        if (!known) stops.last().id = QString(kPendingAirportPrefix) + p.field.icao;
+        icaos.insert(p.field.icao);
+    }
+    for (Airport& a : stops) toFill << &a;
+    fillRunwaysFromCache(toFill);
+    const auto reports = xplaneReportsFor(icaos);
+
+    const auto firstDanger = [](const MissionMetrics& m) {
+        for (const MissionAlert& a : m.alerts) if (a.level == AlertLevel::Danger) return a.title;
+        return QString();
+    };
+    const EconomySettings& economy = data().settings.economy;
+    QList<FuelStop> out;
+    for (int i = 0; i < places.size(); ++i) {
+        FuelStop s;
+        s.place = places[i];
+        s.weather = reports.value(places[i].field.icao);
+        SplitMission legs = splitAt(mission, stops[i].id, places[i].firstNm / (places[i].firstNm + places[i].secondNm));
+        MissionInputs in = inputsFor(legs.first);
+        in.arr = &stops[i];
+        s.first = computeMissionMetrics(legs.first, in);
+        if (s.first.etaUtc.isValid()) legs.second.departureDateTimeUtc = s.first.etaUtc.addSecs(groundMin * 60).toString("yyyy-MM-ddTHH:mm");
+        MissionInputs onward = inputsFor(legs.second);
+        onward.dep = &stops[i];
+        s.second = computeMissionMetrics(legs.second, onward);
+        s.totalMinutes = s.first.estimatedMinutes + groundMin + s.second.estimatedMinutes;
+        if (const auto a = plannedMoney(economy, legs.first, in, s.first), b = plannedMoney(economy, legs.second, onward, s.second); a && b) s.fuelPrice = a->fuel + b->fuel;
+        s.problem = firstDanger(s.first);
+        if (s.problem.isEmpty()) s.problem = firstDanger(s.second);
+        out.append(s);
+    }
+    std::stable_sort(out.begin(), out.end(), [](const FuelStop& a, const FuelStop& b) {
+        return std::pair(!a.problem.isEmpty(), a.totalMinutes) < std::pair(!b.problem.isEmpty(), b.totalMinutes);
+    });
+    return out;
+}
+
+std::optional<Mission> DispatchController::addFuelStop(const QString& missionId, const FuelStop& stop, int groundMin, QString* errorOut) {
+    const auto fail = [errorOut](const QString& why) -> std::optional<Mission> {
+        if (errorOut) *errorOut = why;
+        return std::nullopt;
+    };
+    const auto found = findMission(missionId);
+    if (!found) return fail("The mission is not there any more.");
+    if (found->status != MissionStatus::Draft && found->status != MissionStatus::Scheduled) return fail("Only a mission that is not briefed yet can be split.");
+    const ChangeHistory::Together oneStep(m_history, "Fuel stop at " + stop.place.field.icao);
+    Airport pending = airportFromField(stop.place.field, "as a fuel stop");
+    pending.id = QString(kPendingAirportPrefix) + pending.icao;
+    const Airport* known = findAirportByIcao(pending.icao);
+    const SplitMission legs = splitAt(*found, known ? known->id : pending.id, stop.place.firstNm / (stop.place.firstNm + stop.place.secondNm));
+    const auto first = saveMissionWithAirports(legs.first, {pending}, errorOut);
+    if (!first) return std::nullopt;
+    Mission second = legs.second;
+    second.missionCode = nextMissionCode();
+    second.departureAirportId = first->arrivalAirportId;
+    second.status = found->status;
+    const MissionMetrics* flown = metricsFor(first->id);
+    second.departureDateTimeUtc = flown && flown->etaUtc.isValid() ? nextLegOf(*first, flown->etaUtc, groundMin).departureDateTimeUtc : first->departureDateTimeUtc;
+    const auto saved = saveMission(second, errorOut);
+    if (saved) emit statusMessage(QString("FUEL STOP AT %1: %2 GOES ON AS %3.").arg(stop.place.field.icao, first->missionCode, saved->missionCode));
+    return saved;
+}
+
+QList<Mission> DispatchController::laterLegs(const Mission& mission) const {
+    QList<Mission> legs;
+    for (const Mission& m : data().missions) {
+        if (m.id == mission.id || tripKey(m) != tripKey(mission) || m.departureDateTimeUtc <= mission.departureDateTimeUtc) continue;
+        if (isActiveStatus(m.status) && m.status != MissionStatus::InFlight) legs.append(m);
+    }
+    std::sort(legs.begin(), legs.end(), [](const Mission& a, const Mission& b) { return a.departureDateTimeUtc < b.departureDateTimeUtc; });
+    return legs;
+}
+
+int DispatchController::moveMissions(const QList<Mission>& missions, int minutes, QString* errorOut) {
+    int moved = 0;
+    const ChangeHistory::Together oneStep(m_history, "Move later legs");
+    for (Mission m : missions) {
+        const QDateTime from = parseUtcDateTime(m.departureDateTimeUtc);
+        if (!from.isValid()) continue;
+        m.departureDateTimeUtc = from.addSecs(minutes * 60).toString("yyyy-MM-ddTHH:mm");
+        if (!saveMission(std::move(m), errorOut)) return moved;
+        ++moved;
+    }
+    if (moved > 0) emit statusMessage(QString("MOVED %1 LATER LEG(S) BY %2%3 MIN.").arg(moved).arg(minutes > 0 ? "+" : "").arg(minutes));
+    return moved;
+}
+
+// The same flight again: not signed, without the weather and the record of the other one.
+static Mission copyOf(const Mission& mission) {
+    Mission copy = mission;
+    copy.id.clear();
+    copy.tripId.clear();
+    copy.status = MissionStatus::Draft;
+    copy.weather = {};
+    copy.postFlight = {};
+    copy.history.clear();
+    clearSignOff(copy);
+    for (auto& p : copy.passengers) p.id.clear();
+    return copy;
+}
+
+QList<QList<Mission>> DispatchController::planRepeats(const RepeatRequest& request) const {
+    const auto first = findMission(request.missionId);
+    if (!first) return {};
+    QList<Mission> flights{*first};
+    if (request.wholeTrip) {
+        flights.clear();
+        for (const Mission& m : data().missions) if (tripKey(m) == tripKey(*first) && m.status != MissionStatus::Cancelled) flights.append(m);
+        std::sort(flights.begin(), flights.end(), [](const Mission& a, const Mission& b) { return a.departureDateTimeUtc < b.departureDateTimeUtc; });
+    }
+    const QDateTime original = flights.isEmpty() ? QDateTime() : parseUtcDateTime(flights.first().departureDateTimeUtc);
+    if (!original.isValid()) return {};
+    QSet<QString> planned; // creating them a second time adds only what is missing
+    const auto keyOf = [](const Mission& m) { return QStringList{m.departureAirportId, m.arrivalAirportId, m.aircraftId, m.departureDateTimeUtc}.join('|'); };
+    for (const Mission& m : data().missions) if (m.status != MissionStatus::Cancelled) planned.insert(keyOf(m));
+
+    constexpr int kMostFlights = 100;
+    QList<QList<Mission>> out;
+    for (QDate day = request.from; day.isValid() && day <= request.to; day = day.addDays(1)) {
+        if (!request.weekdays.contains(day.dayOfWeek())) continue;
+        const qint64 days = original.date().daysTo(day);
+        QList<Mission> copies;
+        for (const Mission& m : std::as_const(flights)) {
+            Mission copy = copyOf(m);
+            const QDateTime departure = parseUtcDateTime(m.departureDateTimeUtc).addDays(days);
+            copy.departureDateTimeUtc = departure.toString("yyyy-MM-ddTHH:mm");
+            if (m.status != MissionStatus::Draft) copy.status = MissionStatus::Scheduled;
+            if (!request.withPassengers) copy.passengers.clear();
+            if (departure.isValid() && !planned.contains(keyOf(copy))) copies.append(copy);
+        }
+        if ((out.size() + 1) * flights.size() > kMostFlights) break;
+        if (!copies.isEmpty()) out.append(copies);
+    }
+    return out;
+}
+
+QByteArray DispatchController::calendarOfPlannedFlights(const QDateTime& nowUtc, int* count) const {
+    QList<CalendarFlight> flights;
+    for (const Mission& m : data().missions) {
+        const MissionMetrics* plan = metricsFor(m.id);
+        const QDateTime departure = parseUtcDateTime(m.departureDateTimeUtc);
+        if (!isActiveStatus(m.status) || !plan || !departure.isValid() || !plan->etaUtc.isValid() || plan->etaUtc < nowUtc) continue;
+        const Airport* from = findAirport(m.departureAirportId);
+        const Airport* to = findAirport(m.arrivalAirportId);
+        const Aircraft* aircraft = findAircraft(m.aircraftId);
+        const auto place = [](const Airport* a) { return a ? (a->icao + " " + a->name).trimmed() : QString("airport not chosen"); };
+        flights.append({m, place(from), place(to), from ? from->icao : "?", to ? to->icao : "?",
+                        aircraft ? (aircraft->tailNumber + " " + aircraft->model).trimmed() : QString(), departure, plan->etaUtc});
+    }
+    std::sort(flights.begin(), flights.end(), [](const CalendarFlight& a, const CalendarFlight& b) { return a.departure < b.departure; });
+    if (count) *count = static_cast<int>(flights.size());
+    return calendarFile(flights, data().settings.airlineName, nowUtc);
+}
+
+int DispatchController::createRepeats(const RepeatRequest& request, QString* errorOut) {
+    const auto first = findMission(request.missionId);
+    if (!first) return 0;
+    int created = 0;
+    const ChangeHistory::Together oneStep(m_history, "Repeat " + first->missionCode);
+    for (const QList<Mission>& flights : planRepeats(request)) {
+        QString tripId;
+        for (Mission m : flights) {
+            m.missionCode = nextMissionCode();
+            m.tripId = tripId;
+            const auto saved = saveMission(std::move(m), errorOut);
+            if (!saved) return created;
+            if (tripId.isEmpty() && flights.size() > 1) tripId = saved->id;
+            ++created;
+        }
+    }
+    emit statusMessage(QString("%1 REPEATED: %2 MISSION(S) ADDED. CTRL+Z TAKES THEM BACK.").arg(first->missionCode).arg(created));
+    return created;
+}
+
 std::optional<Mission> DispatchController::duplicateMission(const QString& missionId) {
     const auto found = findMission(missionId);
     if (!found) return std::nullopt;
 
-    Mission copy = *found;
-    copy.id.clear();
+    Mission copy = copyOf(*found);
     copy.missionCode = nextMissionCode();
     copy.title = found->title.isEmpty() ? QString{} : found->title + " (copy)";
-    copy.status = MissionStatus::Draft;
-    copy.weather = {};
-    copy.postFlight = {};
-    clearSignOff(copy);
-    for (auto& p : copy.passengers) p.id.clear();
 
     QString err;
     const auto saved = saveMission(std::move(copy), &err);
@@ -585,15 +963,16 @@ std::optional<Mission> DispatchController::recordPostFlight(
     Mission updated = *found;
     updated.postFlight = record;
     updated.postFlight.recorded = true;
+    const Aircraft* aircraft = findAircraft(found->aircraftId);
+    updated.postFlight.burnCorrectionPct = found->postFlight.recorded ? found->postFlight.burnCorrectionPct
+                                           : aircraft               ? aircraft->burnCorrectionPct : 0;
     updated.status = MissionStatus::Completed;
     updated.signedFingerprint = dispatchFingerprint(updated);
 
     if (found->status != MissionStatus::Completed) saveTrackOf(missionId); // not when an old record is corrected
     const auto block = blockMinutes(record);
     const auto saved = persistMission(std::move(updated),
-                                      QString("FLIGHT %1 COMPLETED: BLOCK %2, FUEL USED %3 LB.")
-                                          .arg(found->missionCode, block ? formatDuration(*block) : QString("--"))
-                                          .arg(fuelUsedLbs(record)));
+                                      QString("FLIGHT %1 COMPLETED: BLOCK %2, FUEL USED %3.").arg(found->missionCode, block ? formatDuration(*block) : QString("--")).arg(weightText(fuelUsedLbs(record)).toUpper()));
     if (missionId == m_trackedMissionId) {
         clearWatchForMissionEnd();
         saveLiveFlight(); // it is in the logbook now
@@ -701,9 +1080,15 @@ QString DispatchController::restore(const RecordChange<Airport>& change, bool un
 bool DispatchController::reverse(bool undo) {
     auto change = m_history.take(undo);
     if (!change) return false;
-    const QString text = change->text;
-    const QString error = std::visit([&](const auto& what) { return restore(what, undo); }, change->what);
-    if (error.isEmpty()) m_history.keep(std::move(*change), undo);
+    const QString text = change->groupText.isEmpty() ? change->text : change->groupText;
+    QString error;
+    while (change) {
+        error = std::visit([&](const auto& what) { return restore(what, undo); }, change->what);
+        if (!error.isEmpty()) break;
+        const int group = change->group;
+        m_history.keep(std::move(*change), undo);
+        change = m_history.continues(group, undo) ? m_history.take(undo) : std::nullopt;
+    }
     syncModels();
     fillMissingStands(); // an airport may be back as it was before its stands were read
     const QString label = undo ? "UNDO" : "REDO";

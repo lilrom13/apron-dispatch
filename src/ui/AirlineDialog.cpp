@@ -1,9 +1,13 @@
 #include "AirlineDialog.h"
+#include "app/Theme.h"
+#include "printing/Colours.h"
 
 #include <QBuffer>
+#include <QColorDialog>
 #include <QComboBox>
 #include <QDate>
 #include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -15,6 +19,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRegularExpressionValidator>
+#include <QSpinBox>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -27,7 +32,7 @@ constexpr QSize kLogoPreview(160, 36);
 
 AirlineDialog::AirlineDialog(const AppData& data, QWidget* parent) : QDialog(parent), m_initial(data.settings) {
     setWindowTitle("Airline Profile and Crew");
-    resize(980, 560);
+    resize(980, 640);
     auto* root = new QVBoxLayout(this);
 
     auto* airlineBox = new QGroupBox("Airline", this);
@@ -52,8 +57,18 @@ AirlineDialog::AirlineDialog(const AppData& data, QWidget* parent) : QDialog(par
     logoRow->addWidget(m_logoPicture);
     logoRow->addWidget(chooseLogo);
     logoRow->addWidget(m_removeLogo);
+    m_colour = new QPushButton(airlineBox);
+    m_colour->setToolTip("Of the headings of the briefing and of the bar at the top of the window");
+    m_removeColour = new QPushButton("Remove", airlineBox);
+    logoRow->addSpacing(24);
+    logoRow->addWidget(new QLabel("Colour:", airlineBox));
+    logoRow->addWidget(m_colour);
+    logoRow->addWidget(m_removeColour);
     logoRow->addStretch();
     form->addRow("Logo:", logoRow);
+    setColour(m_initial.airlineColour);
+    connect(m_colour, &QPushButton::clicked, this, &AirlineDialog::chooseColour);
+    connect(m_removeColour, &QPushButton::clicked, this, [this]() { setColour({}); });
     setLogo(m_initial.airlineLogo);
     connect(chooseLogo, &QPushButton::clicked, this, &AirlineDialog::chooseLogo);
     connect(m_removeLogo, &QPushButton::clicked, this, [this]() { setLogo({}); });
@@ -88,7 +103,95 @@ AirlineDialog::AirlineDialog(const AppData& data, QWidget* parent) : QDialog(par
     bar->addWidget(new QLabel("Default captain:", crewBox));
     bar->addWidget(m_defaultCaptain);
     crewLay->addLayout(bar);
+
+    auto* limits = new QHBoxLayout();
+    const auto addLimit = [&](const QString& label, int value, int most, const QString& tip) {
+        auto* spin = new QSpinBox(crewBox);
+        spin->setRange(0, most);
+        spin->setSuffix(" h");
+        spin->setSpecialValueText("No limit");
+        spin->setValue(value);
+        spin->setToolTip(tip);
+        limits->addWidget(new QLabel(label, crewBox));
+        limits->addWidget(spin);
+        limits->addSpacing(14);
+        return spin;
+    };
+    const CrewLimits& set = m_initial.crewLimits;
+    m_maxDuty = addLimit("Longest duty:", set.maxDutyHours, 48, "From an hour before the first flight of a pilot to half an hour after the last one");
+    m_minRest = addLimit("Least rest:", set.minRestHours, 48, "Flights with less rest between them count as one duty");
+    m_minRest->setSpecialValueText("None");
+    m_maxHours = addLimit("Flight time in 28 days:", set.maxFlightHours28Days, 400, "Off-block to on-block, planned and flown");
+    limits->addStretch();
+    crewLay->addLayout(limits);
     root->addWidget(crewBox, 1);
+
+    auto* planBox = new QGroupBox("Limits of the airline: a flight that breaks one gets an alert", this);
+    auto* planRow = new QHBoxLayout(planBox);
+    const auto addPlan = [&](const QString& label, auto* spin, const QString& suffix, const QString& tip) {
+        spin->setSuffix(suffix);
+        spin->setSpecialValueText("Not checked");
+        spin->setToolTip(tip);
+        planRow->addWidget(new QLabel(label, planBox));
+        planRow->addWidget(spin);
+        planRow->addSpacing(14);
+    };
+    const auto whole = [&](int value, int most, int step) {
+        auto* spin = new QSpinBox(planBox);
+        spin->setRange(0, most);
+        spin->setSingleStep(step);
+        spin->setValue(value);
+        return spin;
+    };
+    m_turnaround = whole(m_initial.minTurnaroundMin, 240, 5);
+    m_minCeiling = whole(m_initial.minimums.ceilingFt, 10000, 100);
+    m_maxWind = whole(m_initial.minimums.maxWindKts, 100, 1);
+    m_minVisibility = new QDoubleSpinBox(planBox);
+    m_minVisibility->setRange(0.0, 10.0);
+    m_minVisibility->setSingleStep(0.5);
+    m_minVisibility->setDecimals(2);
+    m_minVisibility->setValue(m_initial.minimums.visibilitySm);
+    addPlan("Time on the ground:", m_turnaround, " min", "The least of an aircraft, from the arrival of a flight to the departure of its next one");
+    addPlan("Lowest ceiling:", m_minCeiling, " ft", "At the departure, the arrival and the alternate: in the METAR of now, or in the TAF for later");
+    addPlan("Least visibility:", m_minVisibility, " SM", "The same. 1 SM is 1,600 m, 3 SM are 5 km");
+    addPlan("Strongest wind:", m_maxWind, " kt", "The same, with the gusts");
+    planRow->addStretch();
+    root->addWidget(planBox);
+
+    const EconomySettings& money = m_initial.economy;
+    m_money = new QGroupBox("Money: income, costs and result of every flight", this);
+    m_money->setCheckable(true);
+    m_money->setChecked(money.enabled);
+    m_money->setToolTip("The charter price and the operating cost of an aircraft are in its own window, the fuel price of an airport in the airport's.");
+    auto* moneyRow = new QHBoxLayout(m_money);
+    const auto addMoney = [&](const QString& label, QWidget* field, const QString& tip) {
+        field->setToolTip(tip);
+        moneyRow->addWidget(new QLabel(label, m_money));
+        moneyRow->addWidget(field);
+        moneyRow->addSpacing(14);
+    };
+    m_currency = new QLineEdit(money.currency, m_money);
+    m_currency->setMaxLength(5);
+    m_currency->setMaximumWidth(60);
+    m_fuelPrice = new QDoubleSpinBox(m_money);
+    m_fuelPrice->setRange(0.0, 1000.0);
+    m_fuelPrice->setSingleStep(0.05);
+    m_fuelPrice->setValue(money.fuelPricePerGal);
+    const auto amount = [&](int value) {
+        auto* spin = new QSpinBox(m_money);
+        spin->setRange(0, 1000000);
+        spin->setSingleStep(10);
+        spin->setValue(value);
+        return spin;
+    };
+    m_crewCost = amount(money.crewCostPerHour);
+    m_airportFee = amount(money.airportFee);
+    addMoney("Currency:", m_currency, "As it is written behind the amounts");
+    addMoney("Fuel, a US gallon:", m_fuelPrice, "Where an airport has no price of its own");
+    addMoney("Crew, a block hour:", m_crewCost, "All pilots together");
+    addMoney("Each landing:", m_airportFee, "Landing and handling fees");
+    moneyRow->addStretch();
+    root->addWidget(m_money);
 
     for (const CrewMember& member : data.crew) addCrewRow(member);
     fillCaptains();
@@ -146,6 +249,20 @@ void AirlineDialog::setLogo(const QString& base64) {
     m_removeLogo->setEnabled(!base64.isEmpty());
 }
 
+void AirlineDialog::setColour(const QString& name) {
+    const QColor colour(name);
+    m_initial.airlineColour = colour.isValid() ? colour.name() : QString();
+    m_colour->setText(colour.isValid() ? colour.name().toUpper() : "Choose...");
+    m_colour->setStyleSheet(themed(colour.isValid() ? QString("background:%1; color:%2; padding:3px 12px;").arg(colour.name(), readableOn(colour).name()) : QString()));
+    m_removeColour->setEnabled(colour.isValid());
+}
+
+void AirlineDialog::chooseColour() {
+    const QColor now(m_initial.airlineColour);
+    const QColor colour = QColorDialog::getColor(now.isValid() ? now : QColor("#0a246a"), this, "Airline Colour");
+    if (colour.isValid()) setColour(colour.name());
+}
+
 void AirlineDialog::chooseLogo() {
     const QString path = QFileDialog::getOpenFileName(this, "Choose Airline Logo", QString{}, "Pictures (*.png *.jpg *.jpeg *.bmp)");
     if (path.isEmpty()) return;
@@ -188,6 +305,10 @@ DispatchSettings AirlineDialog::settings() const {
     s.airlineName = m_name->text().trimmed();
     s.airlineCode = m_code->text().trimmed().toUpper();
     s.airlineCallsign = m_callsign->text().trimmed().toUpper();
+    s.economy = {m_money->isChecked(), m_currency->text().trimmed().toUpper(), m_fuelPrice->value(), m_crewCost->value(), m_airportFee->value()};
+    s.crewLimits = {m_maxDuty->value(), m_minRest->value(), m_maxHours->value()};
+    s.minTurnaroundMin = m_turnaround->value();
+    s.minimums = {m_minCeiling->value(), m_minVisibility->value(), m_maxWind->value()};
     return s;
 }
 

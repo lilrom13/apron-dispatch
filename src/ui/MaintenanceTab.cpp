@@ -1,10 +1,15 @@
 #include "MaintenanceTab.h"
+#include "DefectDialog.h"
 #include "UiHelpers.h"
 #include "app/DispatchController.h"
+#include "app/Theme.h"
 #include "domain/PostFlight.h"
+#include "domain/TechnicalLog.h"
 
 #include <QBrush>
+#include <QCheckBox>
 #include <QColor>
+#include <QDateTime>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -13,15 +18,16 @@
 #include <QPushButton>
 #include <QTableWidget>
 #include <QVBoxLayout>
+#include <algorithm>
 
 namespace apron {
 
 namespace {
 QColor stateColor(MaintenanceState s) {
     switch (s) {
-        case MaintenanceState::Overdue: return QColor("#ffd6d6");
-        case MaintenanceState::DueSoon: return QColor("#fff3c4");
-        case MaintenanceState::Ok: return QColor("#e3f4e3");
+        case MaintenanceState::Overdue: return paper(QColor("#ffd6d6"));
+        case MaintenanceState::DueSoon: return paper(QColor("#fff3c4"));
+        case MaintenanceState::Ok: return paper(QColor("#e3f4e3"));
         case MaintenanceState::NotTracked: break;
     }
     return QColor();
@@ -36,7 +42,7 @@ MaintenanceTab::MaintenanceTab(DispatchController* controller, QWidget* parent)
     auto* fleetBox = new QGroupBox("Fleet Airframe Totals", this);
     auto* fl = new QVBoxLayout(fleetBox);
     m_fleet = makeRecordTable(fleetBox, {"Tail", "Model", "Airframe Hours", "Cycles", "Tracked Flights",
-                                   "Overdue", "Due Soon", "Items"});
+                                   "Overdue", "Due Soon", "Items", "Defects"});
     m_fleet->setMaximumHeight(200);
     fl->addWidget(m_fleet);
     root->addWidget(fleetBox);
@@ -45,7 +51,7 @@ MaintenanceTab::MaintenanceTab(DispatchController* controller, QWidget* parent)
     auto* il = new QVBoxLayout(itemsBox);
     auto* bar = new QHBoxLayout();
     m_itemsLabel = new QLabel("Select an aircraft.", itemsBox);
-    m_itemsLabel->setStyleSheet("font-family:'Courier New',monospace; font-weight:bold; color:#0a246a;");
+    m_itemsLabel->setStyleSheet(themed("font-family:'Courier New',monospace; font-weight:bold; color:#0a246a;"));
     m_btnDone = new QPushButton("Mark Selected Item Done Now", itemsBox);
     m_btnDone->setToolTip("Record the item as done at the current airframe hours, cycles and today's date");
     m_btnEdit = new QPushButton("Edit Items...", itemsBox);
@@ -56,8 +62,12 @@ MaintenanceTab::MaintenanceTab(DispatchController* controller, QWidget* parent)
     m_items = makeRecordTable(itemsBox, {"Item", "State", "Remaining", "Interval", "Last Done", "Notes"});
     il->addWidget(m_items);
     root->addWidget(itemsBox, 1);
+    root->addWidget(buildTechnicalLog(), 1);
 
-    connect(m_fleet, &QTableWidget::itemSelectionChanged, this, &MaintenanceTab::refreshItems);
+    connect(m_fleet, &QTableWidget::itemSelectionChanged, this, [this]() {
+        refreshItems();
+        refreshDefects();
+    });
     connect(m_btnEdit, &QPushButton::clicked, this, [this]() {
         const QString id = selectedAircraftId();
         if (!id.isEmpty()) emit editAircraftRequested(id);
@@ -82,6 +92,81 @@ MaintenanceTab::MaintenanceTab(DispatchController* controller, QWidget* parent)
     refreshShown->request();
 }
 
+QWidget* MaintenanceTab::buildTechnicalLog() {
+    auto* box = new QGroupBox("Technical Log", this);
+    auto* lay = new QVBoxLayout(box);
+    auto* bar = new QHBoxLayout();
+    m_showFixed = new QCheckBox("Show fixed defects", box);
+    m_btnReport = new QPushButton("Report a Defect...", box);
+    m_btnReport->setToolTip("The aircraft stays on the ground until the defect is fixed, or deferred to a date");
+    m_btnDefect = new QPushButton("Defer, Fix or Edit...", box);
+    bar->addWidget(m_showFixed);
+    bar->addStretch();
+    bar->addWidget(m_btnReport);
+    bar->addWidget(m_btnDefect);
+    lay->addLayout(bar);
+    m_defects = makeRecordTable(box, {"Reported", "State", "Defect", "Deferred To", "Limits", "Mission", "Repair"});
+    lay->addWidget(m_defects);
+    connect(m_showFixed, &QCheckBox::toggled, this, &MaintenanceTab::refreshDefects);
+    connect(m_btnReport, &QPushButton::clicked, this, [this]() { editDefect(true); });
+    connect(m_btnDefect, &QPushButton::clicked, this, [this]() { editDefect(false); });
+    connect(m_defects, &QTableWidget::itemDoubleClicked, this, [this]() { editDefect(false); });
+    return box;
+}
+
+void MaintenanceTab::editDefect(bool isNew) {
+    const Aircraft* ac = m_controller->findAircraft(selectedAircraftId());
+    if (!ac) return;
+    const QString aircraftId = ac->id; // the fleet may change while the window is open
+    Defect defect;
+    if (!isNew) {
+        const QTableWidgetItem* row = m_defects->item(m_defects->currentRow(), 0);
+        const QString id = row ? row->data(Qt::UserRole).toString() : QString();
+        const auto it = std::find_if(ac->defects.cbegin(), ac->defects.cend(), [&id](const Defect& d) { return d.id == id; });
+        if (id.isEmpty() || it == ac->defects.cend()) return;
+        defect = *it;
+    }
+    DefectDialog dlg(defect, ac->tailNumber, QDateTime::currentDateTimeUtc().date(), this);
+    if (dlg.exec() != QDialog::Accepted) return;
+    QString err;
+    if (!m_controller->saveDefect(aircraftId, dlg.defect(), &err)) QMessageBox::warning(this, "Technical Log", err);
+}
+
+void MaintenanceTab::refreshDefects() {
+    const Aircraft* ac = m_controller->findAircraft(selectedAircraftId());
+    const QTableWidgetItem* selected = m_defects->item(m_defects->currentRow(), 0);
+    const QString keep = selected ? selected->data(Qt::UserRole).toString() : QString();
+    m_defects->setRowCount(0);
+    m_btnReport->setEnabled(ac != nullptr);
+    const QDate today = QDateTime::currentDateTimeUtc().date();
+    const QList<Defect> all = ac ? ac->defects : QList<Defect>{};
+    for (auto it = all.crbegin(); it != all.crend(); ++it) { // the newest first
+        const Defect& d = *it;
+        const DefectState state = defectState(d, today);
+        if (state == DefectState::Fixed && !m_showFixed->isChecked()) continue;
+        QStringList limits;
+        if (d.maxFlightLevel > 0) limits << QString("Not above FL%1").arg(d.maxFlightLevel, 3, 10, QChar('0'));
+        if (!d.restriction.isEmpty()) limits << d.restriction;
+        const int r = m_defects->rowCount();
+        m_defects->insertRow(r);
+        const QStringList cells{d.reportedOn, toString(state), d.text, d.deferredTo, limits.join("; "), d.missionCode,
+                                QStringList{d.fixedOn, d.work}.join(" ").trimmed()};
+        const QColor background = stateColor(isOnTheGround(state)             ? MaintenanceState::Overdue
+                                             : state == DefectState::Deferred ? MaintenanceState::DueSoon
+                                                                              : MaintenanceState::Ok);
+        for (int c = 0; c < cells.size(); ++c) {
+            auto* cell = new QTableWidgetItem(cells[c]);
+            if (c == 0) cell->setData(Qt::UserRole, d.id);
+            cell->setBackground(background);
+            m_defects->setItem(r, c, cell);
+        }
+        if (r == 0 || d.id == keep) m_defects->selectRow(r);
+    }
+    m_defects->resizeColumnsToContents();
+    m_defects->horizontalHeader()->setStretchLastSection(true);
+    m_btnDefect->setEnabled(m_defects->rowCount() > 0);
+}
+
 QString MaintenanceTab::selectedAircraftId() const {
     const QTableWidgetItem* it = m_fleet->item(m_fleet->currentRow(), 0);
     return it ? it->data(Qt::UserRole).toString() : QString();
@@ -92,6 +177,7 @@ void MaintenanceTab::refresh() {
     m_fleet->blockSignals(true);
     m_fleet->setRowCount(0);
     int keepRow = 0;
+    const QDate today = QDateTime::currentDateTimeUtc().date();
     for (const Aircraft& ac : m_controller->data().aircraft) {
         const AirframeTotals totals = m_controller->airframeTotalsFor(ac.id);
         const QList<MaintenanceStatus> st = m_controller->maintenanceFor(ac.id);
@@ -101,16 +187,19 @@ void MaintenanceTab::refresh() {
             if (s.state == MaintenanceState::Overdue) ++overdue;
             if (s.state == MaintenanceState::DueSoon) ++dueSoon;
         }
+        const QList<Defect> defects = unfixedDefects(ac);
+        const bool grounded = std::any_of(defects.cbegin(), defects.cend(), [&today](const Defect& d) { return isOnTheGround(defectState(d, today)); });
         const int r = m_fleet->rowCount();
         m_fleet->insertRow(r);
         const QStringList cells = {ac.tailNumber, ac.model, QString::number(totals.hours, 'f', 1),
                                    QString::number(totals.cycles), QString::number(totals.trackedFlights),
-                                   QString::number(overdue), QString::number(dueSoon), QString::number(st.size())};
+                                   QString::number(overdue), QString::number(dueSoon), QString::number(st.size()),
+                                   QString::number(defects.size())};
         for (int c = 0; c < cells.size(); ++c) {
             auto* item = new QTableWidgetItem(cells[c]);
             if (c == 0) item->setData(Qt::UserRole, ac.id);
-            if (overdue > 0) item->setBackground(stateColor(MaintenanceState::Overdue));
-            else if (dueSoon > 0) item->setBackground(stateColor(MaintenanceState::DueSoon));
+            if (overdue > 0 || grounded) item->setBackground(stateColor(MaintenanceState::Overdue));
+            else if (dueSoon > 0 || !defects.isEmpty()) item->setBackground(stateColor(MaintenanceState::DueSoon));
             m_fleet->setItem(r, c, item);
         }
         if (ac.id == keep) keepRow = r;
@@ -120,6 +209,7 @@ void MaintenanceTab::refresh() {
     if (m_fleet->rowCount() > 0) m_fleet->selectRow(keepRow);
     m_fleet->blockSignals(false);
     refreshItems();
+    refreshDefects();
 }
 
 void MaintenanceTab::refreshItems() {

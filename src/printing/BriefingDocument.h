@@ -6,7 +6,7 @@
 #include <QTextFormat>
 #include <memory>
 
-class QPrinter;
+class QPagedPaintDevice;
 
 namespace apron {
 
@@ -29,7 +29,7 @@ std::unique_ptr<QTextDocument> createBriefingDocument(
  */
 void paginateBriefing(QTextDocument& document, const QSizeF& pageSize);
 
-// Prints on A4 with the mission code and the page number at the bottom of every page.
-void printBriefing(const QTextDocument& document, const QString& missionCode, QPrinter& printer);
+// Prints with the mission code and the page number at the bottom of every page. False when the device cannot be written.
+bool printBriefing(const QTextDocument& document, const QString& missionCode, QPagedPaintDevice& printer);
 
 } // namespace apron

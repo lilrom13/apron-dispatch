@@ -104,6 +104,7 @@ private:
     BumpMeter m_bumps;
     LandingProbe m_probe;
     std::array<bool, 4> m_engRunning{false, false, false, false};
+    std::array<char, 4> m_type{}; // the letters of the aircraft type
     bool m_hasXp12Temp = false;
     bool m_hasXp12Wind = false;
     bool m_hasXp12Qnh = false;

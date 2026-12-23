@@ -25,6 +25,7 @@ signals:
     void importRunwaysFileRequested();
     void importXPlaneParkingRequested();
     void editAirportRequested(const QString& airportId);
+    void noticesRequested(const QString& airportId);
     void deleteAirportRequested(const QString& airportId);
 
 private:
@@ -39,6 +40,7 @@ private:
     RefreshWhenShown* m_refresh = nullptr;
     QPushButton* m_btnEdit = nullptr;
     QPushButton* m_btnDel = nullptr;
+    QPushButton* m_btnNotices = nullptr;
 };
 
 } // namespace apron

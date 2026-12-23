@@ -1,6 +1,7 @@
 #include "WebViewDialog.h"
 #include "app/DispatchController.h"
 #include "app/WeatherWebServer.h"
+#include "app/Theme.h"
 #include "domain/QrCode.h"
 
 #include <QCheckBox>
@@ -102,7 +103,7 @@ WebViewDialog::WebViewDialog(DispatchController* controller, WeatherWebServer* s
     auto* note = new QLabel("If Windows asks whether to allow access, tick private networks and allow it. "
                             "If the iPad cannot open the page, check that the PC's Wi-Fi is set as a private network.", this);
     note->setWordWrap(true);
-    note->setStyleSheet("color:#444444;");
+    note->setStyleSheet(themed("color:#444444;"));
     root->addWidget(note);
     root->addStretch();
 
@@ -164,7 +165,7 @@ void WebViewDialog::refresh() {
     const bool on = m_server->isRunning();
     const QStringList urls = on ? m_server->urls() : QStringList{};
     m_status->setText(on ? "ON" : "OFF");
-    m_status->setStyleSheet(on ? "color:#006400; font-weight:bold;" : "color:#800000; font-weight:bold;");
+    m_status->setStyleSheet(themed(on ? "color:#006400; font-weight:bold;" : "color:#800000; font-weight:bold;"));
     const auto setIfChanged = [](QLabel* label, const QString& text) { // keeps a text selection
         if (label->text() != text) label->setText(text);
     };

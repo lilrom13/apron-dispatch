@@ -1,21 +1,32 @@
 #include "BriefingTab.h"
 #include "UiHelpers.h"
 #include "app/DispatchController.h"
+#include "app/Theme.h"
 #include "domain/AviationCalc.h"
+#include "domain/ChartLink.h"
 #include "printing/BriefingDocument.h"
+#include "printing/TripSheet.h"
+#include "services/FmsPlanWriter.h"
 
 #include <QApplication>
 #include <QClipboard>
 #include <QComboBox>
+#include <QDesktopServices>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QLabel>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPageSize>
 #include <QPrintDialog>
+#include <QPdfWriter>
 #include <QPrinter>
 #include <QPushButton>
 #include <QStandardPaths>
+#include <QTableWidget>
 #include <QTextDocument>
 #include <QTextEdit>
 #include <QTimer>
@@ -44,7 +55,7 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
     m_btnStatus->setText("Flight Status");
     m_btnStatus->setPopupMode(QToolButton::InstantPopup);
     m_btnStatus->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    m_btnStatus->setStyleSheet("QToolButton { font-weight:bold; color:#005c1c; padding:3px 8px; }");
+    m_btnStatus->setStyleSheet(themed("QToolButton { font-weight:bold; color:#005c1c; padding:3px 8px; }"));
     m_statusMenu = new QMenu(m_btnStatus);
     m_btnStatus->setMenu(m_statusMenu);
 
@@ -68,6 +79,8 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
                             "They are apart from the briefing.");
     m_actTables = addMissionAction("Performance Tables...", &BriefingTab::openPerformanceTablesRequested);
     m_actCopy = addAction("Copy as Text", [this]() { copyPlainText(); });
+    m_actToXPlane = addAction("Send Route to X-Plane", [this]() { sendRouteToXPlane(); });
+    m_actToXPlane->setToolTip("Writes the route as a flight plan that the FMC and the GPS units of X-Plane can load");
     auto* teletype = new QAction("Show as Teletype / ACARS Text", this);
     teletype->setCheckable(true);
     connect(teletype, &QAction::toggled, this, [this](bool on) {
@@ -78,7 +91,15 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
     auto* more = new QMenu(this);
     more->addActions({m_actPostFlight, m_actDebrief, m_actTables});
     more->addSeparator();
-    more->addActions({m_actCopy, teletype});
+    m_airportCharts = more->addMenu("Airport Charts on the Web");
+    connect(m_airportCharts, &QMenu::aboutToShow, this, &BriefingTab::fillAirportCharts);
+    more->addActions({addMissionAction("Set Up in X-Plane...", &BriefingTab::setUpInSimRequested), m_actToXPlane, addMissionAction("ATC Flight Plan...", &BriefingTab::atcPlanRequested), m_actCopy, teletype});
+    more->addAction("Trip Sheet for the Passengers (PDF)...", this, &BriefingTab::exportTripSheet);
+    more->addAction("Airport Notices (NOTAM)...", this, [this]() {
+        const auto m = currentMission();
+        if (m) emit noticesRequested({m->departureAirportId, m->arrivalAirportId, m->alternateAirportId});
+    });
+    more->addAction("Change History...", this, &BriefingTab::showHistory);
     more->addAction("Larger Text", this, [this]() { m_viewer->zoomIn(1); });
     more->addAction("Smaller Text", this, [this]() { m_viewer->zoomOut(1); });
 
@@ -92,7 +113,7 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
 
     m_stateLine = new QLabel(this);
     m_stateLine->setFrameStyle(QFrame::Panel | QFrame::Sunken);
-    m_stateLine->setStyleSheet("background:#ffffff; font-family:'Courier New',monospace; font-size:11px; padding:2px 6px;");
+    m_stateLine->setStyleSheet(themed("background:#ffffff; font-family:'Courier New',monospace; font-size:11px; padding:2px 6px;"));
     root->addWidget(m_stateLine);
 
     m_viewer = new QTextEdit(this);
@@ -191,6 +212,7 @@ void BriefingTab::renderBriefing() {
     m_actCharts->setEnabled(has);
     m_actEdit->setEnabled(has);
     m_actCopy->setEnabled(has);
+    m_actToXPlane->setEnabled(has && routeFitsAirports(m->proposedRoute, m_controller->findAirport(m->departureAirportId), m_controller->findAirport(m->arrivalAirportId)));
     m_actPrint->setEnabled(has);
     m_actPdf->setEnabled(has);
     m_actPostFlight->setEnabled(has && (m->status == MissionStatus::Released || m->status == MissionStatus::InFlight ||
@@ -244,9 +266,9 @@ void BriefingTab::updateStateLine() {
         : QString("Weather not fetched yet.");
     m_stateLine->setToolTip(fetchedText + (stale ? " Older than 90 minutes: fetch it again from Edit before release." : ""));
     const bool warnColour = m_stateWarnings > 0 || stale;
-    m_stateLine->setStyleSheet(QString("background:#ffffff; font-family:'Courier New',monospace; font-size:11px; "
+    m_stateLine->setStyleSheet(themed(QString("background:#ffffff; font-family:'Courier New',monospace; font-size:11px; "
                                        "padding:2px 6px; color:%1;")
-                                   .arg(m_stateDangers > 0 ? "#a80000" : (warnColour ? "#8a5a00" : "#0a246a")));
+                                   .arg(m_stateDangers > 0 ? "#a80000" : (warnColour ? "#8a5a00" : "#0a246a"))));
 }
 
 void BriefingTab::copyPlainText() {
@@ -258,6 +280,61 @@ void BriefingTab::copyPlainText() {
     emit statusNotification(QString("DISPATCH BRIEFING %1 COPIED TO CLIPBOARD.").arg(m->missionCode));
 }
 
+void BriefingTab::showHistory() {
+    const auto m = currentMission();
+    if (!m) return;
+    QDialog dlg(this);
+    dlg.setWindowTitle("Change History - " + m->missionCode);
+    dlg.resize(720, 360);
+    auto* lay = new QVBoxLayout(&dlg);
+    QTableWidget* table = makeRecordTable(&dlg, {"When (UTC)", "By", "What"});
+    table->setWordWrap(true);
+    for (auto it = m->history.crbegin(); it != m->history.crend(); ++it) { // the newest first
+        const int row = table->rowCount();
+        table->insertRow(row);
+        const QStringList cells{formatUtcDateTime(it->atUtc), it->by, it->what};
+        for (int c = 0; c < cells.size(); ++c) table->setItem(row, c, new QTableWidgetItem(cells[c]));
+    }
+    table->resizeColumnsToContents();
+    table->horizontalHeader()->setStretchLastSection(true);
+    table->resizeRowsToContents();
+    lay->addWidget(table, 1);
+    if (m->history.isEmpty()) lay->addWidget(new QLabel("Nothing yet: changes are kept from this version on.", &dlg));
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    lay->addWidget(buttons);
+    dlg.exec();
+}
+
+void BriefingTab::fillAirportCharts() {
+    m_airportCharts->clear();
+    if (const auto m = currentMission()) {
+        for (const QString& id : {m->departureAirportId, m->arrivalAirportId, m->alternateAirportId}) {
+            const Airport* a = m_controller->findAirport(id);
+            const QUrl page = a ? chartLink(m_controller->data().settings.chartWebsite, a->icao) : QUrl();
+            if (page.isValid()) m_airportCharts->addAction(QString("%1  %2").arg(a->icao, a->name), this, [page]() { QDesktopServices::openUrl(page); });
+        }
+    }
+    if (m_airportCharts->isEmpty()) m_airportCharts->addAction("No chart website: enter one in File > Settings")->setEnabled(false);
+}
+
+void BriefingTab::sendRouteToXPlane() {
+    const auto m = currentMission();
+    if (!m) return;
+    QString error;
+    const auto file = writeFmsPlan(*m, m_controller->data().settings.xplaneFolder, &error);
+    if (!file) {
+        QMessageBox::warning(this, "Route Not Sent", error);
+        return;
+    }
+    QString text = QString("The route is in X-Plane as \"%1\". Load it in the cockpit: in the FMC as a company route (CO ROUTE), in a GPS "
+                           "from its flight plan catalog.").arg(file->name);
+    if (!file->leftOutProcedures.isEmpty()) {
+        text += QString("\n\nNot in X-Plane's navigation data, choose it in the cockpit: %1.").arg(file->leftOutProcedures.join(", "));
+    }
+    QMessageBox::information(this, "Route Sent to X-Plane", text);
+}
+
 void BriefingTab::triggerPrint() {
     m_refresh->flush();
     const auto m = currentMission();
@@ -267,8 +344,8 @@ void BriefingTab::triggerPrint() {
     QPrintDialog dlg(&printer, this);
     dlg.setWindowTitle("Print Mission Briefing");
     if (dlg.exec() == QDialog::Accepted) {
-        printBriefing(*m_currentDoc, m->missionCode, printer);
-        emit statusNotification(QString("SENT BRIEFING %1 TO PRINTER.").arg(m->missionCode));
+        const bool sent = printBriefing(*m_currentDoc, m->missionCode, printer);
+        emit statusNotification(QString(sent ? "SENT BRIEFING %1 TO PRINTER." : "BRIEFING %1 NOT PRINTED: NO ANSWER FROM THE PRINTER.").arg(m->missionCode));
     }
 }
 
@@ -281,14 +358,39 @@ void BriefingTab::triggerExportPdf() {
         this, "Export Mission Briefing PDF", defaultFile, "PDF Files (*.pdf)");
     if (path.isEmpty()) return;
 
-    QPrinter printer(QPrinter::HighResolution);
-    printer.setOutputFormat(QPrinter::PdfFormat);
-    printer.setPageSize(QPageSize(QPageSize::A4));
-    printer.setOutputFileName(path);
+    const auto doc = createBriefingDocument(*m, m_controller->inputsFor(*m), m_controller->computeMetrics(*m), m_rawTextMode);
+    if (writePdf(*doc, "Briefing " + m->missionCode, m->missionCode, path)) emit statusNotification("EXPORTED PDF BRIEFING: " + path);
+}
 
-    auto doc = createBriefingDocument(*m, m_controller->inputsFor(*m), m_controller->computeMetrics(*m), m_rawTextMode);
-    printBriefing(*doc, m->missionCode, printer);
-    emit statusNotification("EXPORTED PDF BRIEFING: " + path);
+bool BriefingTab::writePdf(const QTextDocument& doc, const QString& title, const QString& footer, const QString& path) {
+    // Not a QPrinter: that asks Windows about its printers first, which can take most of a minute
+    QPdfWriter writer(path);
+    writer.setTitle(title);
+    writer.setPageSize(QPageSize(QPageSize::A4));
+    if (printBriefing(doc, footer, writer)) return true;
+    QMessageBox::warning(this, "Not Exported", "The file could not be written:\n" + path);
+    return false;
+}
+
+std::unique_ptr<QTextDocument> BriefingTab::tripSheet() const {
+    const auto m = currentMission();
+    if (!m) return nullptr;
+    const auto leg = [this](const Mission& of) { return TripSheetLeg{of, m_controller->inputsFor(of), m_controller->computeMetrics(of)}; };
+    QList<TripSheetLeg> legs;
+    for (const TripLeg& t : m_controller->inputsFor(*m).trip) {
+        if (const auto of = m_controller->findMission(t.missionId)) legs << leg(*of);
+    }
+    if (legs.isEmpty()) legs << leg(*m);
+    return createTripSheet(legs);
+}
+
+void BriefingTab::exportTripSheet() {
+    const auto doc = tripSheet();
+    if (!doc) return;
+    const QString code = currentMission()->missionCode;
+    const QString docs = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    const QString path = QFileDialog::getSaveFileName(this, "Trip Sheet for the Passengers", docs + "/Trip-" + code + ".pdf", "PDF Files (*.pdf)");
+    if (!path.isEmpty() && writePdf(*doc, "Trip " + code, code, path)) emit statusNotification("TRIP SHEET SAVED: " + path);
 }
 
 } // namespace apron

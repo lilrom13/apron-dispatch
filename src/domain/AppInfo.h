@@ -6,6 +6,6 @@ namespace apron {
 inline constexpr const char* kAppName = "Apron Dispatch";
 
 // Sent to the public servers the program reads from; they ask programs to say who they are.
-inline constexpr const char* kUserAgent = "ApronDispatch/0.1 (desktop flight dispatch for simulators)";
+inline constexpr const char* kUserAgent = "ApronDispatch (desktop flight dispatch for simulators)";
 
 } // namespace apron

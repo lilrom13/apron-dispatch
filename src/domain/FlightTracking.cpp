@@ -1,4 +1,5 @@
 #include "FlightTracking.h"
+#include "AviationCalc.h"
 #include "Geo.h"
 
 #include <QTimeZone>
@@ -116,6 +117,14 @@ FlightMoment momentOf(const XPlaneAircraftState& s, qint64 epochSec) {
 QString describeBumps(double peakG) {
     const char* name = peakG >= 1.0 ? "severe" : peakG >= 0.5 ? "moderate" : peakG >= 0.15 ? "light" : "smooth";
     return QString("%1, %2 g").arg(name).arg(peakG, 0, 'f', 1);
+}
+
+QDateTime cockpitClockUtc(const XPlaneAircraftState& state, const QDateTime& near) {
+    if (state.simZuluSec < 0.0 || !near.isValid()) return {};
+    constexpr qint64 kDay = 86400;
+    const qint64 clock = static_cast<qint64>(state.simZuluSec) % kDay, at = near.toSecsSinceEpoch();
+    const qint64 days = static_cast<qint64>(std::floor(static_cast<double>(at - clock) / kDay + 0.5));
+    return QDateTime::fromSecsSinceEpoch(days * kDay + clock, QTimeZone::utc());
 }
 
 QDateTime simWeatherTimeUtc(const XPlaneAircraftState& st, const QDateTime& nowUtc) {
@@ -257,7 +266,7 @@ QList<RouteNode> buildRouteNodes(
     const Airport* arr
 ) {
     QList<RouteNode> nodes;
-    if (mission && mission->proposedRoute.hasRoute && mission->proposedRoute.waypoints.size() >= 2) {
+    if (mission && mission->proposedRoute.waypoints.size() >= 2 && routeFitsAirports(mission->proposedRoute, dep, arr)) {
         double cumNm = 0.0;
         const auto& wps = mission->proposedRoute.waypoints;
         for (int i = 0; i < wps.size(); ++i) {
@@ -429,18 +438,24 @@ RouteProgress computeRouteProgress(
         ? std::clamp(prog.distanceFlownNm / prog.totalRouteNm, 0.0, 1.0)
         : 0.0;
 
-    const double effectiveSpeedKts = state.groundSpeedKts >= 45.0
-        ? state.groundSpeedKts
-        : (aircraft && aircraft->cruiseSpeedKts > 0 ? static_cast<double>(aircraft->cruiseSpeedKts) : 340.0);
-    if (effectiveSpeedKts > 1.0 && prog.distanceRemainingNm > 0.1) {
-        prog.eteRemainingMin = std::max(1, static_cast<int>(std::lround((prog.distanceRemainingNm / effectiveSpeedKts) * 60.0)));
-        const QDateTime baseUtc = state.receivedAtUtc.isValid() ? state.receivedAtUtc : QDateTime::currentDateTimeUtc();
-        prog.etaUtc = baseUtc.addSecs(static_cast<qint64>(prog.eteRemainingMin) * 60);
-    }
-
     const int plannedAlt = (mission && mission->proposedRoute.cruisingAltFt > 0)
         ? mission->proposedRoute.cruisingAltFt
         : 0;
+    const double cruiseKts = aircraft && aircraft->cruiseSpeedKts > 0 ? static_cast<double>(aircraft->cruiseSpeedKts) : 340.0;
+    // On the way up most of the flight is still flown faster than now
+    const bool descentIsFar = prog.distanceRemainingNm > state.altitudeMslFt / 1000.0 * 3.0 + 20.0;
+    const bool climbing = !state.onGround && descentIsFar &&
+                          (state.verticalSpeedFpm > 300.0 ||
+                           (state.altitudeMslFt < plannedAlt * 0.85 && prog.distanceFlownNm < prog.distanceRemainingNm));
+    const double effectiveSpeedKts = state.groundSpeedKts < 45.0 ? cruiseKts
+                                     : climbing ? std::max(cruiseKts, state.groundSpeedKts) : state.groundSpeedKts;
+    if (effectiveSpeedKts > 1.0 && prog.distanceRemainingNm > 0.1) {
+        prog.eteRemainingMin = std::max(1, static_cast<int>(std::lround((prog.distanceRemainingNm / effectiveSpeedKts) * 60.0)));
+        const QDateTime nowUtc = state.receivedAtUtc.isValid() ? state.receivedAtUtc : QDateTime::currentDateTimeUtc();
+        const QDateTime cockpitUtc = cockpitClockUtc(state, nowUtc);
+        prog.etaUtc = (cockpitUtc.isValid() ? cockpitUtc : nowUtc).addSecs(static_cast<qint64>(prog.eteRemainingMin) * 60);
+    }
+
     const bool airborneOrDownroute = !state.onGround || prog.distanceFlownNm > 10.0;
     prog.phase = detectFlightPhase(state, prog.directFromDepNm, prog.directToDestNm, plannedAlt, airborneOrDownroute);
     return prog;
@@ -570,6 +585,10 @@ PostFlightRecord LiveFlightMilestones::toPostFlightRecord(
 }
 
 QString MissionEndCheck::parkedAt() const {
+    if (diverted()) {
+        return landedIcao + (parkedStandName.isEmpty() ? QString() : " stand " + parkedStandName) +
+               (arrivalIcao.isEmpty() ? QString() : QString(" (diverted from %1)").arg(arrivalIcao));
+    }
     const QString apt = arrivalIcao.isEmpty() ? QStringLiteral("destination") : arrivalIcao;
     if (parkedStandName.isEmpty()) return apt;
     if (!arrivalStandName.isEmpty() && parkedStandName.compare(arrivalStandName, Qt::CaseInsensitive) != 0) {
@@ -582,7 +601,10 @@ QString MissionEndCheck::statusSummary() const {
     if (!eligible) return {};
     if (shouldComplete()) return QString("Mission end detected at %1.").arg(parkedAt());
     if (!onGroundStopped) return {};
-    if (arrivalAirportKnown && !arrivalAirportOk) {
+    if (diverted() && !atAlternate && canCompleteHere()) {
+        return QString("At %1, not at %2 -- record the post-flight to end the mission here.").arg(landedIcao, arrivalIcao);
+    }
+    if (arrivalAirportKnown && !arrivalAirportOk && !diverted()) {
         return QString("Stopped %1 NM from %2 -- taxi/fly to destination to complete.")
             .arg(distanceToAirportNm, 0, 'f', 1)
             .arg(arrivalIcao);
@@ -598,7 +620,8 @@ MissionEndCheck evaluateMissionEnd(
     const Mission& mission,
     const Airport* arrivalAirport,
     const LiveFlightMilestones& milestones,
-    const XPlaneAircraftState& state
+    const XPlaneAircraftState& state,
+    const QList<Airport>& directory
 ) {
     MissionEndCheck chk;
     if (!state.valid) return chk;
@@ -628,14 +651,29 @@ MissionEndCheck evaluateMissionEnd(
                 chk.arrivalParkingOk = chk.distanceToParkingM <= MissionEndCheck::kArrivalParkingMaxDistanceM;
             }
         }
-        double nearestM = MissionEndCheck::kArrivalParkingMaxDistanceM;
-        for (const ParkingSpot& sp : arrivalAirport->parkingSpots) {
-            if (!geo::hasValidCoordinates(sp.latitude, sp.longitude)) continue;
-            const double m = geo::greatCircleNm(state.latitude, state.longitude, sp.latitude, sp.longitude) * 1852.0;
-            if (m <= nearestM) {
-                nearestM = m;
-                chk.parkedStandName = sp.name;
-            }
+    }
+
+    const Airport* here = arrivalAirport;
+    if (chk.arrivalAirportKnown && !chk.arrivalAirportOk) {
+        double nearestNm = MissionEndCheck::kArrivalAirportMaxDistanceNm;
+        for (const Airport& a : directory) {
+            if (a.id == arrivalAirport->id || !geo::hasValidCoordinates(a.latitude, a.longitude)) continue;
+            const double nm = geo::greatCircleNm(state.latitude, state.longitude, a.latitude, a.longitude);
+            if (nm > nearestNm) continue;
+            nearestNm = nm;
+            here = &a;
+            chk.landedAirportId = a.id;
+            chk.landedIcao = a.icao;
+        }
+        chk.atAlternate = chk.diverted() && chk.landedAirportId == mission.alternateAirportId;
+    }
+    double nearestM = MissionEndCheck::kArrivalParkingMaxDistanceM;
+    for (const ParkingSpot& sp : here ? here->parkingSpots : QList<ParkingSpot>{}) {
+        if (!geo::hasValidCoordinates(sp.latitude, sp.longitude)) continue;
+        const double m = geo::greatCircleNm(state.latitude, state.longitude, sp.latitude, sp.longitude) * 1852.0;
+        if (m <= nearestM) {
+            nearestM = m;
+            chk.parkedStandName = sp.name;
         }
     }
     return chk;

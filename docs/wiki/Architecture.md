@@ -56,7 +56,8 @@ Pure functions over plain structs; no I/O, no widgets, fully unit-tested.
 | `WeatherApiClient` + parsers | METAR/TAF from aviationweather.gov, or only the TAFs when X-Plane supplies the METARs; parsing is separate pure functions so it is testable without a network. |
 | `RunwayDatabase` + `RunwayDataClient` | OurAirports `runways.csv` parsing and download. |
 | `XPlaneClient` | X-Plane UDP link: telemetry (RREF) and weather radar (RADR). |
-| `XPlaneAirportParser` | Parses X-Plane `apt.dat` (`1300`/`1301`) airport parking stands from Custom and Global Scenery. |
+| `XPlaneAirportParser` | Parses X-Plane `apt.dat` (`1300`/`1301`) airport parking stands and radio frequencies from Custom and Global Scenery, and the localizers of `earth_nav.dat`. |
+| `NavDataFiles` | Reads X-Plane's fixes, beacons, airways and procedures for `RouteFinder`. |
 | `PluginLinkServer` | Localhost TCP (`127.0.0.1:8771`) JSON line server for the X-Plane 12 cockpit plugin. |
 | `PluginInstaller` | Detects bundled and installed X-Plane cockpit plugin versions and installs/updates `ApronDispatch.xpl`. |
 | `XPlaneWeatherReader` | METARs from X-Plane's `Output/real weather` folder. |

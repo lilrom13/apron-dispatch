@@ -199,7 +199,9 @@ struct WeatherWatchInput {
     QList<RouteNode> route;
     FlightPath flightPath;
     int plannedCruiseKts = 350;
-    double cruiseFuelFlowLph = 0.0;
+    double cruiseFuelFlowLph = 0.0; // counts when the plan has no burn from here to the landing
+    int toGoBurnLbs = 0;            // as planned, 0 = not known
+    int toGoMin = 0;
     int reserveFuelLbs = 0;
     int contingencyFuelLbs = 0;
 

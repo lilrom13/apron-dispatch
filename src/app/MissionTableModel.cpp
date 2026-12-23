@@ -1,9 +1,11 @@
 #include "MissionTableModel.h"
+#include "app/Theme.h"
 #include "domain/AviationCalc.h"
 
 #include <QBrush>
 #include <QColor>
 #include <QFont>
+#include <algorithm>
 
 namespace apron {
 
@@ -26,6 +28,17 @@ void MissionTableModel::setDataSnapshot(const AppData& data, const QHash<QString
     m_aircraftIndex.clear();
     for (int i = 0; i < m_data.airports.size(); ++i) m_airportIndex.insert(m_data.airports[i].id, i);
     for (int i = 0; i < m_data.aircraft.size(); ++i) m_aircraftIndex.insert(m_data.aircraft[i].id, i);
+    QHash<QString, QStringList> trips; // by departure time, without cancelled ones
+    QList<const Mission*> byTime;
+    for (const Mission& m : m_data.missions) {
+        if (m.status != MissionStatus::Cancelled) byTime.append(&m);
+    }
+    std::stable_sort(byTime.begin(), byTime.end(), [](const Mission* a, const Mission* b) { return a->departureDateTimeUtc < b->departureDateTimeUtc; });
+    for (const Mission* m : byTime) trips[tripKey(*m)].append(m->id);
+    m_tripPlace.clear();
+    for (const QStringList& ids : trips) {
+        for (int i = 0; ids.size() > 1 && i < ids.size(); ++i) m_tripPlace.insert(ids[i], QString("%1/%2").arg(i + 1).arg(ids.size()));
+    }
     endResetModel();
 }
 
@@ -163,12 +176,16 @@ QVariant MissionTableModel::data(const QModelIndex& index, int role) const {
             case ColAircraft: return ac ? ac->tailNumber : "UNASSIGNED";
             case ColPax: return QString::number(met.paxCount);
             case ColPayload:
-                return m.payload.hasPayload ? QString("YES %1KG").arg(met.cargoWeightKg) : "NO";
+                return m.payload.hasPayload ? "YES " + loadText(met.cargoWeightKg).toUpper() : "NO";
             case ColFlags:
                 if (dangers > 0) return QString("DANGER %1").arg(dangers + warnings);
                 if (warnings > 0) return QString("WARN %1").arg(warnings);
                 return "OK";
-            case ColTitle: return m.title.isEmpty() ? "-" : m.title;
+            case ColTitle: {
+                const QString leg = m_tripPlace.value(m.id);
+                if (leg.isEmpty()) return m.title.isEmpty() ? "-" : m.title;
+                return QString("Leg %1  %2").arg(leg, m.title).trimmed();
+            }
             default: return {};
         }
     }
@@ -199,26 +216,26 @@ QVariant MissionTableModel::data(const QModelIndex& index, int role) const {
 
     if (role == Qt::ForegroundRole) {
         if (index.column() == ColStatus) {
-            if (m.status == MissionStatus::Briefed) return QBrush(QColor("#0a246a"));
-            if (m.status == MissionStatus::Released || m.status == MissionStatus::InFlight) return QBrush(QColor("#005c1c"));
-            if (m.status == MissionStatus::Completed) return QBrush(QColor("#505050"));
-            if (m.status == MissionStatus::Cancelled) return QBrush(QColor("#900000"));
+            if (m.status == MissionStatus::Briefed) return QBrush(ink(QColor("#0a246a")));
+            if (m.status == MissionStatus::Released || m.status == MissionStatus::InFlight) return QBrush(ink(QColor("#005c1c")));
+            if (m.status == MissionStatus::Completed) return QBrush(ink(QColor("#505050")));
+            if (m.status == MissionStatus::Cancelled) return QBrush(ink(QColor("#900000")));
         } else if (index.column() == ColPayload && m.payload.hasPayload) {
-            return QBrush(QColor("#5a4500"));
+            return QBrush(ink(QColor("#5a4500")));
         } else if (index.column() == ColFlags && hasAlert) {
-            return QBrush(QColor(dangers > 0 ? "#900000" : "#7a4b00"));
+            return QBrush(ink(QColor(dangers > 0 ? "#900000" : "#7a4b00")));
         }
     }
 
     if (role == Qt::BackgroundRole) {
         if (index.column() == ColPayload && m.payload.hasPayload) {
-            return QBrush(QColor("#ffffcc"));
+            return QBrush(paper(QColor("#ffffcc")));
         }
         if (index.column() == ColFlags && hasAlert) {
-            return QBrush(QColor(dangers > 0 ? "#ffe4e4" : "#fff4d6"));
+            return QBrush(paper(QColor(dangers > 0 ? "#ffe4e4" : "#fff4d6")));
         }
         if (index.column() == ColStatus && m.status == MissionStatus::Released) {
-            return QBrush(QColor("#e6f4ea"));
+            return QBrush(paper(QColor("#e6f4ea")));
         }
     }
 

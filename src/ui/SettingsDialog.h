@@ -6,6 +6,7 @@
 class QLabel;
 class QLineEdit;
 class QDoubleSpinBox;
+class QComboBox;
 class QPushButton;
 class QSpinBox;
 
@@ -34,6 +35,9 @@ private:
     QDoubleSpinBox* m_landingFactor = nullptr;
     QSpinBox* m_xplanePort = nullptr;
     QLineEdit* m_xplaneFolder = nullptr;
+    QLineEdit* m_charts = nullptr;
+    QComboBox* m_loadUnit = nullptr;
+    QComboBox* m_weightUnit = nullptr;
     QLabel* m_pluginStatus = nullptr;
     QPushButton* m_btnInstallPlugin = nullptr;
 };

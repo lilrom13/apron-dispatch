@@ -141,12 +141,34 @@ QByteArray PluginLinkServer::encodeAircraftConfig(const PluginAircraftConfig& cf
         {"baggageKg", std::max(0, cfg.baggageKg)},
         {"cargoKg", std::max(0, cfg.cargoKg)},
         {"plannedCruiseAltFt", std::max(0, cfg.plannedCruiseAltFt)},
+        {"alternateIcao", toPlainAscii(cfg.alternateIcao)},
+        {"loadsInPounds", cfg.loadsInPounds},
+        {"weightsInKilograms", cfg.weightsInKilograms},
         {"hasCg", cfg.hasCg},
         {"cgArmIn", std::round(cfg.cgArmIn * 100.0) / 100.0},
         {"cgEnvelopePct", std::round(cfg.cgEnvelopePct * 10.0) / 10.0},
         {"cgShiftM", std::round(cfg.cgShiftM * 10000.0) / 10000.0},
         {"stationsKg", stations}
     });
+}
+
+QByteArray PluginLinkServer::encodeFlightLines(const QString& missionId, const QStringList& lines) {
+    QJsonArray texts;
+    for (const QString& line : lines) texts.append(toPlainAscii(line));
+    return jsonLine({{"type", "flight_info"}, {"missionId", toPlainAscii(missionId)}, {"lines", texts}});
+}
+
+QByteArray PluginLinkServer::encodeFlightPlan(const QString& missionId, bool ok, const QString& name, const QString& plan, const QString& message) {
+    QJsonArray lines;
+    for (const QString& line : plan.split('\n', Qt::SkipEmptyParts)) lines.append(toPlainAscii(line));
+    QJsonObject o{{"type", "flight_plan"}, {"id", toPlainAscii(missionId)}, {"ok", ok}, {"name", toPlainAscii(name)},
+                  {"message", toPlainAscii(message)}, {"lines", lines}};
+    if (jsonLine(o).size() > kMaxLineBytes - 256) { // the plugin would drop it without a word
+        o["ok"] = false;
+        o["lines"] = QJsonArray();
+        o["message"] = "The route has too many points.";
+    }
+    return jsonLine(o);
 }
 
 QByteArray PluginLinkServer::encodeMissionStarted(const QString& missionId, bool ok, const QString& message) {
@@ -242,6 +264,17 @@ void PluginLinkServer::sendStatus(WeatherWatchStatus status, const QDateTime& ch
     writeLine(encodeStatus(status, checkedUtc, missionCode));
 }
 
+void PluginLinkServer::sendFlightLines(const QString& missionId, const QStringList& lines) {
+    const QByteArray message = encodeFlightLines(missionId, lines);
+    if (!isPluginConnected() || message == m_flightLines) return;
+    m_flightLines = message;
+    writeLine(message);
+}
+
+void PluginLinkServer::sendFlightPlan(const QString& missionId, bool ok, const QString& name, const QString& plan, const QString& message) {
+    writeLine(encodeFlightPlan(missionId, ok, name, plan, message));
+}
+
 void PluginLinkServer::sendMissionStarted(const QString& missionId, bool ok, const QString& message) {
     if (ok && m_aircraftConfig.missionId == missionId) {
         m_aircraftConfig.missionStarted = true;
@@ -296,6 +329,7 @@ void PluginLinkServer::onNewConnection() {
         m_heartbeat->start();
 
         // Handshake + immediate replay of status, mission list, aircraft config, and open alerts (sound = false)
+        m_flightLines.clear(); // this plugin has none yet
         writeLine(encodeHello(m_appVersion));
         writeLine(encodeStatus(m_status, m_checkedUtc, m_missionCode));
         writeLine(encodeMissions(m_missions, m_selectedMissionId));
@@ -366,6 +400,9 @@ void PluginLinkServer::handleLine(const QByteArray& line) {
     } else if (type == "complete_mission") {
         const QString id = obj.value("id").toString();
         if (!id.isEmpty()) emit missionCompleteRequested(id);
+    } else if (type == "request_flight_plan") {
+        const QString id = obj.value("id").toString();
+        if (!id.isEmpty()) emit flightPlanRequested(id);
     } else if (type == "ping") {
         // Silence timer already refreshed in onClientReadyRead
     }
