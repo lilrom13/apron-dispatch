@@ -3,6 +3,7 @@
 #include "domain/QuickFind.h"
 
 #include <QDialog>
+#include <functional>
 #include <optional>
 
 class QLineEdit;
@@ -14,7 +15,9 @@ namespace apron {
 class QuickFindDialog : public QDialog {
     Q_OBJECT
 public:
-    explicit QuickFindDialog(const QList<FindItem>& items, QWidget* parent = nullptr);
+    // offer: a line that comes before the found ones, for what was typed
+    explicit QuickFindDialog(const QList<FindItem>& items, QWidget* parent = nullptr,
+                             std::function<std::optional<FindItem>(const QString&)> offer = {});
     std::optional<FindItem> chosen() const;
 
 protected:
@@ -24,6 +27,7 @@ private:
     void showFound();
 
     const QList<FindItem> m_items;
+    const std::function<std::optional<FindItem>(const QString&)> m_offer;
     QList<FindItem> m_found;
     QLineEdit* m_query = nullptr;
     QTreeWidget* m_list = nullptr;

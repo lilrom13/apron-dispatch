@@ -31,7 +31,6 @@ New ideas, not sorted yet.
 
 - French translation, with the language in the settings.
 - Kilograms or pounds, litres or gallons, chosen in the settings.
-- Faster mission entry from the keyboard.
 
 ## Technical
 

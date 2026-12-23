@@ -1770,6 +1770,33 @@ private slots:
         QVERIFY(alerts().isEmpty());
     }
 
+    void aFlightCanBeTypedInOneLine() {
+        Airport p, g, n;
+        p.id = "p"; p.icao = "LFPB"; p.iata = "LBG";
+        g.id = "g"; g.icao = "LSGG"; g.iata = "GVA";
+        n.id = "n"; n.icao = "LFMN";
+        Aircraft jet;
+        jet.id = "jet";
+        jet.tailNumber = "F-HVLD";
+        const QDateTime now = parseUtcDateTime("2026-12-23T10:20");
+        const auto read = [&](const QString& text) {
+            const auto f = readTypedFlight(text, {p, g, n}, {jet}, now);
+            return f ? f->departureAirportId + f->arrivalAirportId + f->aircraftId + " " + f->departureUtc.toString("dd.MM.yy HH:mm") : QString();
+        };
+        QCOMPARE(read("LFPB LSGG"), QString("pg 23.12.26 12:00"));
+        QCOMPARE(read("lbg gva 14:05"), QString("pg 23.12.26 14:05"));
+        QCOMPARE(read("LFPB to LSGG 0830z"), QString("pg 24.12.26 08:30")); // that time has passed today
+        QCOMPARE(read("LFPB LSGG today 0830"), QString("pg 23.12.26 08:30")); // but this was said
+        QCOMPARE(read("fhvld LFMN LFPB tomorrow 930"), QString("npjet 24.12.26 09:30"));
+        QCOMPARE(read("LFPB LFMN 5/1 0900"), QString("pn 05.01.27 09:00"));
+        QCOMPARE(read("LFPB LFMN 2026-12-31"), QString("pn 31.12.26 12:00"));
+        for (const QString& other : {QString(), QString("LFPB"), QString("LFPB nice"), QString("LFPB LSGG LFMN"), QString("LFPB LSGG 2561"), QString("LFPB LSGG 31/2"), QString("LFPB LSGG print")}) {
+            QVERIFY2(read(other).isEmpty(), qPrintable(other));
+        }
+        const auto late = readTypedFlight("LFPB LSGG", {p, g}, {}, parseUtcDateTime("2026-12-31T23:10"));
+        QCOMPARE(late->departureUtc, parseUtcDateTime("2027-01-01T01:00"));
+    }
+
     void theAircraftInTheSimulatorIsCompared() {
         Aircraft ac;
         ac.icaoType = "c510";

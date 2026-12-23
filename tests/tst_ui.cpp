@@ -761,6 +761,18 @@ private slots:
         QCOMPARE(dlg.chosen()->id, QString("b"));
         dlg.findChild<QLineEdit*>()->setText("zzz");
         QVERIFY(!dlg.chosen());
+
+        // A flight typed in one line opens its form
+        const auto& airports = m_ctl->data().airports;
+        QString departure;
+        QTimer::singleShot(300, this, [&]() {
+            auto* form = qobject_cast<MissionDialog*>(QApplication::activeModalWidget());
+            QVERIFY(form);
+            departure = form->resultMission().departureAirportId + form->resultMission().arrivalAirportId + form->resultMission().departureDateTimeUtc;
+            form->reject();
+        });
+        goTo(airports[0].icao + " " + airports[1].icao + " 2030-05-04 1400", 0);
+        QCOMPARE(departure, airports[0].id + airports[1].id + "2030-05-04T14:00");
     }
 
     void tripSheetIsForThePassengers() {
