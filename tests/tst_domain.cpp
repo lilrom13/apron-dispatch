@@ -1575,6 +1575,18 @@ private slots:
         QVERIFY2(!found.filter("FORECAST CROSSWIND AT ARR").isEmpty(), qPrintable(found.join(", ")));
         QVERIFY(buildPlainTextBriefing(m, in, computeMissionMetrics(m, in)).contains("LFMN FORECAST: AT ETA 19:30Z  LIFR, 050/30KT, 0800 M, CEILING 300 FT, +TSRA"));
 
+        // The limits of the airline
+        in.minimums = {800, 1.0, 25};
+        const auto minimums = [&]() { return found = titlesOf().filter("WEATHER MINIMUMS"); };
+        QCOMPARE(minimums(), QStringList({"BELOW THE AIRLINE'S WEATHER MINIMUMS (ARR LFMN)"}));
+        QStringList details;
+        for (const MissionAlert& a : computeMissionMetrics(m, in).alerts) if (a.title == found.first()) details << a.detail;
+        QCOMPARE(details, QStringList({"In the TAF: the ceiling is 300 ft, the airline wants 800 ft; the visibility is 0.5 SM, the airline wants 1 SM; "
+                                       "the wind reaches 30 kt, the airline flies up to 25 kt."}));
+        in.minimums = {300, 0.0, 30};
+        QVERIFY(minimums().isEmpty());
+        in.minimums = {};
+
         // Before the change it is fine
         m.departureDateTimeUtc = "2026-12-15T15:00";
         QVERIFY(titlesOf().filter("FORECAST").isEmpty());

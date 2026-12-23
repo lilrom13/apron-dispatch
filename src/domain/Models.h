@@ -454,6 +454,13 @@ struct CrewLimits {
     int maxFlightHours28Days = 100;
 };
 
+// The weather the airline flies in, stricter than the law or the chart if it wants to. 0 = not checked.
+struct WeatherMinimums {
+    int ceilingFt = 0;
+    double visibilitySm = 0.0;
+    int maxWindKts = 0; // gusts included
+};
+
 // Prices and costs, in whole units of the currency but for the fuel. Off until the user wants it.
 struct EconomySettings {
     bool enabled = false;
@@ -488,6 +495,7 @@ struct DispatchSettings {
     QString chartWebsite = "https://chartfox.org/{icao}"; // empty = none
     QString airlineColour; // "#0a246a", of the headings of the briefing and the name in the window; empty = none
     int minTurnaroundMin = 30; // of an aircraft between two flights, 0 = not checked
+    WeatherMinimums minimums;
 };
 
 struct AppData {

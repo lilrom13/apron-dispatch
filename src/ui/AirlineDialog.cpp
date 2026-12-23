@@ -121,13 +121,41 @@ AirlineDialog::AirlineDialog(const AppData& data, QWidget* parent) : QDialog(par
     m_minRest = addLimit("Least rest:", set.minRestHours, 48, "Flights with less rest between them count as one duty");
     m_minRest->setSpecialValueText("None");
     m_maxHours = addLimit("Flight time in 28 days:", set.maxFlightHours28Days, 400, "Off-block to on-block, planned and flown");
-    m_turnaround = addLimit("Least time on the ground:", m_initial.minTurnaroundMin, 240, "Of an aircraft, from the arrival of a flight to the departure of its next one");
-    m_turnaround->setSuffix(" min");
-    m_turnaround->setSingleStep(5);
-    m_turnaround->setSpecialValueText("Not checked");
     limits->addStretch();
     crewLay->addLayout(limits);
     root->addWidget(crewBox, 1);
+
+    auto* planBox = new QGroupBox("Limits of the airline: a flight that breaks one gets an alert", this);
+    auto* planRow = new QHBoxLayout(planBox);
+    const auto addPlan = [&](const QString& label, auto* spin, const QString& suffix, const QString& tip) {
+        spin->setSuffix(suffix);
+        spin->setSpecialValueText("Not checked");
+        spin->setToolTip(tip);
+        planRow->addWidget(new QLabel(label, planBox));
+        planRow->addWidget(spin);
+        planRow->addSpacing(14);
+    };
+    const auto whole = [&](int value, int most, int step) {
+        auto* spin = new QSpinBox(planBox);
+        spin->setRange(0, most);
+        spin->setSingleStep(step);
+        spin->setValue(value);
+        return spin;
+    };
+    m_turnaround = whole(m_initial.minTurnaroundMin, 240, 5);
+    m_minCeiling = whole(m_initial.minimums.ceilingFt, 10000, 100);
+    m_maxWind = whole(m_initial.minimums.maxWindKts, 100, 1);
+    m_minVisibility = new QDoubleSpinBox(planBox);
+    m_minVisibility->setRange(0.0, 10.0);
+    m_minVisibility->setSingleStep(0.5);
+    m_minVisibility->setDecimals(2);
+    m_minVisibility->setValue(m_initial.minimums.visibilitySm);
+    addPlan("Time on the ground:", m_turnaround, " min", "The least of an aircraft, from the arrival of a flight to the departure of its next one");
+    addPlan("Lowest ceiling:", m_minCeiling, " ft", "At the departure, the arrival and the alternate: in the METAR of now, or in the TAF for later");
+    addPlan("Least visibility:", m_minVisibility, " SM", "The same. 1 SM is 1,600 m, 3 SM are 5 km");
+    addPlan("Strongest wind:", m_maxWind, " kt", "The same, with the gusts");
+    planRow->addStretch();
+    root->addWidget(planBox);
 
     const EconomySettings& money = m_initial.economy;
     m_money = new QGroupBox("Money: income, costs and result of every flight", this);
@@ -279,6 +307,7 @@ DispatchSettings AirlineDialog::settings() const {
     s.economy = {m_money->isChecked(), m_currency->text().trimmed().toUpper(), m_fuelPrice->value(), m_crewCost->value(), m_airportFee->value()};
     s.crewLimits = {m_maxDuty->value(), m_minRest->value(), m_maxHours->value()};
     s.minTurnaroundMin = m_turnaround->value();
+    s.minimums = {m_minCeiling->value(), m_minVisibility->value(), m_maxWind->value()};
     return s;
 }
 
