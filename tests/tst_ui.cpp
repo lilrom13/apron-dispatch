@@ -676,6 +676,38 @@ private slots:
         QVERIFY(!create->isEnabled() && legs->rowCount() == 0);
     }
 
+    void tripSheetIsForThePassengers() {
+        TripRequest trip;
+        trip.airports = {"LFPB", "LFMN", "EGLF"};
+        trip.departureUtc = QDateTime(QDate(2026, 12, 21), QTime(9, 0), QTimeZone::utc());
+        trip.aircraftId = m_ctl->data().aircraft.first().id;
+        const auto first = m_ctl->createTrip(trip);
+        QVERIFY(first);
+        QList<Mission> legs = m_ctl->laterLegs(*first);
+        QCOMPARE(legs.size(), 1);
+        legs.prepend(*first);
+        Passenger guest;
+        guest.id = "p1";
+        guest.fullName = "Ada Guest";
+        guest.documentRef = "X1234567";
+        for (Mission& m : legs) {
+            m.passengers = {guest};
+            m.operationalNotes = "INTERNAL";
+        }
+        legs.first().cateringNotes = "Fruit";
+        for (const Mission& m : legs) QVERIFY(m_ctl->saveMission(m));
+        BriefingTab tab(m_ctl.get());
+        tab.selectMission(legs.last().id);
+        const auto doc = tab.tripSheet();
+        QVERIFY(doc);
+        const QString text = doc->toPlainText();
+        QVERIFY2(text.contains("Flight 1 of 2   |   Monday 21 December 2026") && text.contains("Flight 2 of 2"), qPrintable(text));
+        QVERIFY2(text.contains("10:00  local time"), qPrintable(text)); // 09:00Z in Paris
+        QVERIFY2(text.contains("1 hour behind"), qPrintable(text));     // London and Nice
+        QVERIFY(text.contains("Ada Guest") && text.contains("Fruit"));
+        QVERIFY(!text.contains("X1234567") && !text.contains("INTERNAL"));
+    }
+
     void airportDialogRoundTripKeepsRunways() {
         QVERIFY(m_ctl->importRunwayDatabase(kRunwaysCsv, false).ok);
         const Airport* lfpb = m_ctl->findAirportByIcao("LFPB");

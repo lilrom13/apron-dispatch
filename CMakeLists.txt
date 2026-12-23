@@ -227,6 +227,8 @@ add_library(apron_printing STATIC
     src/printing/Colours.cpp
     src/printing/RunwayDiagram.h
     src/printing/RunwayDiagram.cpp
+    src/printing/TripSheet.h
+    src/printing/TripSheet.cpp
 )
 target_include_directories(apron_printing PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(apron_printing PUBLIC apron_domain Qt6::Gui Qt6::PrintSupport)
