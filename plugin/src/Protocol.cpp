@@ -349,6 +349,7 @@ struct FlatMessage {
     double departureParkingHdg = 0.0;
     std::string departureUtc;
     std::string arrivalIcao;
+    std::string alternateIcao;
     bool hasArrivalPos = false;
     double arrivalLat = 0.0;
     double arrivalLon = 0.0;
@@ -426,6 +427,7 @@ bool parseFlatJsonObject(const std::string& line, FlatMessage& out) {
             else if (key == "departureParking") out.departureParking = std::move(val);
             else if (key == "departureUtc") out.departureUtc = std::move(val);
             else if (key == "arrivalIcao") out.arrivalIcao = std::move(val);
+            else if (key == "alternateIcao") out.alternateIcao = std::move(val);
             else if (key == "arrivalParking") out.arrivalParking = std::move(val);
         } else if (i < line.size() && (line[i] == '{' || line[i] == '[')) {
             if (!skipJsonValue(line, i)) return false;
@@ -650,6 +652,7 @@ ApplyResult applyServerMessage(PluginLinkState& state, const std::string& line, 
         cfg.departureUtc = std::move(msg.departureUtc);
         cfg.departureEpochSec = parseIsoUtcEpoch(cfg.departureUtc);
         cfg.arrivalIcao = std::move(msg.arrivalIcao);
+        cfg.alternateIcao = std::move(msg.alternateIcao);
         cfg.hasArrivalPos = msg.hasArrivalPos;
         cfg.arrivalLat = msg.arrivalLat;
         cfg.arrivalLon = msg.arrivalLon;
@@ -875,6 +878,14 @@ std::string encodeAbortMission(const std::string& missionId) {
 
 std::string encodeCompleteMission(const std::string& missionId) {
     return "{\"type\":\"complete_mission\",\"id\":\"" + jsonEscape(missionId) + "\"}\n";
+}
+
+std::string flightPlanFormText(const AircraftConfig& cfg) {
+    std::string out = "X-Plane's flight plan form: " + (cfg.alternateIcao.empty() ? "no alternate" : "alternate " + cfg.alternateIcao);
+    if (cfg.plannedCruiseAltFt <= 0) return out;
+    std::string feet = std::to_string(cfg.plannedCruiseAltFt);
+    if (feet.size() > 3) feet.insert(feet.size() - 3, ",");
+    return out + ", altitude " + feet + " ft";
 }
 
 std::string encodeRequestFlightPlan(const std::string& missionId) {
