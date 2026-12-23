@@ -195,7 +195,7 @@ QString noticeText(const AirportNotice& notice) {
 void applyNotices(MissionInputs& in, const Mission& mission) {
     const QDateTime etd = timeOf(mission.departureDateTimeUtc);
     if (!etd.isValid() || !isActiveStatus(mission.status)) return;
-    int minutes = mission.estimatedFlightMinutes;
+    int minutes = mission.estimatedFlightMinutes.value_or(0);
     if (minutes <= 0 && in.dep && in.arr) {
         const int cruiseKts = in.ac ? in.ac->cruiseSpeedKts : 0;
         minutes = cruiseKts > 0 ? estimateFlightMinutes(calculateDistanceNm(*in.dep, *in.arr), cruiseKts)
