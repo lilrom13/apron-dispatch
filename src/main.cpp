@@ -128,6 +128,7 @@ int main(int argc, char* argv[]) {
     parser.addOption(crashOpt);
     parser.addOption(dataFileOpt);
     parser.addOption(screenshotOpt);
+    parser.addPositionalArgument("file", "A Little Navmap flight plan (.lnmpln) for a new mission, or an aircraft file (.json) to add.", "[file]");
     parser.process(app);
 
     applyClassicAviationStyle(app);
@@ -169,6 +170,9 @@ int main(int argc, char* argv[]) {
             window.startWebViewIfWanted();
             window.checkForUpdatesIfWanted();
         });
+        if (const QStringList files = parser.positionalArguments(); !files.isEmpty()) {
+            QTimer::singleShot(0, &window, [&window, file = QDir::current().absoluteFilePath(files.first())]() { window.openFile(file); });
+        }
         if (!crashReport.isEmpty()) QTimer::singleShot(0, &window, [&window, crashReport]() { window.showCrashReport(crashReport); });
         if (const QString kind = parser.value(crashOpt); !kind.isEmpty()) {
             QTimer::singleShot(500, &window, [kind]() { apron::crashForTest(kind); });

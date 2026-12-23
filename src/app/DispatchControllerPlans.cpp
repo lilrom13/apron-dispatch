@@ -124,7 +124,7 @@ PlanDraft DispatchController::draftFromPlan(const LnmPlanParseResult& plan, cons
     m.departureAirportId = resolve(parsed->departureAirport);
     m.arrivalAirportId = resolve(parsed->destinationAirport);
     m.alternateAirportId = resolve(parsed->alternateAirport);
-    m.departureDateTimeUtc = QDateTime::currentDateTimeUtc().addDays(1).toString("yyyy-MM-ddTHH:mm");
+    m.departureDateTimeUtc = QDateTime::currentDateTimeUtc().toString("yyyy-MM-ddTHH:mm"); // as any new mission
     m.captainName = snapshot.defaultCaptain;
     m.proposedRoute = parsed->route;
 

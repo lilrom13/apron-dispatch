@@ -57,6 +57,7 @@
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QAbstractTextDocumentLayout>
+#include <QMimeData>
 #include <QPageRanges>
 #include <QPdfWriter>
 #include <QPushButton>
@@ -557,6 +558,23 @@ private slots:
         tails->setCurrentText("N-NONE");
         QVERIFY(again.findChild<QLabel*>("totals")->text().contains(">0<"));
         for (StatChart* chart : again.findChildren<StatChart*>()) QVERIFY(!chart->grab().isNull());
+    }
+
+    void onlyKnownFilesCanBeDropped() {
+        MainWindow w(m_ctl.get());
+        const auto accepts = [&](const QStringList& paths) {
+            QMimeData data;
+            QList<QUrl> urls;
+            for (const QString& p : paths) urls << QUrl::fromLocalFile(p);
+            data.setUrls(urls);
+            QDragEnterEvent enter(QPoint(50, 50), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+            enter.setAccepted(false);
+            QCoreApplication::sendEvent(&w, &enter);
+            return enter.isAccepted();
+        };
+        QVERIFY(accepts({"/a/plan.LNMPLN"}) && accepts({"/a/jet.json"}));
+        QVERIFY(!accepts({"/a/picture.png"}) && !accepts({"/a/plan.lnmpln", "/a/jet.json"}) && !accepts({}));
+        QVERIFY(!w.openFile("/a/picture.png"));
     }
 
     void tripDialogShowsTheLegs() {

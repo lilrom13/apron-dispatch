@@ -38,11 +38,16 @@ public:
     // When the user asked for it in Help > Check for a New Version.
     void checkForUpdatesIfWanted();
 
+    // A Little Navmap flight plan starts a mission, an aircraft file is added. False for any other file.
+    bool openFile(const QString& path);
+
     // After a crash: says that there is a report, and helps to pass it on.
     void showCrashReport(const QString& reportFile);
 
 protected:
     void closeEvent(QCloseEvent* event) override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
 
 private:
     void showAircraftFileProblems(); // closes the message when there are none any more
@@ -52,6 +57,8 @@ private:
 
     void onNewMission();
     void onNewMissionFromLnmPlan();
+    void newMissionFromLnmPlan(const QString& path);
+    void addAircraftFile(const QString& path);
     void onNewMissionFromSimBrief();
     void onNewTrip();
     void offerToMoveLaterLegs(const Mission& before, const Mission& after);
