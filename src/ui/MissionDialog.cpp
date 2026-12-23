@@ -919,12 +919,14 @@ void MissionDialog::connectInputs() {
         const Airport* apt = findAirport(m_depAirport->currentData().toString());
         refillRunwayCombo(m_depRunway, apt, {}); // it was of another airport
         refillParkingCombo(m_depParking, apt, {});
+        updateRouteBanner(); // a route is only for its own airports
         updateLiveSummary();
     });
     connect(m_arrAirport, &QComboBox::currentIndexChanged, this, [this]() {
         const Airport* apt = findAirport(m_arrAirport->currentData().toString());
         refillRunwayCombo(m_arrRunway, apt, {});
         refillParkingCombo(m_arrParking, apt, {});
+        updateRouteBanner(); // a route is only for its own airports
         updateLiveSummary();
     });
     connect(m_etd, &QDateTimeEdit::dateTimeChanged, this, &MissionDialog::updateLiveSummary); // forecast, other flights of the aircraft
@@ -1391,7 +1393,7 @@ void MissionDialog::updateRouteBanner() {
     if (!m_routeSummary || !m_btnClearLnm) return;
     if (!m_proposedRoute.hasRoute) {
         m_btnClearLnm->setEnabled(false);
-        m_routeSummary->setText("No Little Navmap route attached (using great-circle direct).");
+        m_routeSummary->setText("No route attached (straight line between the airports).");
         m_routeSummary->setStyleSheet("background:#ffffff; color:#000000; font-family:'Courier New',monospace; font-size:12px; padding:2px 6px;");
         return;
     }
@@ -1409,7 +1411,11 @@ void MissionDialog::updateRouteBanner() {
     m_routeSummary->setToolTip(
         (m_proposedRoute.sourceFilePath.isEmpty() ? "" : m_proposedRoute.sourceFilePath + "\n") +
         m_proposedRoute.routeString);
-    m_routeSummary->setStyleSheet("background:#eef5ff; color:#0a246a; font-family:'Courier New',monospace; font-size:12px; font-weight:bold; padding:2px 6px;");
+    const bool fits = routeFitsAirports(m_proposedRoute, findAirport(m_depAirport->currentData().toString()),
+                                        findAirport(m_arrAirport->currentData().toString()));
+    if (!fits) m_routeSummary->setText("FOR OTHER AIRPORTS, NOT USED: " + summary);
+    m_routeSummary->setStyleSheet(QString("background:%1; color:%2; font-family:'Courier New',monospace; font-size:12px; font-weight:bold; padding:2px 6px;")
+                                      .arg(fits ? "#eef5ff" : "#ffe4e4", fits ? "#0a246a" : "#900000"));
 }
 
 void MissionDialog::addPassengerRow() {
@@ -1708,6 +1714,8 @@ void MissionDialog::onAccept() {
     if (m_aircraftCombo->currentData().toString().isEmpty()) missing << "no aircraft is assigned";
     if (!m_initial || m_initial->weather.stations.isEmpty()) missing << "the weather is not fetched";
     if (!m_proposedRoute.hasRoute) missing << "there is no route from Little Navmap or SimBrief: the fuel is only for the straight line and 10 % more";
+    else if (!routeFitsAirports(m_proposedRoute, findAirport(m_depAirport->currentData().toString()), findAirport(m_arrAirport->currentData().toString())))
+        missing << "the route is for other airports: the fuel is only for the straight line and 10 % more";
     if (!missing.isEmpty() &&
         QMessageBox::question(this, "Generate Mission",
                               "The mission is not fully planned:\n- " + missing.join("\n- ") + "\n\nGenerate it anyway?") != QMessageBox::Yes) {

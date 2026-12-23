@@ -11,6 +11,7 @@ Alerts appear on the briefing, the state line of the briefing tab and the operat
 | PAX CAPACITY EXCEEDED | Danger | More passengers than seats. |
 | MAX PAYLOAD EXCEEDED | Danger | Passengers, baggage and cargo above the payload limit. |
 | INSUFFICIENT FUEL | Danger | Required fuel above usable capacity. |
+| ROUTE IS FOR OTHER AIRPORTS | Danger | The departure or the arrival was changed after the route was attached. The old route is not used for the distance, the fuel, the map and the briefing: attach a new one, or clear it. |
 | FUEL WITHOUT A ROUTE | Warning | No route is attached: the fuel is for the straight line between the airports and 10 % more. |
 | FUEL IS A CATEGORY ESTIMATE | Warning | No aircraft file for the type, or one without climb, cruise and descent tables: trip fuel and reserve are typical figures for the category. |
 | MZFW EXCEEDED | Danger | Zero-fuel weight above MZFW. |

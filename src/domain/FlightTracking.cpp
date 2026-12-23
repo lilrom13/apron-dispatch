@@ -1,4 +1,5 @@
 #include "FlightTracking.h"
+#include "AviationCalc.h"
 #include "Geo.h"
 
 #include <QTimeZone>
@@ -257,7 +258,7 @@ QList<RouteNode> buildRouteNodes(
     const Airport* arr
 ) {
     QList<RouteNode> nodes;
-    if (mission && mission->proposedRoute.hasRoute && mission->proposedRoute.waypoints.size() >= 2) {
+    if (mission && mission->proposedRoute.waypoints.size() >= 2 && routeFitsAirports(mission->proposedRoute, dep, arr)) {
         double cumNm = 0.0;
         const auto& wps = mission->proposedRoute.waypoints;
         for (int i = 0; i < wps.size(); ++i) {

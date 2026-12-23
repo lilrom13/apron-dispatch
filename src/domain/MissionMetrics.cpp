@@ -282,6 +282,7 @@ private:
     const WeightBalanceSpec spec = ac ? effectiveWeightSpec(*ac, tables) : WeightBalanceSpec{};
     const StationWeather* depWx = dep ? mission.weather.find(dep->icao) : nullptr;
     const StationWeather* arrWx = arr ? mission.weather.find(arr->icao) : nullptr;
+    const bool routeFits = routeFitsAirports(mission.proposedRoute, dep, arr);
     MissionMetrics m;
 };
 
@@ -291,7 +292,7 @@ void MetricsBuilder::distances() {
         m.distanceNm = m.greatCircleNm;
         m.initialBearing = calculateInitialBearing(*dep, *arr);
     }
-    if (mission.proposedRoute.hasRoute && mission.proposedRoute.routeDistanceNm > 0) {
+    if (routeFits && mission.proposedRoute.routeDistanceNm > 0) {
         m.distanceNm = mission.proposedRoute.routeDistanceNm;
         m.distanceFromRoute = true;
     }
@@ -314,7 +315,7 @@ void MetricsBuilder::load() {
 }
 
 void MetricsBuilder::routeWeather() {
-    if (mission.proposedRoute.hasRoute && mission.proposedRoute.cruisingAltFt > 0) m.cruiseAltitudeFt = mission.proposedRoute.cruisingAltFt;
+    if (routeFits && mission.proposedRoute.cruisingAltFt > 0) m.cruiseAltitudeFt = mission.proposedRoute.cruisingAltFt;
     else if (tables && tables->hasProfile()) m.cruiseAltitudeFt = tables->defaultCruiseAltitude(m.distanceNm);
     else if (ac && ac->cruiseSpeedKts < 300) m.cruiseAltitudeFt = m.distanceNm < 150 ? 12000 : 20000;
     else m.cruiseAltitudeFt = m.distanceNm < 200 ? 25000 : 35000;
@@ -426,6 +427,17 @@ void MetricsBuilder::runways() {
 }
 
 void MetricsBuilder::assignmentAlerts() {
+    if (const ProposedRoute& route = mission.proposedRoute; route.hasRoute && !routeFits) {
+        const auto end = [](const QString& ident, const auto& waypoint) { return ident.isEmpty() ? waypoint() : ident; };
+        m.alerts.append({
+            AlertLevel::Danger,
+            "ROUTE IS FOR OTHER AIRPORTS",
+            QString("The attached route goes from %1 to %2, this mission from %3 to %4. It is not used: attach a new one, or clear it.")
+                .arg(end(route.departureIdent, [&] { return route.waypoints.isEmpty() ? QString("?") : route.waypoints.first().ident; }),
+                     end(route.destinationIdent, [&] { return route.waypoints.isEmpty() ? QString("?") : route.waypoints.last().ident; }),
+                     dep ? dep->icao : QString("?"), arr ? arr->icao : QString("?"))
+        });
+    }
     if (dep && arr && dep->id == arr->id) {
         m.alerts.append({
             AlertLevel::Warning,
@@ -534,7 +546,7 @@ void MetricsBuilder::fuelAndBalance() {
             });
         }
 
-        if (!m.distanceFromRoute && m.distanceNm > 0) {
+        if (!m.distanceFromRoute && m.distanceNm > 0 && (routeFits || !mission.proposedRoute.hasRoute)) { // else it has its own alert
             m.alerts.append({
                 AlertLevel::Warning,
                 "FUEL WITHOUT A ROUTE",
@@ -670,7 +682,7 @@ void MetricsBuilder::altitudeLimits() {
             });
         }
     }
-    const int cruiseFt = mission.proposedRoute.hasRoute ? mission.proposedRoute.cruisingAltFt : 0;
+    const int cruiseFt = routeFits ? mission.proposedRoute.cruisingAltFt : 0;
     if (tables->maxAltitudeFt > 0 && cruiseFt > tables->maxAltitudeFt) {
         m.alerts.append({
             AlertLevel::Danger,

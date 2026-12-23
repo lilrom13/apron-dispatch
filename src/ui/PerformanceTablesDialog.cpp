@@ -279,7 +279,7 @@ QWidget* PerformanceTablesDialog::buildControls(const Mission& mission, const Mi
 
     const auto [flight, flightGrid] = group("Flight (ISA)");
     m_altCombo = new QComboBox(flight);
-    const bool planned = mission.proposedRoute.hasRoute && mission.proposedRoute.cruisingAltFt > 0;
+    const bool planned = routeFitsAirports(mission.proposedRoute, m_dep ? &*m_dep : nullptr, m_arr ? &*m_arr : nullptr) && mission.proposedRoute.cruisingAltFt > 0;
     const int missionAlt = planned ? mission.proposedRoute.cruisingAltFt : m_perf.defaultCruiseAltitude(m_distanceNm);
     QList<int> altitudes = m_perf.cruiseAltitudes();
     if (!altitudes.isEmpty() && !altitudes.contains(missionAlt)) altitudes << missionAlt;

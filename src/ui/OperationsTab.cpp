@@ -264,7 +264,7 @@ void OperationsTab::updateInspector() {
     const QString arrFbo = !sel->arrivalFbo.isEmpty() ? sel->arrivalFbo : (arr ? arr->fboName : "");
     m_inspDepFbo->setText(depFbo.isEmpty() ? "TBD" : depFbo);
     m_inspArrFbo->setText(arrFbo.isEmpty() ? "TBD" : arrFbo);
-    const QString routePrefix = sel->proposedRoute.hasRoute
+    const QString routePrefix = routeFitsAirports(sel->proposedRoute, dep, arr)
         ? QString("[ROUTE: %1] ").arg(sel->proposedRoute.routeString)
         : "";
     m_inspNotes->setText(routePrefix + (sel->operationalNotes.isEmpty() ? "-" : sel->operationalNotes));

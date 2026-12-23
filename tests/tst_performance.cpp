@@ -795,6 +795,24 @@ private slots:
         QCOMPARE(onRoute.fuel.routing.extraNm, 0);
         QCOMPARE(onRoute.fuel.routing.minutes, kProcedureMinutes);
         QVERIFY(onRoute.fuel.totalRequiredLbs > with.fuel.totalRequiredLbs && !routeAlert(onRoute));
+        // The arrival changed after that: the old route gives neither the distance nor the way
+        routed.proposedRoute.departureIdent = "LFPB";
+        routed.proposedRoute.destinationIdent = "LFMN";
+        QVERIFY(routeFitsAirports(routed.proposedRoute, &dep, &arr) && !routeFitsAirports(routed.proposedRoute, &dep, &alt));
+        MissionInputs changed = in;
+        changed.arr = &alt;
+        const MissionMetrics other = computeMissionMetrics(routed, changed);
+        QVERIFY(!other.distanceFromRoute && !routeAlert(other));
+        QCOMPARE(other.distanceNm, calculateDistanceNm(dep, alt));
+        QVERIFY(std::any_of(other.alerts.cbegin(), other.alerts.cend(), [](const MissionAlert& a) {
+            return a.title == "ROUTE IS FOR OTHER AIRPORTS" && a.level == AlertLevel::Danger;
+        }));
+        // An airport that Little Navmap calls something else, at the same place
+        routed.proposedRoute.destinationIdent.clear();
+        routed.proposedRoute.waypoints = {RouteWaypoint{"LFPB", "", "AIRPORT", "", 48.9694, 2.4414, 218},
+                                          RouteWaypoint{"NCE", "", "AIRPORT", "", 43.66, 7.21, 12}};
+        QVERIFY(routeFitsAirports(routed.proposedRoute, &dep, &arr) && !routeFitsAirports(routed.proposedRoute, &arr, &dep));
+        QCOMPARE(buildRouteNodes(&routed, &dep, &alt).last().ident, QString("LFML"));
         // Extra fuel is carried to the landing, and a release signed without it is no longer valid
         Mission extra = m;
         extra.extraFuelLbs = 300;

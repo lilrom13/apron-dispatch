@@ -131,7 +131,7 @@ void TextBriefing::routing() {
 }
 
 void TextBriefing::proposedRoute() {
-    if (mission.proposedRoute.hasRoute) {
+    if (routeFitsAirports(mission.proposedRoute, in.dep, in.arr)) {
         const auto& pr = mission.proposedRoute;
         const QString crzStr = pr.cruisingAltFt >= 10000
             ? QString("FL%1 (%2 FT)").arg(pr.cruisingAltFt / 100).arg(pr.cruisingAltFt)

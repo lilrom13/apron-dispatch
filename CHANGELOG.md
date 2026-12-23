@@ -11,6 +11,8 @@
 
 ### Corrected
 
+- **A route for other airports**: when the departure or the arrival was changed after a route was attached, the fuel, the times and the map still followed the old route, without a word. It is now left out, and the alert *ROUTE IS FOR OTHER AIRPORTS* says so in the form and on the briefing.
+- **The departure time in the mission form**: changing it did not check the forecast and the other flights of the aircraft again until something else changed.
 - **Replay in X-Plane**: watching the flight again in X-Plane's replay was taken for flying. It could count another landing, or start a new recording and lose the one of the real flight. A replay is now left out by the program and by the cockpit plugin, and the live tab says *[REPLAY]*.
 - **Weather alerts nobody could see in the cockpit**: when the mission was not started from the cockpit plugin, an alert opened the plugin's window with a chime, but on a page that does not show alerts. Every page shows them now, with *ACKNOWLEDGE*. An alert that is held back below 1,000 ft can no longer be acknowledged unseen.
 - **Empty mission list in the cockpit**: the plugin received every mission ever made, and with more than about 120 of them it showed none at all. It now gets the 60 that can still be flown, the nearest departure first, with their departure times.

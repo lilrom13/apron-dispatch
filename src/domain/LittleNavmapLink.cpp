@@ -30,7 +30,7 @@ QString littleNavmapRouteDescription(const Mission& mission, const Airport* dep,
     const QString arrRwy = runwayFor(mission.arrivalRunway, metrics ? &metrics->arrRunway : nullptr);
 
     QStringList parts{depRwy.isEmpty() ? from : from + "/" + depRwy};
-    if (mission.proposedRoute.hasRoute) {
+    if (routeFitsAirports(mission.proposedRoute, dep, arr)) {
         QStringList middle = routeWithoutAirports(mission.proposedRoute.routeString, from, to);
         middle.removeAll("DCT");
         parts << middle;
