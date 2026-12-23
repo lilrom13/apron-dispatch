@@ -6,6 +6,7 @@
 
 - **Navigation log with times and fuel**: the briefing shows for every waypoint the track, the level in the climb, cruise and descent, the planned time and fuel on board, and the least fuel you need there for the rest of the trip, the alternate and the reserve, with room to write down the actual time and fuel. It replaces the coordinates. The tablet page has it as a card, and the text briefing as a table.
 - **Fuel to plan in flight**: the live view and the tablet page say how much more or less fuel you have than planned at this point, and what will be left at the landing.
+- **Checklists on the tablet**: the iPad view has a new page with the checklists of the aircraft, to tick off with a finger. You write them as plain text in the aircraft window, and the speeds, fuel, flaps, runways and QNH of the mission are filled in. There are standard ones to start from.
 - **New versions**: *Help → Check for a New Version...* asks GitHub, and can do so at every start when you tick it. *Help → User Guide* opens this documentation.
 - **Linux**: the cockpit plugin is installed and updated from *File → Settings*, as on Windows, and X-Plane is found in the usual Steam folders.
 - **Real fuel burn**: after three recorded flights, the aircraft's form says how much more or less it burned than planned, with a button that corrects all its fuel plans from then on. An alert says so when a plan is 5 points or more off. Flights already flown keep their plan.

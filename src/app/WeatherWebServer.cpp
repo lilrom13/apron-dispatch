@@ -520,7 +520,8 @@ QByteArray WeatherWebServer::kneeboardBytes() const {
     QJsonObject root;
     if (mission) {
         const MissionInputs in = m_controller->inputsFor(*mission);
-        root = kneeboardJson(*mission, in, m_controller->computeMetrics(*mission), m_controller->data().settings.webServerBriefing);
+        const auto [checklists, whose] = m_controller->checklistsFor(in.ac);
+        root = kneeboardJson(*mission, in, m_controller->computeMetrics(*mission), m_controller->data().settings.webServerBriefing, checklists, whose);
         root["code"] = mission->missionCode;
         root["route"] = QString("%1 to %2").arg(in.dep ? in.dep->icao : "?", in.arr ? in.arr->icao : "?");
     }

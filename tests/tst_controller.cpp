@@ -561,6 +561,23 @@ private slots:
         const auto board = [&]() { return webGet(server, "/api/kneeboard?code=" + code).body; };
         QVERIFY(QJsonDocument::fromJson(board()).object()["cards"].toArray().size() >= 2);
         QVERIFY(!board().contains("Capt. Test") && !board().contains("sheet"));
+        // Checklists: the standard ones, those of the same type, its own
+        const auto checklists = [&]() { return QJsonDocument::fromJson(board()).object(); };
+        const auto firstTitle = [&]() { return checklists()["checklists"].toArray().first().toObject()["title"].toString(); };
+        QCOMPARE(firstTitle(), QString("Before start"));
+        QVERIFY(!board().contains("{FUEL}"));
+        Aircraft own = *m_ctl->findAircraft(saved->aircraftId), twin = own;
+        own.icaoType = twin.icaoType = "TWIN";
+        twin.id.clear();
+        twin.tailNumber = "F-TWIN";
+        twin.checklists = "# Of the twin\nBattery ... ON";
+        QVERIFY(m_ctl->saveAircraft(own) && m_ctl->saveAircraft(twin));
+        QCOMPARE(firstTitle(), QString("Of the twin"));
+        QVERIFY(checklists()["checklistNote"].toString().contains("F-TWIN"));
+        own.checklists = "# Mine\nBattery ... ON";
+        QVERIFY(m_ctl->saveAircraft(own));
+        QCOMPARE(firstTitle(), QString("Mine"));
+        QVERIFY(!checklists().contains("checklistNote"));
         DispatchSettings settings = m_ctl->data().settings;
         settings.webServerBriefing = true;
         QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, settings));

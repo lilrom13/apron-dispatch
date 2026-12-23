@@ -22,7 +22,7 @@ let plan = {};         // the part of the state that seldom changes: {mission, r
 let planVersion = '';
 let track = [];
 let trackVersion = '';
-let page = 'map';      // or 'side', 'plan', 'notes'
+let page = 'map';      // or 'side', 'plan', 'check', 'notes'
 let radar = null;     // {count, lat, lon, base, top, cloud, rain}
 let forecast = null;  // for the rain layers: {id, rainGrid, cloudGrid, rain, low, mid, high, cloud}
 let wxLayers = [];    // from api/layers: {id, name, unit, levels, defaultLevel, smooth, field, bands}
@@ -945,7 +945,7 @@ function openPage(name) {
     b.setAttribute('aria-pressed', b.dataset.page === name);
     $(`page-${b.dataset.page}`).hidden = b.dataset.page !== name;
   }
-  if (name === 'plan') { kneeboardAt = 0; loadKneeboard(); }
+  if (name === 'plan' || name === 'check') { kneeboardAt = 0; loadKneeboard(); }
   if (name === 'notes') drawInk();
   if (name === 'side') { sideAt = 0; loadSide(); }
   if (name === 'map') resize();
@@ -1009,9 +1009,69 @@ async function loadKneeboard() {
     }
     return box;
   }));
+  checklists = board.checklists || [];
+  $('check-note').textContent = checklists.length ? board.checklistNote || '' : 'No mission yet. Select one in Apron Dispatch, on the live map.';
+  drawChecklists();
   $('plan-sheet-box').hidden = !board.sheet;
   $('plan-sheet').textContent = board.sheet || '';
 }
+
+// Checklists: what is ticked stays on this device, for each mission. A tick belongs to what the item said, so
+// it goes when the plan changes: another fuel or V1 has to be checked again.
+let checklists = [];
+let ticked = new Set();
+const itemKey = (list, n) => `${list.title}/${n}/${list.items[n].join('/')}`;
+function openChecklists(mission) {
+  try { ticked = new Set(JSON.parse(storage.get(`check.${mission}`))); } catch { ticked = new Set(); }
+  drawChecklists();
+}
+function drawChecklists() {
+  let all = 0;
+  let done = 0;
+  let next = null; // the first one open after the last tick
+  for (const list of checklists) {
+    list.items.forEach((_, n) => {
+      ++all;
+      if (ticked.has(itemKey(list, n))) { ++done; next = null; } else next = next || itemKey(list, n);
+    });
+  }
+  $('check-count').textContent = all ? `${done} of ${all} done` : 'Checklists';
+  $('check-reset').disabled = !done;
+  $('check-lists').replaceChildren(...checklists.map((list) => {
+    const box = document.createElement('section');
+    const title = document.createElement('h2');
+    const count = document.createElement('span');
+    const here = list.items.filter((_, n) => ticked.has(itemKey(list, n))).length;
+    count.textContent = here === list.items.length ? 'complete' : `${here} / ${list.items.length}`;
+    title.append(list.title, count);
+    box.className = here === list.items.length ? 'done' : '';
+    box.append(title, ...list.items.map(([text, answer], n) => {
+      const key = itemKey(list, n);
+      const item = document.createElement('button');
+      const name = document.createElement('span');
+      const value = document.createElement('b');
+      name.textContent = text;
+      value.textContent = answer;
+      item.setAttribute('role', 'checkbox');
+      item.setAttribute('aria-checked', ticked.has(key));
+      item.className = key === next ? 'next' : '';
+      item.append(name, value);
+      item.onclick = () => {
+        if (!ticked.delete(key)) ticked.add(key);
+        storage.set(`check.${notesOf}`, JSON.stringify([...ticked]));
+        drawChecklists();
+      };
+      return item;
+    }));
+    return box;
+  }));
+}
+$('check-reset').onclick = () => {
+  if (!confirm('Untick every item of this mission?')) return;
+  ticked.clear();
+  storage.set(`check.${notesOf}`, '[]');
+  drawChecklists();
+};
 
 // Notes: typed text and lines drawn with a finger or pencil. x and y are thousandths of the width.
 let notesOf = null;
@@ -1024,6 +1084,7 @@ function openNotes(mission) {
   $('note-text').value = storage.get(`notes.${mission}`) || '';
   try { ink = JSON.parse(storage.get(`ink.${mission}`)) || []; } catch { ink = []; }
   drawInk();
+  openChecklists(mission);
 }
 function drawInk() {
   const canvas = $('ink');
@@ -1235,7 +1296,7 @@ async function poll() {
     followAircraft();
     updatePanel();
     openNotes(id);
-    if (page === 'plan') loadKneeboard();
+    if (page === 'plan' || page === 'check') loadKneeboard();
     if (page === 'side') loadSide();
     loadRadar();
     loadForecast();

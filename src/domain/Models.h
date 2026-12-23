@@ -189,6 +189,7 @@ struct Aircraft {
     int baseCycles = 0;
     QList<MaintenanceItem> maintenance;
     int burnCorrectionPct = 0; // this tail burns so much more (or less) than its aircraft file or its category says
+    QString checklists; // text for parseChecklists(); empty = those of another tail of its type, else the standard ones
 };
 
 struct Passenger {

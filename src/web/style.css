@@ -74,9 +74,36 @@ nav button[aria-pressed="true"] { background: #24406a; color: #fff; }
 #page-side p { margin: 0 0 8px; }
 #side-picture { flex: 1; min-height: 0; width: 100%; object-fit: contain; object-position: top; }
 
+.page .tools { display: flex; align-items: center; gap: 8px; }
+.page .tools strong { flex: 1; }
+#check-note:empty { display: none; }
+#check-lists { columns: 380px; column-gap: 14px; margin-top: 10px; }
+#check-lists section { break-inside: avoid; margin: 0 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow: hidden; }
+#check-lists h2 { display: flex; justify-content: space-between; margin: 0; padding: 10px 14px; }
+#check-lists h2 span { color: var(--muted); font-weight: 400; }
+#check-lists .done h2, #check-lists .done h2 span { color: #7ee2a0; }
+#check-lists button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 14px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  font-size: 17px;
+}
+#check-lists button::before { content: ""; flex: none; width: 22px; height: 22px; border: 2px solid var(--muted); border-radius: 5px; }
+#check-lists button[aria-checked="true"]::before { content: "\2713"; border-color: #1c8a4a; background: #1c8a4a; color: #fff; text-align: center; font: 700 16px/18px system-ui; }
+#check-lists button[aria-checked="true"] { color: var(--muted); }
+#check-lists button.next { background: #24406a; }
+#check-lists button span { flex: 1; }
+#check-lists button b { text-align: right; font-weight: 600; }
+
 #page-notes { display: flex; flex-direction: column; gap: 8px; }
-#page-notes .tools { display: flex; align-items: center; gap: 8px; }
-#page-notes .tools strong { flex: 1; }
 #page-notes label, #page-notes > span { color: var(--muted); font-size: 14px; }
 #page-notes p { margin: 0; }
 textarea {

@@ -33,10 +33,6 @@ New ideas, not sorted yet.
 - **Microsoft Flight Simulator** (SimConnect), next to X-Plane.
 - **Forecast time slider**, where X-Plane has files for later hours.
 
-## iPad view
-
-- **Checklists** for the aircraft type, ticked off on the tablet.
-
 ## Usability
 
 - French translation, with the language in the settings.
