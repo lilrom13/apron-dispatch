@@ -1113,9 +1113,11 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
     }
 
     // 4e. Landing fuel with current wind
-    if (in.reserveFuelLbs > 0 && in.cruiseFuelFlowLph > 0.0 && in.aircraft.fuelTotalLbs > 0.0 && remainingNm > 1.0) {
-        const double hoursRem = destEtaMin / 60.0;
-        const double estLandingFuel = in.aircraft.fuelTotalLbs - hoursRem * in.cruiseFuelFlowLph;
+    if (in.reserveFuelLbs > 0 && (in.cruiseFuelFlowLph > 0.0 || in.toGoBurnLbs > 0) && in.aircraft.fuelTotalLbs > 0.0 && remainingNm > 1.0) {
+        // The planned burn, more when the wind makes it take longer than planned
+        const double longer = in.toGoMin > 0 ? std::clamp(destEtaMin / in.toGoMin, 1.0, 2.0) : 1.0;
+        const double burn = in.toGoBurnLbs > 0 ? in.toGoBurnLbs * longer : destEtaMin / 60.0 * in.cruiseFuelFlowLph;
+        const double estLandingFuel = in.aircraft.fuelTotalLbs - burn;
         const double cautionLimit = in.reserveFuelLbs + in.contingencyFuelLbs;
         if (estLandingFuel < cautionLimit * cfg.fuelClearFactor) {
             WatchHazard h;

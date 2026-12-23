@@ -1376,6 +1376,18 @@ private slots:
             if (a.kind == WatchHazardKind::AirportCeilingVis) sawDestAlert = true;
         }
         QVERIFY(sawFuelWarning);  // 4-hour burn must trigger low-fuel warning immediately
+        // The plan knows better: less in the descent, more against the wind
+        const auto warns = [&](int burnLbs, int minutes) {
+            WeatherWatchInput planned = in;
+            planned.toGoBurnLbs = burnLbs;
+            planned.toGoMin = minutes;
+            const WeatherWatchOutput first = evaluateWeatherWatch(planned, {}, cfg);
+            planned.nowUtc = planned.nowUtc.addSecs(60);
+            const WeatherWatchOutput second = evaluateWeatherWatch(planned, first.state, cfg);
+            return std::any_of(second.toSend.cbegin(), second.toSend.cend(), [](const WatchAlert& a) { return a.kind == WatchHazardKind::LandingFuel; });
+        };
+        QVERIFY(!warns(1400, 240)); // 2100 left
+        QVERIFY(warns(1400, 150));
         QVERIFY(!sawDestAlert);   // destination is ~4h away (> 60 min), must NOT fire cockpit alert yet
 
         bool sawDestNearby = false;

@@ -54,7 +54,7 @@ While a mission is active and X-Plane is flying in Real Weather, Weather Watch r
 | **Icing** | ≥ 50% cloud between 0 and −20 °C over ≥ 20 NM | — | 60 min ahead |
 | **Destination / alternate ceiling & visibility** | Ceiling < 1,000 ft or vis < 3 SM | Ceiling < 500 ft or vis < 1 SM | Within 60 min of destination (shown passively earlier) |
 | **Destination crosswind (with gusts)** | ≥ 80% of aircraft limit | > 100% of aircraft limit | Within 60 min of destination |
-| **Landing fuel** | Estimated landing fuel below reserve + contingency | Below reserve | Whole remaining route |
+| **Landing fuel** | Estimated landing fuel below reserve + contingency. The rest of the flight counts with its planned burn, and with more when the wind makes it longer | Below reserve | Whole remaining route |
 
 ### Alert lifecycle & desktop bar
 
