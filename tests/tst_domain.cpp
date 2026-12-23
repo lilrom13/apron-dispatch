@@ -6,6 +6,7 @@
 #include "domain/NearbyAirports.h"
 #include "domain/QuickFind.h"
 #include "domain/AtcFlightPlan.h"
+#include "domain/OpeningHours.h"
 #include "domain/Taf.h"
 #include "domain/WeatherWords.h"
 #include "domain/TechnicalLog.h"
@@ -1878,6 +1879,75 @@ private slots:
         QCOMPARE(lines[3], QString("From 12:00Z on the 23rd: Variable wind, 2 knots; visibility more than 6 miles; no clouds."));
         QVERIFY(weatherInWords("").isEmpty());
         QVERIFY(weatherInWords("nothing of this is a report ///// //// Q////").isEmpty());
+    }
+
+    void openingHoursAreReadInLocalTime() {
+        for (const char* wrong : {"", "always", "6-23", "Mon", "Mon-Fri", "25:00-26:00", "08:00-12:00, Sat", "SR-SR", "Foo 08:00-10:00"}) QVERIFY2(!parseOpeningHours(wrong), wrong);
+        for (const char* good : {"H24", "0600-2300", "6:00 - 23:00", "sr-ss", "Mon-Fri 07:00-20:00; Sat 09:00-12:00 14:00-18:00", "SR-22:00", "Mon H24"}) QVERIFY2(parseOpeningHours(good), good);
+
+        Airport a = makeAirport("LFPO", 48.72, 2.38);
+        a.timeZone = "Europe/Paris"; // UTC+1 in December
+        const auto utc = [](int day, int h, int min) { return QDateTime(QDate(2026, 12, day), QTime(h, min), QTimeZone::utc()); };
+        QVERIFY(!openState(a, utc(15, 3, 0)).known);
+        a.openingHours = "06:00-23:30";
+        OpenState s = openState(a, utc(15, 3, 0)); // a Tuesday, 04:00
+        QVERIFY(s.known && !s.open);
+        QCOMPARE(s.nextOpen, utc(15, 5, 0));
+        QCOMPARE(s.lastClose, utc(14, 22, 30));
+        QCOMPARE(openTimeText(a, s.nextOpen), QString("TUE 06:00 LOCAL (05:00Z)"));
+        s = openState(a, utc(15, 22, 29));
+        QVERIFY(s.open);
+        QCOMPARE(s.closes, utc(15, 22, 30));
+        QVERIFY(!openState(a, utc(15, 22, 30)).open);
+
+        a.openingHours = "Mon-Fri 08:00-12:00 14:00-18:00, Sat 09:00-12:00";
+        QVERIFY(!openState(a, utc(15, 12, 0)).open);  // the lunch break
+        QVERIFY(openState(a, utc(15, 13, 0)).open);
+        s = openState(a, utc(19, 12, 0));             // Saturday afternoon
+        QVERIFY(!s.open);
+        QCOMPARE(s.nextOpen, utc(21, 7, 0));
+        a.openingHours = "Fri-Sat 20:00-02:00";       // over midnight, counted to the day it starts on
+        QVERIFY(openState(a, utc(20, 0, 30)).open);
+        QVERIFY(!openState(a, utc(18, 0, 30)).open);
+        a.openingHours = "Mon-Wed H24";               // three days are one time
+        QCOMPARE(openState(a, utc(15, 3, 0)).closes, utc(16, 23, 0));
+        a.openingHours = "H24";
+        QVERIFY(openState(a, utc(15, 3, 0)).open && !openState(a, utc(15, 3, 0)).closes.isValid());
+        a.openingHours = "SR-SS";
+        QVERIFY(!openState(a, utc(15, 7, 0)).open);
+        QVERIFY(openState(a, utc(15, 12, 0)).open);
+        QVERIFY(!openState(a, utc(15, 17, 0)).open);
+        a.latitude = 80.0;                            // no sun at all in December
+        QVERIFY(!openState(a, utc(15, 12, 0)).open);
+        QVERIFY(!openState(a, utc(15, 12, 0)).nextOpen.isValid());
+    }
+
+    void aMissionOutsideTheOpeningHoursGetsAnAlert() {
+        Airport dep = makeAirport("LFPB", 48.97, 2.44), arr = makeAirport("LFPO", 48.72, 2.38);
+        arr.timeZone = "Europe/Paris";
+        arr.openingHours = "06:00-23:30";
+        Mission m;
+        m.status = MissionStatus::Scheduled;
+        m.departureDateTimeUtc = "2026-12-15T22:40";
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        const auto alert = [&](const QString& start) {
+            const MissionMetrics met = computeMissionMetrics(m, in);
+            for (const MissionAlert& a : met.alerts) if (a.title.startsWith(start)) return a.title + "|" + a.detail;
+            return QString();
+        };
+        const QString closed = alert("AIRPORT NOT OPEN");
+        QVERIFY(closed.startsWith("AIRPORT NOT OPEN AT THAT TIME (ARR LFPO)|LFPO is open 06:00-23:30 (local time)."));
+        QVERIFY2(closed.contains("It opens on WED 06:00 LOCAL (05:00Z). Leave at 16 Dec 04:"), qPrintable(closed));
+        m.departureDateTimeUtc = "2026-12-15T12:00";
+        QVERIFY(alert("AIRPORT NOT OPEN").isEmpty() && alert("LFPO CLOSES").isEmpty());
+        const MissionMetrics met = computeMissionMetrics(m, in);
+        m.departureDateTimeUtc = QDateTime(QDate(2026, 12, 15), QTime(22, 20), QTimeZone::utc()).addSecs(-met.estimatedMinutes * 60).toString("yyyy-MM-ddTHH:mm");
+        QVERIFY(alert("LFPO CLOSES 10 MIN AFTER THE ARRIVAL").contains("a delay does not fit"));
+        m.departureDateTimeUtc = "2026-12-15T22:40";
+        m.status = MissionStatus::Completed;
+        QVERIFY(alert("AIRPORT NOT OPEN").isEmpty());
     }
 
     void theAtcFlightPlanHasTheIcaoForm() {

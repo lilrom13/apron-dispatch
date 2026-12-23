@@ -55,6 +55,7 @@ add_library(apron_domain STATIC
     src/domain/FlightStatistics.cpp
     src/domain/FmsPlan.cpp
     src/domain/NearbyAirports.cpp
+    src/domain/OpeningHours.cpp
     src/domain/AtcFlightPlan.cpp
     src/domain/FuelStops.cpp
     src/domain/RandomPassenger.cpp
