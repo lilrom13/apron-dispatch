@@ -327,6 +327,17 @@ void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) 
 
     emit xplaneTrackingUpdated();
 
+    // Every few seconds the next point and the fuel for the window in the cockpit
+    if (trackedMission && m_pluginLink->isPluginConnected() && (!m_flightLinesUtc.isValid() || std::abs(m_flightLinesUtc.secsTo(nowUtc)) >= 5)) {
+        m_flightLinesUtc = nowUtc;
+        const MissionInputs in = inputsFor(*trackedMission);
+        const RouteProgress progress = computeRouteProgress(state, &*trackedMission, in.dep, in.arr, in.ac);
+        const MissionMetrics* plan = metricsFor(trackedMission->id);
+        const LiveNavLog log = liveNavLog(*trackedMission);
+        m_pluginLink->sendFlightLines(trackedMission->id, cockpitFlightLines(progress, log.plan, log.flown,
+                                                                             plan ? fuelOutlook(*plan, progress, state) : std::nullopt, state));
+    }
+
     // Run weather watch immediately on first live telemetry, state transitions (pause/unpause,
     // real-weather toggle, takeoff/landing), or when sim time accelerates by >= 5 min.
     if (m_watchRunner->isRunning()) {

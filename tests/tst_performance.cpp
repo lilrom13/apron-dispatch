@@ -792,7 +792,19 @@ private slots:
             QVERIFY(std::abs(half[i].minutes - plan[i].minutes) <= 1);
             QVERIFY2(std::abs(half[i].fuelLbs - plan[i].fuelLbs + 100) <= 25, qPrintable(QString::number(half[i].fuelLbs)));
         }
-        QVERIFY(!followNavLog(plan, route, fly({0, 1, 2, 3}, plan[2].minutes - 3), kTakeoff)[2].passed);
+        const QList<FlownPoint> before = followNavLog(plan, route, fly({0, 1, 2, 3}, plan[2].minutes - 3), kTakeoff);
+        QVERIFY(!before[2].passed);
+        // The same for the window in the cockpit
+        XPlaneAircraftState air = st;
+        air.onGround = false;
+        air.latitude = route[2].latitude + 0.5;
+        air.longitude = route[2].longitude;
+        const RouteProgress near = computeRouteProgress(air, &m, &dep, &arr, &ac);
+        const QStringList lines = cockpitFlightLines(near, plan, before, fuelOutlook(met, near, air), air);
+        QCOMPARE(lines.size(), 2);
+        QVERIFY2(QRegularExpression("^Next MID: \\d+ NM, \\d+ min \\((on time|1 min (late|early))\\)   \\|   Then LFMN$").match(lines[0]).hasMatch(), qPrintable(lines[0]));
+        QVERIFY2(lines[1].startsWith(QString("Fuel %1 lb: ").arg(std::lround(air.fuelTotalLbs))), qPrintable(lines[1]));
+        QVERIFY(cockpitFlightLines(near, plan, before, {}, st).isEmpty()); // on the ground
         const QList<FlownPoint> all = followNavLog(plan, route, fly({0, 2, 3}, 1e6), kTakeoff);
         QVERIFY(all[2].passed && all[3].passed);
         QVERIFY(std::abs(all[3].minutes - plan[3].minutes) <= 1);

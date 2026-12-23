@@ -1308,8 +1308,20 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
                       phaseName, altFt, gsKts);
         XPLMDrawString(white, l + pad, y - 10, liveBuf, &contentW, xplmFont_Proportional);
 
-        const std::string wxLine = fitText(watchStatusMessage(ctx->linkState.watchStatus), contentW);
-        XPLMDrawString(muted, l + pad, y - 28, const_cast<char*>(wxLine.c_str()), nullptr, xplmFont_Proportional);
+        // From Apron Dispatch: the next point and the fuel against the plan
+        int lineY = y - 28;
+        if (ctx->linkState.connected && ctx->linkState.flightInfoMissionId == cfg.missionId) {
+            for (const std::string& text : ctx->linkState.flightInfo) {
+                if (lineY < btnTop + 8) break;
+                const std::string line = fitText(text, contentW);
+                XPLMDrawString(cyan, l + pad, lineY, const_cast<char*>(line.c_str()), nullptr, xplmFont_Proportional);
+                lineY -= 18;
+            }
+        }
+        if (lineY >= btnTop + 8) {
+            const std::string wxLine = fitText(watchStatusMessage(ctx->linkState.watchStatus), contentW);
+            XPLMDrawString(muted, l + pad, lineY, const_cast<char*>(wxLine.c_str()), nullptr, xplmFont_Proportional);
+        }
     }
 
     if (bx + 66 < hideLeft) {
@@ -1549,7 +1561,7 @@ float onFlightLoop(float, float, int, void* inRefcon) {
         const bool brakeSet = ctx->drParkingBrake ? (XPLMGetDataf(ctx->drParkingBrake) > 0.25f) : false;
         const bool wasAwaiting = ctx->timeline.awaitingAppCompletion;
         updateMissionTimeline(ctx->timeline, ctx->linkState.aircraftConfig,
-                              simSec, currentSimUtcSec(*ctx),
+                              currentSimUtcSec(*ctx),
                               isAircraftOnGround(*ctx), lat, lon,
                               altFt, aglFt, vsFpm, gsKts,
                               isAnyEngineRunning(*ctx), brakeSet);

@@ -194,6 +194,8 @@ struct PluginLinkState {
     std::string startedMessage;
     std::string completedMissionId;
     std::string completedMessage;
+    std::string flightInfoMissionId;
+    std::vector<std::string> flightInfo; // the next point and the fuel, ready to show
 
     std::vector<CockpitAlert> alerts;
     size_t currentIndex = 0;
@@ -258,7 +260,7 @@ ArrivalReadiness evaluateArrivalReadiness(const AircraftConfig& cfg,
 void startMissionTimeline(MissionTimeline& tl, const AircraftConfig& cfg,
                           double simElapsedSec, int64_t simUtcSec);
 void updateMissionTimeline(MissionTimeline& tl, const AircraftConfig& cfg,
-                           double simElapsedSec, int64_t simUtcSec,
+                           int64_t simUtcSec,
                            bool onGround, double acLat, double acLon,
                            double altMslFt, double aglFt, double vsFpm,
                            double groundSpeedKts, bool anyEngineRunning,

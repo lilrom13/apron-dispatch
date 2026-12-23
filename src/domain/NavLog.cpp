@@ -198,4 +198,23 @@ QString describeFuelOutlook(const FuelOutlook& o) {
         .arg(o.againstPlanLbs >= 0 ? "+" : "").arg(o.againstPlanLbs).arg(std::max(0, o.atLandingLbs)).arg(o.minimumLbs);
 }
 
+QStringList cockpitFlightLines(const RouteProgress& progress, const QList<NavLogRow>& log, const QList<FlownPoint>& flown,
+                               const std::optional<FuelOutlook>& fuel, const XPlaneAircraftState& state) {
+    if (!state.valid || state.onGround || !progress.hasRoute) return {};
+    QStringList lines;
+    const qsizetype next = progress.activeLegIndex + 1;
+    if (!progress.toIdent.isEmpty()) {
+        QString line = QString("Next %1: %2 NM").arg(progress.toIdent).arg(std::lround(progress.distToNextNm));
+        if (state.groundSpeedKts > 50.0) line += QString(", %1 min").arg(std::lround(progress.distToNextNm / state.groundSpeedKts * 60.0));
+        if (flown.size() == log.size() && next < log.size() && !flown[next].passed && !flown[next].skipped) {
+            const int late = flown[next].minutes - log[next].minutes;
+            line += late == 0 ? QString(" (on time)") : QString(" (%1 min %2)").arg(std::abs(late)).arg(late > 0 ? "late" : "early");
+        }
+        if (next + 1 < log.size()) line += "   |   Then " + log[next + 1].ident;
+        lines << line;
+    }
+    if (fuel) lines << QString("Fuel %1 lb: ").arg(std::lround(state.fuelTotalLbs)) + describeFuelOutlook(*fuel);
+    return lines;
+}
+
 } // namespace apron

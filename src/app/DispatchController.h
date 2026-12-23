@@ -474,6 +474,7 @@ private:
     FlightRecorder m_recorder;
     LiveFlightMilestones m_savedMilestones; // as last written by saveLiveFlight
     QDateTime m_liveSavedUtc;
+    QDateTime m_flightLinesUtc; // when the cockpit window got its lines
     QHash<QString, MissionMetrics> m_metrics;
     QHash<QString, QList<MaintenanceStatus>> m_maintenance; // by aircraft id
     QHash<QString, BurnHistory> m_burn;                     // by aircraft id
