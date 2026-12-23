@@ -1,6 +1,7 @@
 #include "AircraftDialog.h"
 #include "UiHelpers.h"
 #include "app/Theme.h"
+#include "printing/LoadingGraph.h"
 #include "domain/AircraftSpec.h"
 #include "domain/AviationCalc.h"
 #include "domain/Checklist.h"
@@ -318,8 +319,18 @@ QWidget* AircraftDialog::buildWeightBalancePage() {
     auto* el = new QVBoxLayout(eBox);
     m_envelope = makeEditTable(eBox, {"Gross Weight (lb)", "Fwd Limit (in)", "Aft Limit (in)"});
     m_envelope->setMinimumHeight(100);
-    el->addWidget(m_envelope);
+    auto* limitsRow = new QHBoxLayout();
+    limitsRow->addWidget(m_envelope, 1);
+    m_envelopeGraph = new QLabel(eBox);
+    m_envelopeGraph->setAlignment(Qt::AlignCenter);
+    m_envelopeGraph->setMinimumWidth(360);
+    limitsRow->addWidget(m_envelopeGraph);
+    el->addLayout(limitsRow);
     el->addLayout(addRemoveRow(eBox, m_envelope, [this]() { m_envelope->insertRow(m_envelope->rowCount()); }));
+    connect(m_envelope->model(), &QAbstractItemModel::dataChanged, this, &AircraftDialog::showEnvelope);
+    connect(m_envelope->model(), &QAbstractItemModel::rowsRemoved, this, &AircraftDialog::showEnvelope);
+    for (QSpinBox* limit : {m_mtow, m_mlw, m_mzfw}) connect(limit, &QSpinBox::valueChanged, this, &AircraftDialog::showEnvelope);
+    showEnvelope();
     root->addWidget(eBox, 1);
     return page;
 }
@@ -506,6 +517,17 @@ void AircraftDialog::resetToAircraftFile() {
     for (QSpinBox* spin : overridableSpins()) spin->setValue(0);
     m_category->setCurrentIndex(0);
     refreshFileHints();
+}
+
+// The entered limits as a picture: a typing mistake shows at once
+void AircraftDialog::showEnvelope() {
+    WeightBalanceResult limits;
+    limits.spec = weightSpecFromFields();
+    const double sharp = devicePixelRatioF();
+    QPixmap picture = QPixmap::fromImage(loadingGraph(limits, QSize(360, 170), sharp));
+    picture.setDevicePixelRatio(sharp);
+    if (picture.isNull()) m_envelopeGraph->setText("Two limits or more show the graph.");
+    else m_envelopeGraph->setPixmap(picture);
 }
 
 WeightBalanceSpec AircraftDialog::weightSpecFromFields() const {

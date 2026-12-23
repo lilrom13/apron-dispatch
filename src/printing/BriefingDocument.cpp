@@ -1,5 +1,6 @@
 #include "BriefingDocument.h"
 #include "Colours.h"
+#include "LoadingGraph.h"
 #include "RunwayDiagram.h"
 #include "domain/AirportRadio.h"
 #include "domain/AirportNotices.h"
@@ -738,6 +739,18 @@ void BriefingWriter::weightAndBalance() {
             cur.insertBlock();
             cur.insertText("LOAD DISTRIBUTION: ", fBold);
             cur.insertText(parts.join("  |  "), fNormal);
+        }
+        constexpr QSize kGraph(480, 210);
+        const QImage graph = m.wb.cgComputed ? loadingGraph(m.wb, kGraph, 3.0) : QImage();
+        if (!graph.isNull()) {
+            const QString name = "loading.png";
+            cur.document()->addResource(QTextDocument::ImageResource, QUrl(name), graph);
+            QTextImageFormat f;
+            f.setName(name);
+            f.setWidth(kGraph.width());
+            f.setHeight(kGraph.height());
+            cur.insertBlock();
+            cur.insertImage(f);
         }
     }
 }

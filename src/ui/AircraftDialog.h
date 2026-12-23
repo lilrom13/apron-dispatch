@@ -57,6 +57,8 @@ private:
     QDoubleSpinBox* m_fuelArm = nullptr;
     QTableWidget* m_stations = nullptr;
     QTableWidget* m_envelope = nullptr;
+    QLabel* m_envelopeGraph = nullptr;
+    void showEnvelope();
 
     QSpinBox* m_maxXwind = nullptr;
     QSpinBox* m_maxTwind = nullptr;

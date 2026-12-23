@@ -231,6 +231,8 @@ add_library(apron_printing STATIC
     src/printing/BriefingDocument.h
     src/printing/BriefingDocument.cpp
     src/printing/Colours.cpp
+    src/printing/LoadingGraph.h
+    src/printing/LoadingGraph.cpp
     src/printing/RunwayDiagram.h
     src/printing/RunwayDiagram.cpp
     src/printing/TripSheet.h

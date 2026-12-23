@@ -10,7 +10,7 @@
 | Max ramp, MTOW, MLW, MZFW | Structural limits in lb. |
 | Fuel arm | Arm of the fuel load. |
 | Load stations | Seats, baggage and cargo compartments: name, kind (Pax, Baggage, Cargo), arm, maximum weight, seats. |
-| CG envelope | Forward and aft limits at several gross weights; limits between rows are interpolated. |
+| CG envelope | Forward and aft limits at several gross weights; limits between rows are interpolated. The graph beside the table shows them while you type. |
 
 A weight left at 0 comes from the [aircraft file](Aircraft-Files.md#which-value-is-used) of the type; the field shows it as *From file: ...*. Enter arms, stations and the envelope from your aircraft's documentation to enable the CG check.
 
@@ -37,3 +37,5 @@ X-Plane's *empty weight* is not the BOW: it has no crew. The zero fuel weight of
 | Landing | Takeoff − trip fuel | **MLW** |
 
 For each condition the briefing shows the weight, the limit, the margin and (with an envelope) the CG and its limits. Over a limit, or CG outside the envelope, is a **danger** alert. A mission that is fine at takeoff can still be too heavy to land after a short flight: that is the landing check.
+
+**The loading graph.** For an aircraft with arms and an envelope, the briefing and the mission form draw the limits as an area, with the centre of gravity across and the weight upwards. The solid line is the flight, from the takeoff (TOW) to the landing (LDW); the dotted line goes on to the aircraft without fuel (ZFW). A point in red is over a weight or outside the limits.
