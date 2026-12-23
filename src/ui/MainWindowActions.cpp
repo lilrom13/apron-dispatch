@@ -18,6 +18,7 @@
 #include "SettingsDialog.h"
 #include "TripDialog.h"
 #include "FlightOffersDialog.h"
+#include "FuelStopDialog.h"
 #include "QuickFindDialog.h"
 #include "WebViewDialog.h"
 #include "app/DispatchController.h"
@@ -234,6 +235,11 @@ void MainWindow::onRepeatMission(const QString& missionId) {
     QString err;
     m_controller->createRepeats(dlg.request(), &err);
     if (!err.isEmpty()) QMessageBox::warning(this, "Not All Missions Added", err);
+}
+
+void MainWindow::onFuelStop(const QString& missionId) {
+    FuelStopDialog dlg(m_controller, missionId, this);
+    if (dlg.exec() == QDialog::Accepted) m_briefingTab->selectMission(missionId);
 }
 
 void MainWindow::onDeleteMission(const QString& missionId) {

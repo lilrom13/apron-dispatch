@@ -20,6 +20,7 @@ public:
     QAction* nextLeg;
     QAction* duplicate;
     QAction* repeat;
+    QAction* fuelStop;
     QAction* routeWeather;
     QAction* performanceTables; // only visible for an aircraft that has them
     QAction* remove;
@@ -30,6 +31,7 @@ signals:
     void nextLegRequested(const QString& missionId);
     void duplicateMissionRequested(const QString& missionId);
     void repeatMissionRequested(const QString& missionId);
+    void fuelStopRequested(const QString& missionId);
     void openRouteWeatherRequested(const QString& missionId);
     void openPerformanceTablesRequested(const QString& missionId);
     void deleteMissionRequested(const QString& missionId);

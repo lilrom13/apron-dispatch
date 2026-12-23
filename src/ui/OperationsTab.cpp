@@ -95,7 +95,7 @@ OperationsTab::OperationsTab(DispatchController* controller, QWidget* parent)
     m_inspHeader = new QLabel("No mission selected.", inspBox);
     m_inspHeader->setStyleSheet(themed("color:#0a246a; font-family:'Courier New',monospace; font-weight:bold;"));
     auto* more = new QMenu(inspBox);
-    more->addActions({m_actions->nextLeg, m_actions->duplicate, m_actions->repeat, m_actions->routeWeather, m_actions->performanceTables});
+    more->addActions({m_actions->nextLeg, m_actions->duplicate, m_actions->repeat, m_actions->fuelStop, m_actions->routeWeather, m_actions->performanceTables});
     more->addSeparator();
     more->addAction(m_actions->remove);
 

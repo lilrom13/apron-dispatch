@@ -10,6 +10,7 @@
 #include "domain/NavLog.h"
 #include "domain/Economy.h"
 #include "domain/FlightOffers.h"
+#include "domain/FuelStops.h"
 #include "domain/NearbyAirports.h"
 #include "domain/AviationCalc.h"
 #include "domain/Debrief.h"
@@ -107,6 +108,17 @@ struct FlightOffer {
     std::optional<FlightMoney> money;
 };
 
+// A place to land on the way, with both legs worked out
+struct FuelStop {
+    FuelStopPlace place;
+    StationWeather weather; // no metarRaw = not known
+    MissionMetrics first;
+    MissionMetrics second;
+    int totalMinutes = 0;   // with the time on the ground
+    std::optional<int> fuelPrice; // of what is burnt, when the airline counts money
+    QString problem;        // the first thing that a leg cannot do
+};
+
 struct TripRequest {
     QStringList airports; // ICAO codes in order, two or more
     QDateTime departureUtc;
@@ -174,6 +186,10 @@ public:
     std::optional<Mission> saveMissionWithAirports(Mission mission, const QList<Airport>& pendingAirports,
                                                    QString* errorOut = nullptr);
     std::optional<Mission> buildNextLeg(const QString& missionId) const; // not saved yet, for the mission dialog
+    // The ones without a problem first, then by time. Empty without an aircraft or both airports.
+    QList<FuelStop> fuelStops(const Mission& mission, int groundMin) const;
+    // Makes two legs of the mission and gives the second one. Not once it is signed.
+    std::optional<Mission> addFuelStop(const QString& missionId, const FuelStop& stop, int groundMin, QString* errorOut = nullptr);
     // The legs of a new trip as drafts, each as soon as the aircraft is ready after the one before. Not saved yet.
     QList<Mission> planTrip(const TripRequest& request, QString* errorOut = nullptr) const;
     // `notes` says which aircraft have none, and why
@@ -419,6 +435,8 @@ private:
                            const QHash<QString, XPlaneAirport>& found, const QString& error);
     QString ensureAirportFromWaypoint(const std::optional<RouteWaypoint>& wp);
     // The mission as it would be saved, or why not. Its airports may be among the pending ones.
+    const QList<Airfield>& airfields() const; // of the runway list, read again when it is a new one
+    QHash<QString, StationWeather> xplaneReportsFor(const QSet<QString>& icaos) const; // empty when its weather is not the real one
     std::optional<Mission> checkedMission(Mission mission, const QList<Airport>& pendingAirports, QString* message,
                                           QString* errorOut) const;
     std::optional<Mission> persistMission(Mission mission, const QString& message);

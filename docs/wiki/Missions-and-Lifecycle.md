@@ -194,6 +194,14 @@ The climb, the cruise and the descent are counted at their own rates from the ai
 - **Add Next Leg...** (under **More**, or with a right-click) starts a mission from where this one ends, with the same aircraft and crew, 45 minutes after the arrival. It joins the same trip.
 - The legs of a trip belong together: the lists show *Leg 2/3* in front of the title, and the briefing and the tablet page list all legs with their times. When you change the departure time of a leg, you are asked whether the later legs move by the same time. Legs that were briefed or released have to be signed again then. A cancelled leg leaves the trip.
 
+### A fuel stop on the way
+
+**More → Plan Fuel Stop...** helps when a flight is too long for the aircraft, or when it is heavy with passengers. The window lists airports on the way with a runway that is long enough and both legs in range. Each one shows both legs, the detour, the whole time with the time on the ground, the fuel to load for each leg and, when the program [counts money](Airline-and-Crew.md), the price of the fuel. Stops where a leg raises a danger alert are at the end, in red, with the reason.
+
+![Plan Fuel Stop](../images/dialog-fuel-stop.png)
+
+**Land There** makes two legs of the mission. The passengers and the load fly on with the second leg, which becomes a mission of its own in the same trip. The alternate and the terminal of the arrival move to it, and an agreed price is shared by the distance. Both legs need a new route, and the first one an alternate. An airport that is not in your directory yet is added. **Edit → Undo** takes it all back. A mission that is briefed already cannot be split.
+
 ### Regular flights
 
 **More → Repeat...** on the Missions and Operations tabs plans a mission again on the days of the week you tick, between two dates, at the same time (UTC) with the same aircraft, crew and route. For a leg of a trip it repeats the whole trip if you like. The copies are *Scheduled* (or *Draft* like the original), without weather and sign-off, and without passengers unless you ask for them. Days on which the flight is planned already are left out, so you can extend a timetable later with the same command. At most 100 missions at once; **Edit → Undo** takes them all back in one step.

@@ -671,6 +671,87 @@ std::optional<Mission> DispatchController::createTrip(const TripRequest& request
     return first;
 }
 
+QList<FuelStop> DispatchController::fuelStops(const Mission& mission, int groundMin) const {
+    const Airport *from = findAirport(mission.departureAirportId), *to = findAirport(mission.arrivalAirportId);
+    const Aircraft* own = findAircraft(mission.aircraftId);
+    if (!from || !to || !own) return {};
+    const auto ac = effectiveAircraft(own, performanceTablesFor(own));
+    FuelStopRequest request;
+    request.from = {from->icao.toUpper(), from->latitude, from->longitude, 0, from->elevationFt};
+    request.to = {to->icao.toUpper(), to->latitude, to->longitude, 0, to->elevationFt};
+    request.minRunwayFt = ac->minRunwayFt;
+    request.longestLegNm = ac->maxRangeNm;
+    const QList<FuelStopPlace> places = fuelStopPlaces(airfields(), data().airports, request);
+
+    QList<Airport> stops; // as they would be in the directory
+    QList<Airport*> toFill;
+    QSet<QString> icaos;
+    for (const FuelStopPlace& p : places) {
+        const Airport* known = findAirport(p.airportId);
+        stops.append(known ? *known : airportFromField(p.field, {}));
+        if (!known) stops.last().id = QString(kPendingAirportPrefix) + p.field.icao;
+        icaos.insert(p.field.icao);
+    }
+    for (Airport& a : stops) toFill << &a;
+    fillRunwaysFromCache(toFill);
+    const auto reports = xplaneReportsFor(icaos);
+
+    const auto firstDanger = [](const MissionMetrics& m) {
+        for (const MissionAlert& a : m.alerts) if (a.level == AlertLevel::Danger) return a.title;
+        return QString();
+    };
+    const EconomySettings& economy = data().settings.economy;
+    QList<FuelStop> out;
+    for (int i = 0; i < places.size(); ++i) {
+        FuelStop s;
+        s.place = places[i];
+        s.weather = reports.value(places[i].field.icao);
+        SplitMission legs = splitAt(mission, stops[i].id, places[i].firstNm / (places[i].firstNm + places[i].secondNm));
+        MissionInputs in = inputsFor(legs.first);
+        in.arr = &stops[i];
+        s.first = computeMissionMetrics(legs.first, in);
+        if (s.first.etaUtc.isValid()) legs.second.departureDateTimeUtc = s.first.etaUtc.addSecs(groundMin * 60).toString("yyyy-MM-ddTHH:mm");
+        MissionInputs onward = inputsFor(legs.second);
+        onward.dep = &stops[i];
+        s.second = computeMissionMetrics(legs.second, onward);
+        s.totalMinutes = s.first.estimatedMinutes + groundMin + s.second.estimatedMinutes;
+        if (const auto a = plannedMoney(economy, legs.first, in, s.first), b = plannedMoney(economy, legs.second, onward, s.second); a && b) s.fuelPrice = a->fuel + b->fuel;
+        s.problem = firstDanger(s.first);
+        if (s.problem.isEmpty()) s.problem = firstDanger(s.second);
+        out.append(s);
+    }
+    std::stable_sort(out.begin(), out.end(), [](const FuelStop& a, const FuelStop& b) {
+        return std::pair(!a.problem.isEmpty(), a.totalMinutes) < std::pair(!b.problem.isEmpty(), b.totalMinutes);
+    });
+    return out;
+}
+
+std::optional<Mission> DispatchController::addFuelStop(const QString& missionId, const FuelStop& stop, int groundMin, QString* errorOut) {
+    const auto fail = [errorOut](const QString& why) -> std::optional<Mission> {
+        if (errorOut) *errorOut = why;
+        return std::nullopt;
+    };
+    const auto found = findMission(missionId);
+    if (!found) return fail("The mission is not there any more.");
+    if (found->status != MissionStatus::Draft && found->status != MissionStatus::Scheduled) return fail("Only a mission that is not briefed yet can be split.");
+    const ChangeHistory::Together oneStep(m_history, "Fuel stop at " + stop.place.field.icao);
+    Airport pending = airportFromField(stop.place.field, "as a fuel stop");
+    pending.id = QString(kPendingAirportPrefix) + pending.icao;
+    const Airport* known = findAirportByIcao(pending.icao);
+    const SplitMission legs = splitAt(*found, known ? known->id : pending.id, stop.place.firstNm / (stop.place.firstNm + stop.place.secondNm));
+    const auto first = saveMissionWithAirports(legs.first, {pending}, errorOut);
+    if (!first) return std::nullopt;
+    Mission second = legs.second;
+    second.missionCode = nextMissionCode();
+    second.departureAirportId = first->arrivalAirportId;
+    second.status = found->status;
+    const MissionMetrics* flown = metricsFor(first->id);
+    second.departureDateTimeUtc = flown && flown->etaUtc.isValid() ? nextLegOf(*first, flown->etaUtc, groundMin).departureDateTimeUtc : first->departureDateTimeUtc;
+    const auto saved = saveMission(second, errorOut);
+    if (saved) emit statusMessage(QString("FUEL STOP AT %1: %2 GOES ON AS %3.").arg(stop.place.field.icao, first->missionCode, saved->missionCode));
+    return saved;
+}
+
 QList<Mission> DispatchController::laterLegs(const Mission& mission) const {
     QList<Mission> legs;
     for (const Mission& m : data().missions) {

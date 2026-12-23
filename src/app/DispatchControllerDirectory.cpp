@@ -47,23 +47,31 @@ void DispatchController::fillRunwaysFromCache(QList<Airport*> airports) const {
     }
 }
 
+const QList<Airfield>& DispatchController::airfields() const {
+    if (const QDateTime changed = QFileInfo(runwayCachePath()).lastModified(); changed.isValid() && changed != m_airfieldsFrom) {
+        if (QFile f(runwayCachePath()); f.open(QIODevice::ReadOnly)) m_airfields = parseAirfields(f.readAll());
+        m_airfieldsFrom = changed;
+    }
+    return m_airfields;
+}
+
+QHash<QString, StationWeather> DispatchController::xplaneReportsFor(const QSet<QString>& icaos) const {
+    const XPlaneAircraftState& st = m_xplane->aircraftState();
+    const bool realWeather = !isXPlaneConnected() || st.weatherSource < 0 || st.weatherSource == 1;
+    if (!realWeather) return {}; // X-Plane's reports are of the real weather
+    return m_xplaneWxReader.reportsFor(data().settings.xplaneFolder, icaos, xplaneWeatherTimeUtc());
+}
+
 QList<NearbyAirport> DispatchController::airportsNear(NearbyRequest request, const Aircraft* aircraft) const {
     constexpr int kAnyRunwayFt = 3000;
     if (request.minRunwayFt <= 0) {
         const auto ac = effectiveAircraft(aircraft, performanceTablesFor(aircraft));
         request.minRunwayFt = ac && ac->minRunwayFt > 0 ? ac->minRunwayFt : kAnyRunwayFt;
     }
-    if (const QDateTime changed = QFileInfo(runwayCachePath()).lastModified(); changed.isValid() && changed != m_airfieldsFrom) {
-        if (QFile f(runwayCachePath()); f.open(QIODevice::ReadOnly)) m_airfields = parseAirfields(f.readAll());
-        m_airfieldsFrom = changed;
-    }
-    QList<NearbyAirport> out = nearbyAirports(m_airfields, data().airports, request);
-    const XPlaneAircraftState& st = m_xplane->aircraftState();
-    const bool realWeather = !isXPlaneConnected() || st.weatherSource < 0 || st.weatherSource == 1;
-    if (!realWeather) return out; // X-Plane's reports are of the real weather
+    QList<NearbyAirport> out = nearbyAirports(airfields(), data().airports, request);
     QSet<QString> icaos;
     for (const NearbyAirport& a : out) icaos.insert(a.field.icao);
-    const auto reports = m_xplaneWxReader.reportsFor(data().settings.xplaneFolder, icaos, xplaneWeatherTimeUtc());
+    const auto reports = xplaneReportsFor(icaos);
     for (NearbyAirport& a : out) a.weather = reports.value(a.field.icao);
     return out;
 }

@@ -51,7 +51,7 @@ MissionsTab::MissionsTab(DispatchController* controller, QWidget* parent)
     connect(m_table, &RecordTable::recordOpened, m_actions, &MissionActions::editMissionRequested);
 
     auto* more = new QMenu(this);
-    more->addActions({m_actions->nextLeg, m_actions->duplicate, m_actions->repeat, m_actions->routeWeather, m_actions->performanceTables});
+    more->addActions({m_actions->nextLeg, m_actions->duplicate, m_actions->repeat, m_actions->fuelStop, m_actions->routeWeather, m_actions->performanceTables});
     more->addSeparator();
     more->addAction(m_actions->remove);
     bar->addWidget(makeButton(m_actions->briefing, this, "font-weight:bold;"));

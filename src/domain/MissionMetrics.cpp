@@ -581,7 +581,7 @@ void MetricsBuilder::capacityAlerts() {
         m.alerts.append({
             AlertLevel::Danger,
             "EXCEEDS AIRCRAFT RANGE",
-            QString("Route is %1 NM; %2 (%3) max range is %4 NM%5. Technical fuel stop required.")
+            QString("Route is %1 NM; %2 (%3) max range is %4 NM%5. A fuel stop is needed: More > Plan Fuel Stop.")
                 .arg(m.distanceNm).arg(ac->tailNumber, ac->model).arg(ac->maxRangeNm).arg(estimateNote(resolved->sources.maxRangeNm))
         });
     } else if (m.distanceNm > static_cast<int>(ac->maxRangeNm * 0.88)) {

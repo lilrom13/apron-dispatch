@@ -2,6 +2,7 @@
 // post-flight records, logbook and maintenance.
 #include "domain/AirportNotices.h"
 #include "domain/Daylight.h"
+#include "domain/FuelStops.h"
 #include "domain/NearbyAirports.h"
 #include "domain/QuickFind.h"
 #include "domain/Taf.h"
@@ -1851,6 +1852,58 @@ private slots:
         QCOMPARE(differencesFromSim(ac, {"C510", 5700, 9600}).size(), 2);
         ac.wb = {};
         QVERIFY(differencesFromSim(ac, {"C510", 5400, 8645}).isEmpty()); // nothing to compare with
+    }
+
+    void aFuelStopIsOnTheWay() {
+        // Along the equator: 1200 NM, a degree is 60 NM
+        const auto field = [](const QString& icao, double lat, double lon, int runway) { return Airfield{icao, lat, lon, runway, 0}; };
+        const QList<Airfield> world{field("DEPA", 0, 0, 9000), field("ARRV", 0, 20, 9000), field("NEAR", 0, 2, 9000), field("HALF", 1, 10, 9000),
+                                    field("SHRT", 0, 10, 2500), field("AWAY", 8, 10, 9000), field("THRD", 0, 7, 9000)};
+        Airport own;
+        own.id = "own";
+        own.icao = "OWNE";
+        own.latitude = 0.5;
+        own.longitude = 13.0;
+        own.longestRunwayFt = 8000;
+        FuelStopRequest r;
+        r.from = world[0];
+        r.to = world[1];
+        r.minRunwayFt = 4000;
+        const auto codes = [&] {
+            QStringList out;
+            for (const FuelStopPlace& p : fuelStopPlaces(world, {own}, r)) out << p.field.icao;
+            return out;
+        };
+        QCOMPARE(codes(), QStringList({"HALF", "OWNE", "THRD"})); // not too near, too short or out of the way
+        r.longestLegNm = 700;
+        QCOMPARE(codes(), QStringList({"HALF"}));
+        const FuelStopPlace half = fuelStopPlaces(world, {}, r).first();
+        QVERIFY(half.detourNm > 1.0 && half.detourNm < 10.0);
+        QVERIFY(std::abs(half.firstNm - half.secondNm) < 1.0);
+
+        Mission m;
+        m.id = "m1";
+        m.departureAirportId = "a";
+        m.arrivalAirportId = "b";
+        m.alternateAirportId = "c";
+        m.arrivalFbo = "Jet Center";
+        m.passengers << Passenger{};
+        m.passengers.first().id = "p1";
+        m.proposedRoute.hasRoute = true;
+        m.agreedPrice = 10001;
+        const SplitMission s = splitAt(m, "stop", 0.25);
+        QCOMPARE(s.first.id, QString("m1"));
+        QCOMPARE(s.first.arrivalAirportId, QString("stop"));
+        QVERIFY(s.first.alternateAirportId.isEmpty() && s.first.arrivalFbo.isEmpty() && !s.first.proposedRoute.hasRoute);
+        QVERIFY(s.second.id.isEmpty() && s.second.tripId == "m1");
+        QCOMPARE(s.second.departureAirportId, QString("stop"));
+        QCOMPARE(s.second.arrivalAirportId, QString("b"));
+        QCOMPARE(s.second.alternateAirportId, QString("c"));
+        QCOMPARE(s.second.arrivalFbo, QString("Jet Center"));
+        QCOMPARE(s.second.passengers.size(), 1);
+        QVERIFY(s.second.passengers.first().id.isEmpty());
+        QCOMPARE(s.first.agreedPrice + s.second.agreedPrice, 10001);
+        QVERIFY(s.first.agreedPrice < s.second.agreedPrice);
     }
 
     void passengersRateTheFlight() {
