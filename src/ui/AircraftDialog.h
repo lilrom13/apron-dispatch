@@ -46,6 +46,7 @@ private:
     QPushButton* m_btnReset = nullptr;
     QString m_existingId;
     QList<MaintenanceItem> m_initialMaintenance; // keeps ids of existing items
+    QList<Defect> m_defects; // edited on the Maintenance tab
 
     QSpinBox* m_bow = nullptr;
     QDoubleSpinBox* m_bowArm = nullptr;

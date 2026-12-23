@@ -21,6 +21,8 @@ public:
                      QWidget* parent = nullptr);
 
     PostFlightRecord record() const;
+    QStringList defects() const; // new ones for the technical log
+    void suggestDefect(const QString& text);
 
 private:
     void updateSummary();
@@ -41,6 +43,7 @@ private:
     QLineEdit* m_pic = nullptr;
     QLineEdit* m_sic = nullptr;
     QPlainTextEdit* m_remarks = nullptr;
+    QPlainTextEdit* m_defects = nullptr;
     QLabel* m_summary = nullptr;
 };
 

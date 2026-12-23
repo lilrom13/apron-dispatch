@@ -1,5 +1,6 @@
 #include "KneeboardData.h"
 #include "domain/AirportRadio.h"
+#include "domain/TechnicalLog.h"
 #include "domain/Checklist.h"
 #include "domain/MissionStatus.h"
 #include "domain/NavLog.h"
@@ -131,6 +132,12 @@ Card takeoffCard(const Airport& dep, const MissionMetrics& met) {
     return c;
 }
 
+Card technicalLogCard(const QList<Defect>& defects, const QDate& on) {
+    Card c("Technical log");
+    for (const Defect& d : defects) c.row(toString(defectState(d, on)).toLower(), defectText(d, on));
+    return c;
+}
+
 Card radioCard(const QList<AirportRadio>& radio) {
     Card c("Radio");
     for (const AirportRadio& r : radio) {
@@ -170,6 +177,9 @@ QJsonObject kneeboardJson(const Mission& mission, const MissionInputs& in, const
     cards.append(flightCard(mission, in, met).json());
     if (in.dep && met.takeoff && met.takeoff->valid) cards.append(takeoffCard(*in.dep, met).json());
     if (in.arr && met.landing && met.landing->valid) cards.append(landingCard(*in.arr, met).json());
+    if (in.ac && !unfixedDefects(*in.ac).isEmpty()) {
+        cards.append(technicalLogCard(unfixedDefects(*in.ac), parseUtcDateTime(mission.departureDateTimeUtc).date()).json());
+    }
     if (const QList<AirportRadio> radio = radioOf(in, met); !radio.isEmpty()) cards.append(radioCard(radio).json());
     if (met.fuel.available) cards.append(fuelCard(met).json());
     if (met.wb.available) cards.append(weightCard(met.wb).json());

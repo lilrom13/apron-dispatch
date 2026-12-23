@@ -1,6 +1,7 @@
 #include "BriefingDocument.h"
 #include "RunwayDiagram.h"
 #include "domain/AirportRadio.h"
+#include "domain/TechnicalLog.h"
 #include "domain/AviationCalc.h"
 #include "domain/NavLog.h"
 #include "domain/RouteWeather.h"
@@ -519,6 +520,14 @@ void BriefingWriter::aircraftAndCrew() {
     writeCell(tbl, 3, 1, crewNameWithLicence(mission.firstOfficerName, inputs.sicLicence, "N/A (Single-Pilot)"), fNormal);
     writeCell(tbl, 3, 2, "GROUND TRANS", fLabel, Qt::AlignLeft, hdrBg);
     writeCell(tbl, 3, 3, mission.groundTransportNotes.isEmpty() ? "None specified" : mission.groundTransportNotes, fNormal);
+    cur.movePosition(QTextCursor::End);
+    const QList<Defect> defects = ac ? unfixedDefects(*ac) : QList<Defect>{};
+    if (defects.isEmpty()) return;
+    QStringList lines;
+    for (const Defect& d : defects) lines << defectText(d, parseUtcDateTime(mission.departureDateTimeUtc).date());
+    QTextTable* log = cur.insertTable(1, 2, gridTableFormat({18.0, 82.0}, false));
+    writeCell(log, 0, 0, "TECHNICAL LOG", fLabel, Qt::AlignLeft, hdrBg);
+    writeCell(log, 0, 1, lines.join("\n"), fNormal);
     cur.movePosition(QTextCursor::End);
 }
 

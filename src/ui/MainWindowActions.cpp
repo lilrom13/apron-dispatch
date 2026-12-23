@@ -235,11 +235,20 @@ void MainWindow::onPostFlightWithActuals(const QString& missionId, const PostFli
     const int ramp = met && met->fuel.available ? met->fuel.totalRequiredLbs : 0;
     const int trip = met && met->fuel.available ? met->fuel.tripFuelLbs + met->fuel.taxiFuelLbs : 0;
     PostFlightDialog dlg(m, m_controller->data().airports, ramp, trip, this);
+    if (const auto rate = m_controller->hardLandingFpm(missionId); rate && !found->postFlight.recorded) {
+        dlg.suggestDefect(QString("Hard landing, %1 ft/min: inspection needed").arg(qRound(*rate)));
+    }
     if (dlg.exec() != QDialog::Accepted) return;
     QString err;
     if (!m_controller->recordPostFlight(missionId, dlg.record(), &err)) {
         QMessageBox::warning(this, "Post-Flight Not Saved", err);
         return;
+    }
+    for (const QString& text : dlg.defects()) {
+        Defect d;
+        d.text = text;
+        d.missionCode = m.missionCode;
+        if (!m_controller->saveDefect(m.aircraftId, d, &err)) QMessageBox::warning(this, "Defect Not Saved", err);
     }
     m_briefingTab->selectMission(missionId);
 }
