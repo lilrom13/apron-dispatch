@@ -165,6 +165,8 @@ The climb, the cruise and the descent are counted at their own rates from the ai
 ## More than one flight
 
 - **Week View** on the Operations Board shows a week of the fleet, a row for each aircraft, with times in UTC. A red frame marks a mission with a danger alert. Click a mission for its summary, double-click it for its briefing.
+  - **Drag** a draft or a scheduled mission to the left or the right for another time (on the quarter hour), up or down for another aircraft. `Esc` lets go of it, `Ctrl+Z` brings it back. A mission that is briefed stays where it is: set it back to *Scheduled* first.
+  - **By Pilot** shows a row for each pilot instead, so you see who flies when.
 
 ![Week view](../images/operations-week.png)
 
