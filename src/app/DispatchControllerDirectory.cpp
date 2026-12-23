@@ -130,7 +130,10 @@ DeleteResult DispatchController::deleteAirport(const QString& airportId) {
         return res;
     }
     checkStore(res);
-    if (change.before) m_history.add({"Delete " + change.before->icao, change});
+    if (change.before) {
+        m_history.add({"Delete " + change.before->icao, change});
+        m_withoutStands.remove(change.before->icao.trimmed().toUpper()); // looked up again if it comes back
+    }
     syncModels();
     emit statusMessage("DELETED AIRPORT " + label + ".");
     return {};
