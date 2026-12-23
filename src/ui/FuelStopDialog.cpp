@@ -87,7 +87,7 @@ void FuelStopDialog::refresh() {
         for (int column = 0; column < cells.size(); ++column) {
             auto* item = new QTableWidgetItem(cells[column]);
             if (!s.problem.isEmpty()) item->setForeground(ink(QColor("#a80000")));
-            item->setToolTip(s.weather.metarRaw);
+            item->setToolTip(reportToolTip(s.weather));
             m_table->setItem(i, column, item);
         }
     }

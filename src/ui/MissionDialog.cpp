@@ -885,6 +885,7 @@ void MissionDialog::updateWeatherSection(const Mission& preview, const MissionIn
         return chosen && rp.end ? rp.end->ident : QString();
     };
     QStringList stations;
+    QString reports; // in plain words
     const struct { const char* role; const char* when; const Airport* apt; bool landing; QString planned; } rows[] = {
         {"DEP", "AT ETD", inputs.dep, false, plannedIdent(met.depRunway)},
         {"ARR", "AT ETA", inputs.arr, true, plannedIdent(met.arrRunway)},
@@ -894,11 +895,13 @@ void MissionDialog::updateWeatherSection(const Mission& preview, const MissionIn
         if (!r.apt) continue;
         const StationWeather* st = wx.find(r.apt->icao);
         stations << stationWeatherLine(r.role, *r.apt, st, recommendedRunwayText(*r.apt, st, r.landing, minRwy, r.planned));
+        if (st) reports += reportToolTip(*st);
         for (const QString& line : met.forecastLines(r.apt->icao)) {
             if (line.startsWith(r.when)) stations << "      " + line;
         }
     }
     show(m_wxStations, stations.isEmpty() ? QStringList{"Choose the departure and the arrival."} : stations);
+    m_wxStations->setToolTip(reports);
 
     QStringList hazards;
     const bool otherRoute = wx.route.isValid() && wx.route.routeKey != routeKeyOf(preview);
@@ -1150,7 +1153,7 @@ void MissionDialog::suggestAlternates() {
         if (!a.weather.metarRaw.isEmpty()) text += QString(", %1 %2").arg(a.weather.flightCategory, formatWind(a.weather));
         text += a.name.isEmpty() ? QString("  (new in the directory)") : "  " + a.name;
         QAction* action = menu.addAction(text);
-        action->setToolTip(a.weather.metarRaw);
+        action->setToolTip(reportToolTip(a.weather));
         connect(action, &QAction::triggered, this, [this, a]() {
             QString id = a.airportId;
             if (const Airport* known = findAirportByIcao(a.field.icao)) id = known->id;

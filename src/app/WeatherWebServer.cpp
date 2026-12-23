@@ -4,6 +4,7 @@
 #include "domain/ChartLink.h"
 #include "domain/MissionStatus.h"
 #include "domain/NavLog.h"
+#include "domain/WeatherWords.h"
 
 #include <QBuffer>
 #include <QCryptographicHash>
@@ -71,10 +72,21 @@ double rounded(double v, int decimals) {
     return std::round(v * f) / f;
 }
 
+// The tablets ask every second, and a report stays for half an hour
+QString inWords(const QString& raw) {
+    static QHash<QString, QString> known;
+    if (known.size() > 500) known.clear();
+    auto it = known.constFind(raw);
+    if (it == known.constEnd()) it = known.insert(raw, weatherInWords(raw).join('\n'));
+    return *it;
+}
+
 QJsonObject weatherJson(const StationWeather& w) {
     return {{"category", w.flightCategory},
             {"metar", w.metarRaw},
+            {"metarWords", inWords(w.metarRaw)},
             {"taf", w.tafRaw},
+            {"tafWords", inWords(w.tafRaw)},
             {"observed", w.observedUtc},
             {"tempC", optional(w.tempC)},
             {"dewC", optional(w.dewpointC)},

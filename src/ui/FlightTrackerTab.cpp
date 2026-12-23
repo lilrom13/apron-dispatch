@@ -4,6 +4,7 @@
 #include "UiHelpers.h"
 #include "WeatherLayerPicker.h"
 #include "app/DispatchController.h"
+#include "domain/WeatherWords.h"
 #include "app/Theme.h"
 #include "domain/AviationCalc.h"
 #include "domain/Geo.h"
@@ -919,7 +920,7 @@ void FlightTrackerTab::populateWeatherTable() {
         auto makeItem = [&](const QString& txt, bool bold = false) {
             auto* it = new QTableWidgetItem(txt);
             it->setFont(bold ? fBold : fMono);
-            if (!st.weather.metarRaw.isEmpty()) it->setToolTip(st.weather.metarRaw);
+            if (!st.weather.metarRaw.isEmpty()) it->setToolTip(reportToolTip(st.weather));
             return it;
         };
 
@@ -973,7 +974,7 @@ void FlightTrackerTab::onStationTableSelectionChanged() {
     m_selectedMetarLabel->setText(
         st.weather.metarRaw.isEmpty()
             ? QString("%1 (%2): No METAR found in X-Plane real-weather cache.").arg(st.icao, st.role)
-            : st.weather.metarRaw);
+            : st.weather.metarRaw + "\n" + weatherInWords(st.weather.metarRaw).join('\n'));
 }
 
 } // namespace apron

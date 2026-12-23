@@ -195,7 +195,6 @@ AircraftFileDialog::AircraftFileDialog(DispatchController* controller, const QSt
     m_hint->setWordWrap(true);
     m_view = new QTableView(this);
     m_view->setObjectName("cells");
-    m_view->horizontalHeader()->setDefaultSectionSize(88);
     m_view->verticalHeader()->setDefaultSectionSize(20);
     auto* pasteRows = new QPushButton("Paste", this);
     pasteRows->setToolTip("Rows from a spreadsheet, Ctrl+V. With the names of the columns in the first row they can be in any order.");
@@ -368,6 +367,7 @@ void AircraftFileDialog::showSection(int row) {
     AircraftFileTableModel* t = shownTable();
     if (!t) return;
     m_view->setModel(t);
+    for (int c = 0; c < t->columnCount(); ++c) m_view->setColumnWidth(c, std::max(70, m_view->horizontalHeader()->sectionSizeHint(c) + 8));
     m_hint->setText(hintOfTable(t->table().section));
 }
 
