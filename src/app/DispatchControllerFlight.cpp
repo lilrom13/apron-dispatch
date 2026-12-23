@@ -301,6 +301,17 @@ void DispatchController::completeMissionAtTheStand(const XPlaneAircraftState& st
     emit missionAutoCompleted(done->id, summary);
 }
 
+std::optional<Schedule::ArrivalOutlook> DispatchController::arrivalOutlook(const RouteProgress& progress) const {
+    const auto mission = findMission(m_trackedMissionId);
+    const XPlaneAircraftState& state = m_xplane->aircraftState();
+    const MissionMetrics* plan = metricsFor(m_trackedMissionId);
+    if (!mission || !plan || !state.valid || state.onGround || state.simReplay || progress.eteRemainingMin <= 0) return std::nullopt;
+    const QDateTime planned = plan->etaUtc.addSecs(-progress.eteRemainingMin * 60);
+    const QDateTime cockpit = cockpitClockUtc(state, planned);
+    const QDateTime now = cockpit.isValid() ? cockpit : state.receivedAtUtc;
+    return m_schedule.arrivalOutlook(*mission, now.addSecs(progress.eteRemainingMin * 60));
+}
+
 void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) {
     if (!state.valid) return;
     if (state.simReplay) { // looking at a flight again is no second flight

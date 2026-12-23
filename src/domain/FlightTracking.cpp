@@ -119,6 +119,14 @@ QString describeBumps(double peakG) {
     return QString("%1, %2 g").arg(name).arg(peakG, 0, 'f', 1);
 }
 
+QDateTime cockpitClockUtc(const XPlaneAircraftState& state, const QDateTime& near) {
+    if (state.simZuluSec < 0.0 || !near.isValid()) return {};
+    constexpr qint64 kDay = 86400;
+    const qint64 clock = static_cast<qint64>(state.simZuluSec) % kDay, at = near.toSecsSinceEpoch();
+    const qint64 days = static_cast<qint64>(std::floor(static_cast<double>(at - clock) / kDay + 0.5));
+    return QDateTime::fromSecsSinceEpoch(days * kDay + clock, QTimeZone::utc());
+}
+
 QDateTime simWeatherTimeUtc(const XPlaneAircraftState& st, const QDateTime& nowUtc) {
     if (!st.weatherFollowsSimTime || st.simLocalDayOfYear < 0 || st.simZuluSec < 0.0 || st.simLocalSec < 0.0) {
         return nowUtc;
@@ -443,8 +451,9 @@ RouteProgress computeRouteProgress(
                                      : climbing ? std::max(cruiseKts, state.groundSpeedKts) : state.groundSpeedKts;
     if (effectiveSpeedKts > 1.0 && prog.distanceRemainingNm > 0.1) {
         prog.eteRemainingMin = std::max(1, static_cast<int>(std::lround((prog.distanceRemainingNm / effectiveSpeedKts) * 60.0)));
-        const QDateTime baseUtc = state.receivedAtUtc.isValid() ? state.receivedAtUtc : QDateTime::currentDateTimeUtc();
-        prog.etaUtc = baseUtc.addSecs(static_cast<qint64>(prog.eteRemainingMin) * 60);
+        const QDateTime nowUtc = state.receivedAtUtc.isValid() ? state.receivedAtUtc : QDateTime::currentDateTimeUtc();
+        const QDateTime cockpitUtc = cockpitClockUtc(state, nowUtc);
+        prog.etaUtc = (cockpitUtc.isValid() ? cockpitUtc : nowUtc).addSecs(static_cast<qint64>(prog.eteRemainingMin) * 60);
     }
 
     const bool airborneOrDownroute = !state.onGround || prog.distanceFlownNm > 10.0;

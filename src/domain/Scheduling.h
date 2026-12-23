@@ -43,6 +43,18 @@ public:
     // The flights of its aircraft that leave before it and are not in the logbook yet. Drafts do not count.
     AircraftUse usedBefore(const Mission& mission) const;
 
+    // The next flight of its aircraft that has not left yet; null without one. Drafts do not count.
+    const ScheduledFlight* nextOf(const Mission& mission) const;
+
+    // For a flight in the air that lands at this time: how late it is, and what that does to the next flight of the
+    // aircraft. Empty when it is flown at another time than planned.
+    struct ArrivalOutlook {
+        int delayMin = 0;
+        QString next;             // "VA-2612-006 leaves at 11:30Z: 25 min on the ground, the airline plans 30"
+        bool nextIsLate = false;
+    };
+    std::optional<ArrivalOutlook> arrivalOutlook(const Mission& mission, const QDateTime& landing) const;
+
 private:
     struct Papers {
         QDate licence;

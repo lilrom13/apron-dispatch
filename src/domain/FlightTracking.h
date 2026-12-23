@@ -136,6 +136,10 @@ private:
 // day before, as X-Plane does it, and one further ahead last year's weather.
 QDateTime simWeatherTimeUtc(const XPlaneAircraftState& state, const QDateTime& nowUtc);
 
+// What the UTC clock in the cockpit shows, on the day that is nearest to `near`; invalid when it is not known. Flights are
+// often flown at another time of the day than it is outside.
+QDateTime cockpitClockUtc(const XPlaneAircraftState& state, const QDateTime& near);
+
 // One volumetric weather radar / cloud cell streamed by X-Plane's UDP RADR protocol.
 struct XPlaneRadarCell {
     double latitude = 0.0;

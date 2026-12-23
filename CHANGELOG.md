@@ -10,6 +10,7 @@
 - **Duty and rest of the crew**: a mission warns when a pilot would be on duty for too long without a full rest, or fly too many hours in 28 days. Set the limits in *Airline → Airline Profile and Crew*, or switch them off.
 - **Trips**: *Mission → New Trip...* plans several legs in one go from a line like `LFPB LFMN LSGG LFPB`. The legs stay together: the lists show *Leg 2/3*, the briefing and the tablet page show the whole trip, and when the departure of one leg changes the later ones can move with it. *Add Next Leg...* adds to the trip.
 - **Flight statistics**: *Statistics...* in the *Pilot Logbook* shows the block hours of each month, and the landing rate, the punctuality and the fuel against the plan of the last 40 flights, for all flights or for one pilot, one aircraft or the last months. A double-click opens the debrief of a flight.
+- **On Time** on the live tab and the tablet: late or early against the plan while you fly, and how long the aircraft then has before its next flight.
 - **Save Track...** in the replay of a flight writes the flown track for Google Earth (KML) or for map programs (GPX).
 - **Go To** (`Ctrl+K`): type a few letters of a mission, a town, an aircraft, a pilot or a command of the menus, and Enter opens it.
 - **Trip sheet for the passengers**: **More > Trip Sheet for the Passengers (PDF)...** on the Briefing tab saves a clean page with the local times, the terminals, the aircraft, the crew and the service on board, for all flights of the trip.
@@ -45,6 +46,7 @@
 
 ### Corrected
 
+- The ETA on the live tab and the tablet is on the clock of the cockpit. It was on the clock of the PC, which is another time when you fly at another time of the day.
 - **Briefing as PDF**: exporting no longer waits for the printers of Windows, says so when the file cannot be written, and prints only the pages that were chosen in the print window.
 - A mission made from a Little Navmap plan departs now, as every new mission. It was set to tomorrow, for which there is no weather.
 - **Weather Watch**: a visibility of "6+" miles in the briefing was not understood.

@@ -1,6 +1,7 @@
 #include "Scheduling.h"
 
 #include "Daylight.h"
+#include "Debrief.h"
 #include "PostFlight.h"
 
 #include <QSet>
@@ -100,6 +101,32 @@ AircraftUse Schedule::usedBefore(const Mission& mission) const {
         use.minutes += static_cast<int>(f.from.secsTo(f.to) / 60);
     }
     return use;
+}
+
+const ScheduledFlight* Schedule::nextOf(const Mission& mission) const {
+    const QDateTime from = parseUtcDateTime(mission.departureDateTimeUtc);
+    if (mission.aircraftId.isEmpty() || !from.isValid()) return nullptr;
+    for (const ScheduledFlight& f : m_flights) { // sorted by time
+        if (f.from > from && f.aircraftId == mission.aircraftId && f.missionId != mission.id && isActiveStatus(f.status) &&
+            f.status != MissionStatus::Draft && f.status != MissionStatus::InFlight) return &f;
+    }
+    return nullptr;
+}
+
+std::optional<Schedule::ArrivalOutlook> Schedule::arrivalOutlook(const Mission& mission, const QDateTime& landing) const {
+    const auto own = std::find_if(m_flights.cbegin(), m_flights.cend(), [&](const ScheduledFlight& f) { return f.missionId == mission.id; });
+    if (own == m_flights.cend() || !landing.isValid()) return std::nullopt;
+    ArrivalOutlook out;
+    out.delayMin = static_cast<int>(std::lround(own->to.secsTo(landing) / 60.0));
+    if (std::abs(out.delayMin) > Debrief::kSameFlightMinutes) return std::nullopt;
+    const ScheduledFlight* next = nextOf(mission);
+    if (!next || next->from > landing.addDays(1)) return out;
+    const int ground = static_cast<int>(landing.secsTo(next->from) / 60);
+    out.nextIsLate = ground < m_minTurnaroundMin || ground < 0;
+    out.next = QString("%1 leaves at %2: ").arg(next->missionCode, formatUtcTimeOnly(next->from));
+    if (ground < 0) out.next += QString("%1 before this one lands").arg(formatDuration(-ground));
+    else out.next += formatDuration(ground) + " on the ground" + (out.nextIsLate ? QString(", the airline plans %1 min").arg(m_minTurnaroundMin) : QString());
+    return out;
 }
 
 void Schedule::checkOtherFlights(const Mission& mission, const QDateTime& from, const QDateTime& to, QList<MissionAlert>& out) const {
