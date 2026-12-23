@@ -12,6 +12,7 @@
 #include "ui/StatisticsDialog.h"
 #include "ui/BriefingTab.h"
 #include "ui/DebriefDialog.h"
+#include "ui/FlightOffersDialog.h"
 #include "ui/LogbookTab.h"
 #include "ui/AirportDialog.h"
 #include "ui/FleetScheduleWidget.h"
@@ -575,6 +576,25 @@ private slots:
         QVERIFY(accepts({"/a/plan.LNMPLN"}) && accepts({"/a/jet.json"}));
         QVERIFY(!accepts({"/a/picture.png"}) && !accepts({"/a/plan.lnmpln", "/a/jet.json"}) && !accepts({}));
         QVERIFY(!w.openFile("/a/picture.png"));
+    }
+
+    void offersBecomeANewMission() {
+        Aircraft ac = m_ctl->data().aircraft.first();
+        ac.homeBaseIcao = m_ctl->data().airports.first().icao;
+        QVERIFY(m_ctl->saveAircraft(ac));
+        FlightOffersDialog dlg(m_ctl.get());
+        const auto* table = dlg.findChild<QTableWidget*>();
+        QVERIFY(table && table->rowCount() > 0);
+        const auto mission = dlg.chosen();
+        QVERIFY(mission.has_value());
+        QCOMPARE(table->item(0, 0)->text(), mission->title);
+        MissionDialog form(*mission, m_ctl.get());
+        const Mission result = form.resultMission();
+        QVERIFY(result.id.isEmpty() && !result.missionCode.isEmpty());
+        QCOMPARE(result.title, mission->title);
+        QCOMPARE(result.arrivalAirportId, mission->arrivalAirportId);
+        QCOMPARE(result.passengers.size(), mission->passengers.size());
+        QCOMPARE(result.departureDateTimeUtc, mission->departureDateTimeUtc);
     }
 
     void tripDialogShowsTheLegs() {

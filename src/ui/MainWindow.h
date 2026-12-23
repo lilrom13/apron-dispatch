@@ -61,6 +61,7 @@ private:
     void addAircraftFile(const QString& path);
     void onNewMissionFromSimBrief();
     void onNewTrip();
+    void onFindFlight();
     void offerToMoveLaterLegs(const Mission& before, const Mission& after);
     void onEditMission(const QString& missionId);
     void onNextLeg(const QString& missionId);

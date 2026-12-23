@@ -39,6 +39,16 @@ New missions start as **Draft** or **Scheduled**; they can never be created alre
 
 You can also load a plan into an existing mission: **Edit**, then **Open LNM Flight Plan**.
 
+## Find a flight
+
+No idea where to fly? **Mission → Find a Flight...** (`Ctrl+F`) offers up to twelve flights of made-up customers, from a board meeting to an organ transport.
+
+- Each one starts where the aircraft is after its last flight, or at its home base, and goes to an airport of your directory that is in reach and has a runway that is long enough.
+- Only flights without a red alert are shown: the load fits, and there is fuel for it.
+- Choose the aircraft and the longest flight time, or ask for **Other Offers**.
+- With [Money](Airline-and-Crew.md#money) switched on, the list shows what the customer pays and what is left of it. Some pay better than others.
+- **Take This Flight** opens it as a new mission with its passengers and cargo. Nothing is saved before you save the mission.
+
 ## The route in X-Plane
 
 **Mission Briefing → More → Send Route to X-Plane** writes the route of the mission into X-Plane's folder `Output/FMS plans`, from where the FMC and the GPS units load it. The plan has the code of the mission without its dashes, for example `VA2612005`:

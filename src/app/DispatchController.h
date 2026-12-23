@@ -6,6 +6,8 @@
 #include "MissionTableModel.h"
 #include "RouteProfilePainter.h"
 #include "WeatherChartPainter.h"
+#include "domain/Economy.h"
+#include "domain/FlightOffers.h"
 #include "domain/AviationCalc.h"
 #include "domain/Debrief.h"
 #include "domain/FlightRecorder.h"
@@ -94,6 +96,12 @@ inline constexpr const char* kPendingAirportPrefix = "pending-";
  * enforces the flight lifecycle and dispatch sign-off rules,
  * caches mission metrics, and keeps the shared Qt item models synchronized.
  */
+struct FlightOffer {
+    Mission mission; // not saved
+    MissionMetrics metrics;
+    std::optional<FlightMoney> money;
+};
+
 struct TripRequest {
     QStringList airports; // ICAO codes in order, two or more
     QDateTime departureUtc;
@@ -147,6 +155,7 @@ public:
     std::optional<Mission> buildNextLeg(const QString& missionId) const; // not saved yet, for the mission dialog
     // The legs of a new trip as drafts, each as soon as the aircraft is ready after the one before. Not saved yet.
     QList<Mission> planTrip(const TripRequest& request, QString* errorOut = nullptr) const;
+    QList<FlightOffer> flightOffers(const OfferRequest& request, QString* whyNone = nullptr) const;
     std::optional<Mission> createTrip(const TripRequest& request, QString* errorOut = nullptr); // gives the first leg
     // The legs that leave after this one and have not been started. Give the mission as it was before a change.
     QList<Mission> laterLegs(const Mission& mission) const;
