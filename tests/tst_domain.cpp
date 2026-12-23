@@ -12,6 +12,7 @@
 #include "domain/FlightTracking.h"
 #include "domain/Geo.h"
 #include "domain/MissionStatus.h"
+#include "domain/NextStep.h"
 #include "domain/PostFlight.h"
 #include "domain/QrCode.h"
 #include "domain/RouteWeather.h"
@@ -1464,6 +1465,56 @@ private slots:
                  QStringList({"SHORT TURNAROUND"})); // one right after the other
         QVERIFY(s.alertsFor(flight("X", b, a, "2026-12-20T10:00", "jet", "Ann"), at("2026-12-20T12:00")).isEmpty());
         QVERIFY(s.alertsFor(flight("X", b, a, "2026-12-20T09:00", "jet", "Ann", MissionStatus::Completed), at("2026-12-20T10:00")).isEmpty());
+    }
+
+    void nextStepLeadsToTheLogbook() {
+        Airport dep = makeAirport("LFPB", 48.97, 2.44), arr = makeAirport("LFMN", 43.66, 7.21);
+        Aircraft ac;
+        ac.id = "ac";
+        ac.cruiseSpeedKts = 400;
+        Mission m;
+        m.status = MissionStatus::Draft;
+        MissionInputs in;
+        const QDateTime now = at("2026-12-15T12:00");
+        const auto step = [&]() { return nextStepOf(m, in, computeMissionMetrics(m, in), now); };
+        QCOMPARE(step().text, QString("Choose the airports."));
+        in.dep = &dep;
+        in.arr = &arr;
+        QCOMPARE(step().text, QString("Choose an aircraft."));
+        in.ac = &ac;
+        QCOMPARE(step().text, QString("Choose the departure time."));
+        m.departureDateTimeUtc = "2026-12-18T12:00";
+        QCOMPARE(step().text, QString("Name the captain."));
+        m.captainName = "Ann";
+        QVERIFY2(step().text.startsWith("Attach a route"), qPrintable(step().text));
+        m.proposedRoute.hasRoute = true;
+        QCOMPARE(step().action, NextStep::ChangeStatus);
+        QVERIFY(step().status == MissionStatus::Scheduled);
+        m.status = MissionStatus::Scheduled;
+        QCOMPARE(step().action, NextStep::Nothing); // the weather would be too early
+        QVERIFY(step().text.contains("2026-12-17 12:00Z"));
+
+        m.departureDateTimeUtc = "2026-12-15T14:00";
+        QCOMPARE(step().action, NextStep::FetchWeather);
+        StationWeather wx;
+        wx.icao = "LFPB";
+        m.weather.stations = {wx};
+        m.weather.fetchedAtUtc = "2026-12-15T11:50Z";
+        QVERIFY(step().status == MissionStatus::Briefed);
+        m.status = MissionStatus::Briefed;
+        QVERIFY(step().status == MissionStatus::Released);
+        m.weather.fetchedAtUtc = "2026-12-15T08:00Z";
+        QCOMPARE(step().action, NextStep::FetchWeather);
+        m.weather.fetchedAtUtc = "2026-12-15T11:50Z";
+        m.status = MissionStatus::Released;
+        QVERIFY(step().status == MissionStatus::InFlight);
+        m.status = MissionStatus::InFlight;
+        QCOMPARE(step().action, NextStep::PostFlight);
+        m.status = MissionStatus::Completed;
+        QCOMPARE(step().action, NextStep::Debrief);
+        m.status = MissionStatus::Scheduled;
+        m.departureDateTimeUtc = "2026-12-14T14:00";
+        QVERIFY(step().text.startsWith("The departure time has passed"));
     }
 
     void turnaroundsNeedTime() {

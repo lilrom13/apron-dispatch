@@ -69,6 +69,7 @@ add_library(apron_domain STATIC
     src/domain/WeatherLayers.h
     src/domain/WeatherLayers.cpp
     src/domain/PerformanceTables.h
+    src/domain/NextStep.cpp
     src/domain/PerformanceTables.cpp
     src/domain/RunwayPerformance.h
     src/domain/RunwayPerformance.cpp

@@ -1,8 +1,11 @@
 #pragma once
 
+#include "domain/MissionStatus.h"
+
 #include <QWidget>
 
 class QLabel;
+class QPushButton;
 
 namespace apron {
 
@@ -22,11 +25,15 @@ public:
 
 signals:
     void missionRescheduled(const apron::Mission& before, const apron::Mission& after);
+    void statusChangeRequested(const QString& missionId, apron::MissionStatus to);
+    void postFlightRequested(const QString& missionId);
+    void debriefRequested(const QString& missionId);
 
 private:
     QWidget* buildWeekView();
     void onDataChanged();
     void updateInspector();
+    void doNextStep();
     void moveMission(const QString& missionId, const QString& aircraftId, const QDateTime& departureUtc);
 
     DispatchController* m_controller = nullptr;
@@ -45,6 +52,8 @@ private:
     MissionActions* m_actions = nullptr;
 
     QLabel* m_inspHeader = nullptr;
+    QLabel* m_nextStep = nullptr;
+    QPushButton* m_btnNextStep = nullptr;
     QLabel* m_inspDep = nullptr;
     QLabel* m_inspArr = nullptr;
     QLabel* m_inspCrew = nullptr;
