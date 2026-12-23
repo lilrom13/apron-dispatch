@@ -17,6 +17,9 @@ std::optional<int> airborneMinutes(const PostFlightRecord& rec);
 int fuelUsedLbs(const PostFlightRecord& rec);
 
 // Problems that block saving a post-flight record ("Landing before takeoff", ...).
+// Where the flight ended: the planned arrival, unless a record says that it diverted.
+const QString& endAirportId(const Mission& mission);
+bool isDiverted(const Mission& mission);
 QStringList validatePostFlight(const PostFlightRecord& rec);
 
 // ---- Pilot logbook ------------------------------------------------------------------
@@ -35,6 +38,7 @@ struct LogbookEntry {
     int airborneMinutes = 0;
     int landings = 0;
     QDateTime offBlockUtc;
+    QString plannedArrivalIcao; // only of a flight that landed somewhere else
 };
 
 struct PilotTotals {

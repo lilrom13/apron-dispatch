@@ -325,6 +325,7 @@ struct PostFlightRecord {
     QString actualPic;
     QString actualSic;
     QString remarks;
+    QString landedAirportId; // empty = the planned arrival, else a diversion or a return
 };
 
 struct Mission {

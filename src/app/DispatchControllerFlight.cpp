@@ -93,8 +93,9 @@ Debrief DispatchController::debriefOf(const QString& missionId) const {
     const auto mission = findMission(missionId);
     if (!mission) return {};
     const QString path = trackFilePath(missionId);
+    const Airport* planned = isDiverted(*mission) ? findAirport(mission->arrivalAirportId) : nullptr;
     return buildDebrief(*mission, computeMetrics(*mission), findAirport(mission->departureAirportId),
-                        findAirport(mission->arrivalAirportId), loadTrackFile(path), loadFlightLog(path));
+                        findAirport(endAirportId(*mission)), loadTrackFile(path), loadFlightLog(path), planned ? planned->icao : QString());
 }
 
 void DispatchController::saveTrackOf(const QString& missionId) {
@@ -164,7 +165,7 @@ MissionEndCheck DispatchController::currentMissionEndCheck() const {
     const auto m = findMission(m_trackedMissionId);
     if (!m) return {};
     const Airport* arr = findAirport(m->arrivalAirportId);
-    return evaluateMissionEnd(*m, arr, m_recorder.milestones(), m_xplane->aircraftState());
+    return evaluateMissionEnd(*m, arr, m_recorder.milestones(), m_xplane->aircraftState(), m_store->data().airports);
 }
 
 // At once for a new time, else now and then for the track and the fuel.
@@ -180,16 +181,18 @@ void DispatchController::saveLiveFlightWhenDue(bool trackGrew) {
     if (lastSaved != now || (due && changed)) saveLiveFlight();
 }
 
-// Automatic end-of-mission detection: after landing, stopped at any stand of the destination with all engines shut
-// down AND parking brake set.
-void DispatchController::completeMissionAtTheStand(const XPlaneAircraftState& state, const QDateTime& nowUtc) {
+// Automatic end-of-mission detection: after landing, stopped at any stand of the destination or of the alternate with
+// all engines shut down AND parking brake set. At another airport only when the pilot asks for it in the cockpit.
+void DispatchController::completeMissionAtTheStand(const XPlaneAircraftState& state, const QDateTime& nowUtc, bool askedFor) {
     if (!m_autoTransitionFromSim) return;
     const auto tracked = findMission(m_trackedMissionId);
     if (!tracked || (tracked->status != MissionStatus::InFlight && tracked->status != MissionStatus::Released)) return;
-    const MissionEndCheck end = evaluateMissionEnd(*tracked, findAirport(tracked->arrivalAirportId), m_recorder.milestones(), state);
-    if (!end.shouldComplete() || !m_recorder.canCompleteByItself()) return;
+    const MissionEndCheck end = evaluateMissionEnd(*tracked, findAirport(tracked->arrivalAirportId), m_recorder.milestones(), state,
+                                                   m_store->data().airports);
+    if (!(askedFor ? end.canCompleteHere() : end.shouldComplete()) || !m_recorder.canCompleteByItself()) return;
 
-    const PostFlightRecord rec = m_recorder.finish(*tracked, m_store->data().defaultCaptain, state, nowUtc, end.parkedAt());
+    PostFlightRecord rec = m_recorder.finish(*tracked, m_store->data().defaultCaptain, state, nowUtc, end.parkedAt());
+    rec.landedAirportId = end.landedAirportId;
     QString err;
     const auto done = recordPostFlight(m_trackedMissionId, rec, &err);
     if (!done) {

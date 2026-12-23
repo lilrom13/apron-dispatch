@@ -2,6 +2,10 @@
 
 ## Unreleased (overnight build)
 
+### Added
+
+- **Diversions**: a flight that lands at its alternate completes by itself there, and one that ends at any other airport of the directory, or back at the departure, is recorded there with *END HERE* in the cockpit plugin (`v0.6.6`) or *Landed at* in the post-flight dialog. The logbook, the position of the aircraft in the schedule, the next leg and the debrief use the airport where it really landed. Until now such a flight could not be completed in X-Plane, and was always recorded at the planned arrival.
+
 ### Corrected
 
 - **Replay in X-Plane**: watching the flight again in X-Plane's replay was taken for flying. It could count another landing, or start a new recording and lose the one of the real flight. A replay is now left out by the program and by the cockpit plugin, and the live tab says *[REPLAY]*.
@@ -17,7 +21,7 @@
 - **A time-out** of the airport search or of the runway download left the window waiting for ever.
 - **Alternate** the same as the destination counted as an alternate: *IMC AT ARR WITHOUT ALTERNATE* was missing.
 - **Logbook**: several flights on one day were sorted by mission code. They are now sorted by their off-block time.
-- **Cockpit plugin `v0.6.5`** has its part of these corrections. Update it from *File > Settings*.
+- **Cockpit plugin `v0.6.6`** has its part of these corrections. Update it from *File > Settings*.
 
 ## Unreleased
 

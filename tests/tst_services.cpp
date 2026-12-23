@@ -402,7 +402,7 @@ private slots:
         m.weather.route = {"2026-12-15T21:00Z", "A-B", {{35000, -19, -56}, {39000, 12, {}}},
                            {{RouteHazard::kStorm, 10, 40, 3000, 38000, 35.0, true}}};
         m.postFlight = PostFlightRecord{true, "2026-12-15T10:00", "", "", "2026-12-15T11:00", 2000, 1000, 2,
-                                        "PIC", "SIC", "ok"};
+                                        "PIC", "SIC", "ok", "elsewhere"};
 
         AppData back;
         QString err;
@@ -442,6 +442,7 @@ private slots:
         QVERIFY(mb.weather.route.hazards.first().severe);
         QCOMPARE(mb.postFlight.landings, 2);
         QCOMPARE(mb.postFlight.remarks, QString("ok"));
+        QCOMPARE(mb.postFlight.landedAirportId, QString("elsewhere"));
         QVERIFY((mb.status) == (data.missions.first().status));
     }
 

@@ -9,6 +9,7 @@ When a mission is **Released** or **In Flight**, **More → Post-Flight...** on 
 | Off-block, takeoff, landing, on-block | UTC. Takeoff and landing are optional (tick *Record takeoff/landing times*). |
 | Fuel out / fuel in | Fuel on board at off-block and at on-block, lb. Pre-filled from the plan. |
 | Landings | Number of landings (touch-and-goes included). |
+| Landed at | The planned arrival. Choose the alternate, the departure or any other airport of the directory after a [diversion](#landing-somewhere-else). |
 | Actual PIC / SIC | Pre-filled from the mission crew. |
 | Remarks | Free text. |
 
@@ -19,6 +20,16 @@ The briefing gets a *Post-flight (actuals)* section with the times, fuel used an
 If you flew the mission in X-Plane with the [live map](Live-Flight-Map.md) connected, you can either let **automatic end-of-mission detection** complete the flight when you shut down engines and set the parking brake at the destination (at any of its stands), or use **Record Post-Flight...** on the live tab with the times and fuel already filled in. A mission completes by itself once for each landing: after an **Undo**, it is yours to complete.
 
 The recording is kept when the program closes or crashes during the flight, and goes on when you open the program and connect again. The status bar says that it was restored. If the aircraft lands while the program is closed or X-Plane's link is lost, the landing counts once both are connected again at the arrival. Its time is then an estimate from the distance and the last ground speed, and the logbook remarks say so: correct it with **More → Post-Flight...** if you know better. An unfinished recording is dropped after a day. To start a flight over, use **Clear Flown Track** on the live map.
+
+## Landing somewhere else
+
+A flight that ends at another airport than planned, or back at its departure, is recorded where it landed:
+
+- **At the alternate** the mission completes by itself, as at the destination: engines off and parking brake set.
+- **At another airport of the directory** it may be a stop on the way, so the program waits for you. The live tab says where you are. Press **END HERE** in the cockpit plugin, or use **Record Post-Flight...**, which has the airport already chosen in *Landed at*.
+- **At an airport that is not in the directory**, add it on the *Airports Directory* tab first.
+
+The logbook shows the real airport with *(DIV)*, and the CSV file has the planned one in its last column. The aircraft is then at that airport for the schedule, and **Add Next Leg...** starts from it. The debrief names the diversion and does not compare the landing time and the runway with a plan for another airport. The briefing keeps the plan as it was signed.
 
 ## Flight debrief
 

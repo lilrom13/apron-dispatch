@@ -81,7 +81,7 @@ DebriefSection punctuality(const Times& t, const Mission& mission, const Mission
     if (etd.isValid() && t.at[OffBlock].isValid()) late = static_cast<int>(std::lround(static_cast<double>(etd.secsTo(t.at[OffBlock])) / 60.0));
     const bool comparable = late && std::abs(*late) <= Debrief::kSameFlightMinutes;
     if (comparable) out.departureDelayMin = late;
-    if (comparable && plan.etaUtc.isValid() && t.at[Landing].isValid()) {
+    if (comparable && !isDiverted(mission) && plan.etaUtc.isValid() && t.at[Landing].isValid()) {
         out.arrivalDelayMin = static_cast<int>(std::lround(static_cast<double>(plan.etaUtc.secsTo(t.at[Landing])) / 60.0));
     }
 
@@ -211,7 +211,8 @@ DebriefSection takeoffSection(const FlightLog& log, const MissionMetrics& plan, 
     return s;
 }
 
-DebriefSection landingSection(const FlightLog& log, const MissionMetrics& plan, const Airport* airport) {
+DebriefSection landingSection(const FlightLog& log, const MissionMetrics& plan, const Airport* airport, bool diverted) {
+    const RunwayPlan planned = diverted ? RunwayPlan{} : plan.arrRunway;
     DebriefSection s{"LANDING", {}, {}};
     const FlightMoment& m = log.landing;
     const TouchdownReading& td = log.touchdown;
@@ -227,8 +228,8 @@ DebriefSection landingSection(const FlightLog& log, const MissionMetrics& plan, 
     const int vref = plan.landing && plan.landing->hasFigures() ? plan.landing->vrefKias : 0;
     if (log.iasAt50FtKts > 0.0) s.rows << speedRow("Speed at 50 ft (VREF)", vref, log.iasAt50FtKts, 5, 15);
     s.rows << DebriefRow{"Touchdown speed", {}, QString("%1 KT").arg(qRound(m.iasKts)), QString("GROUND %1 KT").arg(qRound(m.groundSpeedKts))};
-    addRunwayRow(s, airport, m, plan.arrRunway);
-    s.rows << DebriefRow{"Wind", plan.arrRunway.wind ? formatWindComponents(plan.arrRunway) : QString(), windText(m), {}};
+    addRunwayRow(s, airport, m, planned);
+    s.rows << DebriefRow{"Wind", planned.wind ? formatWindComponents(planned) : QString(), windText(m), {}};
     s.rows << DebriefRow{"Pitch / bank", {}, QString("%1 / %2 DEG").arg(m.pitchDeg, 0, 'f', 1).arg(std::abs(m.rollDeg), 0, 'f', 1), {}};
     if (m.weightLbs > 0.0) s.rows << weightRow(m, plan.wb.landing);
     return s;
@@ -350,8 +351,9 @@ QList<DebriefPhase> flightPhases(const QList<TrackPoint>& track, qint64 takeoffS
 }
 
 Debrief buildDebrief(const Mission& mission, const MissionMetrics& plan, const Airport* departure, const Airport* arrival,
-                     const QList<TrackPoint>& track, const FlightLog& log) {
+                     const QList<TrackPoint>& track, const FlightLog& log, const QString& plannedArrivalIcao) {
     Debrief d;
+    const bool diverted = !plannedArrivalIcao.isEmpty();
     if (!mission.postFlight.recorded) return d;
     d.available = true;
     d.measured = log.known();
@@ -380,11 +382,15 @@ Debrief buildDebrief(const Mission& mission, const MissionMetrics& plan, const A
 
     d.sections << punctuality(t, mission, plan, d);
     d.sections << fuelSection(t, mission, plan, log);
-    if (log.landing.known() && !log.landingEstimated) d.sections << landingSection(log, plan, arrival);
+    if (log.landing.known() && !log.landingEstimated) d.sections << landingSection(log, plan, arrival, diverted);
     if (log.takeoff.known()) d.sections << takeoffSection(log, plan, departure);
     if (track.size() >= 2) d.sections << flightSection(track, d.phases, plan, log);
 
     QStringList head{QString("%1  %2 -> %3").arg(mission.missionCode, departure ? departure->icao : "----", arrival ? arrival->icao : "----")};
+    if (diverted) {
+        head << "DIVERTED FROM " + plannedArrivalIcao;
+        d.sections.first().note = (QString("Diverted: the plan is the one to %1. ").arg(plannedArrivalIcao) + d.sections.first().note).trimmed();
+    }
     if (d.departureDelayMin) head << "DEPARTED " + lateOrEarly(*d.departureDelayMin);
     if (d.arrivalDelayMin) head << "LANDED " + lateOrEarly(*d.arrivalDelayMin);
     if (const auto block = t.minutes(OffBlock, OnBlock)) head << "BLOCK " + formatDuration(*block);

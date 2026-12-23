@@ -179,7 +179,7 @@ void MainWindow::onPostFlightWithActuals(const QString& missionId, const PostFli
     const MissionMetrics* met = m_controller->metricsFor(missionId);
     const int ramp = met && met->fuel.available ? met->fuel.totalRequiredLbs : 0;
     const int trip = met && met->fuel.available ? met->fuel.tripFuelLbs + met->fuel.taxiFuelLbs : 0;
-    PostFlightDialog dlg(m, ramp, trip, this);
+    PostFlightDialog dlg(m, m_controller->data().airports, ramp, trip, this);
     if (dlg.exec() != QDialog::Accepted) return;
     QString err;
     if (!m_controller->recordPostFlight(missionId, dlg.record(), &err)) {

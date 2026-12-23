@@ -51,9 +51,10 @@ struct Debrief {
 };
 
 // Compares a completed mission with its plan. An older or a hand-written record gives what it has.
-// `departure` and `arrival` can be null.
+// `departure` and `arrival` can be null. `arrival` is where it landed; after a diversion `plannedArrivalIcao` says where
+// it was to land.
 Debrief buildDebrief(const Mission& mission, const MissionMetrics& plan, const Airport* departure, const Airport* arrival,
-                     const QList<TrackPoint>& track, const FlightLog& log);
+                     const QList<TrackPoint>& track, const FlightLog& log, const QString& plannedArrivalIcao = {});
 QString debriefText(const Debrief& debrief);
 
 // Climb, cruise and descent between takeoff and landing. No cruise when the flight never levelled off high up.

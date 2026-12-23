@@ -871,7 +871,7 @@ void BriefingWriter::postFlight() {
         const PostFlightRecord& pf = mission.postFlight;
         const auto block = blockMinutes(pf);
         const auto air = airborneMinutes(pf);
-        insertSectionBar(cur, "POST-FLIGHT (ACTUALS)");
+        insertSectionBar(cur, "POST-FLIGHT (ACTUALS)" + (inputs.landedIcao.isEmpty() ? QString() : " - DIVERTED TO " + inputs.landedIcao));
         QTextTable* pt = cur.insertTable(3, 4, gridTableFormat({18.0, 32.0, 18.0, 32.0}, false));
         writeCell(pt, 0, 0, "OFF / ON BLOCK", fLabel, Qt::AlignLeft, hdrBg);
         writeCell(pt, 0, 1, QString("%1 / %2").arg(formatUtcDateTime(pf.offBlockUtc), formatUtcDateTime(pf.onBlockUtc)), fNormal);
