@@ -1251,6 +1251,15 @@ private slots:
         apron_plugin::PluginLinkState pState;
         apron_plugin::applyServerMessage(pState, PluginLinkServer::encodeAircraftConfig(cfg).trimmed().toStdString(), 1797517800, false);
         QCOMPARE(pState.aircraftConfig.plannedCruiseAltFt, 35000);
+        const auto form = [&] { return QString::fromStdString(apron_plugin::flightPlanFormText(pState.aircraftConfig)); };
+        QCOMPARE(form(), QString("X-Plane's flight plan form: no alternate, altitude 35,000 ft"));
+        cfg.alternateIcao = "LFLY";
+        cfg.plannedCruiseAltFt = 900;
+        apron_plugin::applyServerMessage(pState, PluginLinkServer::encodeAircraftConfig(cfg).trimmed().toStdString(), 1797517800, false);
+        QCOMPARE(form(), QString("X-Plane's flight plan form: alternate LFLY, altitude 900 ft"));
+        pState.aircraftConfig.plannedCruiseAltFt = 0;
+        QCOMPARE(form(), QString("X-Plane's flight plan form: alternate LFLY"));
+        pState.aircraftConfig.plannedCruiseAltFt = 35000; // as before for what follows
 
         const int64_t depEpoch = pState.aircraftConfig.departureEpochSec;
         int dDays = 0;

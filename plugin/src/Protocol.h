@@ -55,6 +55,7 @@ struct AircraftConfig {
     int baggageKg = 0;
     int cargoKg = 0;
     int plannedCruiseAltFt = 0;
+    std::string alternateIcao; // empty without one
     bool loadsInPounds = false;
     bool weightsInKilograms = false; // fuel and aircraft weights
     bool hasCg = false;
@@ -240,6 +241,9 @@ std::string encodeAbortMission(const std::string& missionId);
 std::string encodeCompleteMission(const std::string& missionId);
 std::string encodeRequestFlightPlan(const std::string& missionId);
 std::string encodePing();
+
+// What X-Plane's own flight plan form does not take from the FMS, to type there
+std::string flightPlanFormText(const AircraftConfig& cfg);
 
 // Format elapsed seconds as "T+HH:MM:SS".
 std::string formatMissionTimer(double elapsedSec);

@@ -201,6 +201,7 @@ private slots:
         cockpit.connectToHost(QHostAddress::LocalHost, m_ctl->pluginLinkServer()->port());
         QVERIFY(cockpit.waitForConnected(2000));
         QTRY_VERIFY(m_ctl->pluginLinkServer()->isPluginConnected());
+        QJsonObject config;
         const auto ask = [&](const QString& id) {
             QJsonObject answer;
             cockpit.write("{\"type\":\"request_flight_plan\",\"id\":\"" + id.toLatin1() + "\"}\n");
@@ -208,6 +209,7 @@ private slots:
                 while (cockpit.canReadLine()) {
                     const QJsonObject o = QJsonDocument::fromJson(cockpit.readLine()).object();
                     if (o["type"] == "flight_plan") answer = o;
+                    if (o["type"] == "aircraft_config") config = o;
                 }
                 return !answer.isEmpty();
             });
@@ -233,8 +235,15 @@ private slots:
         m.proposedRoute.departureIdent = dep.icao;
         m.proposedRoute.destinationIdent = arr.icao;
         m.proposedRoute.waypoints = {end(dep), end(arr)};
+        const auto others = m_ctl->data().airports;
+        const auto alternate = std::find_if(others.begin(), others.end(), [&](const Airport& a) { return a.id != dep.id && a.id != arr.id; });
+        QVERIFY(alternate != others.end());
+        m.alternateAirportId = alternate->id;
         QVERIFY(m_ctl->saveMission(m));
+        m_ctl->setTrackedMissionId(m.id);
         const QJsonObject plan = ask(m.id);
+        QCOMPARE(config["missionId"].toString(), m.id);
+        QCOMPARE(config["alternateIcao"].toString(), alternate->icao); // for X-Plane's flight plan form
         QVERIFY(plan["ok"].toBool());
         QCOMPARE(plan["name"].toString(), QString("VA2612007"));
         QCOMPARE(plan["lines"].toArray().at(1).toString(), QString("1100 Version"));

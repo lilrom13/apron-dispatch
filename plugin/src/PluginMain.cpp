@@ -1093,6 +1093,11 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
             drawButton(ctx->btnLoadPlan, loaded ? "LOAD AGAIN" : "LOAD FLIGHT PLAN",
                        loaded ? ButtonStyle::Neutral : ButtonStyle::Accent, ctx->linkState.connected);
             y -= 26;
+            if (loaded) {
+                const std::string form = fitText(flightPlanFormText(cfg), contentW);
+                XPLMDrawString(white, l + pad, y - 1, const_cast<char*>(form.c_str()), nullptr, xplmFont_Proportional);
+                y -= 20;
+            }
         }
 
         // Status / feedback strip
@@ -1450,9 +1455,10 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
 
         // From Apron Dispatch: the next point and the fuel against the plan
         int lineY = y - 28;
+        bool planLoaded = false;
         if (tl.stage == TimelineStage::PreTakeoff) { // in the air it would start the route again
             const PlanStatus plan = planStatus(*ctx);
-            const bool loaded = plan.state == PlanLoad::State::Loaded;
+            const bool loaded = planLoaded = plan.state == PlanLoad::State::Loaded;
             const std::string planLine = fitText(plan.text, contentW);
             XPLMDrawString(loaded ? green : plan.state == PlanLoad::State::Failed ? amber : white, l + pad, lineY,
                            const_cast<char*>(planLine.c_str()), nullptr, xplmFont_Proportional);
@@ -1471,6 +1477,11 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
                 XPLMDrawString(colour, l + pad, lineY, const_cast<char*>(line.c_str()), nullptr, xplmFont_Proportional);
                 lineY -= 18;
             }
+        }
+        if (planLoaded && lineY >= btnTop + 8) {
+            const std::string form = fitText(flightPlanFormText(cfg), contentW);
+            XPLMDrawString(white, l + pad, lineY, const_cast<char*>(form.c_str()), nullptr, xplmFont_Proportional);
+            lineY -= 18;
         }
         if (lineY >= btnTop + 8) {
             const std::string wxLine = fitText(watchStatusMessage(ctx->linkState.watchStatus), contentW);

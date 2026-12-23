@@ -55,6 +55,7 @@ struct PluginAircraftConfig {
     int baggageKg = 0;
     int cargoKg = 0;
     int plannedCruiseAltFt = 0;
+    QString alternateIcao;       // empty without one
     bool loadsInPounds = false;  // how the window shows the load
     bool weightsInKilograms = false; // and the fuel
     bool hasCg = false;
