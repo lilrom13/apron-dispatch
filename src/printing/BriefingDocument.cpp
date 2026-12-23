@@ -12,7 +12,9 @@
 #include <QFont>
 #include <QPainter>
 #include <QPalette>
-#include <QPrinter>
+#include <QPageLayout>
+#include <QPageRanges>
+#include <QPagedPaintDevice>
 #include <algorithm>
 #include <cmath>
 #include <QTextBlock>
@@ -984,25 +986,27 @@ void paginateBriefing(QTextDocument& document, const QSizeF& pageSize) {
     }
 }
 
-void printBriefing(const QTextDocument& document, const QString& missionCode, QPrinter& printer) {
+bool printBriefing(const QTextDocument& document, const QString& missionCode, QPagedPaintDevice& printer) {
     printer.setPageMargins(QMarginsF(12.0, 12.0, 12.0, 12.0), QPageLayout::Millimeter);
     QPainter p(&printer);
-    if (!p.isActive()) return;
+    if (!p.isActive()) return false;
     // Laid out for the printer itself, so the letters are spaced for paper and not for the screen.
     const std::unique_ptr<QTextDocument> doc(document.clone());
     doc->documentLayout()->setPaintDevice(&printer);
     doc->setDocumentMargin(0.0);
-    const QRectF paper(QPointF(0, 0), printer.pageRect(QPrinter::DevicePixel).size());
+    const QRectF paper(QPointF(0, 0), printer.pageLayout().paintRectPixels(printer.logicalDpiX()).size());
     p.setFont(monoFmt(8.0).font());
     const double footer = p.fontMetrics().height() * 1.6;
     const QSizeF page(paper.width(), paper.height() - footer);
     paginateBriefing(*doc, page);
 
     const int pages = doc->pageCount();
-    const int first = std::max(1, printer.fromPage());
-    const int last = printer.toPage() > 0 ? std::min(pages, printer.toPage()) : pages;
-    for (int n = first; n <= last; ++n) {
-        if (n > first) printer.newPage();
+    const QPageRanges wanted = printer.pageRanges(); // empty: every page
+    bool first = true;
+    for (int n = 1; n <= pages; ++n) {
+        if (!wanted.isEmpty() && !wanted.contains(n)) continue;
+        if (!first) printer.newPage();
+        first = false;
         p.save();
         p.translate(0, -(n - 1) * page.height());
         const QRectF view(0, (n - 1) * page.height(), page.width(), page.height());
@@ -1015,6 +1019,7 @@ void printBriefing(const QTextDocument& document, const QString& missionCode, QP
         p.drawText(paper, Qt::AlignBottom | Qt::AlignLeft, missionCode);
         p.drawText(paper, Qt::AlignBottom | Qt::AlignRight, QString("PAGE %1 OF %2").arg(n).arg(pages));
     }
+    return p.end();
 }
 
 } // namespace apron

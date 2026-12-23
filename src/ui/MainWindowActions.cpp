@@ -16,8 +16,10 @@
 #include "app/DispatchController.h"
 #include "app/WeatherWebServer.h"
 #include "domain/AppInfo.h"
+#include "services/UpdateChecker.h"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QDateTime>
@@ -32,6 +34,7 @@
 #include <QProcess>
 #include <QProgressDialog>
 #include <QPushButton>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QTabWidget>
 #include <QUrl>
@@ -482,6 +485,45 @@ void MainWindow::startWebViewIfWanted() {
     if (!m_controller->data().settings.webServerAutoStart) return;
     QString error;
     if (!m_webServer->start(&error)) setStatusMsg("WEB VIEW NOT STARTED: " + error);
+}
+
+void MainWindow::checkForUpdatesIfWanted() {
+    if (QSettings().value("updates/atStartup", false).toBool()) onCheckForUpdates(true);
+}
+
+// At startup only a new version is worth a message: no internet, or nothing new, goes to the status bar.
+void MainWindow::onCheckForUpdates(bool atStartup) {
+    if (m_updates) return; // still asking
+    m_updates = new UpdateChecker(this);
+    const auto show = [this, atStartup](const QString& status, const QString& text, const QUrl& page) {
+        m_updates->deleteLater();
+        m_updates = nullptr;
+        setStatusMsg(status);
+        if (atStartup && page.isEmpty()) return;
+        auto* box = new QMessageBox(QMessageBox::Information, "New Version", text, QMessageBox::Close, this);
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->setModal(false);
+        box->setTextFormat(Qt::PlainText);
+        auto* always = new QCheckBox("Check every time the program starts", box);
+        always->setChecked(QSettings().value("updates/atStartup", false).toBool());
+        connect(always, &QCheckBox::toggled, box, [](bool on) { QSettings().setValue("updates/atStartup", on); });
+        box->setCheckBox(always);
+        if (!page.isEmpty()) {
+            connect(box->addButton("Open Download Page", QMessageBox::ActionRole), &QPushButton::clicked, box,
+                    [page]() { QDesktopServices::openUrl(page); });
+        }
+        box->show();
+    };
+    const QString running = QApplication::applicationVersion();
+    connect(m_updates, &UpdateChecker::finished, this, [show, running](const std::optional<ReleaseInfo>& newer) {
+        if (!newer) show("NO NEWER VERSION THAN " + running + ".", QString("%1 %2 is the newest version.").arg(kAppName, running), {});
+        else show("NEW VERSION: " + newer->version, QString("%1 %2 is there. You have %3.\n\nThe download page says what is new. Your data stays.")
+                                                        .arg(kAppName, newer->version, running), newer->page);
+    });
+    connect(m_updates, &UpdateChecker::failed, this, [show](const QString& error) {
+        show("NO ANSWER ABOUT NEW VERSIONS.", "GitHub could not be asked for new versions:\n" + error, {});
+    });
+    m_updates->check(running);
 }
 
 void MainWindow::showCrashReport(const QString& reportFile) {

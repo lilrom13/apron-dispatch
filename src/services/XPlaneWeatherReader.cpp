@@ -369,7 +369,9 @@ QString XPlaneWeatherReader::detectXPlaneFolder(const QString& configuredFolder)
         home + "/X-Plane 12",
         "C:/Program Files (x86)/Steam/steamapps/common/X-Plane 12",
         "D:/SteamLibrary/steamapps/common/X-Plane 12",
-        "E:/SteamLibrary/steamapps/common/X-Plane 12"
+        "E:/SteamLibrary/steamapps/common/X-Plane 12",
+        home + "/.steam/steam/steamapps/common/X-Plane 12",
+        home + "/.local/share/Steam/steamapps/common/X-Plane 12"
     };
     for (const QString& p : commonPaths) {
         const QDir d(p);

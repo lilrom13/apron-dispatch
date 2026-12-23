@@ -55,7 +55,8 @@
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QAbstractTextDocumentLayout>
-#include <QPrinter>
+#include <QPageRanges>
+#include <QPdfWriter>
 #include <QPushButton>
 #include <QTextBlock>
 #include <QTextBrowser>
@@ -613,11 +614,14 @@ private slots:
                 QCOMPARE(static_cast<int>(top(heading->firstCursorPosition().block()) / height), static_cast<int>(top(next) / height));
             }
         }
-        QPrinter printer;
-        printer.setOutputFormat(QPrinter::PdfFormat);
-        printer.setOutputFileName(m_dir->filePath("briefing.pdf"));
-        printBriefing(*doc, m.missionCode, printer);
-        QVERIFY(QFileInfo(m_dir->filePath("briefing.pdf")).size() > 5000);
+        const auto exported = [&](const QString& file, const QString& pages) {
+            QPdfWriter pdf(m_dir->filePath(file));
+            pdf.setPageRanges(QPageRanges::fromString(pages));
+            return printBriefing(*doc, m.missionCode, pdf) ? QFileInfo(m_dir->filePath(file)).size() : 0;
+        };
+        const qint64 all = exported("briefing.pdf", {}), onePage = exported("page.pdf", "2");
+        QVERIFY(onePage > 3000 && all > onePage);
+        QCOMPARE(exported("no-folder/briefing.pdf", {}), 0);
 
         const QString plain = buildPlainTextBriefing(m, inputs, metrics);
         QVERIFY(plain.contains("WX FETCH     : " + stamp));

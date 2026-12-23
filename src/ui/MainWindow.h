@@ -25,6 +25,7 @@ class FleetTab;
 class LogbookTab;
 class MaintenanceTab;
 class WeatherWebServer;
+class UpdateChecker;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -33,6 +34,9 @@ public:
 
     // Starts the web view for a tablet when the user chose to have it on at every start.
     void startWebViewIfWanted();
+
+    // When the user asked for it in Help > Check for a New Version.
+    void checkForUpdatesIfWanted();
 
     // After a crash: says that there is a report, and helps to pass it on.
     void showCrashReport(const QString& reportFile);
@@ -44,6 +48,7 @@ private:
     void showAircraftFileProblems(); // closes the message when there are none any more
     void updateChromeCounts();
     void updateClock();
+    void onCheckForUpdates(bool atStartup);
 
     void onNewMission();
     void onNewMissionFromLnmPlan();
@@ -112,6 +117,7 @@ private:
     MissionsTab* m_missionsTab = nullptr;
     BriefingTab* m_briefingTab = nullptr;
     FlightTrackerTab* m_trackerTab = nullptr;
+    UpdateChecker* m_updates = nullptr;
     WeatherWebServer* m_webServer = nullptr;
     AirportsTab* m_airportsTab = nullptr;
     FleetTab* m_fleetTab = nullptr;

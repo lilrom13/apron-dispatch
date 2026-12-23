@@ -11,8 +11,10 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPageSize>
 #include <QPrintDialog>
+#include <QPdfWriter>
 #include <QPrinter>
 #include <QPushButton>
 #include <QStandardPaths>
@@ -267,8 +269,8 @@ void BriefingTab::triggerPrint() {
     QPrintDialog dlg(&printer, this);
     dlg.setWindowTitle("Print Mission Briefing");
     if (dlg.exec() == QDialog::Accepted) {
-        printBriefing(*m_currentDoc, m->missionCode, printer);
-        emit statusNotification(QString("SENT BRIEFING %1 TO PRINTER.").arg(m->missionCode));
+        const bool sent = printBriefing(*m_currentDoc, m->missionCode, printer);
+        emit statusNotification(QString(sent ? "SENT BRIEFING %1 TO PRINTER." : "BRIEFING %1 NOT PRINTED: NO ANSWER FROM THE PRINTER.").arg(m->missionCode));
     }
 }
 
@@ -281,13 +283,15 @@ void BriefingTab::triggerExportPdf() {
         this, "Export Mission Briefing PDF", defaultFile, "PDF Files (*.pdf)");
     if (path.isEmpty()) return;
 
-    QPrinter printer(QPrinter::HighResolution);
-    printer.setOutputFormat(QPrinter::PdfFormat);
-    printer.setPageSize(QPageSize(QPageSize::A4));
-    printer.setOutputFileName(path);
-
+    // Not a QPrinter: that asks Windows about its printers first, which can take most of a minute
+    QPdfWriter writer(path);
+    writer.setTitle("Briefing " + m->missionCode);
+    writer.setPageSize(QPageSize(QPageSize::A4));
     auto doc = createBriefingDocument(*m, m_controller->inputsFor(*m), m_controller->computeMetrics(*m), m_rawTextMode);
-    printBriefing(*doc, m->missionCode, printer);
+    if (!printBriefing(*doc, m->missionCode, writer)) {
+        QMessageBox::warning(this, "Not Exported", "The file could not be written:\n" + path);
+        return;
+    }
     emit statusNotification("EXPORTED PDF BRIEFING: " + path);
 }
 

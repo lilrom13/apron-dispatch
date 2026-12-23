@@ -135,6 +135,7 @@ add_library(apron_services STATIC
     src/services/PluginLinkServer.cpp
     src/services/PluginInstaller.h
     src/services/PluginInstaller.cpp
+    src/services/UpdateChecker.cpp
 )
 target_include_directories(apron_services PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(apron_services PUBLIC apron_domain Qt6::Network)

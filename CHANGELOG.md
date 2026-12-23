@@ -6,11 +6,15 @@
 
 - **Navigation log with times and fuel**: the briefing shows for every waypoint the track, the level in the climb, cruise and descent, the planned time and fuel on board, and the least fuel you need there for the rest of the trip, the alternate and the reserve, with room to write down the actual time and fuel. It replaces the coordinates. The tablet page has it as a card, and the text briefing as a table.
 - **Fuel to plan in flight**: the live view and the tablet page say how much more or less fuel you have than planned at this point, and what will be left at the landing.
+- **New versions**: *Help → Check for a New Version...* asks GitHub, and can do so at every start when you tick it. *Help → User Guide* opens this documentation.
+- **Linux**: the cockpit plugin is installed and updated from *File → Settings*, as on Windows, and X-Plane is found in the usual Steam folders.
 - **Real fuel burn**: after three recorded flights, the aircraft's form says how much more or less it burned than planned, with a button that corrects all its fuel plans from then on. An alert says so when a plan is 5 points or more off. Flights already flown keep their plan.
 - **Diversions**: a flight that lands at its alternate completes by itself there, and one that ends at any other airport of the directory, or back at the departure, is recorded there with *END HERE* in the cockpit plugin (`v0.6.6`) or *Landed at* in the post-flight dialog. The logbook, the position of the aircraft in the schedule, the next leg and the debrief use the airport where it really landed. Until now such a flight could not be completed in X-Plane, and was always recorded at the planned arrival.
 
 ### Corrected
 
+- **Briefing as PDF**: exporting no longer waits for the printers of Windows, says so when the file cannot be written, and prints only the pages that were chosen in the print window.
+- An airport can no longer be saved without a position, and new weather no longer changes the level chosen in the wind chart.
 - **A route for other airports**: when the departure or the arrival was changed after a route was attached, the fuel, the times and the map still followed the old route, without a word. It is now left out, and the alert *ROUTE IS FOR OTHER AIRPORTS* says so in the form and on the briefing.
 - **The departure time in the mission form**: changing it did not check the forecast and the other flights of the aircraft again until something else changed.
 - **Replay in X-Plane**: watching the flight again in X-Plane's replay was taken for flying. It could count another landing, or start a new recording and lose the one of the real flight. A replay is now left out by the program and by the cockpit plugin, and the live tab says *[REPLAY]*.

@@ -12,7 +12,14 @@ namespace apron {
 namespace {
 
 constexpr const char* kPluginRelPath = "Resources/plugins/ApronDispatch";
-constexpr const char* kXplRelSubPath = "win_x64/ApronDispatch.xpl";
+#if defined(Q_OS_WIN)
+constexpr const char* kSystemDir = "win_x64";
+#elif defined(Q_OS_MACOS)
+constexpr const char* kSystemDir = "mac_x64";
+#else
+constexpr const char* kSystemDir = "lin_x64";
+#endif
+const QString kXplRelSubPath = QString(kSystemDir) + "/ApronDispatch.xpl";
 
 QString readVersionFile(const QString& pluginDir) {
     QFile f(pluginDir + "/version.txt");
@@ -34,13 +41,17 @@ QString installedXPlanePluginVersion(const QString& configuredXPlaneFolder) {
 QString findBundledXPlanePluginDir() {
     const QString exeDir = QCoreApplication::applicationDirPath();
     if (exeDir.isEmpty()) return {};
-    const QStringList candidates = {
+    QStringList candidates = {
         exeDir + "/Resources/plugins/ApronDispatch",
         exeDir + "/plugin/ApronDispatch",
         exeDir + "/../Resources/plugins/ApronDispatch",
         exeDir + "/../plugin/ApronDispatch",
         exeDir + "/../plugin/build/Resources/plugins/ApronDispatch",
     };
+    // Inside an AppImage the program runs from a folder of its own; the runtime tells where the file is
+    if (const QString appImage = qEnvironmentVariable("APPIMAGE"); !appImage.isEmpty()) {
+        candidates.prepend(QFileInfo(appImage).absolutePath() + "/Resources/plugins/ApronDispatch");
+    }
     for (const QString& dir : candidates) {
         if (QFileInfo::exists(dir + "/" + kXplRelSubPath)) {
             return QDir(dir).canonicalPath();
@@ -57,6 +68,10 @@ QString bundledXPlanePluginVersion() {
 }
 
 bool installXPlanePlugin(const QString& configuredXPlaneFolder, QString* errorOut) {
+    return installXPlanePluginFrom(findBundledXPlanePluginDir(), configuredXPlaneFolder, errorOut);
+}
+
+bool installXPlanePluginFrom(const QString& srcDir, const QString& configuredXPlaneFolder, QString* errorOut) {
     auto fail = [errorOut](const QString& msg) {
         if (errorOut) *errorOut = msg;
         return false;
@@ -67,18 +82,17 @@ bool installXPlanePlugin(const QString& configuredXPlaneFolder, QString* errorOu
         return fail("X-Plane folder not found. Select your X-Plane 12 folder first.");
     }
 
-    const QString srcDir = findBundledXPlanePluginDir();
     if (srcDir.isEmpty()) {
-        return fail("The X-Plane plugin binary (win_x64/ApronDispatch.xpl) is not bundled in this build.");
+        return fail(QString("The X-Plane plugin (%1) is not with this program. Keep the folder Resources next to it, as in the download.").arg(kXplRelSubPath));
     }
     const QString srcXpl = srcDir + "/" + kXplRelSubPath;
 
     const QString dstDir = xp + "/" + kPluginRelPath;
-    const QString dstWin64 = dstDir + "/win_x64";
+    const QString dstSystem = dstDir + "/" + kSystemDir;
     const QString dstXpl = dstDir + "/" + kXplRelSubPath;
 
-    if (!QDir().mkpath(dstWin64)) {
-        return fail("Could not create plugin folder: " + QDir::toNativeSeparators(dstWin64));
+    if (!QDir().mkpath(dstSystem)) {
+        return fail("Could not create plugin folder: " + QDir::toNativeSeparators(dstSystem));
     }
 
     // If an older copy exists, verify it is not locked by a running X-Plane process.

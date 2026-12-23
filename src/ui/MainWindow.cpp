@@ -362,6 +362,8 @@ void MainWindow::buildMenus() {
     help->addAction("Open &Log Folder", this, [this]() {
         QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(m_controller->storageLocation()).absolutePath() + "/logs"));
     })->setToolTip("The log of the program, for problem reports. It stays on this PC.");
+    help->addAction("&User Guide", this, []() { QDesktopServices::openUrl(QUrl("https://github.com/lilrom13/apron-dispatch/blob/main/docs/wiki/Home.md")); });
+    help->addAction("Check for a New &Version...", this, [this]() { onCheckForUpdates(false); });
     help->addSeparator();
     help->addAction(QString("&About %1...").arg(kAppName), this, &MainWindow::onAbout);
 }

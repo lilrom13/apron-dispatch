@@ -425,6 +425,10 @@ void AirportDialog::onAccept() {
         QMessageBox::warning(this, "Validation Error", "Airport name, city, and country are required.");
         return;
     }
+    if (m_lat->value() == 0.0 && m_lon->value() == 0.0) {
+        QMessageBox::warning(this, "Validation Error", "The airport has no position: enter its latitude and longitude, or look it up.");
+        return;
+    }
     accept();
 }
 
