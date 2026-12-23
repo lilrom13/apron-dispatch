@@ -19,8 +19,10 @@
 #include "TripDialog.h"
 #include "FlightOffersDialog.h"
 #include "AtcFlightPlanDialog.h"
+#include "CrewDialog.h"
 #include "DepartureTimesDialog.h"
 #include "FuelStopDialog.h"
+#include "SimFlightDialog.h"
 #include "QuickFindDialog.h"
 #include "WebViewDialog.h"
 #include "app/DispatchController.h"
@@ -267,6 +269,10 @@ void MainWindow::onFuelStop(const QString& missionId) {
 }
 
 void MainWindow::onAtcPlan(const QString& missionId) { AtcFlightPlanDialog(m_controller, missionId, this).exec(); }
+
+void MainWindow::onSetUpInSim(const QString& missionId) {
+    if (SimFlightDialog(m_controller, missionId, this).exec() == QDialog::Accepted) setStatusMsg("X-PLANE LOADS THE FLIGHT.");
+}
 
 void MainWindow::onDeleteMission(const QString& missionId) {
     const auto found = m_controller->findMission(missionId);
@@ -668,6 +674,11 @@ void MainWindow::onSettings() {
     if (!m_controller->saveSettings(m_controller->data().defaultCaptain, dlg.settings(), &err)) {
         QMessageBox::warning(this, "Settings Not Saved", err);
     }
+}
+
+void MainWindow::onCrewOverview() {
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    CrewDialog(m_controller->crewStatus(now), m_controller->data().settings.crewLimits, now, this).exec();
 }
 
 void MainWindow::onAirlineProfile() {

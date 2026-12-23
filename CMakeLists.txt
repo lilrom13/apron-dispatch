@@ -59,6 +59,7 @@ add_library(apron_domain STATIC
     src/domain/AtcFlightPlan.cpp
     src/domain/DepartureTimes.cpp
     src/domain/FuelStops.cpp
+    src/domain/SimFlight.cpp
     src/domain/RandomPassenger.cpp
     src/domain/NavData.cpp
     src/domain/ArrivalBrief.cpp
@@ -170,6 +171,8 @@ add_library(apron_services STATIC
     src/services/LocalHttpServer.cpp
     src/services/PluginLinkServer.h
     src/services/PluginLinkServer.cpp
+    src/services/SimFlightStarter.h
+    src/services/SimFlightStarter.cpp
     src/services/PluginInstaller.h
     src/services/NavDataFiles.cpp
     src/services/FmsPlanWriter.cpp
@@ -312,8 +315,12 @@ add_library(apron_ui STATIC
     src/ui/RepeatDialog.cpp
     src/ui/AtcFlightPlanDialog.h
     src/ui/AtcFlightPlanDialog.cpp
+    src/ui/CrewDialog.h
+    src/ui/CrewDialog.cpp
     src/ui/DepartureTimesDialog.h
     src/ui/DepartureTimesDialog.cpp
+    src/ui/SimFlightDialog.h
+    src/ui/SimFlightDialog.cpp
     src/ui/FuelStopDialog.h
     src/ui/FuelStopDialog.cpp
     src/ui/ReplayDialog.cpp

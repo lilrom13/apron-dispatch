@@ -251,6 +251,7 @@ void MainWindow::connectTabs() {
         connect(actions, &MissionActions::departureTimesRequested, this, &MainWindow::onCompareDepartures);
         connect(actions, &MissionActions::fuelStopRequested, this, &MainWindow::onFuelStop);
         connect(actions, &MissionActions::atcPlanRequested, this, &MainWindow::onAtcPlan);
+        connect(actions, &MissionActions::setUpInSimRequested, this, &MainWindow::onSetUpInSim);
         connect(actions, &MissionActions::openRouteWeatherRequested, this, &MainWindow::onOpenRouteWeather);
         connect(actions, &MissionActions::openPerformanceTablesRequested, this, &MainWindow::onOpenPerformanceTables);
         connect(actions, &MissionActions::deleteMissionRequested, this, &MainWindow::onDeleteMission);
@@ -261,6 +262,7 @@ void MainWindow::connectTabs() {
     connect(m_briefingTab, &BriefingTab::postFlightRequested, this, &MainWindow::onPostFlight);
     connect(m_briefingTab, &BriefingTab::debriefRequested, this, &MainWindow::onOpenDebrief);
     connect(m_briefingTab, &BriefingTab::atcPlanRequested, this, &MainWindow::onAtcPlan);
+    connect(m_briefingTab, &BriefingTab::setUpInSimRequested, this, &MainWindow::onSetUpInSim);
     connect(m_briefingTab, &BriefingTab::noticesRequested, this, &MainWindow::onAirportNotices);
     connect(m_briefingTab, &BriefingTab::openRouteWeatherRequested, this, &MainWindow::onOpenRouteWeather);
     connect(m_briefingTab, &BriefingTab::openPerformanceTablesRequested, this, &MainWindow::onOpenPerformanceTables);
@@ -359,6 +361,7 @@ void MainWindow::buildMenus() {
 
     auto* airline = menuBar()->addMenu("Air&line");
     airline->addAction("Airline &Profile and Crew...", this, &MainWindow::onAirlineProfile);
+    airline->addAction("Crew &Overview...", this, &MainWindow::onCrewOverview);
     airline->addSeparator();
     airline->addAction("&Add Aircraft...", this, &MainWindow::onAddAircraft);
     airline->addSeparator();

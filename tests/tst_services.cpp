@@ -11,6 +11,7 @@
 #include "services/FmsPlanWriter.h"
 #include "services/PluginInstaller.h"
 #include "services/RunwayDatabase.h"
+#include "services/SimFlightStarter.h"
 #include "services/TrackExport.h"
 #include "services/TrackFile.h"
 #include "services/UpdateChecker.h"
@@ -23,6 +24,7 @@
 
 #include <QNetworkDatagram>
 #include <QNetworkReply>
+#include <QTcpServer>
 #include <QTcpSocket>
 #include <QUdpSocket>
 #include <QtEndian>
@@ -1123,6 +1125,77 @@ private slots:
         QCOMPARE(p->plan.route.cruisingAltFt, 36000);
         QCOMPARE(p->plan.route.waypoints.size(), 6);
         QVERIFY(p->plan.route.routeDistanceNm > 540 && p->plan.route.routeDistanceNm < 620); // along the fixes
+    }
+
+    void aFlightIsStartedInXPlane() {
+        // Answers like X-Plane 12.4: what it can do, and the start of a flight
+        QByteArray answer = "{\"api\":{\"versions\":[\"v1\",\"v2\",\"v3\"]},\"x-plane\":{\"version\":\"12.4.0\"}}", status = "200 OK", asked;
+        QTcpServer sim;
+        connect(&sim, &QTcpServer::newConnection, &sim, [&]() {
+            QTcpSocket* s = sim.nextPendingConnection();
+            connect(s, &QTcpSocket::readyRead, s, [&, s]() {
+                asked += s->readAll();
+                if (asked.startsWith("POST") && !asked.endsWith("}")) return; // the body follows
+                s->write("HTTP/1.1 " + status + "\r\nContent-Type: application/json\r\nContent-Length: " + QByteArray::number(answer.size()) + "\r\nConnection: close\r\n\r\n" + answer);
+                s->disconnectFromHost();
+            });
+        });
+        QVERIFY(sim.listen(QHostAddress::LocalHost));
+        SimFlightStarter starter(nullptr, sim.serverPort());
+        QSignalSpy ready(&starter, &SimFlightStarter::ready), old(&starter, &SimFlightStarter::tooOld), none(&starter, &SimFlightStarter::notRunning),
+            started(&starter, &SimFlightStarter::started), failed(&starter, &SimFlightStarter::failed);
+        starter.look();
+        QTRY_COMPARE(ready.size(), 1);
+        QCOMPARE(ready[0][0].toString(), QString("12.4.0"));
+        QVERIFY(asked.startsWith("GET /api/capabilities "));
+        answer = "{\"api\":{\"versions\":[\"v1\",\"v2\"]},\"x-plane\":{\"version\":\"12.1.4\"}}";
+        starter.look();
+        QTRY_COMPARE(old.size(), 1);
+        status = "404 Not Found";
+        answer = "";
+        starter.look();
+        QTRY_COMPARE(old.size(), 2);
+
+        status = "200 OK";
+        asked.clear();
+        starter.start("{\"use_system_time\":true}");
+        QTRY_COMPARE(started.size(), 1);
+        QVERIFY(asked.startsWith("POST /api/v3/flight ") && asked.endsWith("{\"data\":{\"use_system_time\":true}}"));
+        status = "400 Bad Request";
+        answer = "{\"error_code\":\"x\",\"error_message\":\"No such ramp\"}";
+        asked.clear();
+        starter.start("{}");
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(failed[0][0].toString(), QString("X-Plane says: No such ramp"));
+        sim.close();
+        starter.look();
+        QTRY_COMPARE_WITH_TIMEOUT(none.size(), 1, 6000);
+    }
+
+    void theAircraftOfXPlaneAreFound() {
+        QTemporaryDir xp;
+        const QDir root(xp.path());
+        const auto write = [&](const QString& path, const QByteArray& text) {
+            root.mkpath(QFileInfo(root.filePath(path)).path());
+            QFile f(root.filePath(path));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(text);
+        };
+        QVERIFY(findXPlaneAircraft(xp.path()).isEmpty() && findXPlaneAircraft({}).isEmpty());
+        write("Aircraft/Extra/C510/C510.acf", "A\r\n1200 Version\r\nACF\r\n\r\nPROPERTIES_BEGIN\r\nP acf/_ICAO C510\r\nP acf/_name Citation Mustang\r\n");
+        write("Aircraft/Glider/ask.acf", "I\n1200 Version\nACF\n");
+        write("Aircraft/Glider/ask.txt", "P acf/_ICAO C510\n");
+        const QList<XPlaneAircraftFile> found = findXPlaneAircraft(xp.path());
+        QCOMPARE(found.size(), 2);
+        QCOMPARE(found[0].name, QString("ask"));
+        QCOMPARE(found[1].name, QString("Citation Mustang"));
+        QCOMPARE(found[1].icaoType, QString("C510"));
+        QCOMPARE(found[1].path, QString("Aircraft/Extra/C510/C510.acf"));
+
+        QString error;
+        QVERIFY(SimFlightStarter::programIn(xp.path()).isEmpty());
+        QVERIFY(!SimFlightStarter::startProgram(xp.path(), "{}", &error));
+        QVERIFY(error.contains("not found"));
     }
 
     void runwayDownloadTellsOfFailures() {

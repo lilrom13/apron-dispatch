@@ -24,6 +24,31 @@ struct ScheduledFlight {
     QDateTime onBlock; // as flown when it was recorded, else `to`
 };
 
+// A pilot at one moment: what a dispatcher asks before giving out a flight
+struct PilotStatus {
+    QString lastCode;     // the last flight that has begun
+    QString lastIcao;     // where it ended or will end
+    QDateTime lastEnd;
+    bool inFlight = false;
+    QDateTime restedFrom; // the earliest departure after a full rest
+    QString nextCode;     // the next flight that is planned, drafts left out
+    QDateTime nextFrom;
+    int minutes7Days = 0;
+    int minutes28Days = 0;
+    int landings = 0;     // in the logbook, last 90 days
+    int nightLandings = 0;
+    QDate currentUntil;   // with three landings, until the oldest of the last three is 90 days old
+    QDate licence;        // expiry, invalid when not entered
+    QDate medical;
+    bool grounded = false;  // papers expired
+    QStringList attention;
+};
+struct CrewStatusRow {
+    QString name;
+    QString position; // empty for a pilot who is not in the crew list
+    PilotStatus status;
+};
+
 // What depends on the other missions and on the crew list: two flights at once for an aircraft or a pilot, an aircraft
 // that is somewhere else or has too little time on the ground, expired papers, landing currency and too much work.
 class Schedule {
@@ -45,6 +70,8 @@ public:
 
     // The next flight of its aircraft that has not left yet; null without one. Drafts do not count.
     const ScheduledFlight* nextOf(const Mission& mission) const;
+
+    PilotStatus pilotStatus(const QString& pilot, const QDateTime& nowUtc) const;
 
     // For a flight in the air that lands at this time: how late it is, and what that does to the next flight of the
     // aircraft. Empty when it is flown at another time than planned.
@@ -69,6 +96,10 @@ private:
         QString missionId;
         QDateTime from;
         QDateTime to;
+        QString missionCode;
+        QString endAirportId;
+        bool begun = false;    // or over
+        bool inTheAir = false;
     };
     void checkDuty(const Mission& mission, const QDateTime& from, const QDateTime& to, QList<MissionAlert>& out) const;
     void checkOtherFlights(const Mission& mission, const QDateTime& from, const QDateTime& to, QList<MissionAlert>& out) const;

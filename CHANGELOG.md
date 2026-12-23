@@ -13,6 +13,8 @@
 - **Open with Apron Dispatch**: the setup file offers the program for Little Navmap's flight plans (`.lnmpln`) in the *Open with* menu of Windows. Starting the program a second time brings the running one to the front, and hands it the file.
 - The handwritten notes on the tablet have a form behind them, with a box for every part of the ATIS, the clearance, the taxi route and the approach. *Form* takes it away.
 - **A new flight from one line**: type `LFPB LSGG 1400`, `LBG GVA tomorrow 0830` or `LFPB LFMN 24/12 F-HVLD` in *Edit > Go To...* (`Ctrl+K`) and press Enter; the mission form opens with the airports, the time (UTC) and the aircraft filled in.
+- **Crew Overview...** in the *Airline* menu: where each pilot is, when they are rested, their next flight, hours, landings and papers.
+- **Set Up in X-Plane...** puts the aircraft of a mission on its stand in X-Plane 12.4 or newer, at the time of the mission. X-Plane is started when it is not running.
 - **Compare Departure Times...** shows the alerts of a mission for every hour around the planned one (weather, opening hours, night, crew, aircraft) and the best of them.
 - **Opening hours** of an airport (`Mon-Fri 07:00-20:00`, `SR-SS`): a mission that is there at another time gets an alert with the earliest departure that fits.
 - **ATC Flight Plan...** writes the ICAO flight plan of a mission, to copy or to open in VATSIM or IVAO, with the callsign and equipment of the aircraft.

@@ -49,7 +49,8 @@ private:
     QString m_existingId;
     QList<MaintenanceItem> m_initialMaintenance; // keeps ids of existing items
     QList<Defect> m_defects; // edited on the Maintenance tab
-    AtcSettings m_atc;         // these too
+    AtcSettings m_atc;         // from other windows, kept as they are
+    QString m_xplaneFile;
 
     QSpinBox* m_bow = nullptr;
     QDoubleSpinBox* m_bowArm = nullptr;

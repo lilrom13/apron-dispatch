@@ -6,6 +6,7 @@
 #include "domain/NearbyAirports.h"
 #include "domain/QuickFind.h"
 #include "domain/AtcFlightPlan.h"
+#include "domain/SimFlight.h"
 #include "domain/DepartureTimes.h"
 #include "domain/OpeningHours.h"
 #include "domain/Taf.h"
@@ -1880,6 +1881,83 @@ private slots:
         QCOMPARE(lines[3], QString("From 12:00Z on the 23rd: Variable wind, 2 knots; visibility more than 6 miles; no clouds."));
         QVERIFY(weatherInWords("").isEmpty());
         QVERIFY(weatherInWords("nothing of this is a report ///// //// Q////").isEmpty());
+    }
+
+    void aPilotIsKnownAtAGlance() {
+        AppData data;
+        data.airports << makeAirport("LFPB", 48.97, 2.44) << makeAirport("LFMN", 43.67, 7.21);
+        CrewMember ann;
+        ann.name = "Ann Pilot";
+        ann.licenceExpiry = "2026-12-10";
+        ann.medicalExpiry = "2027-01-04";
+        data.crew << ann;
+        const auto flight = [&](const QString& code, const QString& from, const QString& to, MissionStatus status, int landings) {
+            Mission m;
+            m.id = code;
+            m.missionCode = code;
+            m.captainName = "ann pilot";
+            m.firstOfficerName = "Bob";
+            m.departureAirportId = "apt-lfpb";
+            m.arrivalAirportId = "apt-lfmn";
+            m.departureDateTimeUtc = from;
+            m.status = status;
+            if (status == MissionStatus::Completed) {
+                m.postFlight.recorded = true;
+                m.postFlight.offBlockUtc = from;
+                m.postFlight.takeoffUtc = from;
+                m.postFlight.landingUtc = to;
+                m.postFlight.onBlockUtc = to;
+                m.postFlight.landings = landings;
+            }
+            data.missions << m;
+            return std::pair(code, parseUtcDateTime(to));
+        };
+        QHash<QString, QDateTime> arrivals;
+        for (const auto& [id, to] : {flight("OLD", "2026-10-01T08:00", "2026-10-01T10:00", MissionStatus::Completed, 1),
+                                     flight("TWO", "2026-12-01T08:00", "2026-12-01T11:00", MissionStatus::Completed, 1),
+                                     flight("ONE", "2026-12-14T08:00", "2026-12-14T09:30", MissionStatus::Completed, 1),
+                                     flight("LEFT", "2026-12-02T08:00", "2026-12-02T09:30", MissionStatus::Scheduled, 0), // never flown
+                                     flight("NEXT", "2026-12-16T08:00", "2026-12-16T09:30", MissionStatus::Scheduled, 0),
+                                     flight("IDEA", "2026-12-15T12:00", "2026-12-15T13:30", MissionStatus::Draft, 0)}) arrivals.insert(id, to);
+        const QDateTime now(QDate(2026, 12, 14), QTime(12, 0), QTimeZone::utc());
+        const Schedule schedule(data, arrivals);
+        PilotStatus s = schedule.pilotStatus("Ann Pilot", now);
+        QCOMPARE(s.lastCode + s.lastIcao, QString("ONELFMN"));
+        QCOMPARE(s.nextCode, QString("NEXT"));
+        QVERIFY(!s.inFlight);
+        QCOMPARE(s.restedFrom, QDateTime(QDate(2026, 12, 14), QTime(21, 0), QTimeZone::utc())); // half an hour, ten hours, one hour
+        QCOMPARE(s.minutes7Days, 90);
+        QCOMPARE(s.minutes28Days, 270);
+        QCOMPARE(s.landings, 3);
+        QCOMPARE(s.currentUntil, QDate(2026, 12, 30)); // 90 days after the first of October
+        QVERIFY(s.grounded);
+        QCOMPARE(s.attention, QStringList({"the licence has expired", "the medical expires in 21 day(s)"}));
+        s = schedule.pilotStatus("Bob", now); // a first officer: the landings count for the captain
+        QCOMPARE(s.minutes7Days, 90);
+        QVERIFY(s.attention.isEmpty());
+        QCOMPARE(schedule.pilotStatus("Ann Pilot", now.addDays(20)).landings, 2);
+        QVERIFY(schedule.pilotStatus("Ann Pilot", now.addDays(20)).attention.contains("fewer than 3 landings in 90 days"));
+        QVERIFY(!schedule.pilotStatus("Nobody", now).lastEnd.isValid());
+    }
+
+    void aFlightForXPlaneSaysPlaceAndTime() {
+        SimFlight f;
+        f.aircraftFile = "Aircraft/C510/C510.acf";
+        f.airport = "LFPB";
+        f.stand = "K1";
+        f.runway = "25"; // the stand wins
+        Airport paris = makeAirport("LFPB", 48.97, 2.44);
+        paris.timeZone = "Europe/Paris";
+        const QDateTime when(QDate(2026, 12, 15), QTime(7, 30), QTimeZone::utc());
+        f.localTime = airportClock(paris, when);
+        QCOMPARE(simFlightJson(f), QByteArray("{\"aircraft\":{\"path\":\"Aircraft/C510/C510.acf\"},\"local_time\":{\"day_of_year\":348,\"time_in_24_hours\":8.5},"
+                                              "\"ramp_start\":{\"airport_id\":\"LFPB\",\"ramp\":\"K1\"}}"));
+        f.stand.clear();
+        f.localTime.reset();
+        QCOMPARE(simFlightJson(f), QByteArray("{\"aircraft\":{\"path\":\"Aircraft/C510/C510.acf\"},\"runway_start\":{\"airport_id\":\"LFPB\",\"runway\":\"25\"},"
+                                              "\"use_system_time\":true}"));
+        Airport unknown = makeAirport("XXXX", 10.0, -76.0); // no zone: five hours behind
+        QCOMPARE(airportClock(unknown, when).time(), QTime(2, 30));
     }
 
     void departureTimesAreCompared() {

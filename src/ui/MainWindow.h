@@ -77,6 +77,7 @@ private:
     void onCompareDepartures(const QString& missionId);
     void onFuelStop(const QString& missionId);
     void onAtcPlan(const QString& missionId);
+    void onSetUpInSim(const QString& missionId);
     void onDeleteMission(const QString& missionId);
     bool confirmDespiteConcerns(const Mission& mission, MissionStatus to); // false: do not go on
     void onStatusChange(const QString& missionId, apron::MissionStatus to);
@@ -108,6 +109,7 @@ private:
     void onSettings();
     void onWebView();
     void onAirlineProfile();
+    void onCrewOverview();
     void onAbout();
 
     QWidget* buildBanner(QWidget* parent);

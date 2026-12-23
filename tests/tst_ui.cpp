@@ -19,7 +19,9 @@
 #include "ui/BriefingTab.h"
 #include "ui/FleetTab.h"
 #include "ui/AtcFlightPlanDialog.h"
+#include "ui/CrewDialog.h"
 #include "ui/DebriefDialog.h"
+#include "ui/SimFlightDialog.h"
 #include "ui/DepartureTimesDialog.h"
 #include "ui/FlightOffersDialog.h"
 #include "ui/LogbookTab.h"
@@ -1757,6 +1759,52 @@ private slots:
         RouteCrossSection bad = s;
         bad.storms = {CloudSpan{}};
         QVERIFY(!bad.isValid());
+    }
+
+    void theCrewOverviewListsEveryPilotOnce() {
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        const QList<CrewStatusRow> pilots = m_ctl->crewStatus(now);
+        QVERIFY(!pilots.isEmpty());
+        QSet<QString> names;
+        for (const CrewStatusRow& p : pilots) names << p.name.toLower();
+        QCOMPARE(names.size(), pilots.size());
+        CrewDialog dlg(pilots, m_ctl->data().settings.crewLimits, now);
+        dlg.show();
+        QCOMPARE(dlg.findChild<QTableWidget*>()->rowCount(), static_cast<int>(pilots.size()));
+    }
+
+    void aMissionIsSetUpInXPlane() {
+        QTemporaryDir xp;
+        const QDir root(xp.path());
+        QVERIFY(root.mkpath("Aircraft/A") && root.mkpath("Aircraft/B") && root.mkpath("Resources"));
+        Mission m = m_ctl->data().missions.first();
+        const QString type = m_ctl->findAircraft(m.aircraftId)->icaoType;
+        for (const auto& [path, icao] : {std::pair<QString, QString>{"Aircraft/A/a.acf", "ZZZZ"}, {"Aircraft/B/b.acf", type}}) {
+            QFile f(root.filePath(path));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("P acf/_ICAO " + icao.toUtf8() + "\nP acf/_name " + path.toUtf8() + "\n");
+        }
+        DispatchSettings settings = m_ctl->data().settings;
+        const QString before = settings.xplaneFolder;
+        settings.xplaneFolder = xp.path();
+        m_ctl->saveSettings(m_ctl->data().defaultCaptain, settings);
+        Airport from = *m_ctl->findAirport(m.departureAirportId);
+        from.parkingSpots = {ParkingSpot{"K1", from.latitude, from.longitude, 0.0, "tie_down", "", ""}, ParkingSpot{"K2", from.latitude, from.longitude, 0.0, "tie_down", "", ""}};
+        QVERIFY(m_ctl->saveAirport(from));
+        m.departureParking = "K2";
+        QVERIFY(m_ctl->saveMission(m));
+        {
+            SimFlightDialog dlg(m_ctl.get(), m.id, nullptr, 1); // nothing listens there
+            dlg.show();
+            const SimFlight f = dlg.flight();
+            QCOMPARE(f.stand, QString("K2"));
+            QCOMPARE(f.airport, from.icao);
+            QCOMPARE(f.aircraftFile, QString("Aircraft/B/b.acf")); // of the same type
+            QCOMPARE(dlg.findChild<QComboBox*>("aircraft")->count(), 2);
+            for (auto* b : dlg.findChildren<QPushButton*>()) if (b->text() != "Close") QVERIFY(!b->isEnabled());
+        }
+        settings.xplaneFolder = before;
+        m_ctl->saveSettings(m_ctl->data().defaultCaptain, settings);
     }
 
     void departureTimesAvoidTheClosedAirport() {
