@@ -27,6 +27,12 @@ Add a line for each pilot: name, position, licence number, the last valid day of
 
 Removing somebody from the list changes nothing in past missions or in the [logbook](Post-Flight-and-Logbook.md).
 
+### Duty limits
+
+Under the crew list: the longest duty, the least rest between two duties and the flight time in 28 days. A mission that breaks one of them gets a warning, with the hours of the pilot. Recorded flights count as they were flown, by the pilots who flew them; drafts and cancelled missions do not count. Set a limit to 0 to switch it off.
+
+The limits (13, 10 and 100 hours) are usual ones for charter flights, not the exact rules of a country.
+
 ## Where it is saved
 
 In the data file, together with everything else, so it is part of every [backup](Data-and-Backups.md). A data file from an older version keeps its airline name and default captain.

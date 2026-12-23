@@ -393,6 +393,13 @@ struct CrewMember {
 
 inline QStringList crewPositions() { return {"Captain", "First Officer", "Cabin Crew"}; }
 
+// What a pilot may do, 0 = no limit. As usual for charter flights with two pilots.
+struct CrewLimits {
+    int maxDutyHours = 13;          // from an hour before the first flight to half an hour after the last
+    int minRestHours = 10;          // between two duties
+    int maxFlightHours28Days = 100;
+};
+
 struct DispatchSettings {
     // The airline, on every screen and printed briefing
     QString airlineLogo; // PNG picture as Base64, empty = none
@@ -413,6 +420,7 @@ struct DispatchSettings {
     QString webServerCode; // created on the first start
     bool webServerAutoStart = false;
     bool webServerBriefing = false; // the whole briefing, with the names of crew and passengers
+    CrewLimits crewLimits;
 };
 
 struct AppData {

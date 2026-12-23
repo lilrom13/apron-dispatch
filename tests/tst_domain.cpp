@@ -1336,6 +1336,48 @@ private slots:
         QVERIFY(Schedule(d, {}).alertsFor(next, {}).isEmpty());
     }
 
+    void dutyAndFlightHoursAreLimited() {
+        AppData d;
+        QHash<QString, QDateTime> arrivals;
+        const auto add = [&](const QString& id, const QString& from, const QString& to, MissionStatus status = MissionStatus::Scheduled) {
+            d.missions << flight(id, "a", "b", from, id, "Ann", status);
+            arrivals[id] = at(to);
+        };
+        const auto check = [&](const QString& from, const QString& to, const QString& pilot = "Ann") {
+            return titles(Schedule(d, arrivals).alertsFor(flight("N", "a", "b", from, "jet", pilot), at(to)));
+        };
+        const QStringList tooLong{"CREW DUTY TOO LONG"};
+        add("M1", "2026-12-20T07:00", "2026-12-20T09:00");
+        QVERIFY(check("2026-12-20T17:00", "2026-12-20T18:30").isEmpty());        // 06:00 to 19:00, 13 h
+        QCOMPARE(check("2026-12-20T17:00", "2026-12-20T18:31"), tooLong);
+        QCOMPARE(check("2026-12-20T17:00", "2026-12-20T18:31", " ann "), tooLong);
+        QVERIFY(check("2026-12-20T17:00", "2026-12-20T18:31", "Bob").isEmpty());
+        QCOMPARE(check("2026-12-20T20:29", "2026-12-20T21:00"), tooLong);        // a minute less than 10 h of rest
+        QVERIFY(check("2026-12-20T20:30", "2026-12-20T21:00").isEmpty());
+        QCOMPARE(check("2026-12-22T06:00", "2026-12-22T17:31"), tooLong);        // one long flight
+        add("M2", "2026-12-20T18:00", "2026-12-20T19:00", MissionStatus::Draft); // does not count
+        QVERIFY(check("2026-12-21T04:00", "2026-12-21T05:00").isEmpty());
+        d.missions.last().status = MissionStatus::Scheduled;
+        QCOMPARE(check("2026-12-21T04:00", "2026-12-21T05:00"), tooLong);        // from the 20th on, over three flights
+        QVERIFY(Schedule(d, arrivals).alertsFor(flight("N", "a", "b", "2026-12-21T04:00", "jet", "Ann"), at("2026-12-21T05:00")).first().detail.contains("over 3 flights"));
+        // Recorded: as flown, by who flew it
+        d.missions.last().postFlight = flightRecord("2026-12-20T10:00", "2026-12-20T10:10", "2026-12-20T10:50", "2026-12-20T11:00");
+        d.missions.last().postFlight.actualPic = "Ann";
+        QVERIFY(check("2026-12-21T04:00", "2026-12-21T05:00").isEmpty());
+        d.missions.last().postFlight = flightRecord("2026-12-20T18:00", "2026-12-20T18:10", "2026-12-20T18:50", "2026-12-20T19:00");
+        d.missions.last().postFlight.actualPic = "Carl";
+        QVERIFY(check("2026-12-21T04:00", "2026-12-21T05:00").isEmpty());
+        QCOMPARE(check("2026-12-21T04:00", "2026-12-21T18:00", "Carl"), tooLong);
+
+        d.missions.clear();
+        for (int day = 1; day <= 11; ++day) add(QString("L%1").arg(day), QString("2026-12-%1T06:00").arg(day, 2, 10, QChar('0')), QString("2026-12-%1T15:00").arg(day, 2, 10, QChar('0')));
+        QVERIFY(check("2026-12-12T06:00", "2026-12-12T07:00").isEmpty()); // 100 h
+        QCOMPARE(check("2026-12-12T06:00", "2026-12-12T07:01"), QStringList{"CREW FLIGHT HOURS"});
+        QVERIFY(check("2026-12-29T15:00", "2026-12-29T17:00").isEmpty()); // the first is more than 28 days ago
+        d.settings.crewLimits = {0, 0, 0};
+        QVERIFY(check("2026-12-11T16:00", "2026-12-12T20:00").isEmpty());
+    }
+
     void releaseNeedsFreshWeatherAndRunways() {
         Airport dep = makeAirport("LFAA", 48, 2), arr = makeAirport("LFBB", 48, 5);
         dep.runways = {makeRunway("07", "25", 8000, 70, 250)};

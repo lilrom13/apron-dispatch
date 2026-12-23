@@ -2,6 +2,7 @@
 
 #include "PostFlight.h"
 
+#include <QSet>
 #include <QTimeZone>
 #include <algorithm>
 
@@ -13,6 +14,9 @@ constexpr int kExpirySoonDays = 30;
 constexpr int kCurrencyDays = 90;
 constexpr int kCurrencyLandings = 3;
 constexpr int kTurnaroundMin = 45;
+constexpr int kReportMin = 60;   // on duty before the first flight
+constexpr int kDebriefMin = 30;  // and after the last
+constexpr int kFlightHoursDays = 28;
 
 QString pilotKey(const QString& name) { return name.trimmed().toLower(); }
 
@@ -23,7 +27,7 @@ QString describe(const ScheduledFlight& f) {
 
 } // namespace
 
-Schedule::Schedule(const AppData& data, const QHash<QString, QDateTime>& arrivals) {
+Schedule::Schedule(const AppData& data, const QHash<QString, QDateTime>& arrivals) : m_limits(data.settings.crewLimits) {
     for (const Airport& a : data.airports) m_icao.insert(a.id, a.icao);
     for (const CrewMember& c : data.crew) {
         m_papers.insert(pilotKey(c.name), {QDate::fromString(c.licenceExpiry, Qt::ISODate), QDate::fromString(c.medicalExpiry, Qt::ISODate)});
@@ -38,6 +42,19 @@ Schedule::Schedule(const AppData& data, const QHash<QString, QDateTime>& arrival
         m_flights.append({m.id, m.missionCode, m.aircraftId, m.departureAirportId, endAirportId(m), m.captainName.trimmed(),
                           m.firstOfficerName.trimmed(), m.status, from, to});
     }
+    for (const Mission& m : data.missions) {
+        if (m.status == MissionStatus::Cancelled || m.status == MissionStatus::Draft) continue;
+        const PostFlightRecord& r = m.postFlight;
+        const Flown f{m.id, parseUtcDateTime(r.recorded ? r.offBlockUtc : m.departureDateTimeUtc), r.recorded ? parseUtcDateTime(r.onBlockUtc) : arrivals.value(m.id)};
+        if (!f.from.isValid() || !f.to.isValid()) continue;
+        const auto flownBy = [&](const QString& actual, const QString& planned) { return pilotKey(r.recorded && !actual.trimmed().isEmpty() ? actual : planned); };
+        for (const QString& pilot : QSet<QString>{flownBy(r.actualPic, m.captainName), flownBy(r.actualSic, m.firstOfficerName)}) {
+            if (!pilot.isEmpty()) m_flown[pilot].append(f);
+        }
+    }
+    for (QList<Flown>& list : m_flown) {
+        std::stable_sort(list.begin(), list.end(), [](const Flown& a, const Flown& b) { return a.from < b.from; });
+    }
     std::stable_sort(m_flights.begin(), m_flights.end(), [](const ScheduledFlight& a, const ScheduledFlight& b) { return a.from < b.from; });
 }
 
@@ -46,6 +63,7 @@ QList<MissionAlert> Schedule::alertsFor(const Mission& mission, const QDateTime&
     const QDateTime from = parseUtcDateTime(mission.departureDateTimeUtc);
     if (!isActiveStatus(mission.status) || !from.isValid()) return out;
     if (arrival.isValid()) checkOtherFlights(mission, from, arrival, out);
+    if (arrival.isValid()) checkDuty(mission, from, arrival, out);
     checkCrew(mission, from.date(), out);
     return out;
 }
@@ -88,6 +106,44 @@ void Schedule::checkOtherFlights(const Mission& mission, const QDateTime& from, 
         out.append({AlertLevel::Warning, "AIRCRAFT NOT AT DEPARTURE",
                     QString("After %1 the aircraft is at %2, not at %3. Plan a positioning flight or another aircraft.")
                         .arg(before->missionCode, icao(before->arrivalAirportId), icao(mission.departureAirportId))});
+    }
+}
+
+void Schedule::checkDuty(const Mission& mission, const QDateTime& from, const QDateTime& to, QList<MissionAlert>& out) const {
+    QStringList names;
+    for (const QString& name : {mission.captainName.trimmed(), mission.firstOfficerName.trimmed()}) {
+        if (!name.isEmpty() && !names.contains(name, Qt::CaseInsensitive)) names << name;
+    }
+    for (const QString& name : names) {
+        const QList<Flown> flown = m_flown.value(pilotKey(name));
+        // Flights without a full rest between them are one duty
+        QDateTime first = from;
+        int flights = 1;
+        for (auto it = flown.crbegin(); it != flown.crend(); ++it) {
+            if (it->missionId == mission.id || it->from >= from) continue;
+            if (it->to.addSecs((kDebriefMin + m_limits.minRestHours * 60 + kReportMin) * 60) <= first) break;
+            first = it->from;
+            ++flights;
+        }
+        const QDateTime begin = first.addSecs(-kReportMin * 60), end = to.addSecs(kDebriefMin * 60);
+        const int duty = static_cast<int>(begin.secsTo(end) / 60);
+        if (m_limits.maxDutyHours > 0 && duty > m_limits.maxDutyHours * 60) {
+            const QString rest = flights > 1 ? QString(" over %1 flights without %2 h of rest in between").arg(flights).arg(m_limits.minRestHours) : QString();
+            out.append({AlertLevel::Warning, "CREW DUTY TOO LONG",
+                        QString("%1 is on duty from %2Z to %3Z, %4%5. The limit is %6 h.")
+                            .arg(name, begin.toString("yyyy-MM-dd HH:mm"), end.toString("yyyy-MM-dd HH:mm"), formatDuration(duty), rest)
+                            .arg(m_limits.maxDutyHours)});
+        }
+        qint64 seconds = from.secsTo(to);
+        const QDateTime since = to.addDays(-kFlightHoursDays);
+        for (const Flown& f : flown) {
+            if (f.missionId != mission.id && f.from < from && f.to > since) seconds += std::max(f.from, since).secsTo(f.to);
+        }
+        if (m_limits.maxFlightHours28Days > 0 && seconds > m_limits.maxFlightHours28Days * 3600LL) {
+            out.append({AlertLevel::Warning, "CREW FLIGHT HOURS",
+                        QString("%1 has %2 of flight in the %3 days up to the end of this flight. The limit is %4 h.")
+                            .arg(name, formatDuration(static_cast<int>(seconds / 60))).arg(kFlightHoursDays).arg(m_limits.maxFlightHours28Days)});
+        }
     }
 }
 

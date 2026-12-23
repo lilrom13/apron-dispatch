@@ -294,5 +294,5 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
   #clock, #route-label { display: none; }
   header { flex-wrap: wrap; gap: 8px; }
   nav { order: 3; width: 100%; }
-  nav button { flex: 1; }
+  nav button { flex: 1 1 auto; padding: 0 6px; font-size: 14px; }
 }
