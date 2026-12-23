@@ -992,6 +992,7 @@ private slots:
         QCOMPARE(m_ctl->xplaneForecast(nullptr, later)->validUtc, later);
 
         Mission m = newMission("VA-FCST");
+        m.arrivalAirportId = m.departureAirportId; // short: the middle of the flight is near its departure
         const auto usedFor = [&](const QDateTime& departure) {
             m.departureDateTimeUtc = departure.toString("yyyy-MM-ddTHH:mm");
             const WeatherForecastPtr f = m_ctl->xplaneForecast(nullptr, m_ctl->forecastTimeFor(m));
