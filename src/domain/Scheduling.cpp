@@ -279,4 +279,25 @@ Mission nextLegOf(const Mission& mission, const QDateTime& arrival, int turnarou
     return next;
 }
 
+QStringList knownTerminals(const QList<Mission>& missions, const QString& airportId) {
+    QHash<QString, std::pair<int, QString>> used; // by the name in lower case
+    const auto count = [&](const QString& name) {
+        if (const QString clean = name.simplified(); !clean.isEmpty()) {
+            auto& entry = used[clean.toLower()];
+            ++entry.first;
+            entry.second = clean;
+        }
+    };
+    if (airportId.isEmpty()) return {};
+    for (const Mission& m : missions) {
+        if (m.departureAirportId == airportId) count(m.departureFbo);
+        if (m.arrivalAirportId == airportId) count(m.arrivalFbo);
+    }
+    QList<std::pair<int, QString>> list = used.values();
+    std::sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.first != b.first ? a.first > b.first : a.second < b.second; });
+    QStringList out;
+    for (const auto& entry : list) out << entry.second;
+    return out;
+}
+
 } // namespace apron
