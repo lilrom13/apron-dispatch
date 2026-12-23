@@ -1,6 +1,7 @@
 // Part of DispatchController: airports, runways, stands, the fleet, its maintenance and the aircraft files.
 #include "DispatchController.h"
 #include "domain/AviationCalc.h"
+#include "domain/Checklist.h"
 #include "services/RunwayDatabase.h"
 #include "services/XPlaneAirportParser.h"
 
@@ -440,6 +441,17 @@ const PerformanceTables* DispatchController::performanceTablesFor(const Aircraft
     auto it = m_correctedTables.find(key);
     if (it == m_correctedTables.end()) it = m_correctedTables.emplace(key, withBurnCorrection(*file, burnCorrectionPct)).first;
     return &it->second;
+}
+
+std::pair<QString, QString> DispatchController::checklistsFor(const Aircraft* aircraft) const {
+    if (aircraft && !aircraft->checklists.trimmed().isEmpty()) return {aircraft->checklists, {}};
+    if (aircraft && !aircraft->icaoType.isEmpty()) {
+        for (const Aircraft& other : data().aircraft) {
+            if (other.icaoType.compare(aircraft->icaoType, Qt::CaseInsensitive) != 0 || other.checklists.trimmed().isEmpty()) continue;
+            return {other.checklists, QString("The checklists of %1, the same type.").arg(other.tailNumber)};
+        }
+    }
+    return {standardChecklists(), "Standard checklists for any aircraft. Write those of yours in the aircraft window, under Checklists."};
 }
 
 void DispatchController::reloadAircraftFiles() {

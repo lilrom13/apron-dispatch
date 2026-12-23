@@ -23,6 +23,7 @@
     <button data-page="map" aria-pressed="true">Map</button>
     <button data-page="side" aria-pressed="false">Side view</button>
     <button data-page="plan" aria-pressed="false">Flight plan</button>
+    <button data-page="check" aria-pressed="false">Checklists</button>
     <button data-page="notes" aria-pressed="false">Notes</button>
   </nav>
   <span id="link" class="badge">Connecting</span>
@@ -101,6 +102,15 @@
     <h2>Briefing sheet</h2>
     <pre id="plan-sheet"></pre>
   </section>
+</main>
+
+<main id="page-check" class="page" hidden>
+  <div class="tools">
+    <strong id="check-count">Checklists</strong>
+    <button id="check-reset">Untick all</button>
+  </div>
+  <p id="check-note" class="muted"></p>
+  <div id="check-lists"></div>
 </main>
 
 <main id="page-notes" class="page" hidden>

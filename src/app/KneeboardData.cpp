@@ -1,4 +1,5 @@
 #include "KneeboardData.h"
+#include "domain/Checklist.h"
 #include "domain/MissionStatus.h"
 #include "domain/NavLog.h"
 #include "domain/RouteWeather.h"
@@ -141,7 +142,8 @@ Card landingCard(const Airport& arr, const MissionMetrics& met) {
 
 } // namespace
 
-QJsonObject kneeboardJson(const Mission& mission, const MissionInputs& in, const MissionMetrics& met, bool withSheet) {
+QJsonObject kneeboardJson(const Mission& mission, const MissionInputs& in, const MissionMetrics& met, bool withSheet,
+                          const QString& checklists, const QString& checklistNote) {
     QJsonArray cards;
     cards.append(flightCard(mission, in, met).json());
     if (in.dep && met.takeoff && met.takeoff->valid) cards.append(takeoffCard(*in.dep, met).json());
@@ -156,6 +158,16 @@ QJsonObject kneeboardJson(const Mission& mission, const MissionInputs& in, const
         alerts.append(QJsonArray{level, a.title, a.detail});
     }
     QJsonObject root{{"cards", cards}, {"alerts", alerts}};
+    QJsonArray lists;
+    for (const Checklist& list : parseChecklists(checklists)) {
+        QJsonArray items;
+        for (const ChecklistItem& item : list.items) {
+            items.append(QJsonArray{withMissionFigures(item.text, mission, in, met), withMissionFigures(item.answer, mission, in, met)});
+        }
+        lists.append(QJsonObject{{"title", list.title}, {"items", items}});
+    }
+    if (!lists.isEmpty()) root["checklists"] = lists;
+    if (!lists.isEmpty() && !checklistNote.isEmpty()) root["checklistNote"] = checklistNote;
     if (withSheet) root["sheet"] = buildPlainTextBriefing(mission, in, met);
     return root;
 }

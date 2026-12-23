@@ -1,6 +1,8 @@
 #include "AircraftDialog.h"
+#include "UiHelpers.h"
 #include "domain/AircraftSpec.h"
 #include "domain/AviationCalc.h"
+#include "domain/Checklist.h"
 #include "domain/FuelPlanner.h"
 #include "domain/WeightBalance.h"
 
@@ -173,6 +175,7 @@ AircraftDialog::AircraftDialog(const std::optional<Aircraft>& initial, const QLi
     tabs->addTab(generalPage, "General && Fuel");
     tabs->addTab(buildWeightBalancePage(), "Weight && Balance");
     tabs->addTab(buildLimitsMaintenancePage(), "Limits && Maintenance");
+    tabs->addTab(buildChecklistPage(), "Checklists");
 
     if (initial) {
         applyAircraftToFields(*initial);
@@ -352,6 +355,44 @@ QWidget* AircraftDialog::buildLimitsMaintenancePage() {
     return page;
 }
 
+QWidget* AircraftDialog::buildChecklistPage() {
+    auto* page = new QWidget(this);
+    auto* root = new QVBoxLayout(page);
+    auto* how = new QLabel("For the Checklists page of the iPad view. One item in a line, its answer after three dots: "
+                           "<b>Parking brake ... SET</b>. A line that starts with <b>#</b> begins a new list. Left empty, the checklists of "
+                           "another aircraft of this type are used, else standard ones.", page);
+    how->setWordWrap(true);
+    root->addWidget(how);
+    m_checklists = new QPlainTextEdit(page);
+    m_checklists->setFont(monoFont(10));
+    m_checklists->setPlaceholderText("# Before start\nParking brake ... SET\nFuel on board ... {FUEL}");
+    root->addWidget(m_checklists, 1);
+    auto* figures = new QLabel("Filled in from the mission: " + checklistFigures().join("  "), page);
+    figures->setWordWrap(true);
+    figures->setTextFormat(Qt::PlainText);
+    figures->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    root->addWidget(figures);
+
+    auto* bar = new QHBoxLayout();
+    auto* standard = new QPushButton("Start from Standard Checklists", page);
+    auto* count = new QLabel(page);
+    bar->addWidget(standard);
+    bar->addWidget(count, 1, Qt::AlignRight);
+    root->addLayout(bar);
+    connect(standard, &QPushButton::clicked, this, [this]() { m_checklists->setPlainText(standardChecklists()); });
+    const auto changed = [this, standard, count]() {
+        const QString text = m_checklists->toPlainText();
+        qsizetype items = 0;
+        const QList<Checklist> lists = parseChecklists(text);
+        for (const Checklist& list : lists) items += list.items.size();
+        count->setText(lists.isEmpty() ? QString() : QString("%1 lists, %2 items").arg(lists.size()).arg(items));
+        standard->setEnabled(text.trimmed().isEmpty()); // never over what was written
+    };
+    connect(m_checklists, &QPlainTextEdit::textChanged, this, changed);
+    changed();
+    return page;
+}
+
 const PerformanceTables* AircraftDialog::matchingTables() const {
     Aircraft typed;
     typed.icaoType = m_icaoType->text();
@@ -512,6 +553,7 @@ void AircraftDialog::applyAircraftToFields(const Aircraft& ac) {
     if (!ac.homeBaseIcao.isEmpty()) m_homeBase->setText(ac.homeBaseIcao);
     m_maxPax->setValue(ac.maxPassengers);
     m_burnCorrection->setValue(ac.burnCorrectionPct);
+    m_checklists->setPlainText(ac.checklists);
     m_maxPayload->setValue(ac.maxPayloadKg);
     m_cruise->setValue(ac.cruiseSpeedKts);
     m_range->setValue(ac.maxRangeNm);
@@ -616,6 +658,7 @@ Aircraft AircraftDialog::resultAircraft() const {
     ac.baseCycles = m_baseCycles->value();
     ac.maintenance = maintenanceFromTable();
     ac.burnCorrectionPct = m_burnCorrection->value();
+    ac.checklists = m_checklists->toPlainText().trimmed();
     return ac;
 }
 

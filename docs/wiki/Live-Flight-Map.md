@@ -112,6 +112,7 @@ The page shows the mission chosen under **Tracked Mission**:
 - **Map**: the route and track, live radar, forecast, the weather at the aircraft, and METARs and TAFs. Tap an airport for its reports, or the map for the values there. **Layers** has the same choice of weather and level, and the dark map.
 - **Side view**: clouds, icing, storms, turbulence and wind along the route by altitude, see [Weather](Weather.md#along-the-route).
 - **Flight plan**: alerts, times, takeoff and landing data, fuel and weights. They follow every change on the PC.
+- **Checklists**: tap an item to tick it; the next one is marked. The speeds, fuel, runways, flaps and QNH of the mission are filled in. What is ticked stays on the device, for each mission. See [below](#checklists) to write your own.
 - **Notes**: one page for each mission, to type or to write on with a finger or a pencil, for example a clearance. Notes stay on the device.
 
 | Side view | Flight plan | Notes |
@@ -126,6 +127,24 @@ Things to know:
 - Only devices on the local network are answered. The connection is not encrypted, so use it on your own Wi-Fi, not a public one.
 - Tick **Start the web view together with the application** to have it on every time.
 - A web page cannot keep the iPad awake. For a long flight, set *Settings > Display & Brightness > Auto-Lock* on the iPad.
+
+### Checklists
+
+Open the aircraft in the *Fleet Registry* and write its checklists in the tab **Checklists**:
+
+```
+# Before start
+Parking brake ... SET
+Fuel on board ... {FUEL}
+
+# Before takeoff
+V1 / VR / V2 ... {V1} / {VR} / {V2}
+Flaps ... {TO FLAPS}
+```
+
+A line with `#` begins a list, every other line is an item, with its answer after two or more dots. The names in braces are filled in from the mission; the window lists them all. *Start from Standard Checklists* gives you lists for any aircraft to change.
+
+An aircraft without checklists uses those of another aircraft with the same ICAO type, otherwise the standard ones. An item loses its tick when its figure changes, for example after more fuel was planned: check it again.
 
 If the page does not open:
 

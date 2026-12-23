@@ -1,5 +1,6 @@
 // Unit tests for aircraft files: reading and checking them, takeoff and flight profile from their tables, and the
 // mission figures that depend on them. The figures come from the invented example aircraft that ships with the program.
+#include "domain/Checklist.h"
 #include "domain/AviationCalc.h"
 #include "domain/BurnHistory.h"
 #include "domain/NavLog.h"
@@ -659,6 +660,38 @@ private slots:
         QVERIFY(thirsty.identity().endsWith(", burn +10 %") && thirsty.identity() != m_example.identity());
         QVERIFY(!computeFlightProfile(m_example, 0, 35000, 11000).valid);
         QVERIFY(!computeFlightProfile(m_example, 800, 35000, 11000, "No such mode").valid);
+    }
+
+    void checklistsAreReadAndFilledIn() {
+        const auto lists = parseChecklists("Battery..ON\n\n## Before takeoff\n Flaps ... {TO FLAPS}\nV1 | {v1}\nTrim\tSET\nDoors closed\n... SIGN\n#Empty\n");
+        QCOMPARE(lists.size(), 2);
+        QCOMPARE(lists[0].title, QString("Checklist"));
+        QCOMPARE(lists[1].title, QString("Before takeoff"));
+        const auto line = [&](int n) { return lists[1].items[n].text + "=" + lists[1].items[n].answer; };
+        QCOMPARE((QStringList{lists[0].items[0].text, lists[0].items[0].answer, line(0), line(1), line(2), line(3), line(4)}),
+                 (QStringList{"Battery", "ON", "Flaps={TO FLAPS}", "V1={v1}", "Trim=SET", "Doors closed=", "SIGN="}));
+        QVERIFY(parseChecklists(" \n\n").isEmpty());
+
+        const Airport dep = airport("LFPB", 48.9694, 2.4414, 218, 9843);
+        const Airport arr = airport("LFMN", 43.6653, 7.2150, 12, 9711);
+        const Aircraft ac = exampleAircraft();
+        Mission m;
+        m.weather.stations = {StationWeather{}};
+        m.weather.stations[0].icao = "LFPB";
+        m.weather.stations[0].qnhHpa = 1013.4;
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        in.ac = &ac;
+        in.tables = &m_example;
+        const MissionMetrics met = computeMissionMetrics(m, in);
+        QVERIFY(met.takeoff && met.takeoff->v1Kias > 0);
+        QCOMPARE(withMissionFigures("{DEP} {dep qnh} {ARR QNH} {ALT} {V1} {FUEL} {NOTHING}", m, in, met),
+                 QString("LFPB 1013 hPa -- -- %1 %2 lb {NOTHING}").arg(met.takeoff->v1Kias).arg(met.fuel.totalRequiredLbs));
+        // Every figure of the standard lists is known
+        QVERIFY(!withMissionFigures(standardChecklists(), m, in, met).contains('{'));
+        QVERIFY(parseChecklists(standardChecklists()).size() >= 7);
+        QVERIFY(withMissionFigures(checklistFigures().join(' '), {}, {}, {}).contains("--")); // an empty mission
     }
 
     void navLogAgreesWithThePlan() {

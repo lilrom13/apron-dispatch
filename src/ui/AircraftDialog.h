@@ -37,6 +37,7 @@ private:
     QList<QSpinBox*> overridableSpins() const;
     QWidget* buildWeightBalancePage();
     QWidget* buildLimitsMaintenancePage();
+    QWidget* buildChecklistPage();
     WeightBalanceSpec weightSpecFromFields() const;
     QList<MaintenanceItem> maintenanceFromTable() const;
 
@@ -61,6 +62,7 @@ private:
     QDoubleSpinBox* m_baseHours = nullptr;
     QSpinBox* m_baseCycles = nullptr;
     QTableWidget* m_maintTable = nullptr;
+    QPlainTextEdit* m_checklists = nullptr;
 
     QLineEdit* m_tail = nullptr;
     QLineEdit* m_icaoType = nullptr;

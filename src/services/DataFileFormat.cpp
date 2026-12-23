@@ -214,6 +214,7 @@ constexpr auto aircraftFields = [](auto& io, auto& ac) {
     io("baseCycles", ac.baseCycles);
     io.list("maintenance", ac.maintenance, maintenanceFields);
     io.nonZero("burnCorrectionPct", ac.burnCorrectionPct);
+    io.filled("checklists", ac.checklists);
     io("createdAt", ac.createdAt);
     io("updatedAt", ac.updatedAt);
 };
