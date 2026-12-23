@@ -41,6 +41,7 @@
 #include <QProcess>
 #include <QProgressDialog>
 #include <QPushButton>
+#include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTabWidget>
@@ -496,6 +497,25 @@ void MainWindow::onExportBackup() {
     if (!m_controller->exportBackup(path, &err)) {
         QMessageBox::critical(this, "Backup Failed", err);
     }
+}
+
+void MainWindow::onExportCalendar() {
+    int count = 0;
+    const QByteArray calendar = m_controller->calendarOfPlannedFlights(QDateTime::currentDateTimeUtc(), &count);
+    if (count == 0) {
+        QMessageBox::information(this, "Export Calendar", "There is no planned flight to come.");
+        return;
+    }
+    const QString path = QFileDialog::getSaveFileName(this, "Export Calendar",
+                                                      QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + "/apron-schedule.ics",
+                                                      "Calendar Files (*.ics)");
+    if (path.isEmpty()) return;
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(calendar) != calendar.size() || !file.commit()) {
+        QMessageBox::critical(this, "Export Calendar", QString("The file could not be written: %1").arg(file.errorString()));
+        return;
+    }
+    setStatusMsg(QString("%1 FLIGHT(S) WRITTEN TO %2.").arg(count).arg(QDir::toNativeSeparators(path)));
 }
 
 void MainWindow::onImportBackup() {

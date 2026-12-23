@@ -178,6 +178,8 @@ public:
     std::optional<Mission> duplicateMission(const QString& missionId);
     // The same flight, or trip, on other days at the same time (UTC): one list for each day, without what is planned already.
     QList<QList<Mission>> planRepeats(const RepeatRequest& request) const;
+    // The flights that are still to come, for the calendar of a phone; `count` tells how many. Cancelled ones are left out.
+    QByteArray calendarOfPlannedFlights(const QDateTime& nowUtc, int* count = nullptr) const;
     int createRepeats(const RepeatRequest& request, QString* errorOut = nullptr); // how many missions were added
     bool deleteMission(const QString& missionId);
     std::optional<Mission> transitionMissionStatus(const QString& missionId, MissionStatus to,

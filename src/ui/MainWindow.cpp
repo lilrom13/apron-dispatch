@@ -289,6 +289,7 @@ void MainWindow::buildMenus() {
     auto* file = menuBar()->addMenu("&File");
     file->addAction("&Back Up Data...", this, &MainWindow::onExportBackup);
     file->addAction("&Restore Backup...", this, &MainWindow::onImportBackup);
+    file->addAction("Export &Calendar...", this, &MainWindow::onExportCalendar);
     file->addAction("Open &Data Folder", this, &MainWindow::openDataFolder);
     file->addSeparator();
     file->addAction("&Settings...", this, &MainWindow::onSettings);

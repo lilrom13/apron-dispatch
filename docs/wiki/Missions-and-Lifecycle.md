@@ -193,3 +193,7 @@ The climb, the cruise and the descent are counted at their own rates from the ai
 
 **More → Repeat...** on the Missions and Operations tabs plans a mission again on the days of the week you tick, between two dates, at the same time (UTC) with the same aircraft, crew and route. For a leg of a trip it repeats the whole trip if you like. The copies are *Scheduled* (or *Draft* like the original), without weather and sign-off, and without passengers unless you ask for them. Days on which the flight is planned already are left out, so you can extend a timetable later with the same command. At most 100 missions at once; **Edit → Undo** takes them all back in one step.
 - Missions are checked against each other: an aircraft or a pilot in two places at once, and an aircraft that is not where the mission starts. See the [alerts](Alerts-Reference.md).
+
+### The schedule in your calendar
+
+**File → Export Calendar...** writes the flights still to come to an `.ics` file. Open it with the calendar of your phone or PC: each flight is an appointment with its times, airports, aircraft and crew, in your local time. Import a new file after changes: calendar programs know the flights by their number and move them. A flight that you cancelled or deleted has to be removed there by hand.
