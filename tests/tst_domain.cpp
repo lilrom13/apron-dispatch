@@ -1770,6 +1770,22 @@ private slots:
         QVERIFY(alerts().isEmpty());
     }
 
+    void theAircraftInTheSimulatorIsCompared() {
+        Aircraft ac;
+        ac.icaoType = "c510";
+        ac.wb.bowLbs = 5600;
+        ac.wb.mtowLbs = 8645;
+        QVERIFY(differencesFromSim(ac, {}).isEmpty()); // X-Plane says nothing
+        QVERIFY(differencesFromSim(ac, {"C510", 5400, 8645}).isEmpty());
+        QVERIFY(differencesFromSim(ac, {"", 5400, 8700}).isEmpty());
+        QCOMPARE(differencesFromSim(ac, {"C172", 1600, 2550}), QStringList("X-Plane has a C172 loaded, planned is a C510."));
+        QVERIFY(differencesFromSim(ac, {"C510", 5600, 8645}).value(0).contains("no room for a crew"));
+        QVERIFY(differencesFromSim(ac, {"C510", 4000, 8645}).value(0).contains("1600 lb over empty"));
+        QCOMPARE(differencesFromSim(ac, {"C510", 5700, 9600}).size(), 2);
+        ac.wb = {};
+        QVERIFY(differencesFromSim(ac, {"C510", 5400, 8645}).isEmpty()); // nothing to compare with
+    }
+
     void terminalsAreKnownFromEarlierMissions() {
         Mission a = flight("M1", "x", "y", "2026-12-20T08:00", "jet", "Ann"), b = a, c = flight("M3", "y", "x", "2026-12-20T08:00", "jet", "Ann");
         a.departureFbo = "Jet  Aviation ";

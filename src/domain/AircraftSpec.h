@@ -4,6 +4,7 @@
 #include "PerformanceTables.h"
 
 #include <QString>
+#include <QStringList>
 #include <optional>
 
 namespace apron {
@@ -47,6 +48,16 @@ inline Aircraft effectiveAircraft(const Aircraft& ac, const PerformanceTables* t
 inline std::optional<Aircraft> effectiveAircraft(const Aircraft* ac, const PerformanceTables* tables) {
     return ac ? std::optional<Aircraft>(effectiveAircraft(*ac, tables)) : std::nullopt;
 }
+
+// The aircraft that is loaded in X-Plane, as its maker built it
+struct SimAircraft {
+    QString type;      // ICAO, empty when it does not say
+    int emptyLbs = 0;  // without crew, load and fuel; 0 = not known
+    int maxLbs = 0;    // the takeoff weight
+};
+
+// Where the aircraft in X-Plane is another one than planned: its type and its weights. In sentences, the gravest first.
+QStringList differencesFromSim(const Aircraft& planned, const SimAircraft& sim);
 
 // The figures the aircraft file alone gives (without the tail's own values): what the dialog shows as "From file".
 ResolvedAircraft aircraftFileDefaults(const Aircraft& identity, const PerformanceTables* tables);

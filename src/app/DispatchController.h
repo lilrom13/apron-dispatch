@@ -283,6 +283,7 @@ public:
 
     // X-Plane Live Flight Tracking & Simulator Weather
     XPlaneClient* xplaneClient() const { return m_xplane; }
+    std::optional<Aircraft> plannedAircraft(const Mission& mission) const; // with the figures of its aircraft file
     OsmTileProvider* osmTileProvider() const { return m_osmTiles; }
     void connectXPlane();
     void disconnectXPlane();

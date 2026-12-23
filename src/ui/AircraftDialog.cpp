@@ -300,6 +300,16 @@ QWidget* AircraftDialog::buildWeightBalancePage() {
     g->addWidget(m_mzfw, 2, 3);
     g->addWidget(new QLabel("Fuel Arm:", wBox), 3, 0);
     g->addWidget(m_fuelArm, 3, 1);
+    m_fromSim = new QPushButton("From X-Plane", wBox);
+    m_fromSim->setToolTip("BOW and MTOW of the aircraft that is loaded in X-Plane");
+    connect(m_fromSim, &QPushButton::clicked, this, &AircraftDialog::takeFromSim);
+    m_simNote = new QLabel(wBox);
+    m_simNote->setWordWrap(true);
+    m_simNote->setStyleSheet(themed("color:#444444;"));
+    g->addWidget(m_fromSim, 3, 3);
+    g->addWidget(m_simNote, 4, 0, 1, 4);
+    m_fromSim->hide(); // until X-Plane says something
+    m_simNote->hide();
     root->addWidget(wBox);
 
     auto* sBox = new QGroupBox("Loading Stations (passengers fill Pax rows in order; baggage/cargo fill their compartments)", page);
@@ -517,6 +527,25 @@ void AircraftDialog::resetToAircraftFile() {
     for (QSpinBox* spin : overridableSpins()) spin->setValue(0);
     m_category->setCurrentIndex(0);
     refreshFileHints();
+}
+
+void AircraftDialog::setSimAircraft(const SimAircraft& sim) {
+    m_sim = sim;
+    m_fromSim->setVisible(sim.emptyLbs > 0);
+}
+
+void AircraftDialog::takeFromSim() {
+    const QString type = m_icaoType->text().trimmed().toUpper();
+    m_simNote->show();
+    if (!m_sim.type.isEmpty() && !type.isEmpty() && m_sim.type != type) {
+        m_simNote->setText(QString("X-Plane has a %1 loaded, this aircraft is a %2: nothing was changed.").arg(m_sim.type, type));
+        return;
+    }
+    const int pilot = kgToLbs(kStandardPaxWeightKg);
+    m_bow->setValue(m_sim.emptyLbs + pilot);
+    if (m_sim.maxLbs > 0) m_mtow->setValue(m_sim.maxLbs);
+    m_simNote->setText(QString("BOW is %1 lb, empty in X-Plane, and %2 lb for one pilot. Add a second pilot, bags and catering if you carry them.")
+                           .arg(m_sim.emptyLbs).arg(pilot));
 }
 
 // The entered limits as a picture: a typing mistake shows at once

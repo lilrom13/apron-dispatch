@@ -1,5 +1,6 @@
 #pragma once
 
+#include "domain/AircraftSpec.h"
 #include "domain/BurnHistory.h"
 #include "domain/Models.h"
 #include "domain/PerformanceTables.h"
@@ -25,6 +26,7 @@ public:
     explicit AircraftDialog(const std::optional<Aircraft>& initial, const QList<PerformanceTables>& tables = {},
                             QWidget* parent = nullptr, const BurnHistory& burn = {});
     Aircraft resultAircraft() const;
+    void setSimAircraft(const SimAircraft& sim); // offers the weights of the aircraft loaded in X-Plane
 
 private slots:
     void onAccept();
@@ -58,6 +60,10 @@ private:
     QTableWidget* m_stations = nullptr;
     QTableWidget* m_envelope = nullptr;
     QLabel* m_envelopeGraph = nullptr;
+    QPushButton* m_fromSim = nullptr;
+    QLabel* m_simNote = nullptr;
+    SimAircraft m_sim;
+    void takeFromSim();
     void showEnvelope();
 
     QSpinBox* m_maxXwind = nullptr;

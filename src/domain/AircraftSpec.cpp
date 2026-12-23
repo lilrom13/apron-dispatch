@@ -2,6 +2,7 @@
 #include "Units.h"
 
 #include <cmath>
+#include <cstdlib>
 
 namespace apron {
 
@@ -126,6 +127,26 @@ ResolvedAircraft aircraftFileDefaults(const Aircraft& identity, const Performanc
     blank.maxRangeNm = 0;
     blank.minRunwayFt = 0;
     return resolve(blank, tables);
+}
+
+QStringList differencesFromSim(const Aircraft& planned, const SimAircraft& sim) {
+    constexpr double kMaxCrewShare = 0.15; // of the BOW, with catering and bags; the plugin has the same limit
+    constexpr double kSameWeight = 0.02;
+    const QString type = planned.icaoType.trimmed().toUpper();
+    if (!sim.type.isEmpty() && !type.isEmpty() && sim.type != type) {
+        return {QString("X-Plane has a %1 loaded, planned is a %2.").arg(sim.type, type)}; // its weights say nothing then
+    }
+    QStringList out;
+    const WeightBalanceSpec& wb = planned.wb;
+    if (sim.emptyLbs > 0 && wb.bowLbs > 0) {
+        const int crew = wb.bowLbs - sim.emptyLbs;
+        if (crew <= 0) out << QString("BOW %1 lb leaves no room for a crew: empty in X-Plane is %2 lb.").arg(wb.bowLbs).arg(sim.emptyLbs);
+        else if (crew > wb.bowLbs * kMaxCrewShare) out << QString("BOW %1 lb is %2 lb over empty in X-Plane, too much for a crew.").arg(wb.bowLbs).arg(crew);
+    }
+    if (sim.maxLbs > 0 && wb.mtowLbs > 0 && std::abs(sim.maxLbs - wb.mtowLbs) > wb.mtowLbs * kSameWeight) {
+        out << QString("MTOW is %1 lb in X-Plane, planned with %2 lb.").arg(sim.maxLbs).arg(wb.mtowLbs);
+    }
+    return out;
 }
 
 } // namespace apron
