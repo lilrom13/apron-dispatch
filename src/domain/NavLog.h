@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AviationCalc.h"
+#include "Debrief.h"
 #include "FlightTracking.h"
 
 #include <QDateTime>
@@ -49,6 +50,22 @@ private:
 
 // One row per point of the attached route. Empty without a route.
 QList<NavLogRow> buildNavLog(const Mission& mission, const MissionInputs& inputs, const MissionMetrics& plan);
+
+// A point of the log on the flight itself: as flown when it is behind, else as expected with the time and the fuel at the
+// last point that was passed.
+struct FlownPoint {
+    bool passed = false;
+    bool skipped = false;  // it was left out, on a direct leg
+    int minutes = 0;       // since takeoff
+    int fuelLbs = 0;       // 0 = not known
+};
+// One for each row; empty before takeoff and when the log does not belong to the route. `takeoffSec` is of the clock of
+// the track.
+QList<FlownPoint> followNavLog(const QList<NavLogRow>& log, const QList<RouteNode>& route, const QList<TrackPoint>& track, qint64 takeoffSec);
+// For the debrief; without rows when nothing was followed
+DebriefSection navLogSection(const QList<NavLogRow>& log, const QList<FlownPoint>& flown);
+QString minutesSinceTakeoff(int minutes);          // "0:34"
+QString signedNumber(int value);                   // "+5", "-3", "0"
 
 // The fuel on board now against the plan at this point of the route.
 struct FuelOutlook {

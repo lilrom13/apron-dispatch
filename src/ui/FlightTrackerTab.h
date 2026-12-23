@@ -21,6 +21,8 @@ class QTimer;
 
 namespace apron {
 
+struct Mission;
+
 class DispatchController;
 class FlightWeatherMapWidget;
 class WeatherLayerPicker;
@@ -88,6 +90,11 @@ private:
     // Map toolbar
     QPushButton* m_btnFollow = nullptr;
     WeatherLayerPicker* m_layerPicker = nullptr;
+    QTableWidget* m_navLog = nullptr;
+    qint64 m_navLogAt = 0;
+    QString m_navLogMission;
+    QWidget* buildNavLogPanel(QWidget* parent);
+    void showNavLog(const Mission* mission);
     QComboBox* m_forecastTime = nullptr; // "Now", then the times X-Plane has files for
     void fillForecastTimes();
     void showRadarOnMap();

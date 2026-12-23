@@ -45,6 +45,7 @@ The debrief compares a completed flight with its plan. Open it with **Flight Deb
 | Landing | Landing rate, G, bounces, speed at 50 ft against VREF, touchdown speed, runway, wind, pitch and bank, weight against the plan and the limit. |
 | Takeoff | Runway, weight, lift-off speed against VR, wind. |
 | Flight | Distance, highest altitude and speed, wind in the cruise, turbulence felt, ice. |
+| Nav log | Each point of the route: time since takeoff and fuel on board, planned and flown. |
 | Phases | Time, distance, fuel and average flow of taxi out, climb, cruise, descent and taxi in. |
 
 - **Times** are those of X-Plane's clock when it was recorded, so a flight set to the evening counts against an evening ETD. More than three hours from the ETD, the flight was flown at another time and is neither late nor early. If you correct the times by hand, yours count.

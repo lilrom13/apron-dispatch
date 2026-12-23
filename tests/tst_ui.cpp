@@ -1216,7 +1216,7 @@ private slots:
         m_ctl->setTrackedMissionId(saved->id);
         FlightTrackerTab tab(m_ctl.get());
         tab.show();
-        auto* table = tab.findChild<QTableWidget*>();
+        auto* table = tab.findChild<QTableWidget*>("routeWeather");
         QVERIFY(table && table->rowCount() >= 2);
         table->selectRow(1);
         const QString picked = table->item(1, 0)->text();

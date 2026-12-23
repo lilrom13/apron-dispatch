@@ -761,6 +761,50 @@ private slots:
         st.onGround = true;
         QVERIFY(!fuelOutlook(met, progress, st));
 
+        // Point by point: flown on time but with 100 lb less, then with NEAR left out
+        const QList<NavLogRow> plan = buildNavLog(m, in, met);
+        const QList<RouteNode> route = buildRouteNodes(&m, &dep, &arr);
+        constexpr qint64 kTakeoff = 1000000;
+        const auto fly = [&](const QList<int>& over, double upToMinutes) {
+            QList<TrackPoint> track;
+            for (int k = 1; k < over.size(); ++k) {
+                const RouteNode &a = route[over[k - 1]], &b = route[over[k]];
+                const NavLogRow &from = plan[over[k - 1]], &to = plan[over[k]];
+                for (double minute = from.minutes; minute < to.minutes + (k + 1 == over.size() ? 2.0 : 0.0); minute += 0.25) {
+                    if (minute > upToMinutes) break;
+                    const double part = std::min(1.0, (minute - from.minutes) / (to.minutes - from.minutes));
+                    TrackPoint p;
+                    p.latitude = a.latitude + (b.latitude - a.latitude) * part;
+                    p.longitude = a.longitude + (b.longitude - a.longitude) * part;
+                    p.groundSpeedKts = part >= 1.0 ? 20.0 : 400.0;
+                    p.epochSec = kTakeoff + std::llround(minute * 60.0);
+                    p.fuelLbs = from.fuelLbs + (to.fuelLbs - from.fuelLbs) * part - 100.0;
+                    track << p;
+                }
+            }
+            return track;
+        };
+        QVERIFY(followNavLog(plan, route, {}, kTakeoff).isEmpty());
+        const QList<FlownPoint> half = followNavLog(plan, route, fly({0, 1, 2, 3}, plan[2].minutes + 5), kTakeoff);
+        QCOMPARE(half.size(), 4);
+        QVERIFY(half[1].passed && half[2].passed && !half[3].passed);
+        for (int i = 0; i < 4; ++i) {
+            QVERIFY(std::abs(half[i].minutes - plan[i].minutes) <= 1);
+            QVERIFY2(std::abs(half[i].fuelLbs - plan[i].fuelLbs + 100) <= 25, qPrintable(QString::number(half[i].fuelLbs)));
+        }
+        QVERIFY(!followNavLog(plan, route, fly({0, 1, 2, 3}, plan[2].minutes - 3), kTakeoff)[2].passed);
+        const QList<FlownPoint> all = followNavLog(plan, route, fly({0, 2, 3}, 1e6), kTakeoff);
+        QVERIFY(all[2].passed && all[3].passed);
+        QVERIFY(std::abs(all[3].minutes - plan[3].minutes) <= 1);
+        const DebriefSection section = navLogSection(plan, all);
+        QCOMPARE(section.rows.last().item, QString("LFMN"));
+        QVERIFY(section.rows.last().difference.endsWith(" LB"));
+        // A detour around MID: it was not flown
+        QList<RouteNode> aside = route;
+        aside[2].longitude += 3.0;
+        const QList<FlownPoint> detour = followNavLog(plan, aside, fly({0, 1, 2, 3}, 1e6), kTakeoff);
+        QVERIFY(detour[2].skipped && !detour[2].passed && detour[3].passed);
+
         // An entered time counts, longer or shorter
         in.tables = &m_example;
         for (const int minutes : {60, 200}) {

@@ -6,6 +6,7 @@
 #include "MissionTableModel.h"
 #include "RouteProfilePainter.h"
 #include "WeatherChartPainter.h"
+#include "domain/NavLog.h"
 #include "domain/Economy.h"
 #include "domain/FlightOffers.h"
 #include "domain/NearbyAirports.h"
@@ -289,6 +290,12 @@ public:
     QList<TrackPoint> savedTrack(const QString& missionId) const;
     Debrief debriefOf(const QString& missionId) const;
     RouteProgress currentRouteProgress() const;
+    // The nav log of the mission that is followed, with what was flown of it. `flown` is empty before takeoff.
+    struct LiveNavLog {
+        QList<NavLogRow> plan;
+        QList<FlownPoint> flown;
+    };
+    LiveNavLog liveNavLog(const Mission& mission) const;
     std::optional<double> hardLandingFpm(const QString& missionId) const; // of the flight being followed; none when it was softer
     MissionEndCheck currentMissionEndCheck() const;
     XPlaneRouteWeatherReport resolveXPlaneRouteWeather(const QString& missionId) const;
