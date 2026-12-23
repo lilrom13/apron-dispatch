@@ -30,6 +30,8 @@ public:
     void selectMission(const QString& missionId);
     void triggerPrint();
     void triggerExportPdf();
+    void exportTripSheet();
+    std::unique_ptr<QTextDocument> tripSheet() const; // of all flights of the trip; null without a mission
 
 signals:
     void editMissionRequested(const QString& missionId);
@@ -49,6 +51,7 @@ private:
     void fillAirportCharts();
     void showHistory();
     std::optional<Mission> currentMission() const;
+    bool writePdf(const QTextDocument& doc, const QString& title, const QString& footer, const QString& path);
     void rebuildStatusMenu(const std::optional<Mission>& m);
     // Repaints the state line; called on render and every minute so the weather age stays current.
     void updateStateLine();

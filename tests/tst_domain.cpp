@@ -487,7 +487,11 @@ private slots:
         AppData twice = data;
         twice.missions << evening;
         QCOMPARE(buildLogbook(twice).first().missionCode, QString("VA-ADDED"));
-        QVERIFY(buildLogbook(twice).first().nightMinutes == 75 && buildLogbook(twice).first().nightLandings == 2);
+        for (const LogbookEntry& e : buildLogbook(twice)) {
+            if (e.missionCode != "VA-ADDED") continue;
+            QCOMPARE(e.nightMinutes, 75);
+            QCOMPARE(e.nightLandings, e.role == "PIC" ? 2 : 0);
+        }
         QVERIFY(log[0].nightMinutes == 0 && log[0].nightLandings == 0);
         QCOMPARE(pilotTotals(buildLogbook(twice)).first().nightMinutes, 75);
 

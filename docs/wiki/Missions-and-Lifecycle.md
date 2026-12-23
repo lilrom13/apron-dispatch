@@ -157,7 +157,11 @@ Sections:
 9. Post-flight actuals (when recorded).
 10. Sign-off.
 
-**Print...** and **Export PDF...** do what they say; every page has the mission code and its number. **More** has the rest: copy as text, text size, and a raw teletype (ACARS style) printout.
+**Print...** and **Export PDF...** do what they say; every page has the mission code and its number. **More** has the rest: a trip sheet, copy as text, text size, and a raw teletype (ACARS style) printout.
+
+### Trip sheet for the passengers
+
+**More → Trip Sheet for the Passengers (PDF)...** saves a page to give to your passengers: the date, the times and the terminal (FBO) at both ends, the flight time, the aircraft, the crew, the names on board, the catering and the ground transport. A [trip](#more-than-one-flight) has all its flights on it. The times are local ones; where the time zone is not sure the sheet says so, and you can enter it in the airport's window. It shows no weights, no document numbers and no notes of the dispatch.
 
 ![First page of the printed release](../images/briefing-print.png)
 

@@ -4,6 +4,7 @@
 #include "domain/AviationCalc.h"
 #include "domain/ChartLink.h"
 #include "printing/BriefingDocument.h"
+#include "printing/TripSheet.h"
 #include "services/FmsPlanWriter.h"
 
 #include <QApplication>
@@ -92,6 +93,7 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
     m_airportCharts = more->addMenu("Airport Charts on the Web");
     connect(m_airportCharts, &QMenu::aboutToShow, this, &BriefingTab::fillAirportCharts);
     more->addActions({m_actToXPlane, m_actCopy, teletype});
+    more->addAction("Trip Sheet for the Passengers (PDF)...", this, &BriefingTab::exportTripSheet);
     more->addAction("Airport Notices (NOTAM)...", this, [this]() {
         const auto m = currentMission();
         if (m) emit noticesRequested({m->departureAirportId, m->arrivalAirportId, m->alternateAirportId});
@@ -355,16 +357,39 @@ void BriefingTab::triggerExportPdf() {
         this, "Export Mission Briefing PDF", defaultFile, "PDF Files (*.pdf)");
     if (path.isEmpty()) return;
 
+    const auto doc = createBriefingDocument(*m, m_controller->inputsFor(*m), m_controller->computeMetrics(*m), m_rawTextMode);
+    if (writePdf(*doc, "Briefing " + m->missionCode, m->missionCode, path)) emit statusNotification("EXPORTED PDF BRIEFING: " + path);
+}
+
+bool BriefingTab::writePdf(const QTextDocument& doc, const QString& title, const QString& footer, const QString& path) {
     // Not a QPrinter: that asks Windows about its printers first, which can take most of a minute
     QPdfWriter writer(path);
-    writer.setTitle("Briefing " + m->missionCode);
+    writer.setTitle(title);
     writer.setPageSize(QPageSize(QPageSize::A4));
-    auto doc = createBriefingDocument(*m, m_controller->inputsFor(*m), m_controller->computeMetrics(*m), m_rawTextMode);
-    if (!printBriefing(*doc, m->missionCode, writer)) {
-        QMessageBox::warning(this, "Not Exported", "The file could not be written:\n" + path);
-        return;
+    if (printBriefing(doc, footer, writer)) return true;
+    QMessageBox::warning(this, "Not Exported", "The file could not be written:\n" + path);
+    return false;
+}
+
+std::unique_ptr<QTextDocument> BriefingTab::tripSheet() const {
+    const auto m = currentMission();
+    if (!m) return nullptr;
+    const auto leg = [this](const Mission& of) { return TripSheetLeg{of, m_controller->inputsFor(of), m_controller->computeMetrics(of)}; };
+    QList<TripSheetLeg> legs;
+    for (const TripLeg& t : m_controller->inputsFor(*m).trip) {
+        if (const auto of = m_controller->findMission(t.missionId)) legs << leg(*of);
     }
-    emit statusNotification("EXPORTED PDF BRIEFING: " + path);
+    if (legs.isEmpty()) legs << leg(*m);
+    return createTripSheet(legs);
+}
+
+void BriefingTab::exportTripSheet() {
+    const auto doc = tripSheet();
+    if (!doc) return;
+    const QString code = currentMission()->missionCode;
+    const QString docs = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    const QString path = QFileDialog::getSaveFileName(this, "Trip Sheet for the Passengers", docs + "/Trip-" + code + ".pdf", "PDF Files (*.pdf)");
+    if (!path.isEmpty() && writePdf(*doc, "Trip " + code, code, path)) emit statusNotification("TRIP SHEET SAVED: " + path);
 }
 
 } // namespace apron
