@@ -2,6 +2,7 @@
 #include "PostFlight.h"
 #include "RandomPassenger.h"
 
+#include <QTimeZone>
 #include <algorithm>
 #include <iterator>
 
