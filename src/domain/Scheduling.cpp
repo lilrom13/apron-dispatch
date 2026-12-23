@@ -1,5 +1,6 @@
 #include "Scheduling.h"
 
+#include "Daylight.h"
 #include "PostFlight.h"
 
 #include <QSet>
@@ -29,12 +30,15 @@ QString describe(const ScheduledFlight& f) {
 
 Schedule::Schedule(const AppData& data, const QHash<QString, QDateTime>& arrivals)
     : m_limits(data.settings.crewLimits), m_minTurnaroundMin(data.settings.minTurnaroundMin) {
-    for (const Airport& a : data.airports) m_icao.insert(a.id, a.icao);
+    for (const Airport& a : data.airports) {
+        m_icao.insert(a.id, a.icao);
+        m_positions.insert(a.id, {a.latitude, a.longitude});
+    }
     for (const CrewMember& c : data.crew) {
         m_papers.insert(pilotKey(c.name), {QDate::fromString(c.licenceExpiry, Qt::ISODate), QDate::fromString(c.medicalExpiry, Qt::ISODate)});
     }
     for (const LogbookEntry& e : buildLogbook(data)) {
-        m_landings[pilotKey(e.pilot)].append({QDate::fromString(e.dateUtc, Qt::ISODate), e.landings});
+        m_landings[pilotKey(e.pilot)].append({QDate::fromString(e.dateUtc, Qt::ISODate), e.landings, e.nightLandings});
     }
     for (const Mission& m : data.missions) {
         const QDateTime from = parseUtcDateTime(m.departureDateTimeUtc);
@@ -68,7 +72,7 @@ QList<MissionAlert> Schedule::alertsFor(const Mission& mission, const QDateTime&
     if (!isActiveStatus(mission.status) || !from.isValid()) return out;
     if (arrival.isValid()) checkOtherFlights(mission, from, arrival, out);
     if (arrival.isValid()) checkDuty(mission, from, arrival, out);
-    checkCrew(mission, from.date(), out);
+    checkCrew(mission, from.date(), arrival, out);
     return out;
 }
 
@@ -172,7 +176,7 @@ void Schedule::checkDuty(const Mission& mission, const QDateTime& from, const QD
     }
 }
 
-void Schedule::checkCrew(const Mission& mission, const QDate& day, QList<MissionAlert>& out) const {
+void Schedule::checkCrew(const Mission& mission, const QDate& day, const QDateTime& arrival, QList<MissionAlert>& out) const {
     const auto checkExpiry = [&](const QString& name, const QString& what, const QDate& expires) {
         if (!expires.isValid()) return;
         const QString date = expires.toString(Qt::ISODate);
@@ -193,10 +197,17 @@ void Schedule::checkCrew(const Mission& mission, const QDate& day, QList<Mission
         if (pilotKey(name) != pilotKey(mission.captainName)) continue;
         const auto flown = m_landings.constFind(pilotKey(name));
         if (mission.passengers.isEmpty() || flown == m_landings.constEnd()) continue;
-        int landings = 0;
+        int landings = 0, atNight = 0;
         for (const Landings& l : *flown) {
             const qint64 age = l.day.daysTo(day);
-            if (age >= 0 && age <= kCurrencyDays) landings += l.count;
+            if (age < 0 || age > kCurrencyDays) continue;
+            landings += l.count;
+            atNight += l.atNight;
+        }
+        const auto to = m_positions.constFind(mission.arrivalAirportId);
+        if (atNight == 0 && to != m_positions.constEnd() && isNight(to->first, to->second, arrival)) {
+            out.append({AlertLevel::Info, "NIGHT CURRENCY",
+                        QString("This flight lands at night, and %1 has no night landing in the logbook in the %2 days before.").arg(name).arg(kCurrencyDays)});
         }
         if (landings < kCurrencyLandings) {
             out.append({AlertLevel::Info, "LANDING CURRENCY",

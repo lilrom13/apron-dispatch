@@ -51,6 +51,7 @@ private:
     struct Landings {
         QDate day;
         int count = 0;
+        int atNight = 0;
     };
     struct Flown {
         QString missionId;
@@ -59,10 +60,11 @@ private:
     };
     void checkDuty(const Mission& mission, const QDateTime& from, const QDateTime& to, QList<MissionAlert>& out) const;
     void checkOtherFlights(const Mission& mission, const QDateTime& from, const QDateTime& to, QList<MissionAlert>& out) const;
-    void checkCrew(const Mission& mission, const QDate& day, QList<MissionAlert>& out) const;
+    void checkCrew(const Mission& mission, const QDate& day, const QDateTime& arrival, QList<MissionAlert>& out) const;
 
     QList<ScheduledFlight> m_flights;
     QHash<QString, QString> m_icao;             // by airport id
+    QHash<QString, std::pair<double, double>> m_positions; // the same: latitude and longitude
     QHash<QString, Papers> m_papers;            // by pilot name in lower case
     QHash<QString, QList<Flown>> m_flown;       // the same: flights without drafts, by departure time, as flown when recorded
     CrewLimits m_limits;
