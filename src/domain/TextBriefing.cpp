@@ -266,6 +266,7 @@ void TextBriefing::fuel() {
         if (m.fuel.extraFuelLbs > 0) {
             lines << QString("EXTRA        : %1 LB (%2 KG)").arg(m.fuel.extraFuelLbs).arg(lbsToKg(m.fuel.extraFuelLbs));
         }
+        if (const QString routing = describeRouting(m.fuel.routing); !routing.isEmpty()) lines << "TRIP WITH    : " + routing;
         lines << QString("FUEL TO LOAD : %1 LB (%2 KG / ~%3 GAL)  |  USABLE: %4 LB  |  MARGIN: %5 LB")
                      .arg(m.fuel.totalRequiredLbs).arg(m.fuel.totalRequiredKg).arg(m.fuel.totalRequiredGal)
                      .arg(m.fuel.usableFuelLbs)

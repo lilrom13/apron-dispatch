@@ -352,18 +352,27 @@ void MetricsBuilder::flightProfile() {
     const int alternateLbs = alternateFuel();
     const int reserveLbs = guess.holdingReserveLbs;
     const double contingency = tables->contingencyPercent;
-    const int contingencyLbs = static_cast<int>(std::lround(guess.tripFuelLbs * (contingency / 100.0)));
-    m.flightProfile = profileFor(guess.tripFuelLbs + contingencyLbs + alternateLbs + reserveLbs);
+    const int headwind = m.cruiseWind ? m.cruiseWind->headwindKts : 0;
+    const int routingLbs = routingAllowance(guess, m.distanceNm, m.distanceFromRoute, headwind).fuelLbs;
+    const int contingencyLbs = static_cast<int>(std::lround((guess.tripFuelLbs + routingLbs) * (contingency / 100.0)));
+    m.flightProfile = profileFor(guess.tripFuelLbs + routingLbs + contingencyLbs + alternateLbs + reserveLbs + mission.extraFuelLbs);
+    m.fuel.routing = routingAllowance(*m.flightProfile, m.distanceNm, m.distanceFromRoute, headwind);
 }
 
 void MetricsBuilder::times() {
     const int cruiseSpeed = ac ? ac->cruiseSpeedKts : 450;
+    RoutingAllowance& routing = m.fuel.routing;
     if (mission.estimatedFlightMinutes.has_value() && *mission.estimatedFlightMinutes > 0) {
-        m.estimatedMinutes = *mission.estimatedFlightMinutes;
+        m.estimatedMinutes = *mission.estimatedFlightMinutes; // as entered, with everything
     } else if (m.flightProfile.has_value() && m.flightProfile->valid && m.flightProfile->totalFlightMin > 0) {
-        m.estimatedMinutes = m.flightProfile->totalFlightMin;
+        m.estimatedMinutes = m.flightProfile->totalFlightMin + routing.minutes;
     } else {
-        m.estimatedMinutes = estimateFlightMinutes(m.distanceNm, cruiseSpeed - (m.cruiseWind ? m.cruiseWind->headwindKts : 0));
+        // This estimate has minutes for the departure and the approach already
+        const int speed = cruiseSpeed - (m.cruiseWind ? m.cruiseWind->headwindKts : 0);
+        const int planned = estimateFlightMinutes(m.distanceNm, speed);
+        if (!m.distanceFromRoute) routing.extraNm = static_cast<int>(std::lround(m.distanceNm * kDirectExtraPercent / 100.0));
+        m.estimatedMinutes = estimateFlightMinutes(m.distanceNm + routing.extraNm, speed);
+        routing.minutes = m.estimatedMinutes - planned;
     }
     if (ac && m.alternateDistanceNm > 0) {
         m.alternateMinutes = planAlternateLeg(*ac, tables, m.alternateDistanceNm, 1100.0).minutes;
@@ -468,7 +477,7 @@ void MetricsBuilder::runwayAlerts() {
 void MetricsBuilder::fuelAndBalance() {
     // Fuel and weight & balance
     if (m.distanceNm > 0) {
-        FuelPlan fp = planFuel(*ac, tables, m.estimatedMinutes, m.alternateDistanceNm, m.flightProfile);
+        FuelPlan fp = planFuel(*ac, tables, m.estimatedMinutes, m.alternateDistanceNm, m.flightProfile, m.fuel.routing, mission.extraFuelLbs);
         if (spec.hasWeights()) {
             WeightBalanceInput wbIn;
             wbIn.passengers = mission.passengers;
@@ -498,6 +507,14 @@ void MetricsBuilder::fuelAndBalance() {
             });
         }
 
+        if (!m.distanceFromRoute) {
+            m.alerts.append({
+                AlertLevel::Warning,
+                "FUEL WITHOUT A ROUTE",
+                QString("No route is attached: the fuel is for the straight line of %1 NM and %2 % more. Attach the route from "
+                        "Little Navmap or SimBrief for its real distance.").arg(m.distanceNm).arg(kDirectExtraPercent, 0, 'f', 0)
+            });
+        }
         if (fp.usableFuelLbs > 0 && fp.totalRequiredLbs > fp.usableFuelLbs) {
             m.alerts.append({
                 AlertLevel::Danger,

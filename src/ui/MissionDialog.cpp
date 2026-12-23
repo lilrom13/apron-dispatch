@@ -174,7 +174,7 @@ MissionDialog::MissionDialog(
                                      buildCrewGroup(this)});
     auto* planning = new QSplitter(Qt::Horizontal, this);
     planning->setChildrenCollapsible(false);
-    planning->addWidget(scrolled({buildWeatherGroup(this), buildRoutingGroup(this)}));
+    planning->addWidget(scrolled({buildWeatherGroup(this), buildRoutingGroup(this), buildFuelGroup(this)}));
     planning->addWidget(buildMapPanel(planning));
     planning->setStretchFactor(1, 1);
     planning->setSizes({kPlanningColumnWidth, kPlanningColumnWidth});
@@ -196,6 +196,7 @@ MissionDialog::MissionDialog(
     if (initial) refillSurfaceCombos(nullptr, initial->departureSurface, initial->arrivalSurface);
     refillFlapCombos(nullptr, initial ? initial->takeoffFlaps : QString(), initial ? initial->landingFlaps : QString());
     m_antiIce->setChecked(initial && initial->antiIce);
+    m_extraFuel->setValue(initial ? initial->extraFuelLbs : 0);
     connectInputs(); // only now: filling in the fields must not count as editing
     updateRouteBanner();
     updateLiveSummary();
@@ -215,8 +216,8 @@ void MissionDialog::showPage(int page) {
                        .arg(m_editsExisting ? "Edit Mission " + m_code->text().trimmed() : QString("New Mission Dispatch Entry"))
                        .arg(page + 1)
                        .arg(details ? "Flight Details" : "Flight Planning"));
-    if (details) return;
     updateLiveSummary(); // the map is filled only while it shows
+    if (details) return;
     QTimer::singleShot(0, m_map, &FlightWeatherMapWidget::fitToRoute); // it has its size only then
 }
 
@@ -612,7 +613,7 @@ QWidget* MissionDialog::buildPassengerGroup(QWidget* parent) {
 }
 
 QWidget* MissionDialog::buildLoadGroup(QWidget* parent) {
-    auto* plGroup = new QGroupBox("3. Payload, Baggage && Estimated Fuel Loading", parent);
+    auto* plGroup = new QGroupBox("3. Payload && Baggage", parent);
     auto* plGrid = new QGridLayout(plGroup);
     plGrid->setSpacing(6);
 
@@ -645,37 +646,40 @@ QWidget* MissionDialog::buildLoadGroup(QWidget* parent) {
     plGrid->addWidget(new QLabel("Total Baggage Weight:", plGroup), 2, 2);
     plGrid->addWidget(m_baggageWeight, 2, 3);
 
-    // Live Fuel Loading & Weight Estimate Panel (pure Qt widgets, zero HTML)
-    auto* fuelFrame = new QFrame(plGroup);
-    fuelFrame->setFrameStyle(QFrame::Panel | QFrame::Sunken);
-    fuelFrame->setStyleSheet("QFrame { background: #ffffff; }");
-    auto* fuelLay = new QVBoxLayout(fuelFrame);
-    fuelLay->setContentsMargins(8, 5, 8, 5);
-    fuelLay->setSpacing(3);
-
-    QFont monoFuel("Courier New", 9);
-    monoFuel.setStyleStrategy(QFont::PreferAntialias);
-    QFont monoFuelBold("Courier New", 10);
-    monoFuelBold.setBold(true);
-    monoFuelBold.setStyleStrategy(QFont::PreferAntialias);
-
-    m_fuelLine1 = new QLabel(fuelFrame);
-    m_fuelLine2 = new QLabel(fuelFrame);
-    m_fuelLine3 = new QLabel(fuelFrame);
-    m_wbLine = new QLabel(fuelFrame);
-    m_fuelLine1->setFont(monoFuel);
-    m_fuelLine2->setFont(monoFuelBold);
-    m_fuelLine3->setFont(monoFuel);
-    m_wbLine->setFont(monoFuel);
-    for (auto* l : {m_fuelLine1, m_fuelLine2, m_fuelLine3, m_wbLine}) {
-        l->setTextFormat(Qt::PlainText);
-        l->setWordWrap(true);
-        fuelLay->addWidget(l);
-    }
-    plGrid->addWidget(fuelFrame, 3, 0, 1, 4);
+    m_loadLine = new QLabel(plGroup);
+    m_loadLine->setTextFormat(Qt::PlainText);
+    m_loadLine->setWordWrap(true);
+    m_loadLine->setStyleSheet(kInfoStyle);
+    plGrid->addWidget(m_loadLine, 3, 0, 1, 4);
 
     setPayloadEnabled(false);
     return plGroup;
+}
+
+// On the planning page: only the route gives the distance that the fuel is for.
+QWidget* MissionDialog::buildFuelGroup(QWidget* parent) {
+    auto* group = new QGroupBox("7. Fuel && Weights", parent);
+    auto* lay = new QVBoxLayout(group);
+    lay->setSpacing(4);
+    for (QLabel** l : {&m_fuelBasis, &m_fuelTotal, &m_fuelParts, &m_towLine, &m_wbLine}) {
+        *l = new QLabel(group);
+        (*l)->setTextFormat(Qt::PlainText);
+        (*l)->setStyleSheet(kInfoStyle);
+        (*l)->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
+        (*l)->setWordWrap(true);
+        lay->addWidget(*l);
+    }
+    auto* extraRow = new QHBoxLayout();
+    extraRow->addWidget(new QLabel("Extra Fuel:", group));
+    m_extraFuel = new QSpinBox(group);
+    m_extraFuel->setRange(0, 50000);
+    m_extraFuel->setSingleStep(50);
+    m_extraFuel->setSuffix(" lb");
+    m_extraFuel->setToolTip("On top of the plan, for example for expected holding, a circuit or weather to fly around");
+    extraRow->addWidget(m_extraFuel);
+    extraRow->addStretch(1);
+    lay->addLayout(extraRow);
+    return group;
 }
 
 QWidget* MissionDialog::buildCrewGroup(QWidget* parent) {
@@ -931,6 +935,7 @@ void MissionDialog::connectInputs() {
     connect(m_takeoffFlaps, &QComboBox::currentIndexChanged, this, &MissionDialog::updateLiveSummary);
     connect(m_landingFlaps, &QComboBox::currentIndexChanged, this, &MissionDialog::updateLiveSummary);
     connect(m_antiIce, &QCheckBox::toggled, this, &MissionDialog::updateLiveSummary);
+    connect(m_extraFuel, &QSpinBox::valueChanged, this, &MissionDialog::updateLiveSummary);
     connect(m_aircraftCombo, &QComboBox::currentIndexChanged, this, [this]() {
         // A flap setting that the new aircraft does not have was of the one before.
         const PerformanceTables* tables = previewInputs(resultMission()).tables;
@@ -1531,6 +1536,42 @@ const Aircraft* MissionDialog::findAircraft(const QString& id) const {
     return nullptr;
 }
 
+void MissionDialog::showFuel(const MissionMetrics& met, const Airport* alt) {
+    const FuelPlan& f = met.fuel;
+    for (QLabel* l : {m_fuelBasis, m_fuelParts, m_towLine}) l->setVisible(f.available);
+    const QString plain = kInfoStyle, red = plain + " color:#900000;", bold = " font-weight:bold;";
+    if (!f.available) {
+        m_fuelTotal->setText("Choose the airports and an aircraft to work out the fuel.");
+        m_fuelTotal->setStyleSheet(plain);
+        return;
+    }
+    const QString routing = describeRouting(f.routing);
+    m_fuelBasis->setText((met.distanceFromRoute
+                              ? QString("DISTANCE: %1 NM of the route").arg(met.distanceNm)
+                              : QString("NO ROUTE YET: %1 NM in a straight line. Attach the route above for its real distance").arg(met.distanceNm)) +
+                         (routing.isEmpty() ? QString(".") : ". ADDED: " + routing + "."));
+    m_fuelBasis->setStyleSheet(met.distanceFromRoute ? plain : red);
+
+    m_fuelTotal->setText(QString("FUEL TO LOAD: %1 LB  (%2 KG, ~%3 GAL)%4").arg(f.totalRequiredLbs).arg(f.totalRequiredKg).arg(f.totalRequiredGal)
+                             .arg(f.isCategoryEstimate ? "  ESTIMATE FOR THE CATEGORY" : ""));
+    m_fuelTotal->setStyleSheet((f.marginLbs < 0 || f.isCategoryEstimate ? red : plain) + bold);
+    m_fuelTotal->setToolTip(f.isCategoryEstimate ? "The aircraft has no aircraft file with climb, cruise and descent tables." : QString());
+    QStringList parts{QString("TAXI %1").arg(f.taxiFuelLbs), QString("TRIP %1").arg(f.tripFuelLbs),
+                      QString("CONTINGENCY %1").arg(f.contingencyFuelLbs)};
+    if (alt) parts << QString("ALTERNATE %1 %2 (%3 NM)").arg(alt->icao).arg(f.alternateFuelLbs).arg(met.alternateDistanceNm);
+    parts << QString("RESERVE %1").arg(f.reserveFuelLbs);
+    if (f.extraFuelLbs > 0) parts << QString("EXTRA %1").arg(f.extraFuelLbs);
+    m_fuelParts->setText(parts.join(" + ") + QString("  |  TANKS %1, %2 LB %3").arg(f.usableFuelLbs).arg(std::abs(f.marginLbs))
+                                                 .arg(f.marginLbs < 0 ? "TOO SMALL" : "FREE"));
+    m_fuelParts->setStyleSheet(f.marginLbs < 0 ? red : plain);
+
+    m_towLine->setVisible(f.estimatedTowLbs > 0);
+    const int margin = f.mtowLbs - f.estimatedTowLbs;
+    m_towLine->setText(QString("TAKEOFF WEIGHT: %1 LB (%2 KG)  |  MTOW %3, MARGIN %4 LB")
+                           .arg(f.estimatedTowLbs).arg(lbsToKg(f.estimatedTowLbs)).arg(f.mtowLbs).arg(margin));
+    m_towLine->setStyleSheet(f.mtowLbs > 0 && margin < 0 ? red + bold : plain);
+}
+
 void MissionDialog::updateLiveSummary() {
     if (!m_opsNotes || !m_summaryBanner) return;
     const Mission preview = resultMission();
@@ -1582,77 +1623,15 @@ void MissionDialog::updateLiveSummary() {
             .arg(formatDuration(met.estimatedMinutes))
             .arg(met.paxCount)
             .arg(met.totalLoadKg)
-            .arg(met.fuel.available ? QString("%1 LB (%2 KG)").arg(met.fuel.totalRequiredLbs).arg(met.fuel.totalRequiredKg) : "TBD"));
+            .arg(!met.fuel.available ? QString("TBD")
+                 : !met.distanceFromRoute && m_pages->currentIndex() == kDetailsPage ? QString("IN STEP 2, WITH THE ROUTE")
+                 : QString("%1 LB (%2 KG)").arg(met.fuel.totalRequiredLbs).arg(met.fuel.totalRequiredKg)));
 
-    if (m_fuelLine1 && m_fuelLine2 && m_fuelLine3) {
-        m_fuelLine1->setText(
-            QString("PAYLOAD: %1 PAX (%2 kg) + Baggage (%3 kg) + Cargo (%4 kg) = %5 kg (%6 lb)%7")
-                .arg(met.paxCount)
-                .arg(met.estimatedPaxWeightKg)
-                .arg(met.baggageWeightKg)
-                .arg(met.cargoWeightKg)
-                .arg(met.totalLoadKg)
-                .arg(kgToLbs(met.totalLoadKg))
-                .arg(ac ? QString(" / Max %1 kg").arg(ac->maxPayloadKg) : ""));
-
-        if (met.fuel.available) {
-            const int pctTank = met.fuel.usableFuelLbs > 0
-                ? static_cast<int>(std::lround((met.fuel.totalRequiredLbs * 100.0) / met.fuel.usableFuelLbs))
-                : 0;
-            const QString altPart = alt
-                ? QString(" + Alt %1 (%2, %3 NM)").arg(met.fuel.alternateFuelLbs).arg(alt->icao).arg(met.alternateDistanceNm)
-                : "";
-            m_fuelLine2->setText(
-                QString("FUEL TO LOAD [%1]: %2 lb (%3 kg / ~%4 gal)  --  Taxi %5 + Trip %6 + Cont %7%8 + Res %9 lb  |  %10% of %11 lb usable")
-                    .arg(met.fuel.sourceLabel)
-                    .arg(met.fuel.totalRequiredLbs)
-                    .arg(met.fuel.totalRequiredKg)
-                    .arg(met.fuel.totalRequiredGal)
-                    .arg(met.fuel.taxiFuelLbs)
-                    .arg(met.fuel.tripFuelLbs)
-                    .arg(met.fuel.contingencyFuelLbs)
-                    .arg(altPart)
-                    .arg(met.fuel.reserveFuelLbs)
-                    .arg(pctTank)
-                    .arg(met.fuel.usableFuelLbs));
-            // Red when short of fuel, or when the figures are only an estimate for the category.
-            m_fuelLine2->setStyleSheet(met.fuel.marginLbs < 0 || met.fuel.isCategoryEstimate ? "color:#c00000;" : "color:#0a246a;");
-            m_fuelLine2->setToolTip(met.fuel.isCategoryEstimate
-                                        ? "Estimate for the aircraft category: the aircraft has no aircraft file with climb, "
-                                          "cruise and descent tables."
-                                        : QString());
-
-            if (met.fuel.estimatedTowLbs > 0) {
-                const int toFuel = std::max(0, met.fuel.totalRequiredLbs - met.fuel.taxiFuelLbs);
-                const bool overMtow = (met.fuel.mtowLbs > 0 && met.fuel.estimatedTowLbs > met.fuel.mtowLbs);
-                m_fuelLine3->setVisible(true);
-                m_fuelLine3->setText(
-                    QString("EST. TAKEOFF WEIGHT: %1 lb (%2 kg)  [BOW %3 + Load %4 + T/O Fuel %5 lb]  |  MTOW %6 lb (Margin %7%8 lb)")
-                        .arg(met.fuel.estimatedTowLbs)
-                        .arg(lbsToKg(met.fuel.estimatedTowLbs))
-                        .arg(met.fuel.estimatedBowLbs)
-                        .arg(kgToLbs(met.totalLoadKg))
-                        .arg(toFuel)
-                        .arg(met.fuel.mtowLbs)
-                        .arg((met.fuel.mtowLbs - met.fuel.estimatedTowLbs) >= 0 ? "+" : "")
-                        .arg(met.fuel.mtowLbs - met.fuel.estimatedTowLbs));
-                m_fuelLine3->setStyleSheet(overMtow ? "color:#900000; font-weight:bold;" : "color:#005c1c;");
-            } else {
-                m_fuelLine3->setVisible(true);
-                m_fuelLine3->setText(
-                    QString("FUEL MARGIN: %1%2 lb (%3 kg) remaining in tanks for %4 NM route.")
-                        .arg(met.fuel.marginLbs >= 0 ? "+" : "")
-                        .arg(met.fuel.marginLbs)
-                        .arg(lbsToKg(met.fuel.marginLbs))
-                        .arg(met.distanceNm));
-                m_fuelLine3->setStyleSheet(met.fuel.marginLbs < 0 ? "color:#900000;" : "color:#005c1c;");
-            }
-        } else {
-            m_fuelLine2->setText("FUEL TO LOAD: Select departure, arrival, and aircraft to estimate required fuel.");
-            m_fuelLine2->setStyleSheet("color:#444444;");
-            m_fuelLine3->setVisible(false);
-        }
-    }
+    m_loadLine->setText(QString("LOAD: %1 PAX (%2 kg) + Baggage (%3 kg) + Cargo (%4 kg) = %5 kg (%6 lb)%7. The fuel follows in step 2, with the route.")
+                            .arg(met.paxCount).arg(met.estimatedPaxWeightKg).arg(met.baggageWeightKg).arg(met.cargoWeightKg)
+                            .arg(met.totalLoadKg).arg(kgToLbs(met.totalLoadKg))
+                            .arg(ac ? QString(" / Max %1 kg").arg(ac->maxPayloadKg) : ""));
+    showFuel(met, alt);
 
     if (m_wbLine) {
         if (!met.wb.available) {
@@ -1682,6 +1661,7 @@ void MissionDialog::updateLiveSummary() {
     bool hasDanger = false;
     for (const auto& a : met.alerts) {
         if (a.level == AlertLevel::Info) continue;
+        if (a.title == "FUEL WITHOUT A ROUTE" && m_pages->currentIndex() == kDetailsPage) continue; // the route is on the next page
         if (a.level == AlertLevel::Danger) hasDanger = true;
         warns << QString("[%1] %2: %3")
                      .arg(a.level == AlertLevel::Danger ? "DANGER" : "WARN", a.title, a.detail);
@@ -1725,7 +1705,7 @@ void MissionDialog::onAccept() {
     QStringList missing;
     if (m_aircraftCombo->currentData().toString().isEmpty()) missing << "no aircraft is assigned";
     if (!m_initial || m_initial->weather.stations.isEmpty()) missing << "the weather is not fetched";
-    if (!m_proposedRoute.hasRoute) missing << "there is no route from Little Navmap or SimBrief";
+    if (!m_proposedRoute.hasRoute) missing << "there is no route from Little Navmap or SimBrief: the fuel is only for the straight line and 10 % more";
     if (!missing.isEmpty() &&
         QMessageBox::question(this, "Generate Mission",
                               "The mission is not fully planned:\n- " + missing.join("\n- ") + "\n\nGenerate it anyway?") != QMessageBox::Yes) {
@@ -1771,6 +1751,7 @@ Mission MissionDialog::resultMission() const {
     m.takeoffFlaps = m_takeoffFlaps->currentData().toString();
     m.landingFlaps = m_landingFlaps->currentData().toString();
     m.antiIce = m_antiIce->isChecked();
+    m.extraFuelLbs = m_extraFuel->value();
 
     m.passengers = m_paxModel ? m_paxModel->passengers() : QList<Passenger>{};
     m.passengerNotes = m_paxNotes->text().trimmed();

@@ -109,6 +109,8 @@ PerformanceTablesDialog::PerformanceTablesDialog(
     m_distanceNm = met.distanceNm;
     m_altDistanceNm = met.alternateDistanceNm;
     m_altFuelLbs = met.fuel.alternateFuelLbs;
+    m_extraFuelLbs = met.fuel.extraFuelLbs;
+    m_fromRoute = met.distanceFromRoute;
     m_depRunwayLabel = met.depRunway.end ? met.depRunway.end->ident : QString("LONGEST");
     m_arrRunwayLabel = met.arrRunway.end ? met.arrRunway.end->ident : QString("LONGEST");
     m_depIcao = inputs.dep ? inputs.dep->icao : QString("DEP");
@@ -411,7 +413,8 @@ void PerformanceTablesDialog::showTakeoff() {
                                                                m_landingFlaps->currentText(), landingState()).value_or(0) : 0;
     QStringList limits;
     for (const WeightLimit& l : takeoffWeightLimits(m_perf, m_weights, m_depPaSpin->value(), m_oatSpin->value(), runwayFt,
-                                                    trip.tripFuelLbs, landingLimit, m_flapsCombo->currentText(), ice, takeoffState())) {
+                                                    trip.tripFuelLbs + routingAllowance(trip, m_distanceNm, m_fromRoute, m_enrouteWind->value()).fuelLbs,
+                                                    landingLimit, m_flapsCombo->currentText(), ice, takeoffState())) {
         limits << (limits.isEmpty() ? QString("MAX TAKEOFF WEIGHT: %1 lb (%2)") : QString("%2 %1")).arg(l.lbs).arg(l.reason);
     }
     const auto climb = climbGradientPercent(m_perf, "second", m_depPaSpin->value(), m_oatSpin->value(), m_towSpin->value(), ice, to.flaps);
@@ -475,9 +478,11 @@ void PerformanceTablesDialog::showProfile() {
     }
 
     const int taxi = m_perf.taxiFuelLbs;
-    const int contingency = static_cast<int>(std::lround(p.tripFuelLbs * (m_perf.contingencyPercent / 100.0)));
+    const RoutingAllowance routing = routingAllowance(p, m_distanceNm, m_fromRoute, m_enrouteWind->value());
+    const int trip = p.tripFuelLbs + routing.fuelLbs, minutes = p.totalFlightMin + routing.minutes;
+    const int contingency = static_cast<int>(std::lround(trip * (m_perf.contingencyPercent / 100.0)));
     const int usable = m_perf.usableFuelLbs;
-    const int required = taxi + p.tripFuelLbs + contingency + m_altFuelLbs + p.holdingReserveLbs;
+    const int required = taxi + trip + contingency + m_altFuelLbs + p.holdingReserveLbs + m_extraFuelLbs;
     const int margin = usable - required;
 
     m_summaryLine1->setText(
@@ -494,11 +499,12 @@ void PerformanceTablesDialog::showProfile() {
             .arg(kHoldingReserveAltitudeFt).arg(p.holdingLph).arg(kHoldingReserveMinutes).arg(p.holdingReserveLbs)
             .arg(m_altIcao.isEmpty() ? "" : QString("    ALT %1 (+%2 NM): %3 lb").arg(m_altIcao).arg(m_altDistanceNm).arg(m_altFuelLbs)));
     m_summaryLine3->setText(
-        QString("TOTAL ETE: %1 (%2 min)  |  TRIP %3 + TAXI %4 + CONT %5%6 + RES %7 = REQ %8 lb (%9 kg)  |  USABLE %10 lb (MARGIN %11 lb)")
-            .arg(formatDuration(p.totalFlightMin)).arg(p.totalFlightMin)
-            .arg(p.tripFuelLbs).arg(taxi).arg(contingency)
-            .arg(m_altFuelLbs > 0 ? QString(" + ALT %1").arg(m_altFuelLbs) : "")
-            .arg(p.holdingReserveLbs).arg(required).arg(lbsToKg(required)).arg(usable).arg(signedNumber(margin)));
+        QString("TOTAL ETE: %1 (%2 min)  |  TRIP %3 (ROUTING %12) + TAXI %4 + CONT %5%6 + RES %7 = REQ %8 lb (%9 kg)  |  USABLE %10 lb (MARGIN %11 lb)")
+            .arg(formatDuration(minutes)).arg(minutes)
+            .arg(trip).arg(taxi).arg(contingency)
+            .arg((m_altFuelLbs > 0 ? QString(" + ALT %1").arg(m_altFuelLbs) : QString()) +
+                 (m_extraFuelLbs > 0 ? QString(" + EXTRA %1").arg(m_extraFuelLbs) : QString()))
+            .arg(p.holdingReserveLbs).arg(required).arg(lbsToKg(required)).arg(usable).arg(signedNumber(margin)).arg(routing.fuelLbs));
     const int wind = m_enrouteWind->value();
     const DecisionPoints points = decisionPoints(p, m_distanceNm, usable - taxi - p.holdingReserveLbs, wind);
     QStringList more;
@@ -584,9 +590,10 @@ void PerformanceTablesDialog::fillLevelTable() {
                                                    m_cruiseMode->currentText(), m_descentMode->currentText(), m_antiIce->isChecked(), wind);
     // What the tanks and the takeoff weight allow with the load of this mission, less the reserves.
     const int roomLbs = m_weights.mtowLbs - m_weights.bowLbs - m_payloadLbs;
-    const int tripFuel = static_cast<int>(std::max(0, std::min(usable - m_perf.taxiFuelLbs, roomLbs) - now.holdingReserveLbs - m_altFuelLbs) /
-                                          (1.0 + m_perf.contingencyPercent / 100.0));
-    for (const CruiseLevelOption& o : compareCruiseLevels(m_perf, m_distanceNm, m_towSpin->value(), tripFuel, m_cruiseMode->currentText(),
+    const int tripFuel = static_cast<int>(std::max(0, std::min(usable - m_perf.taxiFuelLbs, roomLbs) - now.holdingReserveLbs - m_altFuelLbs - m_extraFuelLbs) /
+                                          (1.0 + m_perf.contingencyPercent / 100.0)) -
+                         routingAllowance(now, m_distanceNm, m_fromRoute, wind).fuelLbs;
+    for (const CruiseLevelOption& o : compareCruiseLevels(m_perf, m_distanceNm, m_towSpin->value(), std::max(0, tripFuel), m_cruiseMode->currentText(),
                                                           m_descentMode->currentText(), m_antiIce->isChecked(), windAt)) {
         QStringList best;
         if (o.leastFuel) best << "FUEL";

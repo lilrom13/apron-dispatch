@@ -8,17 +8,29 @@
 
 namespace apron {
 
+// What is flown besides the planned distance. Neither the straight line nor a Little Navmap plan has the way of the
+// departure, the arrival and the approach: the plan only names the procedures.
+inline constexpr double kDirectExtraPercent = 10.0; // without a route: no flight goes in a straight line
+inline constexpr int kProcedureMinutes = 10;        // for the departure, the arrival and the approach
+struct RoutingAllowance {
+    int extraNm = 0; // 0 with a route
+    int minutes = 0; // with the time for extraNm
+    bool procedures = false; // kProcedureMinutes are in it
+    int fuelLbs = 0; // counted in the trip fuel
+};
+
 struct FuelPlan {
     bool available = false;
     bool isCategoryEstimate = false; // true without the climb, cruise and descent tables of an aircraft file
     QString sourceLabel;             // "Perf. Tables" or "Category Est."
     int taxiFuelLbs = 0;
-    int tripFuelLbs = 0;
+    int tripFuelLbs = 0;             // with the routing allowance
+    RoutingAllowance routing;
     int contingencyFuelLbs = 0;
     double contingencyPercent = 0.0;
     int alternateFuelLbs = 0;
     int reserveFuelLbs = 0;
-    int extraFuelLbs = 0;
+    int extraFuelLbs = 0;            // as entered in the mission
     int totalRequiredLbs = 0;
     int totalRequiredKg = 0;
     int totalRequiredGal = 0;        // Jet A-1 6.7 lb/gal, avgas 6.0 (fuelType of the aircraft file)
@@ -57,7 +69,13 @@ FuelPlan planFuel(
     const PerformanceTables* tables,
     int estimatedMinutes,
     int alternateDistanceNm,
-    const std::optional<FlightProfile>& profile
+    const std::optional<FlightProfile>& profile,
+    const RoutingAllowance& routing = {},
+    int extraFuelLbs = 0
 );
+
+RoutingAllowance routingAllowance(const FlightProfile& profile, int distanceNm, bool fromRoute, int headwindKts);
+// "37 NM MORE THAN THE STRAIGHT LINE, DEPARTURE AND APPROACH: 15 MIN, 190 LB"; empty when nothing was added.
+QString describeRouting(const RoutingAllowance& routing);
 
 } // namespace apron

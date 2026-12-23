@@ -690,9 +690,36 @@ private slots:
         QVERIFY(with.hasPerformanceTables);
         QVERIFY(with.flightProfile && with.flightProfile->valid);
         QCOMPARE(with.flightProfile->cruiseAltitudeFt, m_example.defaultCruiseAltitude(with.distanceNm));
-        QCOMPARE(with.estimatedMinutes, with.flightProfile->totalFlightMin);
+        QCOMPARE(with.estimatedMinutes, with.flightProfile->totalFlightMin + with.fuel.routing.minutes);
         QCOMPARE(with.fuel.sourceLabel, QString("Perf. Tables"));
-        QCOMPARE(with.fuel.tripFuelLbs, with.flightProfile->tripFuelLbs);
+        QCOMPARE(with.fuel.tripFuelLbs, with.flightProfile->tripFuelLbs + with.fuel.routing.fuelLbs);
+        const auto routeAlert = [](const MissionMetrics& x) {
+            return std::any_of(x.alerts.cbegin(), x.alerts.cend(), [](const MissionAlert& a) { return a.title == "FUEL WITHOUT A ROUTE"; });
+        };
+        // The straight line and 10 %, and 10 minutes for the departure and the approach
+        QCOMPARE(with.fuel.routing.extraNm, qRound(with.distanceNm * 0.1));
+        QVERIFY(with.fuel.routing.minutes > kProcedureMinutes && with.fuel.routing.fuelLbs > 0);
+        QVERIFY(routeAlert(with) && buildPlainTextBriefing(m, in, with).contains("MORE THAN THE STRAIGHT LINE"));
+        // The route gives its real distance; the departure and the approach still come on top of it
+        Mission routed = m;
+        routed.proposedRoute.hasRoute = true;
+        routed.proposedRoute.cruisingAltFt = with.cruiseAltitudeFt;
+        routed.proposedRoute.routeDistanceNm = with.distanceNm * 13 / 10;
+        const MissionMetrics onRoute = computeMissionMetrics(routed, in);
+        QCOMPARE(onRoute.fuel.routing.extraNm, 0);
+        QCOMPARE(onRoute.fuel.routing.minutes, kProcedureMinutes);
+        QVERIFY(onRoute.fuel.totalRequiredLbs > with.fuel.totalRequiredLbs && !routeAlert(onRoute));
+        // Extra fuel is carried to the landing, and a release signed without it is no longer valid
+        Mission extra = m;
+        extra.extraFuelLbs = 300;
+        const MissionMetrics more = computeMissionMetrics(extra, in);
+        QVERIFY(more.fuel.totalRequiredLbs >= with.fuel.totalRequiredLbs + 300);
+        QVERIFY(more.wb.landing.weightLbs >= with.wb.landing.weightLbs + 300);
+        QVERIFY(dispatchFingerprint(extra) != dispatchFingerprint(m));
+        // The estimate for the category has the minutes of the departure and the approach in it already
+        QCOMPARE(without.fuel.routing.extraNm, with.fuel.routing.extraNm);
+        QVERIFY(!without.fuel.routing.procedures && with.fuel.routing.procedures);
+        QVERIFY(!describeRouting(without.fuel.routing).contains("APPROACH"));
         QCOMPARE(with.fuel.usableFuelLbs, 4200);
         QCOMPARE(with.fuel.mtowLbs, 12500); // weights of the file, none were entered
         QVERIFY(with.fuel.alternateFuelLbs > 0);
