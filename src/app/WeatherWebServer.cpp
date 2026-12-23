@@ -1,6 +1,7 @@
 #include "WeatherWebServer.h"
 #include "DispatchController.h"
 #include "KneeboardData.h"
+#include "domain/ChartLink.h"
 #include "domain/MissionStatus.h"
 #include "domain/NavLog.h"
 
@@ -522,6 +523,12 @@ QByteArray WeatherWebServer::kneeboardBytes() const {
         const MissionInputs in = m_controller->inputsFor(*mission);
         const auto [checklists, whose] = m_controller->checklistsFor(in.ac);
         root = kneeboardJson(*mission, in, m_controller->computeMetrics(*mission), m_controller->data().settings.webServerBriefing, checklists, whose);
+        QJsonArray charts;
+        for (const Airport* a : {in.dep, in.arr, in.alt}) {
+            const QUrl page = a ? chartLink(m_controller->data().settings.chartWebsite, a->icao) : QUrl();
+            if (page.isValid()) charts.append(QJsonArray{a->icao, page.toString(QUrl::FullyEncoded)});
+        }
+        root["charts"] = charts;
         root["code"] = mission->missionCode;
         root["route"] = QString("%1 to %2").arg(in.dep ? in.dep->icao : "?", in.arr ? in.arr->icao : "?");
     }

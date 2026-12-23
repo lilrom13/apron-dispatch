@@ -1,5 +1,6 @@
 // Unit tests for the domain layer: lifecycle, runways & wind, weight & balance,
 // post-flight records, logbook and maintenance.
+#include "domain/ChartLink.h"
 #include "domain/Economy.h"
 #include "domain/FlightStatistics.h"
 #include "domain/Visibility.h"
@@ -1435,6 +1436,16 @@ private slots:
         QCOMPARE(months.last().minutes, 120);
         QCOMPARE(months.last().flights, 2);
         QCOMPARE(months[5].flights, 0);
+    }
+
+    void chartLinksAreWebPages() {
+        QCOMPARE(chartLink("https://chartfox.org/{icao}", "lfpb").toString(), QString("https://chartfox.org/LFPB"));
+        QCOMPARE(chartLink(" https://example.com/?a={ICAO}&x=1 ", "KJFK").toString(), QString("https://example.com/?a=KJFK&x=1"));
+        QVERIFY(!chartLink("", "LFPB").isValid());
+        QVERIFY(!chartLink("https://chartfox.org/", "LFPB").isValid());
+        QVERIFY(!chartLink("file:///home/{icao}", "LFPB").isValid());
+        QVERIFY(!chartLink("javascript:alert({icao})", "LFPB").isValid());
+        QVERIFY(!chartLink("https://chartfox.org/{icao}", "../a").isValid() && !chartLink("https://chartfox.org/{icao}", "").isValid());
     }
 
     void visibilityIsReadAsWritten() {

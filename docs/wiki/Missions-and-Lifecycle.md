@@ -58,6 +58,12 @@ No idea where to fly? **Mission → Find a Flight...** (`Ctrl+F`) offers up to t
 
 The route goes from point to point. The SID and the STAR of a Little Navmap plan are included when X-Plane's navigation data has them; the program says which ones you have to choose in the cockpit. A later *Send* writes over the plan of the same mission. X-Plane needs to be on the same computer.
 
+## Airport charts
+
+**Mission Briefing → More → Airport Charts on the Web** opens the charts of the departure, the arrival or the alternate in your browser. The [tablet page](Live-Flight-Map.md#on-an-ipad-tablet-or-phone) has the same links at the top of its *Plan* page.
+
+The website is your choice, in **File → Settings... → Chart Website**: the address of an airport's page, with `{icao}` in place of the code. It starts with ChartFox, a free website with charts for simulators, which may ask you to sign in. Leave the field empty for no links. Apron Dispatch only opens the page; it does not read or keep any chart.
+
 ## Starting from a SimBrief plan
 
 **Mission → Import from SimBrief...** asks for a SimBrief Pilot ID or user name, and starts a mission from the latest flight plan of that pilot: airports, alternate, runways, route, cruise level and departure time. The pilot ID of the default captain is filled in when it is in the [crew list](Airline-and-Crew.md).
