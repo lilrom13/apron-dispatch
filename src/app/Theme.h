@@ -4,8 +4,6 @@
 #include <QPalette>
 #include <QString>
 
-class QApplication;
-
 // The colours of the windows are written down once, for the classic look: dark text on light grey. The dark look is made
 // from them. A light surface turns dark and dark text turns light; what is light on dark already stays as it is.
 namespace apron {
@@ -23,6 +21,5 @@ QColor edge(const QColor& colour);  // of borders
 QString themed(const QString& styles);
 
 QPalette themePalette();
-void applyTheme(QApplication& app); // palette, font and the style sheet of all windows
 
 } // namespace apron

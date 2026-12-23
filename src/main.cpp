@@ -5,6 +5,7 @@
 #include "services/JsonDataStore.h"
 #include "services/LogFile.h"
 #include "ui/MainWindow.h"
+#include "ui/UiHelpers.h"
 
 #include <QApplication>
 #include <QCommandLineParser>

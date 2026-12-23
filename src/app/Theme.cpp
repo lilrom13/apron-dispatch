@@ -1,9 +1,6 @@
 #include "Theme.h"
 
-#include <QApplication>
-#include <QFont>
 #include <QRegularExpression>
-#include <QStyleFactory>
 #include <algorithm>
 
 namespace apron {
@@ -89,53 +86,6 @@ QPalette themePalette() {
         pal.setColor(QPalette::Disabled, QPalette::WindowText, QColor("#808080"));
     }
     return pal;
-}
-
-void applyTheme(QApplication& app) {
-    // The bevels of classic Windows
-    if (auto* style = QStyleFactory::create("Windows")) app.setStyle(style);
-    app.setPalette(themePalette());
-
-    QFont uiFont("Tahoma");
-    uiFont.setPointSizeF(9.5);
-    uiFont.setStyleStrategy(QFont::PreferAntialias);
-    app.setFont(uiFont);
-
-    app.setStyleSheet(themed(R"(
-        QTableView, QTableWidget {
-            gridline-color: #b4b4b4;
-            selection-background-color: #0a246a;
-            selection-color: #ffffff;
-        }
-        QTableView::item, QTableWidget::item {
-            padding: 2px 5px;
-        }
-        QHeaderView::section {
-            background-color: #d4d0c8;
-            color: #000000;
-            font-weight: bold;
-            padding: 4px 8px;
-            border-top: 1px solid #ffffff;
-            border-left: 1px solid #ffffff;
-            border-right: 1px solid #808080;
-            border-bottom: 1px solid #404040;
-        }
-        QGroupBox {
-            font-weight: bold;
-            color: #0a246a;
-            margin-top: 10px;
-        }
-        QGroupBox::title {
-            subcontrol-origin: margin;
-            left: 8px;
-            padding: 0 5px;
-        }
-        QToolBar {
-            spacing: 4px;
-            padding: 4px 6px;
-            border-bottom: 1px solid #808080;
-        }
-    )"));
 }
 
 } // namespace apron
