@@ -3,6 +3,7 @@
 #include "RunwayDiagram.h"
 #include "domain/AirportRadio.h"
 #include "domain/AirportNotices.h"
+#include "domain/Daylight.h"
 #include "domain/TechnicalLog.h"
 #include "domain/AviationCalc.h"
 #include "domain/NavLog.h"
@@ -254,7 +255,7 @@ void BriefingWriter::routing() {
             .arg(m.initialBearing, 3, 10, QChar('0')));
     QTextTable* rt = cur.insertTable(1, 3, gridTableFormat({35.0, 30.0, 35.0}, false));
 
-    auto fillApt = [&](int col, const QString& heading, const Airport* apt, const QString& standName) {
+    auto fillApt = [&](int col, const QString& heading, const Airport* apt, const QString& standName, const QDateTime& when) {
         QTextCursor c = rt->cellAt(0, col).firstCursorPosition();
         c.insertText(heading + "\n", fLabel);
         if (!apt) {
@@ -281,9 +282,13 @@ void BriefingWriter::routing() {
                               longestRunwayFt(*apt).has_value() ? QString::number(*longestRunwayFt(*apt)) + " FT" : "---",
                               extra),
                      monoFmt(9.2));
+        if (const LocalTimes local = localTimes(*apt, when); !local.sun.isEmpty()) {
+            if (!local.time.isEmpty()) c.insertText("\nLOCAL " + local.time + (local.night ? "  NIGHT" : ""), monoFmt(9.2, true));
+            c.insertText("\n" + local.sun + (local.night && local.time.isEmpty() ? "  NIGHT" : ""), monoFmt(9.2));
+        }
     };
 
-    fillApt(0, "DEPARTURE", dep, mission.departureParking);
+    fillApt(0, "DEPARTURE", dep, mission.departureParking, parseUtcDateTime(mission.departureDateTimeUtc));
 
     QTextCursor mc = rt->cellAt(0, 1).firstCursorPosition();
     QTextBlockFormat cbf;
@@ -299,7 +304,7 @@ void BriefingWriter::routing() {
                       .arg(m.initialBearing, 3, 10, QChar('0')),
                   monoFmt(9.2));
 
-    fillApt(2, "ARRIVAL", arr, mission.arrivalParking);
+    fillApt(2, "ARRIVAL", arr, mission.arrivalParking, m.etaUtc);
     cur.movePosition(QTextCursor::End);
 
     if (alt) {

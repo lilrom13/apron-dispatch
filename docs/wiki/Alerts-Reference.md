@@ -22,6 +22,7 @@ Alerts appear on the briefing, the state line of the briefing tab and the operat
 | COMPARTMENT LIMIT | Warning | A load station above its maximum weight. |
 | SHORT DEP / ARR RUNWAY | Warning | Planned runway shorter than the aircraft minimum. |
 | UNKNOWN DEP / ARR RUNWAY | Warning | Planned runway not found or closed. |
+| NIGHT, AND NO RUNWAY LIGHTS (DEP / ARR) | Warning | It is dark when you leave or land, and the planned runway has no lights in the runway list. |
 | RUNWAY CLOSED AT DEPARTURE / ARRIVAL / ALTERNATE | Warning | A [notice](Runways.md#notices-notam) closes a runway when the flight is there. |
 | DEPARTURE / ARRIVAL / ALTERNATE AIRPORT CLOSED | Danger | A notice closes the airport, or all of its runways. |
 | NO RUNWAY DATA | Info | Airport without runway list. |

@@ -1,4 +1,5 @@
 #include "PostFlight.h"
+#include "Daylight.h"
 #include "AviationCalc.h"
 
 #include <QHash>
@@ -102,6 +103,10 @@ QList<LogbookEntry> buildLogbook(const AppData& data) {
         }
         base.blockMinutes = *block;
         base.airborneMinutes = air.value_or(0);
+        const QDateTime onBlock = parseUtcDateTime(m.postFlight.onBlockUtc), landing = parseUtcDateTime(m.postFlight.landingUtc);
+        const Airport *from = airports.value(m.departureAirportId), *to = airports.value(endAirportId(m));
+        if (from && to) base.nightMinutes = nightMinutes(*from, *to, base.offBlockUtc, onBlock);
+        const bool landedAtNight = to && isNight(to->latitude, to->longitude, landing.isValid() ? landing : onBlock);
 
         const QString pic = m.postFlight.actualPic.trimmed().isEmpty() ? m.captainName.trimmed()
                                                                        : m.postFlight.actualPic.trimmed();
@@ -111,6 +116,7 @@ QList<LogbookEntry> buildLogbook(const AppData& data) {
             e.pilot = pic;
             e.role = "PIC";
             e.landings = m.postFlight.landings;
+            e.nightLandings = landedAtNight ? e.landings : 0;
             out.append(e);
         }
         if (!sic.isEmpty() && sic.compare(pic, Qt::CaseInsensitive) != 0) {
@@ -146,6 +152,8 @@ QList<PilotTotals> pilotTotals(const QList<LogbookEntry>& entries) {
         if (e.role == "PIC") t.picMinutes += e.blockMinutes;
         else t.sicMinutes += e.blockMinutes;
         t.landings += e.landings;
+        t.nightMinutes += e.nightMinutes;
+        t.nightLandings += e.nightLandings;
         if (e.dateUtc > t.lastFlightUtc) t.lastFlightUtc = e.dateUtc;
     }
     std::sort(out.begin(), out.end(), [](const PilotTotals& a, const PilotTotals& b) {

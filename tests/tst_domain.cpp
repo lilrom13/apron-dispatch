@@ -1,6 +1,7 @@
 // Unit tests for the domain layer: lifecycle, runways & wind, weight & balance,
 // post-flight records, logbook and maintenance.
 #include "domain/AirportNotices.h"
+#include "domain/Daylight.h"
 #include "domain/Taf.h"
 #include "domain/TechnicalLog.h"
 #include "domain/ChartLink.h"
@@ -486,6 +487,9 @@ private slots:
         AppData twice = data;
         twice.missions << evening;
         QCOMPARE(buildLogbook(twice).first().missionCode, QString("VA-ADDED"));
+        QVERIFY(buildLogbook(twice).first().nightMinutes == 75 && buildLogbook(twice).first().nightLandings == 2);
+        QVERIFY(log[0].nightMinutes == 0 && log[0].nightLandings == 0);
+        QCOMPARE(pilotTotals(buildLogbook(twice)).first().nightMinutes, 75);
 
         const QList<PilotTotals> totals = pilotTotals(log);
         QCOMPARE(totals.size(), 2);
@@ -1309,6 +1313,64 @@ private slots:
     }
 
     // ---- TAF ----------------------------------------------------------------------------------------
+    void sunAndLocalTimes() {
+        const auto utc = [](int year, int month, int day, int hour, int minute) { return QDateTime(QDate(year, month, day), QTime(hour, minute), QTimeZone::utc()); };
+        const auto near = [](const QDateTime& a, const QDateTime& b) { return a.isValid() && std::abs(a.secsTo(b)) <= 180; };
+        // Against almanacs: Paris and London, and Sydney, where the day begins in the evening of UTC
+        const SunTimes paris = sunTimes(48.857, 2.352, utc(2026, 6, 21, 12, 0));
+        QVERIFY2(near(paris.riseUtc, utc(2026, 6, 21, 3, 47)) && near(paris.setUtc, utc(2026, 6, 21, 19, 58)), qPrintable(paris.riseUtc.toString(Qt::ISODate) + paris.setUtc.toString(Qt::ISODate)));
+        const SunTimes london = sunTimes(51.507, -0.128, utc(2026, 12, 21, 1, 0));
+        QVERIFY2(near(london.riseUtc, utc(2026, 12, 21, 8, 4)) && near(london.setUtc, utc(2026, 12, 21, 15, 54)), qPrintable(london.riseUtc.toString(Qt::ISODate) + london.setUtc.toString(Qt::ISODate)));
+        const SunTimes sydney = sunTimes(-33.868, 151.209, utc(2026, 12, 21, 2, 0));
+        QVERIFY2(near(sydney.riseUtc, utc(2026, 12, 20, 18, 41)) && near(sydney.setUtc, utc(2026, 12, 21, 9, 5)), qPrintable(sydney.riseUtc.toString(Qt::ISODate) + sydney.setUtc.toString(Qt::ISODate)));
+        QVERIFY(!sunTimes(69.65, 18.96, utc(2026, 12, 21, 12, 0)).riseUtc.isValid() && !sunTimes(69.65, 18.96, utc(2026, 12, 21, 12, 0)).upAllDay);
+        QVERIFY(sunTimes(69.65, 18.96, utc(2026, 6, 21, 12, 0)).upAllDay);
+        QVERIFY(!isNight(51.507, -0.128, utc(2026, 12, 21, 16, 15)) && isNight(51.507, -0.128, utc(2026, 12, 21, 16, 45))); // the twilight is no night
+        QVERIFY(!isNight(0, 0, {}) && !sunTimes(0, 0, {}).riseUtc.isValid());
+
+        Airport from = makeAirport("LFPB", 48.97, 2.44), to = makeAirport("EGLF", 51.27, -0.77);
+        const int into = nightMinutes(from, to, utc(2026, 12, 21, 16, 0), utc(2026, 12, 21, 17, 0));
+        QVERIFY2(into > 15 && into < 50, qPrintable(QString::number(into)));
+        QCOMPARE(nightMinutes(from, to, utc(2026, 12, 21, 23, 0), utc(2026, 12, 21, 23, 47)), 47);
+        QCOMPARE(nightMinutes(from, to, utc(2026, 12, 21, 11, 0), utc(2026, 12, 21, 10, 0)), 0);
+
+        from.countryCode = "FR";
+        QVERIFY(localZone(from) && localZone(from)->zone.standardTimeOffset(utc(2026, 1, 1, 0, 0)) == 3600);
+        const LocalTimes winter = localTimes(from, utc(2026, 12, 21, 20, 40));
+        QVERIFY2(winter.night && winter.time.endsWith("21:40 (UTC+1)"), qPrintable(localTimesText(winter)));
+        QVERIFY(localTimes(from, utc(2026, 6, 21, 10, 0)).time.endsWith("12:00 (UTC+2)")); // summer time
+        from.timeZone = "Asia/Kolkata";
+        QCOMPARE(localTimes(from, utc(2026, 6, 21, 10, 0)).time, QString("15:30 (UTC+5:30)"));
+        Airport kjfk = makeAirport("KJFK", 40.64, -73.78);
+        QVERIFY(!localZone(kjfk) && localTimes(kjfk, utc(2026, 6, 21, 10, 0)).sun.endsWith("Z"));
+        kjfk.countryCode = "US";
+        QVERIFY(localTimes(kjfk, utc(2026, 1, 21, 15, 0)).time.startsWith("ABOUT 10:00"));
+
+        // No lights at night
+        Runway dark;
+        dark.leIdent = "07";
+        dark.heIdent = "25";
+        dark.lengthFt = 9800;
+        to.runways = {dark};
+        Mission m;
+        m.departureDateTimeUtc = "2026-12-21T20:00";
+        const Aircraft jet = lightJet();
+        MissionInputs in;
+        in.dep = &from;
+        in.arr = &to;
+        in.ac = &jet;
+        const auto warned = [&] {
+            const MissionMetrics met = computeMissionMetrics(m, in);
+            return std::any_of(met.alerts.cbegin(), met.alerts.cend(), [](const MissionAlert& a) { return a.title == "NIGHT, AND NO RUNWAY LIGHTS (ARR EGLF)"; });
+        };
+        QVERIFY(warned());
+        m.departureDateTimeUtc = "2026-12-21T10:00";
+        QVERIFY(!warned());
+        m.departureDateTimeUtc = "2026-12-21T20:00";
+        to.runways.first().lighted = true;
+        QVERIFY(!warned());
+    }
+
     void notamsAreRead() {
         const QString pasted = "(A1234/26 NOTAMN\nQ) LFFF/QMRLC/IV/NBO/A/000/999/4858N00226E005\nA) LFPB B) 2612200600 C) 2612251800\n"
                                "E) RWY 07/25 CLSD DUE TO WIP)\n\n"

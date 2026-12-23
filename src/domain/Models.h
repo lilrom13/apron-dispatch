@@ -132,6 +132,7 @@ struct Airport {
     QList<RadioFrequency> frequencies; // these two from X-Plane
     QList<LandingAid> landingAids;
     QList<AirportNotice> notices;
+    QString timeZone; // "Europe/Paris", empty = from the country, see Daylight.h
 
     const ParkingSpot* findParkingSpot(const QString& spotName) const {
         const QString want = spotName.trimmed();

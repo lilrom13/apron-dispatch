@@ -1,5 +1,6 @@
 #include "AirportRadio.h"
 #include "AirportNotices.h"
+#include "Daylight.h"
 #include "TechnicalLog.h"
 #include "AviationCalc.h"
 #include "NavLog.h"
@@ -123,6 +124,8 @@ void TextBriefing::routing() {
           << QString("ETD (UTC)    : %1").arg(formatUtcDateTime(mission.departureDateTimeUtc))
           << QString("ETA (UTC)    : %1")
                  .arg(m.etaUtc.isValid() ? m.etaUtc.toUTC().toString("yyyy-MM-dd HH:mm") + "Z" : "TBD")
+          << QString("DEP LOCAL    : %1").arg(dep ? localTimesText(localTimes(*dep, parseUtcDateTime(mission.departureDateTimeUtc))) : "")
+          << QString("ARR LOCAL    : %1").arg(arr ? localTimesText(localTimes(*arr, m.etaUtc)) : "")
           << QString("%1: %2 NM (%3 KM)%4  |  INIT TRACK: %5 DEG TRUE")
                  .arg(padRight(m.distanceFromRoute ? "ROUTE DIST" : "GC DISTANCE", 13))
                  .arg(m.distanceNm).arg(m.distanceKm)

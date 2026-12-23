@@ -29,7 +29,7 @@ A flight that ends at another airport than planned, or back at its departure, is
 - **At another airport of the directory** it may be a stop on the way, so the program waits for you. The live tab says where you are. Press **END HERE** in the cockpit plugin, or use **Record Post-Flight...**, which has the airport already chosen in *Landed at*.
 - **At an airport that is not in the directory**, add it on the *Airports Directory* tab first.
 
-The logbook shows the real airport with *(DIV)*, and the CSV file has the planned one in its last column. The aircraft is then at that airport for the schedule, and **Add Next Leg...** starts from it. The debrief names the diversion and does not compare the landing time and the runway with a plan for another airport. The briefing keeps the plan as it was signed.
+The logbook shows the real airport with *(DIV)*, and the CSV file has the planned one in the column `diverted_from`. The aircraft is then at that airport for the schedule, and **Add Next Leg...** starts from it. The debrief names the diversion and does not compare the landing time and the runway with a plan for another airport. The briefing keeps the plan as it was signed.
 
 ## Flight debrief
 
@@ -58,7 +58,9 @@ The debrief compares a completed flight with its plan. Open it with **Flight Deb
 
 ![Logbook](../images/07-pilot-logbook.png)
 
-The **Pilot Logbook** tab lists every completed flight once per pilot on board: date, mission, route, aircraft, pilot and role (PIC or SIC), block and flight time, and landings.
+The **Pilot Logbook** tab lists every completed flight once per pilot on board: date, mission, route, aircraft, pilot and role (PIC or SIC), block and flight time, night time, and landings, with an *N* for a landing at night.
+
+Night is from the end of the civil twilight in the evening to its start in the morning, as in a real logbook. The night time is part of the block time. It is worked out along the shortest way at a steady speed.
 
 - **Pilot** filter: one pilot or everyone.
 - **Totals** table: flights, block hours, flight hours and landings per pilot.

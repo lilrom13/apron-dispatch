@@ -1,6 +1,7 @@
 #include "KneeboardData.h"
 #include "domain/AirportRadio.h"
 #include "domain/AirportNotices.h"
+#include "domain/Daylight.h"
 #include "domain/TechnicalLog.h"
 #include "domain/Checklist.h"
 #include "domain/MissionStatus.h"
@@ -55,6 +56,8 @@ Card flightCard(const Mission& m, const MissionInputs& in, const MissionMetrics&
     if (!m.departureParking.isEmpty()) c.row("Departure stand", m.departureParking);
     if (!m.arrivalParking.isEmpty()) c.row("Arrival stand", m.arrivalParking);
     c.row("Time", formatDuration(met.estimatedMinutes) + (met.etaUtc.isValid() ? ", arrival " + formatUtcTimeOnly(met.etaUtc) : QString()));
+    if (in.dep) c.row("Local at " + in.dep->icao, localTimesText(localTimes(*in.dep, parseUtcDateTime(m.departureDateTimeUtc))));
+    if (in.arr && met.etaUtc.isValid()) c.row("Local at " + in.arr->icao, localTimesText(localTimes(*in.arr, met.etaUtc)));
     c.row("Distance", QString("%1 NM").arg(met.distanceNm));
     if (met.flightProfile) {
         const FlightProfile& p = *met.flightProfile;

@@ -2,6 +2,7 @@
 #include "RouteWeather.h"
 #include "Geo.h"
 #include "AirportNotices.h"
+#include "Daylight.h"
 #include "TechnicalLog.h"
 
 #include <algorithm>
@@ -326,6 +327,7 @@ private:
     void capacityAlerts();
     void runwayAlerts();
     void noticeAlerts();
+    void lightsAlert(const RunwayPlan& runway, const Airport* airport, const QDateTime& when, const QString& kind);
     void fuelAndBalance();
     void antiIceFuelAlert();
     void landing();
@@ -590,7 +592,27 @@ void MetricsBuilder::noticeAlerts() {
     }
 }
 
+// A runway list that knows of no light at all says nothing
+void MetricsBuilder::lightsAlert(const RunwayPlan& runway, const Airport* airport, const QDateTime& when, const QString& kind) {
+    if (!airport || !runway.end || !isNight(airport->latitude, airport->longitude, when)) return;
+    const auto& all = airport->runways;
+    const auto it = std::find_if(all.cbegin(), all.cend(), [&](const Runway& r) {
+        return normalizeRunwayIdent(r.leIdent) == runway.end->ident || normalizeRunwayIdent(r.heIdent) == runway.end->ident;
+    });
+    if (it == all.cend() || it->lighted) return;
+    QStringList lit;
+    for (const Runway& r : all) if (r.lighted && !r.closed) lit << r.leIdent + "/" + r.heIdent;
+    m.alerts.append({AlertLevel::Warning, QString("NIGHT, AND NO RUNWAY LIGHTS (%1 %2)").arg(kind, airport->icao),
+                     QString("It is dark there at %1, and runway %2 has no lights in the runway list. %3")
+                         .arg(formatUtcTimeOnly(when), runway.end->ident,
+                              lit.isEmpty() ? QString("No runway there has.") : "Lit: " + lit.join(", ") + ".")});
+}
+
 void MetricsBuilder::runwayAlerts() {
+    if (isActiveStatus(mission.status)) {
+        lightsAlert(m.depRunway, dep, parseUtcDateTime(mission.departureDateTimeUtc), "DEP");
+        lightsAlert(m.arrRunway, arr, m.etaUtc, "ARR");
+    }
     addPlannedRunwayAlert(m, m.depRunway, dep, mission.departureRunway, "DEP");
     addPlannedRunwayAlert(m, m.arrRunway, arr, mission.arrivalRunway, "ARR");
     addRunwayLengthAlert(m, m.depRunway, dep, *ac, "DEP", false);

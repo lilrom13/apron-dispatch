@@ -162,6 +162,7 @@ private:
     QLabel* m_routeSummary = nullptr;
     QLineEdit* m_routeText = nullptr;
     QDateTimeEdit* m_etd = nullptr;
+    QLabel* m_localTimes = nullptr;
     QComboBox* m_aircraftCombo = nullptr;
     QSpinBox* m_eteOverride = nullptr;
 

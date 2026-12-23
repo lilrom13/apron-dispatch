@@ -1584,7 +1584,7 @@ private slots:
         QPushButton* button = nullptr;
         for (auto* b : logbook.findChildren<QPushButton*>()) if (b->text() == "Flight Debrief...") button = b;
         QVERIFY(button && !button->isEnabled()); // no flight selected
-        for (auto* t : logbook.findChildren<QTableWidget*>()) if (t->columnCount() == 11) t->selectRow(0);
+        for (auto* t : logbook.findChildren<QTableWidget*>()) if (t->columnCount() == 12) t->selectRow(0);
         QVERIFY(button->isEnabled());
 
         // With a track: the diagram draws, with and without the fuel of older versions

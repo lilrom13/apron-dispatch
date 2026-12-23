@@ -17,7 +17,7 @@ When you edit a saved mission, **Generate Mission** is on both steps, so a small
 
 - **Code**: generated as `VA-YYMM-NNN`, starting with the code of [your airline](Airline-and-Crew.md), and unique; you can change it, but two missions can never share a code.
 - **Type**: Charter, Cargo / Payload, Owner Flight and others.
-- **Route**: departure, arrival and optional alternate from your airport directory, ETD in UTC.
+- **Route**: departure, arrival and optional alternate from your airport directory, ETD in UTC. Below it stand the local times at both ends, with sunrise and sunset, and *NIGHT* when it is dark there.
 - **Runways & parking stands**: *Auto* or a specific runway end for departure and arrival, plus optional **Departure Stand** and **Arrival Stand** (with **Load XP Stands** to import from X-Plane `apt.dat`), or *Any available stand*. The arrival stand is the plan: after landing, any stand of the arrival airport completes the mission. The runway list comes from the runway database (see [Runways](Runways.md)). A runway from a flight plan that the database does not know is kept and marked *(not in runway data)*.
 - **Flaps and anti-ice**: for aircraft with an [aircraft file](Aircraft-Files.md), see [Takeoff performance](Fuel-and-Performance.md#takeoff-performance).
 - **Aircraft and crew**: aircraft, PIC and SIC (picked from your crew list or typed), FBOs, catering, ground transport, notes.
