@@ -50,6 +50,7 @@ add_library(apron_domain STATIC
     src/domain/BurnHistory.cpp
     src/domain/Economy.cpp
     src/domain/FlightStatistics.cpp
+    src/domain/FmsPlan.cpp
     src/domain/NavLog.cpp
     src/domain/Checklist.cpp
     src/domain/FlightTracking.h
@@ -137,6 +138,7 @@ add_library(apron_services STATIC
     src/services/PluginLinkServer.h
     src/services/PluginLinkServer.cpp
     src/services/PluginInstaller.h
+    src/services/FmsPlanWriter.cpp
     src/services/PluginInstaller.cpp
     src/services/UpdateChecker.cpp
 )

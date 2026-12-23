@@ -3,6 +3,7 @@
 #include "app/DispatchController.h"
 #include "domain/AviationCalc.h"
 #include "printing/BriefingDocument.h"
+#include "services/FmsPlanWriter.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -70,6 +71,8 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
                             "They are apart from the briefing.");
     m_actTables = addMissionAction("Performance Tables...", &BriefingTab::openPerformanceTablesRequested);
     m_actCopy = addAction("Copy as Text", [this]() { copyPlainText(); });
+    m_actToXPlane = addAction("Send Route to X-Plane", [this]() { sendRouteToXPlane(); });
+    m_actToXPlane->setToolTip("Writes the route as a flight plan that the FMC and the GPS units of X-Plane can load");
     auto* teletype = new QAction("Show as Teletype / ACARS Text", this);
     teletype->setCheckable(true);
     connect(teletype, &QAction::toggled, this, [this](bool on) {
@@ -80,7 +83,7 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
     auto* more = new QMenu(this);
     more->addActions({m_actPostFlight, m_actDebrief, m_actTables});
     more->addSeparator();
-    more->addActions({m_actCopy, teletype});
+    more->addActions({m_actToXPlane, m_actCopy, teletype});
     more->addAction("Larger Text", this, [this]() { m_viewer->zoomIn(1); });
     more->addAction("Smaller Text", this, [this]() { m_viewer->zoomOut(1); });
 
@@ -193,6 +196,7 @@ void BriefingTab::renderBriefing() {
     m_actCharts->setEnabled(has);
     m_actEdit->setEnabled(has);
     m_actCopy->setEnabled(has);
+    m_actToXPlane->setEnabled(has && routeFitsAirports(m->proposedRoute, m_controller->findAirport(m->departureAirportId), m_controller->findAirport(m->arrivalAirportId)));
     m_actPrint->setEnabled(has);
     m_actPdf->setEnabled(has);
     m_actPostFlight->setEnabled(has && (m->status == MissionStatus::Released || m->status == MissionStatus::InFlight ||
@@ -258,6 +262,23 @@ void BriefingTab::copyPlainText() {
     const MissionMetrics metrics = m_controller->computeMetrics(*m);
     QApplication::clipboard()->setText(buildPlainTextBriefing(*m, inputs, metrics));
     emit statusNotification(QString("DISPATCH BRIEFING %1 COPIED TO CLIPBOARD.").arg(m->missionCode));
+}
+
+void BriefingTab::sendRouteToXPlane() {
+    const auto m = currentMission();
+    if (!m) return;
+    QString error;
+    const auto file = writeFmsPlan(*m, m_controller->data().settings.xplaneFolder, &error);
+    if (!file) {
+        QMessageBox::warning(this, "Route Not Sent", error);
+        return;
+    }
+    QString text = QString("The route is in X-Plane as \"%1\". Load it in the cockpit: in the FMC as a company route (CO ROUTE), in a GPS "
+                           "from its flight plan catalog.").arg(file->name);
+    if (!file->leftOutProcedures.isEmpty()) {
+        text += QString("\n\nNot in X-Plane's navigation data, choose it in the cockpit: %1.").arg(file->leftOutProcedures.join(", "));
+    }
+    QMessageBox::information(this, "Route Sent to X-Plane", text);
 }
 
 void BriefingTab::triggerPrint() {
