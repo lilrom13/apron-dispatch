@@ -6,6 +6,7 @@
 #include "MissionTableModel.h"
 #include "RouteProfilePainter.h"
 #include "WeatherChartPainter.h"
+#include "domain/ArrivalBrief.h"
 #include "domain/NavLog.h"
 #include "domain/Economy.h"
 #include "domain/FlightOffers.h"
@@ -158,6 +159,8 @@ public:
     const Schedule& schedule() const { return m_schedule; } // times of all missions
     // Before the takeoff of the followed flight: what is not as planned in the simulator; nothing when it says nothing
     std::optional<QStringList> departureProblems() const;
+    // In the air: the descent and the landing with the weight of now and X-Plane's report of the arrival
+    std::optional<ArrivalBrief> arrivalBrief(const RouteProgress& progress) const;
     // Of the followed flight, once it is in the air: late or early, and the next flight of its aircraft
     std::optional<Schedule::ArrivalOutlook> arrivalOutlook(const RouteProgress& progress) const;
 
@@ -449,6 +452,8 @@ private:
     mutable QDateTime m_airfieldsFrom;
     mutable QList<NearbyAirport> m_around;
     mutable QString m_aroundKey;
+    mutable QString m_arrivalWeatherKey;
+    mutable std::optional<StationWeather> m_arrivalWeather;
     mutable QString m_sectionKey;
     RunwayDataClient* m_runwayClient = nullptr;
     bool m_autoRunways = false;

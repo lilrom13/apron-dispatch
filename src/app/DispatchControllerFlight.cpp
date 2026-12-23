@@ -316,6 +316,23 @@ std::optional<QStringList> DispatchController::departureProblems() const {
     return apron::departureProblems(*plan, findAirport(mission->departureAirportId), planned ? &*planned : nullptr, m_xplane->aircraftState());
 }
 
+std::optional<ArrivalBrief> DispatchController::arrivalBrief(const RouteProgress& progress) const {
+    const auto mission = findMission(m_trackedMissionId);
+    const MissionMetrics* plan = metricsFor(m_trackedMissionId);
+    if (!mission || !plan || !isXPlaneConnected() || m_xplane->aircraftState().onGround) return std::nullopt;
+    // The report is read once a minute: the window, the cockpit and every tablet ask for this
+    const QString key = QString("%1 %2 %3").arg(mission->id, mission->arrivalAirportId).arg(QDateTime::currentSecsSinceEpoch() / 60);
+    if (key != m_arrivalWeatherKey) {
+        m_arrivalWeatherKey = key;
+        m_arrivalWeather.reset();
+        const XPlaneRouteWeatherReport report = resolveXPlaneRouteWeather(mission->id);
+        for (const RouteWeatherStation& s : report.stations) {
+            if (s.role == "ARR" && !s.weather.metarRaw.isEmpty()) m_arrivalWeather = s.weather;
+        }
+    }
+    return apron::arrivalBrief(*mission, inputsFor(*mission), *plan, progress, m_xplane->aircraftState(), m_arrivalWeather);
+}
+
 std::optional<Schedule::ArrivalOutlook> DispatchController::arrivalOutlook(const RouteProgress& progress) const {
     const auto mission = findMission(m_trackedMissionId);
     const XPlaneAircraftState& state = m_xplane->aircraftState();
@@ -370,6 +387,11 @@ void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) 
         if (const auto problems = departureProblems()) {
             for (const QString& problem : *problems) lines << "CHECK: " + problem; // the plugin shows these in amber
             if (problems->isEmpty()) lines << "Fuel, load and aircraft are as planned.";
+        }
+        if (const auto arrival = arrivalBrief(progress); arrival && !lines.isEmpty()) {
+            for (const QString& line : {describeDescent(*arrival), describeLanding(*arrival)}) {
+                if (!line.isEmpty()) lines << line;
+            }
         }
         m_pluginLink->sendFlightLines(trackedMission->id, lines);
     }

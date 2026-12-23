@@ -118,6 +118,8 @@ private:
     QLabel* m_valFuel = nullptr;
     QLabel* m_valFuelPlan = nullptr;
     QLabel* m_valReady = nullptr;
+    QLabel* m_valDescent = nullptr;
+    QLabel* m_valLanding = nullptr;
     QLabel* m_valActiveLeg = nullptr;
     QLabel* m_valRemaining = nullptr;
     QLabel* m_valOnTime = nullptr;

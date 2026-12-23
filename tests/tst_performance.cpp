@@ -3,6 +3,7 @@
 #include "domain/Checklist.h"
 #include "domain/AviationCalc.h"
 #include "domain/BurnHistory.h"
+#include "domain/ArrivalBrief.h"
 #include "domain/NavLog.h"
 #include "domain/FuelPlanner.h"
 #include "domain/PerformanceTables.h"
@@ -758,7 +759,51 @@ private slots:
         const auto less = fuelOutlook(met, progress, st);
         QCOMPARE(less->atLandingLbs, asPlanned->atLandingLbs - 200);
         QVERIFY(describeFuelOutlook(*less).startsWith("-"));
+
+        // The arrival from here: the landing weight follows the fuel, the report of now counts
+        XPlaneAircraftState high = st;
+        high.grossWeightLbs = 7000 + st.fuelTotalLbs;
+        const auto calm = arrivalBrief(m, in, met, progress, high, {});
+        QVERIFY(calm && calm->landing && calm->landing->hasFigures());
+        QCOMPARE(calm->weightLbs, 7000 + less->atLandingLbs);
+        QCOMPARE(calm->landing->inputWeightLbs, calm->weightLbs);
+        QVERIFY(calm->descendInNm);
+        const double needed = progress.distanceRemainingNm - *calm->descendInNm;
+        QVERIFY2(std::abs(needed - met.path.descentNm * 35000.0 / met.path.cruiseFt) < 2.0, qPrintable(QString::number(needed)));
+        QVERIFY2(describeDescent(*calm).startsWith("Descend in "), qPrintable(describeDescent(*calm)));
+        QVERIFY2(describeLanding(*calm).startsWith("LFMN") && describeLanding(*calm).contains(QString("VREF %1").arg(calm->landing->vrefKias)), qPrintable(describeLanding(*calm)));
+        RouteProgress close = progress;
+        close.distanceRemainingNm = 60.0;
+        QVERIFY(describeDescent(*arrivalBrief(m, in, met, close, high, {})).startsWith("Descend now, "));
+        high.verticalSpeedFpm = -2000;
+        QVERIFY(describeDescent(*arrivalBrief(m, in, met, close, high, {})).startsWith("Descent: "));
+        high.altitudeMslFt = 1500;
+        QCOMPARE(describeDescent(*arrivalBrief(m, in, met, close, high, {})), QString());
+        Airport withRunway = arr;
+        Runway runway;
+        runway.leIdent = "09";
+        runway.heIdent = "27";
+        runway.lengthFt = 9000;
+        withRunway.runways = {runway};
+        MissionInputs there = in;
+        there.arr = &withRunway;
+        Mission planned = m;
+        planned.arrivalRunway = "09";
+        StationWeather west;
+        west.icao = "LFMN";
+        west.metarRaw = "LFMN 151200Z 27008KT 9999 RA SCT040 12/08 Q1013";
+        west.windDirDegTrue = 270;
+        west.windSpeedKts = 8;
+        west.tempC = 12;
+        const auto windy = arrivalBrief(planned, there, met, progress, high, west);
+        QCOMPARE(windy->betterRunway, QString("27"));
+        QVERIFY2(describeLanding(*windy).contains("tailwind 8 kt") && describeLanding(*windy).endsWith("wind favours 27"), qPrintable(describeLanding(*windy)));
+        // Wet, with a tailwind
+        QVERIFY2(windy->landing->hasFigures() && windy->landing->planningDistanceFt > calm->landing->planningDistanceFt,
+                 qPrintable(QString("%1 against %2 ft %3").arg(windy->landing->planningDistanceFt).arg(calm->landing->planningDistanceFt).arg(windy->landing->limitReason)));
+
         st.onGround = true;
+        QVERIFY(!arrivalBrief(m, in, met, progress, st, {}));
         QVERIFY(!fuelOutlook(met, progress, st));
 
         // Point by point: flown on time but with 100 lb less, then with NEAR left out
