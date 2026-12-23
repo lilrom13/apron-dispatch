@@ -53,6 +53,7 @@ add_library(apron_domain STATIC
     src/domain/FlightStatistics.cpp
     src/domain/FmsPlan.cpp
     src/domain/NearbyAirports.cpp
+    src/domain/RandomPassenger.cpp
     src/domain/NavLog.cpp
     src/domain/Checklist.cpp
     src/domain/FlightTracking.h

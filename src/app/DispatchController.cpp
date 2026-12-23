@@ -11,6 +11,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QMap>
 #include <QSet>
 #include <QTimer>
 #include <QUuid>
@@ -566,7 +567,7 @@ QList<Mission> DispatchController::planTrip(const TripRequest& request, QString*
     return legs;
 }
 
-QList<FlightOffer> DispatchController::flightOffers(const OfferRequest& request, QString* whyNone) const {
+QList<FlightOffer> DispatchController::flightOffers(const OfferRequest& request, QString* notes) const {
     const AppData& all = data();
     QHash<QString, QDateTime> arrivals;
     for (auto it = m_metrics.cbegin(); it != m_metrics.cend(); ++it) arrivals.insert(it.key(), it->etaUtc);
@@ -584,7 +585,8 @@ QList<FlightOffer> DispatchController::flightOffers(const OfferRequest& request,
     }
     QRandomGenerator random(request.seed);
     QList<FlightOffer> out;
-    QSet<QString> seen;
+    QSet<QString> seen, flying;
+    QMap<QString, QString> refused; // by tail
     for (int attempt = 0; !candidates.isEmpty() && attempt < request.count * 5 && out.size() < request.count; ++attempt) {
         const Candidate& c = candidates[attempt % candidates.size()];
         auto mission = makeOffer(all, c.aircraft, c.place, request, random);
@@ -595,7 +597,11 @@ QList<FlightOffer> DispatchController::flightOffers(const OfferRequest& request,
         mission->captainName = all.defaultCaptain;
         FlightOffer offer{*mission, computeMetrics(*mission), {}};
         // Only what this aircraft can do
-        if (std::any_of(offer.metrics.alerts.cbegin(), offer.metrics.alerts.cend(), [](const MissionAlert& a) { return a.level == AlertLevel::Danger; })) continue;
+        const auto danger = std::find_if(offer.metrics.alerts.cbegin(), offer.metrics.alerts.cend(), [](const MissionAlert& a) { return a.level == AlertLevel::Danger; });
+        if (danger != offer.metrics.alerts.cend()) {
+            refused.insert(c.aircraft.tailNumber, danger->title);
+            continue;
+        }
         if (request.maxMinutes > 0 && offer.metrics.estimatedMinutes > request.maxMinutes) continue;
         if (const EconomySettings& economy = all.settings.economy; economy.enabled) {
             if (mission->flightType != "Owner Flight") {
@@ -604,13 +610,19 @@ QList<FlightOffer> DispatchController::flightOffers(const OfferRequest& request,
             offer.money = plannedMoney(economy, offer.mission, inputsFor(offer.mission), offer.metrics);
         }
         seen.insert(key);
+        flying.insert(c.aircraft.tailNumber);
         out.append(offer);
     }
     std::sort(out.begin(), out.end(), [](const FlightOffer& a, const FlightOffer& b) { return a.mission.departureDateTimeUtc < b.mission.departureDateTimeUtc; });
-    if (out.isEmpty() && whyNone) {
-        if (all.aircraft.isEmpty()) *whyNone = "Add an aircraft first.";
-        else if (candidates.isEmpty()) *whyNone = QString("Nobody knows where %1 is: enter its home base, an airport of the directory.").arg(homeless.join(", "));
-        else *whyNone = "No airport of the directory is in reach with a runway that is long enough. Add some, or allow a longer flight.";
+    if (notes) {
+        QStringList said;
+        if (all.aircraft.isEmpty()) said << "Add an aircraft first.";
+        if (!homeless.isEmpty()) said << QString("Nobody knows where %1 is: enter its home base, an airport of the directory.").arg(homeless.join(", "));
+        for (auto it = refused.cbegin(); it != refused.cend(); ++it) {
+            if (!flying.contains(it.key())) said << QString("Nothing for %1: %2.").arg(it.key(), it.value());
+        }
+        if (out.isEmpty() && said.isEmpty()) said << "No airport of the directory is in reach with a runway that is long enough. Add some, or allow a longer flight.";
+        *notes = said.join(" ");
     }
     return out;
 }

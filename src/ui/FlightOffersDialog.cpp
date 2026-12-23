@@ -16,7 +16,7 @@ namespace apron {
 FlightOffersDialog::FlightOffersDialog(const DispatchController* controller, QWidget* parent)
     : QDialog(parent), m_controller(controller), m_seed(QRandomGenerator::global()->generate()) {
     setWindowTitle("Find a Flight");
-    resize(1040, 520);
+    resize(controller->data().settings.economy.enabled ? 1260 : 1100, 520);
     auto* root = new QVBoxLayout(this);
     auto* bar = new QHBoxLayout();
     m_aircraft = new QComboBox(this);
@@ -100,7 +100,8 @@ void FlightOffersDialog::refresh() {
     m_table->horizontalHeader()->setStretchLastSection(true);
     if (!m_offers.isEmpty()) m_table->selectRow(0);
     m_take->setEnabled(!m_offers.isEmpty());
-    m_note->setText(m_offers.isEmpty() ? why : QString("Each flight starts where its aircraft is, and goes to an airport of your directory. More airports there give more flights."));
+    m_note->setText(why + (m_offers.isEmpty() ? QString() : QString(why.isEmpty() ? "" : " ") +
+        "Each flight starts where its aircraft is, and goes to an airport of your directory. More airports there give more flights."));
 }
 
 } // namespace apron
