@@ -1335,6 +1335,7 @@ private slots:
         QCOMPARE(storm->planningCategory(), QString("VFR")); // not likely enough
         QVERIFY(!storm->alternateNeeded());
         QCOMPARE(tafAt(eu, at("2027-01-01T09:00"))->expected.ceilingFt, std::optional<int>(4500)); // still changing: the worse one
+        QCOMPARE(tafAt(eu, at("2027-01-01T09:00"))->expected.gustKts, std::optional<int>(28)); // and the stronger wind
         const auto later = tafAt(eu, at("2027-01-01T15:00"));
         QCOMPARE(later->expected.gustKts, std::optional<int>(28));
         QVERIFY(!later->expected.ceilingFt);

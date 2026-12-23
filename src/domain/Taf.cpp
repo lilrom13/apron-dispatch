@@ -194,8 +194,19 @@ std::optional<TafOutlook> tafAt(const Taf& taf, const QDateTime& at) {
         if (g.kind == TafGroup::From && at >= g.from) out.expected = g.conditions;
         if (g.kind != TafGroup::Becoming || at < g.from) continue;
         const TafConditions after = changed(out.expected, g.conditions);
-        // While it changes, the worse of the two counts
-        if (at >= g.to || badness(after) >= badness(out.expected)) out.expected = after;
+        if (at >= g.to) {
+            out.expected = after;
+            continue;
+        }
+        // While it changes, the worse weather and the stronger wind of the two count
+        const auto strength = [](const TafConditions& c) { return std::max(c.windKts.value_or(0), c.gustKts.value_or(0)); };
+        TafConditions wind;
+        const TafConditions& windy = strength(after) > strength(out.expected) ? after : out.expected;
+        wind.windKts = windy.windKts;
+        wind.windDirDegTrue = windy.windDirDegTrue;
+        wind.gustKts = windy.gustKts;
+        wind.windVariable = windy.windVariable;
+        out.expected = changed(badness(after) > badness(out.expected) ? after : out.expected, wind);
     }
     out.possible = out.expected;
     constexpr qint64 kAroundSec = 3600;
