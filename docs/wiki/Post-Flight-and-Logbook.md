@@ -66,7 +66,7 @@ Night is from the end of the civil twilight in the evening to its start in the m
 - **Totals** table: flights, block hours, flight hours and landings per pilot.
 - Double-click a flight to open its briefing.
 - **Flight Debrief...** opens the debrief of the selected flight.
-- **Replay Flight...** plays the recorded track of the selected flight on the map, above its altitude (blue) and ground speed (orange). Drag the slider or click in the diagram to go to a time. Only flights that were followed on the [live map](Live-Flight-Map.md) have a track. It is saved when you record the post-flight, in the `tracks` folder next to the data file, and is deleted with the mission.
+- **Replay Flight...** plays the recorded track of the selected flight on the map, above its altitude (blue) and ground speed (orange). Drag the slider or click in the diagram to go to a time. Only flights that were followed on the [live map](Live-Flight-Map.md) have a track. It is saved when you record the post-flight, in the `tracks` folder next to the data file, and is deleted with the mission. **Save Track...** in the same window writes it for other programs: KML for Google Earth, where the flight stands over the ground as a curtain, or GPX for map programs.
 - **Export CSV...** writes the filtered list for a spreadsheet.
 
 ![Replay of a flight](../images/dialog-replay.png)
