@@ -234,6 +234,15 @@ RouteProfileView DispatchController::routeProfileView(const Mission& mission, co
     return v;
 }
 
+// Empty when the forecast is for the time of the flight.
+static QString otherTimeNote(const Mission& mission, int flightMinutes, const QDateTime& validUtc) {
+    constexpr qint64 kReachSec = 3 * 3600; // as long as a forecast file counts elsewhere
+    const QDateTime departure = parseUtcDateTime(mission.departureDateTimeUtc);
+    const bool other = departure.isValid() && (validUtc < departure.addSecs(-kReachSec) ||
+                                               validUtc > departure.addSecs(flightMinutes * 60 + kReachSec));
+    return other ? "NOT FOR THE TIME OF THIS FLIGHT, DEPARTURE " + formatUtcDateTime(mission.departureDateTimeUtc) : QString();
+}
+
 WeatherChartView DispatchController::weatherChartView(const Mission& mission, const MissionMetrics& metrics, double aspectRatio) const {
     WeatherChartView v;
     const Airport* dep = findAirport(mission.departureAirportId);
@@ -254,12 +263,7 @@ WeatherChartView DispatchController::weatherChartView(const Mission& mission, co
     v.cruiseAltitudeFt = metrics.cruiseAltitudeFt;
     if (const WeatherForecastPtr forecast = xplaneForecast()) {
         v.validUtc = forecast->validUtc;
-        constexpr qint64 kReachSec = 3 * 3600; // as long as a forecast file counts elsewhere
-        const QDateTime departure = parseUtcDateTime(mission.departureDateTimeUtc);
-        if (departure.isValid() && (v.validUtc < departure.addSecs(-kReachSec) ||
-                                    v.validUtc > departure.addSecs(metrics.estimatedMinutes * 60 + kReachSec))) {
-            v.note = "NOT FOR THE TIME OF THIS FLIGHT, DEPARTURE " + formatUtcDateTime(mission.departureDateTimeUtc);
-        }
+        v.note = otherTimeNote(mission, metrics.estimatedMinutes, v.validUtc);
     }
     const XPlaneAircraftState& aircraft = m_xplane->aircraftState();
     if (mission.id == m_trackedMissionId && aircraft.valid) {
@@ -284,6 +288,16 @@ WeatherForecastPtr DispatchController::xplaneForecast(QString* note) const {
     WeatherForecastPtr forecast = m_xplaneForecastReader.load(
         XPlaneWeatherReader::detectXPlaneFolder(m_store->data().settings.xplaneFolder), xplaneWeatherTimeUtc());
     if (note) *note = !forecast ? "NO X-PLANE FILE FOR THIS TIME" : ownWeather ? "NOT USED BY THE SIM: REAL WEATHER IS OFF" : "";
+    return forecast;
+}
+
+WeatherForecastPtr DispatchController::xplaneForecastFor(const Mission& mission, int flightMinutes, QString* note) const {
+    const WeatherForecastPtr forecast = xplaneForecast(note);
+    if (forecast && note) {
+        QStringList notes{*note, otherTimeNote(mission, flightMinutes, forecast->validUtc)};
+        notes.removeAll(QString());
+        *note = notes.join(" | ");
+    }
     return forecast;
 }
 

@@ -59,7 +59,7 @@ A program that hangs, or that Windows closes from outside, leaves no crash repor
 
 ## Map cache
 
-The `osm-tiles` folder next to the data file holds the OpenStreetMap tiles already shown on the [live map](Live-Flight-Map.md). Deleting it is harmless; tiles are downloaded again when needed.
+The `osm-tiles` folder next to the data file holds the OpenStreetMap tiles already shown on the [live map](Live-Flight-Map.md) and the map of the mission form. Deleting it is harmless; tiles are downloaded again when needed.
 
 The port, access code and automatic start of the [iPad view](Live-Flight-Map.md#on-an-ipad-tablet-or-phone) are stored in the data file, so they are part of its backups.
 

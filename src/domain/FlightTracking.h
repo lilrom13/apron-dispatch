@@ -24,6 +24,15 @@ enum class FlightPhase {
 
 QString toString(FlightPhase phase);
 
+// How the wheels met the ground. A bounce belongs to the same landing: its hardest contact counts.
+struct TouchdownReading {
+    int serial = 0;       // counts the landings since the program started, 0 = none
+    double rateFpm = 0.0; // positive = down
+    double peakG = 0.0;   // within a second of a contact
+    int contacts = 0;     // 1 = no bounce
+    bool operator==(const TouchdownReading&) const = default;
+};
+
 // Instantaneous aircraft flight state + local/regional weather streamed from X-Plane.
 struct XPlaneAircraftState {
     bool valid = false;
@@ -75,6 +84,7 @@ struct XPlaneAircraftState {
     double lowWindSpeedKts[kLowWindLayers] = {};
     std::optional<double> seaLevelTempC;
     std::optional<double> bumpG;
+    TouchdownReading touchdown;
 
     // Where the simulator's weather comes from, and its clock
     int weatherSource = -1;              // -1 unknown, 0 preset, 1 real weather, 2 controlpad, 3 plugin
@@ -100,6 +110,25 @@ private:
 };
 // "moderate, 0.7 g"; the limits are those of airliner weather reports (AMDAR): 0.15, 0.5 and 1.0 g.
 QString describeBumps(double peakG);
+
+// Measures touchdowns from samples taken many times a second: the state itself comes too seldom for that.
+class LandingProbe {
+public:
+    void verticalSpeed(double fpm);
+    void loadFactor(qint64 timeMs, double g);
+    void ground(qint64 timeMs, bool onGround);
+    void forgetPlace() { m_known = false; } // after a lost link: the next sample is no contact
+    const TouchdownReading& reading() const { return m_reading; }
+
+private:
+    QList<double> m_descent; // the last few vertical speeds in the air
+    TouchdownReading m_reading;
+    double m_lastG = 1.0;
+    qint64 m_leftGroundMs = 0;
+    qint64 m_contactMs = -1;
+    bool m_known = false;
+    bool m_onGround = true;
+};
 
 // The moment X-Plane's real weather is for: the real time, or the simulator's clock when the weather
 // follows it. X-Plane does not report the year; a date up to a day ahead means the
@@ -127,6 +156,37 @@ struct TrackPoint {
     double windSpeedKts = 0.0;
     double precipRatio = 0.0;
     qint64 epochSec = 0;
+    double fuelLbs = -1.0; // -1 = not recorded, in files of older versions
+};
+
+// The aircraft at one moment of the flight.
+struct FlightMoment {
+    qint64 epochSec = 0;     // the PC's clock, 0 = not recorded
+    double simZuluSec = -1.0; // the simulator's clock, seconds since midnight UTC, -1 = unknown
+    double iasKts = 0.0;
+    double groundSpeedKts = 0.0;
+    double headingTrueDeg = 0.0;
+    double pitchDeg = 0.0;
+    double rollDeg = 0.0;
+    double fuelLbs = 0.0;
+    double weightLbs = 0.0;
+    double windDirDeg = 0.0;
+    double windKts = 0.0;
+    bool known() const { return epochSec > 0; }
+    bool operator==(const FlightMoment&) const = default;
+};
+FlightMoment momentOf(const XPlaneAircraftState& state, qint64 epochSec);
+
+// What the debrief needs besides the track and the times.
+struct FlightLog {
+    FlightMoment offBlock, takeoff, landing, onBlock; // the first takeoff and the last landing
+    TouchdownReading touchdown;
+    double iasAt50FtKts = 0.0;     // on the last approach, 0 = unknown
+    bool landingEstimated = false; // it was not seen: only its time is known, and not exactly
+    double maxBumpG = 0.0;
+    double maxIcing = 0.0;         // 0..1
+    bool known() const { return offBlock.known() || takeoff.known() || landing.known(); }
+    bool operator==(const FlightLog&) const = default;
 };
 
 // Keeps the whole flight in at most maxPoints: every second point of the older half is dropped, so the

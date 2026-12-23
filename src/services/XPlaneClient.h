@@ -102,6 +102,7 @@ private:
 
     XPlaneAircraftState m_state;
     BumpMeter m_bumps;
+    LandingProbe m_probe;
     std::array<bool, 4> m_engRunning{false, false, false, false};
     bool m_hasXp12Temp = false;
     bool m_hasXp12Wind = false;

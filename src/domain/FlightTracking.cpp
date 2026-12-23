@@ -71,6 +71,48 @@ std::optional<double> BumpMeter::peakG() const {
     return peak;
 }
 
+void LandingProbe::verticalSpeed(double fpm) {
+    constexpr qsizetype kSamples = 4; // a fifth of a second
+    if (!std::isfinite(fpm) || m_onGround) return;
+    m_descent << -fpm;
+    if (m_descent.size() > kSamples) m_descent.removeFirst();
+}
+
+void LandingProbe::loadFactor(qint64 timeMs, double g) {
+    constexpr qint64 kImpactMs = 1000;
+    if (!std::isfinite(g)) return;
+    m_lastG = g;
+    if (m_contactMs >= 0 && timeMs - m_contactMs <= kImpactMs) m_reading.peakG = std::max(m_reading.peakG, g);
+}
+
+void LandingProbe::ground(qint64 timeMs, bool onGround) {
+    constexpr qint64 kBounceMs = 10000;
+    if (m_known && !onGround && m_onGround) {
+        m_leftGroundMs = timeMs;
+        m_descent.clear();
+    } else if (m_known && onGround && !m_onGround && !m_descent.isEmpty()) {
+        // The highest of the last samples: one of them can be from after the contact.
+        const double rate = std::max(0.0, *std::max_element(m_descent.cbegin(), m_descent.cend()));
+        const bool shortHop = m_leftGroundMs > 0 && timeMs - m_leftGroundMs < kBounceMs;
+        const bool bounce = shortHop && m_contactMs >= 0 && m_leftGroundMs - m_contactMs < kBounceMs;
+        if (bounce) {
+            m_reading.rateFpm = std::max(m_reading.rateFpm, rate);
+            m_reading.peakG = std::max(m_reading.peakG, m_lastG);
+            ++m_reading.contacts;
+        } else if (!shortHop) { // else a skip of the takeoff run
+            m_reading = {m_reading.serial + 1, rate, m_lastG, 1};
+        }
+        if (bounce || !shortHop) m_contactMs = timeMs;
+    }
+    m_known = true;
+    m_onGround = onGround;
+}
+
+FlightMoment momentOf(const XPlaneAircraftState& s, qint64 epochSec) {
+    return {epochSec, s.simZuluSec, s.iasKts, s.groundSpeedKts, s.headingTrueDeg, s.pitchDeg, s.rollDeg,
+            s.fuelTotalLbs, s.grossWeightLbs, s.windDirTrueDeg, s.windSpeedKts};
+}
+
 QString describeBumps(double peakG) {
     const char* name = peakG >= 1.0 ? "severe" : peakG >= 0.5 ? "moderate" : peakG >= 0.15 ? "light" : "smooth";
     return QString("%1, %2 g").arg(name).arg(peakG, 0, 'f', 1);
@@ -495,6 +537,8 @@ void updateFlightMilestones(
             ms.onBlockUtc = stamp;
         }
         ms.fuelInLbs = fuelLbs;
+    } else if (current.onGround && current.groundSpeedKts > 5.0) {
+        ms.onBlockUtc.clear(); // it was a stop on the way to the stand
     }
 }
 

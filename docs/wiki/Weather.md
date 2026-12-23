@@ -2,7 +2,7 @@
 
 ## Fetching
 
-The *Weather* section of the mission form (new mission, or **Edit**) has two buttons. Both save the mission first, then get the weather for the departure, arrival and alternate:
+The *Weather* section of the mission form (new mission, or **Edit**, then **Go to Flight Planning**) has two buttons. The [map](Missions-and-Lifecycle.md#the-map-of-the-flight) next to it shows the forecast along the route. Both save the mission first, then get the weather for the departure, arrival and alternate:
 
 - **Fetch X-Plane Weather**: the weather that X-Plane flies in, for its time.
 - **Fetch Real-World Weather**: the real METARs and TAFs of now from aviationweather.gov, whatever X-Plane is set to.

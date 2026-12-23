@@ -18,6 +18,9 @@
 #include <QWidget>
 #include <optional>
 
+class QAction;
+class QMenu;
+
 namespace apron {
 
 enum class MapBasemapStyle {
@@ -56,6 +59,8 @@ public:
     void setFlightTrack(const QList<TrackPoint>& track);
     // A recorded flight: without what the track does not hold (phase, temperature, pressure, radar).
     void setReplay(bool replay) { m_replay = replay; }
+    // A flight being planned: without the link to X-Plane and the radar.
+    void setPlanning(bool planning) { m_planning = planning; }
     void setRadarCells(const QList<XPlaneRadarCell>& cells);
     // Drawn everywhere the live radar does not reach. The note says why there is none, or warns about it.
     void setForecast(const WeatherForecastPtr& forecast, const QString& note = {});
@@ -115,7 +120,7 @@ private:
     void paintRainAndClouds(QImage& image) const;
     void paintField(QImage& image) const;
     void drawFieldWindBarbs(QPainter& p) const;
-    void drawFieldLegend(QPainter& p) const;
+    void drawFieldLegend(QPainter& p, double top) const;
     bool showsField() const { return m_showForecast && !m_layerInfo->continuesRadar(); }
     bool showsRadar() const { return m_showRadar && !showsField(); }
     QRectF liveRadarArea() const; // on screen; empty without a live radar picture
@@ -144,6 +149,7 @@ private:
     XPlaneAircraftState m_aircraft;
     QList<TrackPoint> m_track;
     bool m_replay = false;
+    bool m_planning = false;
     QList<XPlaneRadarCell> m_radarCells;
     QImage m_radarLayer;      // rendered cells, reused until the cells or the view change
     QString m_radarLayerView;
@@ -176,5 +182,10 @@ private:
     QPoint m_lastDragPos;
     QPoint m_pressPos;
 };
+
+// Entries of a "Show on Map" menu: the airports with their weather, wind barbs and waypoints; the map styles.
+void addMapToggles(QMenu* menu, FlightWeatherMapWidget* map);
+void addMapStyles(QMenu* menu, FlightWeatherMapWidget* map);
+QAction* addMapToggle(QMenu* menu, FlightWeatherMapWidget* map, const QString& text, void (FlightWeatherMapWidget::*setShown)(bool));
 
 } // namespace apron

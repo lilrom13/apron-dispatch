@@ -5,6 +5,7 @@
 #include "AirportLookupDialog.h"
 #include "AirportsTab.h"
 #include "BriefingTab.h"
+#include "DebriefDialog.h"
 #include "FleetTab.h"
 #include "MissionDialog.h"
 #include "PerformanceTablesDialog.h"
@@ -191,6 +192,11 @@ void MainWindow::onPostFlightWithActuals(const QString& missionId, const PostFli
 void MainWindow::onOpenBriefing(const QString& missionId) {
     m_briefingTab->selectMission(missionId);
     m_tabs->setCurrentWidget(m_briefingTab);
+}
+
+void MainWindow::onOpenDebrief(const QString& missionId) {
+    DebriefDialog dlg(m_controller, missionId, this);
+    dlg.exec();
 }
 
 void MainWindow::onOpenRouteWeather(const QString& missionId) {

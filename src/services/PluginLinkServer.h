@@ -47,6 +47,7 @@ struct PluginAircraftConfig {
     double arrivalParkingHdg = 0.0;
     bool missionStarted = false;   // true once started via plugin & confirmed by app
     bool missionCompleted = false; // true once mission is completed (auto or manual)
+    double bowKg = 0.0;          // empty aircraft with crew, 0 when unknown
     double payloadKg = 0.0;
     double fuelKg = 0.0;
     int fuelLbs = 0;

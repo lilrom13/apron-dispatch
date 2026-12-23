@@ -332,6 +332,7 @@ void DispatchController::syncPluginMissionList() {
         cfg.baggageKg = met->baggageWeightKg;
         cfg.cargoKg = met->cargoWeightKg;
         cfg.plannedCruiseAltFt = met->cruiseAltitudeFt;
+        if (met->wb.available) cfg.bowKg = met->wb.spec.bowLbs * 0.45359237;
         cfg.payloadKg = met->wb.available && met->wb.payloadLbs > 0
             ? met->wb.payloadLbs * 0.45359237
             : static_cast<double>(met->totalLoadKg);

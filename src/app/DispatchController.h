@@ -7,6 +7,7 @@
 #include "RouteProfilePainter.h"
 #include "WeatherChartPainter.h"
 #include "domain/AviationCalc.h"
+#include "domain/Debrief.h"
 #include "domain/FlightRecorder.h"
 #include "domain/FlightTracking.h"
 #include "domain/Models.h"
@@ -221,6 +222,7 @@ public:
     // The track of a finished flight; saved when its post-flight record is made.
     bool hasSavedTrack(const QString& missionId) const;
     QList<TrackPoint> savedTrack(const QString& missionId) const;
+    Debrief debriefOf(const QString& missionId) const;
     RouteProgress currentRouteProgress() const;
     MissionEndCheck currentMissionEndCheck() const;
     XPlaneRouteWeatherReport resolveXPlaneRouteWeather(const QString& missionId) const;
@@ -230,6 +232,8 @@ public:
     // Real-world rain and cloud forecast for the time of the simulator's weather. The note says why there
     // is none, or that the simulator is not using it.
     WeatherForecastPtr xplaneForecast(QString* note = nullptr) const;
+    // The same for a flight being planned: the note also says when the forecast is for another time than the flight.
+    WeatherForecastPtr xplaneForecastFor(const Mission& mission, int flightMinutes, QString* note) const;
     // One map layer of the same forecast, see XPlaneForecastReader::loadField.
     WeatherFieldPtr xplaneWeatherField(WeatherLayer layer, int level) const;
     // Forecast turbulence (EDR) at the aircraft; none below FL100, above FL450 or without real weather.

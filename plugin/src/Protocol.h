@@ -47,6 +47,7 @@ struct AircraftConfig {
     double arrivalParkingHdg = 0.0;
     bool missionStarted = false;
     bool missionCompleted = false;
+    double bowKg = 0.0; // empty aircraft with crew, 0 when unknown
     double payloadKg = 0.0;
     double fuelKg = 0.0;
     int fuelLbs = 0;
@@ -261,10 +262,16 @@ void markTimelineCompleted(MissionTimeline& tl, double simElapsedSec, int64_t si
                            const std::string& summary);
 
 // Pure distribution helpers for aircraft load, fuel, and CG.
+// X-Plane 12 adds a nose and a tail station of 1 kg to every aircraft: they are not seats.
+constexpr float kMinStationKg = 1.5f;
+// The crew is the BOW less X-Plane's empty weight. 0 when that cannot be a crew (another aircraft, or a wrong BOW).
+double crewWeightKg(double bowKg, double xpEmptyKg);
+// The crew takes the front stations, the payload the room that is left.
 std::vector<float> distributePayloadToStations(double totalPayloadKg,
                                                const std::vector<double>& briefingStationsKg,
                                                const std::vector<float>& xpStationMaxKg,
-                                               const std::vector<float>& xpStationRefZ);
+                                               const std::vector<float>& xpStationRefZ,
+                                               double crewKg = 0.0);
 std::vector<float> distributeFuelToTanks(double totalFuelKg, const std::vector<float>& tankRatios);
 float computeTargetCgOffsetZ(const AircraftConfig& cfg, float acfCgZFwd, float acfCgZAft);
 

@@ -3,6 +3,7 @@
 // undefined-behaviour sanitizers. The seed is fixed, so a failure can be repeated.
 #include "GribSample.h"
 #include "SimBriefSample.h"
+#include "domain/Debrief.h"
 #include "domain/RunwayPlanning.h"
 #include "services/AircraftTypeFile.h"
 #include "services/GribDecoder.h"
@@ -91,8 +92,14 @@ private slots:
         };
         row("flight plan", kPlan, 3000, [](const QByteArray& d) { QString e; parseLnmPlanXml(d, "x.lnmpln", &e); });
         row("SimBrief plan", simBriefSample(), 5000, [](const QByteArray& d) { QString e; parseSimBriefPlan(d, &e); });
-        row("flown track", "{\"format\":\"apron-track\",\"version\":1,\"points\":[[1000,50.1,4.2,1200,140,270,12,0.1],[1010,50.2,4.3,1500,150,270,12,0]]}", 5000,
-            [](const QByteArray& d) { stateOnTrack(parseTrack(d), 1005); });
+        row("flown track", "{\"format\":\"apron-track\",\"version\":1,\"points\":[[1000,50.1,4.2,1200,140,270,12,0.1],[1010,50.2,4.3,1500,150,270,12,0,900]],"
+            "\"flight\":{\"rateFpm\":210,\"contacts\":2,\"takeoff\":{\"utc\":1000,\"simSec\":300},\"landing\":{\"utc\":1010,\"simSec\":310}}}", 5000,
+            [](const QByteArray& d) {
+                stateOnTrack(parseTrack(d), 1005);
+                Mission m;
+                m.postFlight.recorded = true;
+                debriefText(buildDebrief(m, {}, nullptr, nullptr, parseTrack(d), parseFlightLog(d)));
+            });
         row("passenger list", "Name;Role;Baggage\n\"A; B\";VIP;12,5\nC;Guest;3\n", 5000, [](const QByteArray& d) { QString e; parsePassengerCsv(d, &e); });
         row("runways", kCsv, 5000, [](const QByteArray& d) { QString e; parseOurAirportsRunways(d, {"LFPB"}, &e); });
         row("METAR file", kMetars, 5000, [](const QByteArray& d) {

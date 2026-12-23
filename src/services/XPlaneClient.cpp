@@ -73,6 +73,7 @@ enum DatarefId : qint32 {
     DrefCloudCov1,
     DrefCloudCov2,
     DrefSeaLevelTempC,
+    DrefLocalVyMps,
 
     // One id per layer
     DrefLowWindAlt0 = 150,
@@ -108,7 +109,7 @@ constexpr SubscriptionSpec kSubscriptions[] = {
     {DrefVsFpm,       5, "sim/flightmodel/position/vh_ind_fpm"},
     {DrefFuelTotalKg, 2, "sim/flightmodel/weight/m_fuel_total"},
     {DrefGrossWtKg,   1, "sim/flightmodel/weight/m_total"},
-    {DrefOnGround,    2, "sim/flightmodel/failures/onground_any"},
+    {DrefOnGround,   20, "sim/flightmodel/failures/onground_any"},
     {DrefParkBrake,   2, "sim/cockpit2/controls/parking_brake_ratio"},
     {DrefEngRunning0, 1, "sim/flightmodel/engine/ENGN_running[0]"},
     {DrefEngRunning1, 1, "sim/flightmodel/engine/ENGN_running[1]"},
@@ -118,6 +119,7 @@ constexpr SubscriptionSpec kSubscriptions[] = {
     {DrefZuluSec,     1, "sim/time/zulu_time_sec"},
     {DrefLocalSec,    1, "sim/time/local_time_sec"},
     {DrefLocalDay,    1, "sim/time/local_date_days"},
+    {DrefLocalVyMps, 20, "sim/flightmodel/position/local_vy"},
     {DrefLoadFactor, 20, "sim/flightmodel/forces/g_nrml"},
 
     // X-Plane 12 weather datarefs
@@ -424,6 +426,7 @@ void XPlaneClient::connectToSim(const QString& host, quint16 port) {
         }
     }
     m_bumps.clear();
+    m_probe.forgetPlace();
     m_state.bumpG.reset();
     m_engRunning.fill(false);
     m_state.engineRunning = false;
@@ -557,6 +560,7 @@ void XPlaneClient::onWatchdogTick() {
     const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
 
     if (m_linkState == XPlaneLinkState::Live && m_lastPacketMs > 0 && (nowMs - m_lastPacketMs) > 4500) {
+        m_probe.forgetPlace();
         setLinkState(XPlaneLinkState::WaitingForSim,
                      QString("SIGNAL LOST - RETRYING X-PLANE (%1:%2)...").arg(m_host).arg(m_port));
     }
@@ -585,7 +589,12 @@ void XPlaneClient::applyDatarefValue(qint32 id, float v) {
         case DrefVsFpm:       m_state.verticalSpeedFpm = v; break;
         case DrefFuelTotalKg: m_state.fuelTotalLbs = std::max(0.0, v * kKgToLbs); break;
         case DrefGrossWtKg:   m_state.grossWeightLbs = std::max(0.0, v * kKgToLbs); break;
-        case DrefOnGround:    m_state.onGround = (v > 0.5f); break;
+        case DrefOnGround:
+            m_state.onGround = (v > 0.5f);
+            m_probe.ground(QDateTime::currentMSecsSinceEpoch(), m_state.onGround);
+            m_state.touchdown = m_probe.reading();
+            break;
+        case DrefLocalVyMps: m_probe.verticalSpeed(v * kMetersToFeet * 60.0); break;
         case DrefParkBrake:   m_state.parkingBrakeSet = (v > 0.25f); break;
         case DrefEngRunning0:
         case DrefEngRunning1:
@@ -602,6 +611,8 @@ void XPlaneClient::applyDatarefValue(qint32 id, float v) {
             if (m_state.onGround) m_bumps.clear();
             else if (!m_state.simPaused) m_bumps.add(QDateTime::currentMSecsSinceEpoch(), v);
             m_state.bumpG = m_bumps.peakG();
+            m_probe.loadFactor(QDateTime::currentMSecsSinceEpoch(), v);
+            m_state.touchdown = m_probe.reading();
             break;
         case DrefXp12WxSource:     m_state.weatherSource = static_cast<int>(std::lround(v)); break;
         case DrefXp12WxTimeSource:

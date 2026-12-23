@@ -1,6 +1,7 @@
 // Unit tests for the domain layer: lifecycle, runways & wind, weight & balance,
 // post-flight records, logbook and maintenance.
 #include "domain/AviationCalc.h"
+#include "domain/Debrief.h"
 #include "domain/FlightRecorder.h"
 #include "domain/FlightTracking.h"
 #include "domain/Geo.h"
@@ -1566,6 +1567,194 @@ private slots:
         QVERIFY(at(48.0, true, 0, 3701).startedAgain);
         QVERIFY(!rec.milestones().airborneSeen);
         QCOMPARE(rec.milestones().missionId, QString("m-1"));
+    }
+
+    void touchdownIsMeasuredWithItsBounces() {
+        LandingProbe probe;
+        qint64 ms = 1000;
+        const auto fly = [&](double fpm, int steps, double g = 1.0) {
+            for (int i = 0; i < steps; ++i, ms += 50) {
+                probe.verticalSpeed(fpm);
+                probe.loadFactor(ms, g);
+                probe.ground(ms, false);
+            }
+        };
+        const auto roll = [&](double g, int steps) {
+            for (int i = 0; i < steps; ++i, ms += 50) {
+                probe.verticalSpeed(0.0);
+                probe.loadFactor(ms, g);
+                probe.ground(ms, true);
+            }
+        };
+        roll(1.0, 20);
+        QCOMPARE(probe.reading().contacts, 0);
+        fly(300, 20); // a skip of the takeoff run is no landing
+        roll(1.0, 20);
+        QCOMPARE(probe.reading().contacts, 0);
+        fly(1500, 400);
+        fly(-700, 40);
+        fly(-240, 10);
+        roll(1.45, 4);
+        QCOMPARE(probe.reading().contacts, 1);
+        QCOMPARE(probe.reading().rateFpm, 240.0); // the flare counts, not the approach before it
+        QCOMPARE(probe.reading().peakG, 1.45);
+        fly(150, 10);
+        fly(-420, 5);
+        roll(1.7, 100);
+        QCOMPARE(probe.reading().contacts, 2);
+        QCOMPARE(probe.reading().rateFpm, 420.0);
+        QCOMPARE(probe.reading().peakG, 1.7);
+        QCOMPARE(probe.reading().serial, 1);
+        roll(2.5, 10); // a bump long after the contact
+        QCOMPARE(probe.reading().peakG, 1.7);
+        fly(1500, 400);
+        fly(-100, 20);
+        roll(1.1, 10);
+        QCOMPARE(probe.reading().serial, 2);
+        QCOMPARE(probe.reading().contacts, 1);
+        QCOMPARE(probe.reading().rateFpm, 100.0);
+        // The link comes back on the ground: that is no contact
+        fly(1500, 400);
+        probe.forgetPlace();
+        roll(1.0, 10);
+        QCOMPARE(probe.reading().serial, 2);
+
+        QCOMPARE(describeLanding(120), QString("SMOOTH"));
+        QCOMPARE(describeLanding(250), QString("NORMAL"));
+        QCOMPARE(describeLanding(450), QString("FIRM"));
+        QCOMPARE(describeLanding(650), QString("HARD"));
+        QCOMPARE(describeLanding(450, true), QString("HARD"));
+    }
+
+    // One flight through the recorder and into the debrief. X-Plane's clock is 5 h behind the PC's.
+    void debriefComparesTheFlightWithItsPlan() {
+        Airport dep, arr;
+        dep.id = "d";
+        dep.icao = "LFPB";
+        dep.latitude = 48.0;
+        dep.longitude = 2.0;
+        arr.id = "a";
+        arr.icao = "LFMN";
+        arr.latitude = 45.0;
+        arr.longitude = 2.0;
+        const QDateTime t0(QDate(2026, 12, 20), QTime(9, 0), QTimeZone::utc());
+        FlightRecorder rec;
+        rec.reset("m-1");
+        XPlaneAircraftState st;
+        st.valid = st.onGround = st.engineRunning = true;
+        st.longitude = 2.0;
+        st.headingTrueDeg = 180.0;
+        st.grossWeightLbs = 10000;
+        const auto at = [&](double lat, double ft, double kts, int sec, double fuel) {
+            st.latitude = lat;
+            st.onGround = ft <= 0.0;
+            st.altitudeAglFt = std::max(0.0, ft);
+            st.altitudeMslFt = 200.0 + st.altitudeAglFt;
+            st.groundSpeedKts = st.iasKts = kts;
+            st.fuelTotalLbs = fuel;
+            st.receivedAtUtc = t0.addSecs(sec);
+            st.simZuluSec = 4 * 3600 + sec;
+            rec.update(st, st.receivedAtUtc, &dep, &arr);
+        };
+        at(48.0, 0, 0, 0, 3000);
+        at(48.0, 0, 10, 1080, 3000);             // off block 04:18 by X-Plane
+        at(47.99, 0, 10, 1200, 2960);
+        at(47.98, 60, 110, 1680, 2900);          // takeoff 04:28
+        for (int i = 1; i <= 10; ++i) at(47.98 - i * 0.05, i * 3000, 300, 1680 + i * 60, 2900 - i * 30);     // to 30,000 ft
+        for (int i = 1; i <= 20; ++i) at(47.48 - i * 0.09, 30000, 360, 2280 + i * 60, 2600 - i * 20);        // level
+        for (int i = 1; i <= 10; ++i) at(45.68 - i * 0.065, 30000 - i * 2950, 300, 3480 + i * 60, 2200 - i * 10);
+        st.verticalSpeedFpm = -500;
+        at(45.02, 45, 112, 4090, 2095);
+        QCOMPARE(rec.log().iasAt50FtKts, 112.0);
+        st.touchdown = {1, 210, 1.3, 1};
+        at(45.0, 0, 100, 4100, 2095);            // 05:08
+        st.touchdown = {1, 390, 1.6, 2};         // the bounce comes with a later state
+        at(45.0, 40, 98, 4102, 2095);
+        at(45.0, 0, 96, 4104, 2095);
+        QCOMPARE(rec.milestones().landings, 1);
+        QCOMPARE(rec.log().landing.iasKts, 100.0);
+        QCOMPARE(rec.log().touchdown.contacts, 2);
+        at(44.999, 0, 15, 4300, 2090);
+        st.engineRunning = false;
+        st.parkingBrakeSet = true;
+        at(44.999, 0, 0, 4400, 2080);            // 05:13
+        Mission m;
+        m.missionCode = "VA-1";
+        m.departureDateTimeUtc = "2026-12-20T04:00";
+        m.postFlight = rec.finish(m, "Capt. Test", st, st.receivedAtUtc, "LFMN");
+        m.postFlight.recorded = true;
+        MissionMetrics plan;
+        plan.estimatedMinutes = 45;
+        plan.etaUtc = QDateTime(QDate(2026, 12, 20), QTime(4, 45), QTimeZone::utc());
+        plan.distanceNm = 180;
+        plan.cruiseAltitudeFt = 30000;
+        plan.fuel.available = true;
+        plan.fuel.taxiFuelLbs = 100;
+        plan.fuel.tripFuelLbs = 1000;
+        plan.fuel.reserveFuelLbs = 600;
+        plan.fuel.totalRequiredLbs = 3000;
+
+        const Debrief d = buildDebrief(m, plan, &dep, &arr, rec.flownTrack(), rec.log());
+        QVERIFY(d.available && d.measured);
+        QCOMPARE(d.departureDelayMin.value_or(-1), 18);
+        QCOMPARE(d.arrivalDelayMin.value_or(-1), 23);
+        QVERIFY2(d.headline.contains("DEPARTED 18 MIN LATE") && d.headline.contains("LANDING 390 FPM, FIRM"), qPrintable(d.headline));
+        const auto row = [&d](const QString& section, const QString& item) {
+            for (const DebriefSection& s : d.sections) {
+                for (const DebriefRow& r : s.rows) {
+                    if (s.title == section && r.item == item) return r;
+                }
+            }
+            return DebriefRow{};
+        };
+        QCOMPARE(row("ON TIME", "Off block").flown, QString("04:18Z"));
+        QCOMPARE(row("ON TIME", "Off block").tone, DebriefTone::Bad);
+        QCOMPARE(row("ON TIME", "Takeoff").difference, QString("TAXI OUT 10 MIN"));
+        QVERIFY2(d.sections.first().note.contains("departure +18, taxi out +10, flight -5"), qPrintable(d.sections.first().note));
+        QCOMPARE(row("FUEL", "Taxi out").flown, QString("100 LB"));
+        QCOMPARE(row("FUEL", "Takeoff to landing").difference, QString("-195 LB"));
+        QCOMPARE(row("FUEL", "Final reserve").flown, QString("KEPT"));
+        QCOMPARE(row("LANDING", "Bounces").flown, QString("1"));
+        QCOMPARE(row("LANDING", "Runway").flown, QString("HEADING 180"));
+        QCOMPARE(d.phases.size(), 5);
+        QCOMPARE(d.phases[1].name, QString("CLIMB"));
+        QCOMPARE(d.phases[1].minutes(), 10);
+        QCOMPARE(d.phases[1].fuelLbs.value_or(0), 300);
+        QCOMPARE(d.phases[2].name, QString("CRUISE"));
+        QCOMPARE(d.phases[2].minutes(), 20);
+        QCOMPARE(d.phases[2].fuelLbs.value_or(0), 400);
+        QCOMPARE(d.phases[3].toSec, rec.log().landing.epochSec);
+        QVERIFY(debriefText(d).contains("CRUISE"));
+
+        // Corrected by hand: the PC's times count, which are far from the ETD
+        Mission corrected = m;
+        corrected.postFlight.landingUtc = "2026-12-20T10:12";
+        const Debrief byHand = buildDebrief(corrected, plan, &dep, &arr, rec.flownTrack(), rec.log());
+        QVERIFY(!byHand.departureDelayMin && !byHand.arrivalDelayMin);
+        QVERIFY(byHand.sections.first().note.contains("another time"));
+
+        // A record without a recording, and a mission without a record
+        const Debrief bare = buildDebrief(corrected, plan, nullptr, nullptr, {}, {});
+        QVERIFY(bare.available && !bare.measured && bare.phases.isEmpty());
+        QCOMPARE(bare.sections.size(), 2);
+        QVERIFY(!buildDebrief(Mission{}, plan, &dep, &arr, {}, {}).available);
+    }
+
+    void phasesOfAFlightThatNeverLevelsOff() {
+        QList<TrackPoint> track;
+        for (int i = 0; i <= 20; ++i) {
+            TrackPoint p;
+            p.latitude = 48.0 + i * 0.02;
+            p.longitude = 2.0;
+            p.altitudeMslFt = 500.0 + 500.0 * std::min(i, 20 - i);
+            p.epochSec = 1000 + i * 60;
+            track << p; // of an older version: no fuel
+        }
+        const auto phases = flightPhases(track, 1000, 2200);
+        QCOMPARE(phases.size(), 2);
+        QCOMPARE(phases.first().toSec, qint64(1600));
+        QVERIFY(!phases.first().fuelLbs);
+        QVERIFY(flightPhases({}, 1000, 2200).isEmpty());
     }
 
     void landingThatWasNotSeen() {
