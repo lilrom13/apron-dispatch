@@ -52,6 +52,8 @@ nav button[aria-pressed="true"] { background: #24406a; color: #fff; }
 
 .page { display: block; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 14px; }
 .page h2 { margin: 0 0 8px; font-size: 16px; color: var(--accent); }
+#plan-charts { margin: 0 0 12px; color: var(--muted); }
+#plan-charts a { display: inline-block; margin-left: 8px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; color: var(--accent); text-decoration: none; }
 #plan-cards { columns: 320px; column-gap: 14px; }
 #plan-cards > section, #plan-sheet-box {
   break-inside: avoid;

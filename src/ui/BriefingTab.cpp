@@ -2,12 +2,14 @@
 #include "UiHelpers.h"
 #include "app/DispatchController.h"
 #include "domain/AviationCalc.h"
+#include "domain/ChartLink.h"
 #include "printing/BriefingDocument.h"
 #include "services/FmsPlanWriter.h"
 
 #include <QApplication>
 #include <QClipboard>
 #include <QComboBox>
+#include <QDesktopServices>
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -83,6 +85,8 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
     auto* more = new QMenu(this);
     more->addActions({m_actPostFlight, m_actDebrief, m_actTables});
     more->addSeparator();
+    m_airportCharts = more->addMenu("Airport Charts on the Web");
+    connect(m_airportCharts, &QMenu::aboutToShow, this, &BriefingTab::fillAirportCharts);
     more->addActions({m_actToXPlane, m_actCopy, teletype});
     more->addAction("Larger Text", this, [this]() { m_viewer->zoomIn(1); });
     more->addAction("Smaller Text", this, [this]() { m_viewer->zoomOut(1); });
@@ -262,6 +266,18 @@ void BriefingTab::copyPlainText() {
     const MissionMetrics metrics = m_controller->computeMetrics(*m);
     QApplication::clipboard()->setText(buildPlainTextBriefing(*m, inputs, metrics));
     emit statusNotification(QString("DISPATCH BRIEFING %1 COPIED TO CLIPBOARD.").arg(m->missionCode));
+}
+
+void BriefingTab::fillAirportCharts() {
+    m_airportCharts->clear();
+    if (const auto m = currentMission()) {
+        for (const QString& id : {m->departureAirportId, m->arrivalAirportId, m->alternateAirportId}) {
+            const Airport* a = m_controller->findAirport(id);
+            const QUrl page = a ? chartLink(m_controller->data().settings.chartWebsite, a->icao) : QUrl();
+            if (page.isValid()) m_airportCharts->addAction(QString("%1  %2").arg(a->icao, a->name), this, [page]() { QDesktopServices::openUrl(page); });
+        }
+    }
+    if (m_airportCharts->isEmpty()) m_airportCharts->addAction("No chart website: enter one in File > Settings")->setEnabled(false);
 }
 
 void BriefingTab::sendRouteToXPlane() {

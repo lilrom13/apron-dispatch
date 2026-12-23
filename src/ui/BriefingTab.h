@@ -45,6 +45,7 @@ private:
     void renderBriefing();
     void copyPlainText();
     void sendRouteToXPlane();
+    void fillAirportCharts();
     std::optional<Mission> currentMission() const;
     void rebuildStatusMenu(const std::optional<Mission>& m);
     // Repaints the state line; called on render and every minute so the weather age stays current.
@@ -65,6 +66,7 @@ private:
     QAction* m_actDebrief = nullptr;
     QAction* m_actCopy = nullptr;
     QAction* m_actToXPlane = nullptr;
+    QMenu* m_airportCharts = nullptr;
     QAction* m_actPrint = nullptr;
     QAction* m_actPdf = nullptr;
     QLabel* m_stateLine = nullptr;

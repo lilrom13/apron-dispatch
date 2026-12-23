@@ -1023,6 +1023,15 @@ async function loadKneeboard() {
     li.append(name, detail);
     return li;
   }));
+  $('plan-charts').hidden = !(board.charts || []).length;
+  $('plan-charts').replaceChildren('Charts: ', ...(board.charts || []).map(([icao, page]) => {
+    const link = document.createElement('a');
+    link.textContent = icao;
+    link.href = page;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    return link;
+  }));
   $('plan-cards').replaceChildren(...(board.cards || []).map((card) => {
     const box = document.createElement('section');
     const title = document.createElement('h2');

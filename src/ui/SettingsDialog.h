@@ -34,6 +34,7 @@ private:
     QDoubleSpinBox* m_landingFactor = nullptr;
     QSpinBox* m_xplanePort = nullptr;
     QLineEdit* m_xplaneFolder = nullptr;
+    QLineEdit* m_charts = nullptr;
     QLabel* m_pluginStatus = nullptr;
     QPushButton* m_btnInstallPlugin = nullptr;
 };

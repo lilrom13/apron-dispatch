@@ -439,6 +439,7 @@ struct DispatchSettings {
     bool webServerBriefing = false; // the whole briefing, with the names of crew and passengers
     CrewLimits crewLimits;
     EconomySettings economy;
+    QString chartWebsite = "https://chartfox.org/{icao}"; // empty = none
 };
 
 struct AppData {

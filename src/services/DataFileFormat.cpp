@@ -394,6 +394,7 @@ constexpr auto settingsFields = [](auto& io, auto& s) {
     io("xplaneUdpPort", s.xplaneUdpPort);
     io.filled("xplaneFolder", s.xplaneFolder);
     io.filled("littleNavmapPath", s.littleNavmapPath);
+    io("chartWebsite", s.chartWebsite);
     io("webServerPort", s.webServerPort);
     io.filled("webServerCode", s.webServerCode);
     io("webServerAutoStart", s.webServerAutoStart);
