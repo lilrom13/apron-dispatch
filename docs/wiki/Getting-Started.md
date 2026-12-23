@@ -83,7 +83,10 @@ Everything the app can do is in the menus. The toolbar only has the two ways to 
 
 | Keys | Command |
 |---|---|
+| `Ctrl+K` | **Go To**: type a few letters of a mission, a town, an aircraft, a pilot or a menu command, and press Enter. The arrow keys choose another line. |
 | `Ctrl+N` | New mission |
+| `Ctrl+T` | New trip with several flights |
+| `Ctrl+F` | Find a flight |
 | `Ctrl+O` | Open a Little Navmap flight plan |
 | `Ctrl+L` | Look up an airport online |
 | `Ctrl+P` | Print the briefing |

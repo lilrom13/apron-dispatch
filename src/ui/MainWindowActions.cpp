@@ -17,6 +17,7 @@
 #include "SettingsDialog.h"
 #include "TripDialog.h"
 #include "FlightOffersDialog.h"
+#include "QuickFindDialog.h"
 #include "WebViewDialog.h"
 #include "app/DispatchController.h"
 #include "app/WeatherWebServer.h"
@@ -36,6 +37,8 @@
 #include <QFileDialog>
 #include <QInputDialog>
 #include <QLineEdit>
+#include <QMenu>
+#include <QMenuBar>
 #include <QFileInfo>
 #include <QMessageBox>
 #include <QMimeData>
@@ -48,6 +51,7 @@
 #include <QTabWidget>
 #include <QUrl>
 
+#include <algorithm>
 #include <cstdlib>
 
 // What the menus, buttons and tabs of the main window do.
@@ -82,6 +86,48 @@ void MainWindow::onFindFlight() {
     if (dlg.exec() == QDialog::Accepted) {
         if (const auto mission = dlg.chosen()) runMissionDialog(mission, {}, false);
     }
+}
+
+void MainWindow::onGoTo() {
+    QList<FindItem> items;
+    const AppData& data = m_controller->data();
+    QList<const Mission*> missions;
+    for (const Mission& m : data.missions) missions << &m;
+    std::sort(missions.begin(), missions.end(), [](const Mission* a, const Mission* b) { return a->departureDateTimeUtc > b->departureDateTimeUtc; });
+    const auto place = [this](const QString& id) {
+        const Airport* a = m_controller->findAirport(id);
+        return a ? a->icao + (a->city.isEmpty() ? "" : " " + a->city) : QString("----");
+    };
+    for (const Mission* m : missions) {
+        const Aircraft* ac = m_controller->findAircraft(m->aircraftId);
+        QStringList detail{place(m->departureAirportId) + " to " + place(m->arrivalAirportId), formatUtcDateTime(m->departureDateTimeUtc), toString(m->status)};
+        for (const QString& text : {m->title, ac ? ac->tailNumber : QString(), m->captainName}) if (!text.trimmed().isEmpty()) detail << text.trimmed();
+        items.append({"Mission", m->id, m->missionCode, detail.join(", ")});
+    }
+    for (const Airport& a : data.airports) items.append({"Airport", a.id, a.iata.isEmpty() ? a.icao : a.icao + " / " + a.iata, a.name + ", " + a.city + ", " + a.country});
+    for (const Aircraft& ac : data.aircraft) items.append({"Aircraft", ac.id, ac.tailNumber, ac.model + (ac.icaoType.isEmpty() ? "" : ", " + ac.icaoType)});
+    QList<QAction*> commands;
+    const auto addMenu = [&](const auto& self, const QMenu* menu, const QString& path) -> void {
+        for (QAction* action : menu->actions()) {
+            const QString name = QString(action->text()).remove('&').remove("...");
+            if (action->isSeparator() || !action->isEnabled() || !action->isVisible()) continue;
+            if (action->menu()) {
+                self(self, action->menu(), path + " > " + name);
+            } else {
+                items.append({"Command", QString::number(commands.size()), name, "Menu " + path});
+                commands << action;
+            }
+        }
+    };
+    for (const QAction* top : menuBar()->actions()) if (top->menu()) addMenu(addMenu, top->menu(), QString(top->text()).remove('&'));
+
+    QuickFindDialog dlg(items, this);
+    if (dlg.exec() != QDialog::Accepted || !dlg.chosen()) return;
+    const FindItem item = *dlg.chosen();
+    if (item.kind == "Mission") onOpenBriefing(item.id);
+    else if (item.kind == "Airport") onEditAirport(item.id);
+    else if (item.kind == "Aircraft") onEditAircraft(item.id);
+    else commands[item.id.toInt()]->trigger();
 }
 
 void MainWindow::onNewTrip() {

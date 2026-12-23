@@ -10,8 +10,10 @@
 #include "ui/AirlineDialog.h"
 #include "ui/NoticesDialog.h"
 #include "ui/TripDialog.h"
+#include "ui/QuickFindDialog.h"
 #include "ui/StatisticsDialog.h"
 #include "ui/BriefingTab.h"
+#include "ui/FleetTab.h"
 #include "ui/DebriefDialog.h"
 #include "ui/FlightOffersDialog.h"
 #include "ui/LogbookTab.h"
@@ -60,6 +62,7 @@
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QTabWidget>
+#include <QTimer>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTimeZone>
@@ -674,6 +677,37 @@ private slots:
         QCOMPARE(legs->item(1, 1)->text(), QString("LFMN"));
         line->setText("LFPB LFMN LSG");
         QVERIFY(!create->isEnabled() && legs->rowCount() == 0);
+    }
+
+    void goToFindsMissionsAndCommands() {
+        MainWindow w(m_ctl.get());
+        w.show();
+        const Mission m = m_ctl->data().missions.last();
+        const auto goTo = [&](const QString& query, int down) {
+            QAction* open = nullptr;
+            for (QAction* a : w.findChildren<QAction*>()) if (a->text() == "&Go To...") open = a;
+            QVERIFY(open);
+            QTimer::singleShot(0, this, [query, down]() {
+                auto* dlg = qobject_cast<QuickFindDialog*>(QApplication::activeModalWidget());
+                QVERIFY(dlg);
+                auto* line = dlg->findChild<QLineEdit*>();
+                line->setText(query);
+                for (int i = 0; i < down; ++i) QTest::keyClick(line, Qt::Key_Down);
+                QTest::keyClick(line, Qt::Key_Return);
+            });
+            open->trigger();
+        };
+        auto* tabs = w.findChild<QTabWidget*>();
+        goTo(m.missionCode, 0);
+        QCOMPARE(tabs->currentWidget(), static_cast<QWidget*>(w.findChild<BriefingTab*>()));
+        goTo("fleet registry", 0);
+        QCOMPARE(tabs->currentWidget(), static_cast<QWidget*>(w.findChild<FleetTab*>()));
+
+        QuickFindDialog dlg({{"Airport", "a", "LFPB", ""}, {"Airport", "b", "LFMN", ""}});
+        QTest::keyClick(dlg.findChild<QLineEdit*>(), Qt::Key_Down);
+        QCOMPARE(dlg.chosen()->id, QString("b"));
+        dlg.findChild<QLineEdit*>()->setText("zzz");
+        QVERIFY(!dlg.chosen());
     }
 
     void tripSheetIsForThePassengers() {
