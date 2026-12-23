@@ -248,6 +248,7 @@ void MainWindow::connectTabs() {
         connect(actions, &MissionActions::nextLegRequested, this, &MainWindow::onNextLeg);
         connect(actions, &MissionActions::duplicateMissionRequested, this, &MainWindow::onDuplicateMission);
         connect(actions, &MissionActions::repeatMissionRequested, this, &MainWindow::onRepeatMission);
+        connect(actions, &MissionActions::fuelStopRequested, this, &MainWindow::onFuelStop);
         connect(actions, &MissionActions::openRouteWeatherRequested, this, &MainWindow::onOpenRouteWeather);
         connect(actions, &MissionActions::openPerformanceTablesRequested, this, &MainWindow::onOpenPerformanceTables);
         connect(actions, &MissionActions::deleteMissionRequested, this, &MainWindow::onDeleteMission);

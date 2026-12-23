@@ -1155,16 +1155,7 @@ void MissionDialog::suggestAlternates() {
             QString id = a.airportId;
             if (const Airport* known = findAirportByIcao(a.field.icao)) id = known->id;
             if (id.isEmpty()) {
-                Airport created;
-                created.icao = a.field.icao;
-                created.name = created.icao + " Airport";
-                created.city = created.icao;
-                created.country = "Not entered";
-                created.latitude = a.field.latitude;
-                created.longitude = a.field.longitude;
-                created.elevationFt = a.field.elevationFt;
-                created.longestRunwayFt = a.field.longestPavedFt;
-                created.notes = "Added as an alternate from the runway list. Look it up in its window for the name and the city.";
+                const Airport created = airportFromField(a.field, "as an alternate");
                 addPendingAirport(created);
                 id = QString(kPendingAirportPrefix) + created.icao;
             }

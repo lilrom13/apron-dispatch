@@ -6,7 +6,7 @@ Alerts appear on the briefing, the state line of the briefing tab and the operat
 |---|---|---|
 | SAME DEPARTURE & ARRIVAL | Warning | Departure and arrival are the same airport. A local flight needs an entered flight time for its fuel. |
 | NO AIRCRAFT ASSIGNED | Info | The mission has no aircraft. |
-| EXCEEDS AIRCRAFT RANGE | Danger | Route longer than the aircraft's range. |
+| EXCEEDS AIRCRAFT RANGE | Danger | Route longer than the aircraft's range. [Plan Fuel Stop](Missions-and-Lifecycle.md#a-fuel-stop-on-the-way) finds an airport on the way. |
 | NEAR MAXIMUM RANGE | Warning | Route uses most of the aircraft's range. |
 | PAX CAPACITY EXCEEDED | Danger | More passengers than seats. |
 | MAX PAYLOAD EXCEEDED | Danger | Passengers, baggage and cargo above the payload limit. |

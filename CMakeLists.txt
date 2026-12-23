@@ -55,6 +55,7 @@ add_library(apron_domain STATIC
     src/domain/FlightStatistics.cpp
     src/domain/FmsPlan.cpp
     src/domain/NearbyAirports.cpp
+    src/domain/FuelStops.cpp
     src/domain/RandomPassenger.cpp
     src/domain/NavData.cpp
     src/domain/ArrivalBrief.cpp
@@ -305,6 +306,8 @@ add_library(apron_ui STATIC
     src/ui/PostFlightDialog.cpp
     src/ui/ReplayDialog.h
     src/ui/RepeatDialog.cpp
+    src/ui/FuelStopDialog.h
+    src/ui/FuelStopDialog.cpp
     src/ui/ReplayDialog.cpp
     src/ui/DebriefDialog.h
     src/ui/DebriefDialog.cpp

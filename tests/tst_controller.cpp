@@ -1524,6 +1524,48 @@ private slots:
         QVERIFY(m_ctl->flightOffers(wanted, &why).isEmpty() && why.contains("N0HOME"));
     }
 
+    void aFuelStopMakesTwoLegs() {
+        Airport from, middle, to;
+        from.icao = "EQAA"; middle.icao = "EQBB"; to.icao = "EQCC";
+        int lon = 0;
+        for (Airport* a : {&from, &middle, &to}) {
+            a->name = a->icao;
+            a->longitude = lon++ * 10.0;
+            a->longestRunwayFt = 9000;
+            QVERIFY(m_ctl->saveAirport(*a));
+        }
+        Mission m;
+        m.missionCode = "FAR-1";
+        m.departureAirportId = m_ctl->findAirportByIcao("EQAA")->id;
+        m.arrivalAirportId = m_ctl->findAirportByIcao("EQCC")->id;
+        m.aircraftId = m_ctl->data().aircraft.first().id;
+        m.departureDateTimeUtc = "2027-04-01T08:00";
+        QString error;
+        const auto saved = m_ctl->saveMission(m, &error);
+        QVERIFY2(saved, qPrintable(error));
+        const QList<FuelStop> stops = m_ctl->fuelStops(*saved, 40);
+        QCOMPARE(stops.size(), 1);
+        QCOMPARE(stops.first().place.field.icao, QString("EQBB"));
+        QCOMPARE(stops.first().first.distanceNm, stops.first().second.distanceNm);
+        QCOMPARE(stops.first().totalMinutes, stops.first().first.estimatedMinutes + 40 + stops.first().second.estimatedMinutes);
+
+        const qsizetype before = m_ctl->data().missions.size();
+        const auto second = m_ctl->addFuelStop(saved->id, stops.first(), 40, &error);
+        QVERIFY2(second, qPrintable(error));
+        QCOMPARE(m_ctl->data().missions.size(), before + 1);
+        const Mission first = *m_ctl->findMission(saved->id);
+        QCOMPARE(first.arrivalAirportId, m_ctl->findAirportByIcao("EQBB")->id);
+        QCOMPARE(second->departureAirportId, first.arrivalAirportId);
+        QCOMPARE(second->arrivalAirportId, m.arrivalAirportId);
+        QCOMPARE(tripKey(*second), first.id);
+        const qint64 ground = m_ctl->metricsFor(first.id)->etaUtc.secsTo(parseUtcDateTime(second->departureDateTimeUtc)) / 60;
+        QVERIFY2(ground >= 40 && ground < 45, qPrintable(QString::number(ground)));
+        QVERIFY(m_ctl->fuelStops(Mission{}, 40).isEmpty());
+        m_ctl->undo(); // one step
+        QCOMPARE(m_ctl->data().missions.size(), before);
+        QCOMPARE(m_ctl->findMission(saved->id)->arrivalAirportId, m.arrivalAirportId);
+    }
+
     void tripLegsStayTogether() {
         const QList<Airport> airports = m_ctl->data().airports;
         const QString a = airports[0].icao, b = airports[1].icao;
