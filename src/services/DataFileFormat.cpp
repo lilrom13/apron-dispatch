@@ -391,6 +391,11 @@ constexpr auto settingsFields = [](auto& io, auto& s) {
     io.filled("webServerCode", s.webServerCode);
     io("webServerAutoStart", s.webServerAutoStart);
     io("webServerBriefing", s.webServerBriefing);
+    io.object("crewLimits", s.crewLimits, [](auto& in, auto& limits) {
+        in("maxDutyHours", limits.maxDutyHours);
+        in("minRestHours", limits.minRestHours);
+        in("maxFlightHours28Days", limits.maxFlightHours28Days);
+    });
 };
 
 constexpr auto rootFields = [](auto& io, auto& data) {

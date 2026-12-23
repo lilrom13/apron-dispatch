@@ -58,6 +58,8 @@ Alerts appear on the briefing, the state line of the briefing tab and the operat
 | LICENCE / MEDICAL EXPIRED | Danger | The date in the [crew list](Airline-and-Crew.md) is before the day of the flight. |
 | LICENCE / MEDICAL EXPIRES SOON | Info | Less than 30 days after the flight. |
 | LANDING CURRENCY | Info | A flight with passengers, and fewer than three landings of the captain in the logbook in the 90 days before. Only for captains who have flights in the logbook, which gives the landings of a flight to its captain. |
+| CREW DUTY TOO LONG | Warning | A pilot is on duty for more than 13 hours, from an hour before the first flight to half an hour after the last. Flights with less than 10 hours of rest between them are one duty. The [limits](Airline-and-Crew.md#duty-limits) are yours to set. |
+| CREW FLIGHT HOURS | Warning | More than 100 hours of flight in the 28 days up to the end of this flight. |
 | STORMS ON THE ROUTE | Warning | Storm clouds reach the flight path, in the climb, the cruise or the descent, see [Weather](Weather.md#along-the-route). |
 | TURBULENCE ON THE ROUTE | Warning / Info | Severe / moderate turbulence within 2,000 ft of the flight path, in the climb, the cruise or the descent. |
 | MAINTENANCE OVERDUE | Danger | The aircraft has an overdue inspection. |

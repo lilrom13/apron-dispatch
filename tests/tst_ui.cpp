@@ -656,9 +656,13 @@ private slots:
             QCOMPARE(dlg.crew()[1].position, QString("Cabin Crew"));
             DispatchSettings s = dlg.settings();
             s.airlineName = "Nova Air";
+            QCOMPARE(s.crewLimits.maxDutyHours, 13);
+            s.crewLimits.maxDutyHours = 0;
             QVERIFY(m_ctl->saveAirline("Capt. A. Pilot", s, dlg.crew()));
         }
         QVERIFY(m_ctl->nextMissionCode().startsWith("NVA-"));
+        QCOMPARE(AirlineDialog(m_ctl->data()).settings().crewLimits.maxDutyHours, 0);
+        QCOMPARE(m_ctl->data().settings.crewLimits.minRestHours, 10);
 
         MissionDialog mission(std::nullopt, m_ctl.get());
         QCOMPARE(mission.resultMission().captainName, QString("Capt. A. Pilot"));

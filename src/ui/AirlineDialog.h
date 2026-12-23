@@ -8,6 +8,7 @@ class QImage;
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QSpinBox;
 class QTableWidget;
 
 namespace apron {
@@ -39,6 +40,9 @@ private:
     QPushButton* m_removeLogo = nullptr;
     QComboBox* m_defaultCaptain = nullptr;
     QTableWidget* m_crew = nullptr;
+    QSpinBox* m_maxDuty = nullptr;
+    QSpinBox* m_minRest = nullptr;
+    QSpinBox* m_maxHours = nullptr;
 };
 
 } // namespace apron

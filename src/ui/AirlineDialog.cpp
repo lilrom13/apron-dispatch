@@ -15,6 +15,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRegularExpressionValidator>
+#include <QSpinBox>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -88,6 +89,27 @@ AirlineDialog::AirlineDialog(const AppData& data, QWidget* parent) : QDialog(par
     bar->addWidget(new QLabel("Default captain:", crewBox));
     bar->addWidget(m_defaultCaptain);
     crewLay->addLayout(bar);
+
+    auto* limits = new QHBoxLayout();
+    const auto addLimit = [&](const QString& label, int value, int most, const QString& tip) {
+        auto* spin = new QSpinBox(crewBox);
+        spin->setRange(0, most);
+        spin->setSuffix(" h");
+        spin->setSpecialValueText("No limit");
+        spin->setValue(value);
+        spin->setToolTip(tip);
+        limits->addWidget(new QLabel(label, crewBox));
+        limits->addWidget(spin);
+        limits->addSpacing(14);
+        return spin;
+    };
+    const CrewLimits& set = m_initial.crewLimits;
+    m_maxDuty = addLimit("Longest duty:", set.maxDutyHours, 48, "From an hour before the first flight of a pilot to half an hour after the last one");
+    m_minRest = addLimit("Least rest:", set.minRestHours, 48, "Flights with less rest between them count as one duty");
+    m_minRest->setSpecialValueText("None");
+    m_maxHours = addLimit("Flight time in 28 days:", set.maxFlightHours28Days, 400, "Off-block to on-block, planned and flown");
+    limits->addStretch();
+    crewLay->addLayout(limits);
     root->addWidget(crewBox, 1);
 
     for (const CrewMember& member : data.crew) addCrewRow(member);
@@ -188,6 +210,7 @@ DispatchSettings AirlineDialog::settings() const {
     s.airlineName = m_name->text().trimmed();
     s.airlineCode = m_code->text().trimmed().toUpper();
     s.airlineCallsign = m_callsign->text().trimmed().toUpper();
+    s.crewLimits = {m_maxDuty->value(), m_minRest->value(), m_maxHours->value()};
     return s;
 }
 
