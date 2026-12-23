@@ -331,7 +331,7 @@ void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) 
     if (trackedMission && m_pluginLink->isPluginConnected() && (!m_flightLinesUtc.isValid() || std::abs(m_flightLinesUtc.secsTo(nowUtc)) >= 5)) {
         m_flightLinesUtc = nowUtc;
         const MissionInputs in = inputsFor(*trackedMission);
-        const RouteProgress progress = computeRouteProgress(state, &*trackedMission, in.dep, in.arr, in.aircraft);
+        const RouteProgress progress = computeRouteProgress(state, &*trackedMission, in.dep, in.arr, in.ac);
         const MissionMetrics* plan = metricsFor(trackedMission->id);
         const LiveNavLog log = liveNavLog(*trackedMission);
         m_pluginLink->sendFlightLines(trackedMission->id, cockpitFlightLines(progress, log.plan, log.flown,
