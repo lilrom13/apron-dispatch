@@ -89,6 +89,9 @@ private:
 QStringList releaseConcerns(const Mission& mission, const MissionInputs& inputs, const MissionMetrics& metrics,
                             const QDateTime& nowUtc);
 
+// The terminals (FBO) used at this airport in the missions, the most used first
+QStringList knownTerminals(const QList<Mission>& missions, const QString& airportId);
+
 inline constexpr int kTurnaroundMin = 45;
 
 // A mission from where this one ends, with the same aircraft and crew, as soon as the aircraft is ready again. It is in

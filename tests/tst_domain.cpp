@@ -1770,6 +1770,16 @@ private slots:
         QVERIFY(alerts().isEmpty());
     }
 
+    void terminalsAreKnownFromEarlierMissions() {
+        Mission a = flight("M1", "x", "y", "2026-12-20T08:00", "jet", "Ann"), b = a, c = flight("M3", "y", "x", "2026-12-20T08:00", "jet", "Ann");
+        a.departureFbo = "Jet  Aviation ";
+        a.arrivalFbo = "Other";
+        b.departureFbo = "Signature";
+        c.arrivalFbo = "signature";
+        QCOMPARE(knownTerminals({a, b, c}, "x"), QStringList({"signature", "Jet Aviation"}));
+        QVERIFY(knownTerminals({a, b, c}, "").isEmpty() && knownTerminals({a}, "z").isEmpty());
+    }
+
     void aLateArrivalShowsOnTheNextFlight() {
         AppData d;
         d.airports = {makeAirport("LFAA", 48, 2), makeAirport("LFBB", 48, 5)};

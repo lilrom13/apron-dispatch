@@ -189,6 +189,7 @@ private:
     QComboBox* m_captain = nullptr;
     QComboBox* m_firstOfficer = nullptr;
     QLineEdit* m_depFbo = nullptr;
+    void suggestTerminals(QLineEdit* field, const Airport* airport);
     QLineEdit* m_arrFbo = nullptr;
     QLineEdit* m_catering = nullptr;
     QLineEdit* m_groundTrans = nullptr;

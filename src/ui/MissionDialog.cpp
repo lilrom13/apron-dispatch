@@ -964,7 +964,21 @@ void MissionDialog::showMission(const Mission& m) {
     m_opsNotes->setPlainText(m.operationalNotes);
 }
 
+// Offers the terminals of earlier missions while typing; a field left empty means the airport's own one
+void MissionDialog::suggestTerminals(QLineEdit* field, const Airport* airport) {
+    QStringList known = airport && m_controller ? knownTerminals(m_controller->data().missions, airport->id) : QStringList();
+    const QString own = airport ? airport->fboName.trimmed() : QString();
+    if (!own.isEmpty() && !known.contains(own, Qt::CaseInsensitive)) known.prepend(own);
+    field->setPlaceholderText(own.isEmpty() ? QString() : own + ", if left empty");
+    auto* completer = new QCompleter(known, field);
+    completer->setCaseSensitivity(Qt::CaseInsensitive);
+    completer->setFilterMode(Qt::MatchContains);
+    field->setCompleter(completer);
+}
+
 void MissionDialog::connectInputs() {
+    suggestTerminals(m_depFbo, findAirport(m_depAirport->currentData().toString()));
+    suggestTerminals(m_arrFbo, findAirport(m_arrAirport->currentData().toString()));
     connect(m_hasPayload, &QCheckBox::toggled, this, [this](bool on) {
         setPayloadEnabled(on);
         updateLiveSummary();
@@ -978,6 +992,7 @@ void MissionDialog::connectInputs() {
         const Airport* apt = findAirport(m_depAirport->currentData().toString());
         refillRunwayCombo(m_depRunway, apt, {}); // it was of another airport
         refillParkingCombo(m_depParking, apt, {});
+        suggestTerminals(m_depFbo, apt);
         updateRouteBanner(); // a route is only for its own airports
         updateLiveSummary();
     });
@@ -985,6 +1000,7 @@ void MissionDialog::connectInputs() {
         const Airport* apt = findAirport(m_arrAirport->currentData().toString());
         refillRunwayCombo(m_arrRunway, apt, {});
         refillParkingCombo(m_arrParking, apt, {});
+        suggestTerminals(m_arrFbo, apt);
         updateRouteBanner(); // a route is only for its own airports
         updateLiveSummary();
     });

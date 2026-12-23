@@ -124,8 +124,8 @@ void writeLeg(QTextCursor& cur, const TripSheetLeg& leg, int number, int count, 
     title << (from.when.isValid() ? QLocale(QLocale::English).toString(from.when.date(), "dddd d MMMM yyyy") : QString("Date to be confirmed"));
     title << QString("%1 to %2").arg(dep ? townOf(*dep) : "?", arr ? townOf(*arr) : "?");
     heading.firstCursorPosition().insertText(title.join("   |   "), textFormat(11, true, readableOn(background)));
-    writeEnd(table, 0, "DEPARTURE", dep, from, m.departureFbo, from.when.date());
-    writeEnd(table, 1, "ARRIVAL", arr, to, m.arrivalFbo, from.when.date());
+    writeEnd(table, 0, "DEPARTURE", dep, from, m.departureFbo.trimmed().isEmpty() && dep ? dep->fboName : m.departureFbo, from.when.date());
+    writeEnd(table, 1, "ARRIVAL", arr, to, m.arrivalFbo.trimmed().isEmpty() && arr ? arr->fboName : m.arrivalFbo, from.when.date());
     cur.movePosition(QTextCursor::End);
 
     QList<std::pair<QString, QString>> rows;
