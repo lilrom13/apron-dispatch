@@ -11,6 +11,15 @@ The source is shown on the sheet:
 | **Perf. Tables** | There is an [aircraft file](Aircraft-Files.md) for the aircraft's type: climb, cruise and descent from its tables at the planned cruise level. |
 | **Category Est.** | No aircraft file for the type, or one without climb, cruise and descent tables: a burn rate typical for the aircraft category. Usable fuel, taxi fuel and contingency still come from the aircraft file when there is one. |
 
+The trip fuel is for the distance of the attached route, and more than that:
+
+| Added to the trip | When |
+|---|---|
+| 10 % of the distance | Only while there is **no route** from Little Navmap or SimBrief: the distance is then the straight line between the airports. The alert **FUEL WITHOUT A ROUTE** says so. |
+| 10 minutes for the departure, the arrival and the approach | Always, with climb, cruise and descent tables. A Little Navmap plan only names the procedures, so their way is not in its distance. The category estimate has such minutes in it already. |
+
+The briefing shows both under *Trip includes*. They are typical figures. For a long arrival, expected holding, circuits or a detour around weather, enter **Extra Fuel** in the second step of the mission form. After a flight, the [debrief](Post-Flight-and-Logbook.md#flight-debrief) shows the distance and the fuel against the plan.
+
 The wind of the [route forecast](Weather.md#along-the-route) is counted in both. The alternate leg is without wind and includes a 9-minute missed-approach allowance. Total fuel above the usable capacity raises **INSUFFICIENT FUEL**.
 
 Fuel figures are not entered per aircraft: they come from the [aircraft file](Aircraft-Files.md) of the type. An estimate is shown in red in the aircraft window, the mission form and the fleet table, and raises **FUEL IS A CATEGORY ESTIMATE**. Gallons are worked out with the `fuelType` of the aircraft file: Jet A-1 (6.7 lb/gal) unless it says `avgas` (6.0 lb/gal).

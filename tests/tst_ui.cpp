@@ -353,7 +353,7 @@ private slots:
             return titles;
         };
         QCOMPARE(sections(pages->widget(0)).size(), 4);
-        QCOMPARE(sections(pages->widget(1)), QStringList({"5. Weather", "6. Routing && Planning"}));
+        QCOMPARE(sections(pages->widget(1)), QStringList({"5. Weather", "6. Routing && Planning", "7. Fuel && Weights"}));
         QVERIFY(shown("X-Plane real weather, 22 Dec 14:00Z, fetched 14:05"));
         QLabel* stations = shown("DEP LFPB  VFR ");
         QVERIFY(stations);

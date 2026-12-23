@@ -368,6 +368,7 @@ struct Mission {
     QString takeoffFlaps;      // a setting of the aircraft file; empty = its standard one
     QString landingFlaps;
     bool antiIce = false;      // on for the whole flight: takeoff, climbs and fuel
+    int extraFuelLbs = 0;      // on top of the fuel plan
     QString signedFingerprint; // dispatchFingerprint() at sign-off
     QString signedAircraftFile; // identity() of the aircraft file at sign-off, "none" without one; empty = not known
     WeatherBriefing weather;

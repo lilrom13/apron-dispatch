@@ -28,7 +28,7 @@ The debrief compares a completed flight with its plan. Open it with **Flight Deb
 
 | Part | What it shows |
 |---|---|
-| Diagram | Altitude and fuel on board since off block, with the phases and the final reserve. Point at it to read the values. |
+| Diagram | Altitude (scale on the left) and fuel on board (on the right) since off block, with the phases and the final reserve. Point at it to read the values. |
 | On time | Off block against the ETD and landing against the ETA, late or early, and how much of it comes from the departure, the taxi and the flight. More than 15 minutes late is red. The ETA is the ETD and the flight time, without taxi. |
 | Fuel | At off block, for the taxi, from takeoff to landing, left at landing and on block, and whether the final reserve was kept. |
 | Landing | Landing rate, G, bounces, speed at 50 ft against VREF, touchdown speed, runway, wind, pitch and bank, weight against the plan and the limit. |

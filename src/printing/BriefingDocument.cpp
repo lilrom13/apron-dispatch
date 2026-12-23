@@ -580,7 +580,7 @@ void BriefingWriter::fuel() {
             QString("FUEL LOADING PLAN (%1 | %2)")
                 .arg(m.fuel.sourceLabel.toUpper())
                 .arg(inputs.tables && inputs.tables->avgas() ? "AVGAS" : "JET-A1"));
-        const int fRows = (m.fuel.estimatedTowLbs > 0 ? 4 : 3) + (alt ? 1 : 0) + (m.fuel.extraFuelLbs > 0 ? 1 : 0);
+        const int fRows = (m.fuel.estimatedTowLbs > 0 ? 4 : 3) + (alt ? 1 : 0) + (m.fuel.routing.minutes > 0 ? 1 : 0) + (m.fuel.extraFuelLbs > 0 ? 1 : 0);
         QTextTable* ftbl = cur.insertTable(fRows, 4, gridTableFormat({21.0, 29.0, 21.0, 29.0}, false));
         int rowIdx = 0;
         writeCell(ftbl, rowIdx, 0, "TAXI FUEL", fLabel, Qt::AlignLeft, hdrBg);
@@ -594,6 +594,13 @@ void BriefingWriter::fuel() {
         writeCell(ftbl, rowIdx, 2, "RESERVE FUEL", fLabel, Qt::AlignLeft, hdrBg);
         writeCell(ftbl, rowIdx, 3, QString("%1 LB (%2 KG)").arg(m.fuel.reserveFuelLbs).arg(lbsToKg(m.fuel.reserveFuelLbs)), fNormal);
         ++rowIdx;
+
+        if (const QString routing = describeRouting(m.fuel.routing); !routing.isEmpty()) {
+            writeCell(ftbl, rowIdx, 0, "TRIP INCLUDES", fLabel, Qt::AlignLeft, hdrBg);
+            writeCell(ftbl, rowIdx, 1, routing, fNormal);
+            ftbl->mergeCells(rowIdx, 1, 1, 3);
+            ++rowIdx;
+        }
 
         if (alt) {
             writeCell(ftbl, rowIdx, 0, "ALTERNATE FUEL", fLabel, Qt::AlignLeft, hdrBg);

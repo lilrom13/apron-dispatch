@@ -82,6 +82,8 @@ private:
     QWidget* buildCrewGroup(QWidget* parent);
     QWidget* buildWeatherGroup(QWidget* parent);
     QWidget* buildRoutingGroup(QWidget* parent);
+    QWidget* buildFuelGroup(QWidget* parent);
+    void showFuel(const MissionMetrics& metrics, const Airport* alternate);
     QWidget* buildMapPanel(QWidget* parent);
     void showPage(int page);
     bool detailsAreComplete(); // says what is missing
@@ -165,9 +167,12 @@ private:
     QCheckBox* m_autoSumBaggage = nullptr;
     QSpinBox* m_baggageWeight = nullptr;
     QLineEdit* m_specialHandling = nullptr;
-    QLabel* m_fuelLine1 = nullptr;
-    QLabel* m_fuelLine2 = nullptr;
-    QLabel* m_fuelLine3 = nullptr;
+    QLabel* m_loadLine = nullptr;
+    QLabel* m_fuelBasis = nullptr;
+    QLabel* m_fuelTotal = nullptr;
+    QLabel* m_fuelParts = nullptr;
+    QLabel* m_towLine = nullptr;
+    QSpinBox* m_extraFuel = nullptr;
     QLabel* m_wbLine = nullptr;
 
     QComboBox* m_captain = nullptr;

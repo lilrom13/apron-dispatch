@@ -12,6 +12,7 @@
 
 ### Corrected
 
+- **Too little fuel**: without a route the fuel was for the straight line between the airports, and with one it left out the way of the departure and the approach, which a Little Navmap plan does not contain. The trip now has 10 % more distance until a route is attached, and always 10 minutes for the departure and the approach. The briefing says how much that is, and warns (*FUEL WITHOUT A ROUTE*). Flight times and the ETA are longer by the same minutes.
 - **A bounce** was counted as a second landing, and a stop on the way to the stand after landing as the time on block.
 - **Flight recording over a lost link**: when X-Plane's link was lost, or the program was closed, over the landing, the takeoff and the track were deleted or the landing was never recorded. It now counts as the landing of the same flight. When it was not seen, its time is an estimate from the distance and the ground speed, and the logbook remarks say so. Starting again at the departure is still a new flight.
 - **Undo of an automatic completion**: the mission completed itself again a second later. It now completes by itself once for each landing.
@@ -32,7 +33,8 @@
 
 ### Changed
 
-- **Mission form order**: identification first (airports, ETD, aircraft), then passengers, payload and fuel, crew and notes; on the second step weather and *Routing & Planning*: runways, stands, surfaces, flaps, the proposed route and the planning buttons.
+- **Fuel in the second step** of the mission form, below the route that it depends on, with a new field for *Extra Fuel*.
+- **Mission form order**: identification first (airports, ETD, aircraft), then passengers, payload, crew and notes; on the second step weather, *Routing & Planning* (runways, stands, surfaces, flaps, the proposed route and the planning buttons) and fuel.
 - **A new mission departs now**: its departure time starts at the current date and time (UTC) instead of tomorrow, so the weather fetched is today's.
 - **The briefing does not change the mission**: fetching the weather and *Attach Little Navmap Route* left the Mission Briefing tab; they are in the mission form (*Edit*).
 - **Airport lookup**: *Airport Type* starts on *All Types* instead of *Large Airport*, so small fields, heliports and seaplane bases show without changing the filter.
