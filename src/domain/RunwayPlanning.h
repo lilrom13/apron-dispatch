@@ -53,6 +53,7 @@ struct RunwaySelection {
 
 // "RW27", "27 ", "rwy 09l" -> "27", "09L"
 QString normalizeRunwayIdent(const QString& ident);
+QString runwayNumber(const QString& ident); // "04L"; empty for a helipad or a runway named by a direction
 
 // The parts of a route between its airports, in upper case: "LFML/31R MTL UN852 LFPO" -> MTL, UN852.
 QStringList routeWithoutAirports(const QString& route, const QString& departureIcao, const QString& arrivalIcao);

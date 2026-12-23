@@ -1,4 +1,5 @@
 #include "WeatherService.h"
+#include "domain/Visibility.h"
 #include "domain/AppInfo.h"
 
 #include <QJsonArray>
@@ -28,35 +29,6 @@ std::optional<double> numberOrNull(const QJsonValue& v) {
 }
 
 // "6+", "10", "1 1/2", "3/4", "P6SM" -> statute miles
-std::optional<double> parseVisibilitySm(const QJsonValue& v) {
-    if (v.isDouble()) return v.toDouble();
-    QString s = v.toString().trimmed().toUpper();
-    s.remove("SM").remove('+').remove('P').remove('M').remove('<');
-    if (s.isEmpty()) return std::nullopt;
-    double total = 0.0;
-    bool any = false;
-    for (const QString& part : s.split(' ', Qt::SkipEmptyParts)) {
-        if (part.contains('/')) {
-            const QStringList f = part.split('/');
-            bool ok1 = false, ok2 = false;
-            const double n = f.value(0).toDouble(&ok1);
-            const double d = f.value(1).toDouble(&ok2);
-            if (ok1 && ok2 && d != 0.0) {
-                total += n / d;
-                any = true;
-            }
-        } else {
-            bool ok = false;
-            const double n = part.toDouble(&ok);
-            if (ok) {
-                total += n;
-                any = true;
-            }
-        }
-    }
-    return any ? std::optional<double>(total) : std::nullopt;
-}
-
 QString utcIso(qint64 epochSecs) {
     return QDateTime::fromSecsSinceEpoch(epochSecs, QTimeZone::utc()).toString(Qt::ISODate);
 }
@@ -128,7 +100,7 @@ QList<StationWeather> parseMetarJson(const QByteArray& json, QString* error) {
         }
         s.flightCategory = o.value("fltCat").toString().trimmed().toUpper();
         if (s.flightCategory.isEmpty()) {
-            s.flightCategory = deriveFlightCategory(s.ceilingFt, parseVisibilitySm(vis));
+            s.flightCategory = deriveFlightCategory(s.ceilingFt, visibilitySm(s.visibility));
         }
 
         newest.insert(s.icao, obs);

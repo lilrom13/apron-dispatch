@@ -10,6 +10,8 @@
 
 namespace apron {
 
+inline constexpr int kTurbulenceLowestFt = 10000; // the first level of X-Plane's turbulence forecast
+
 // What the map can show from X-Plane's world-wide forecast files.
 enum class WeatherLayer { RainAndClouds, Rain, CloudCover, CloudTops, CloudBase, Storms, Turbulence, Visibility, Wind, Temperature };
 

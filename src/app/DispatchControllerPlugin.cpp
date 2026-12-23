@@ -348,14 +348,14 @@ void DispatchController::syncPluginMissionList() {
         cfg.baggageKg = met->baggageWeightKg;
         cfg.cargoKg = met->cargoWeightKg;
         cfg.plannedCruiseAltFt = met->cruiseAltitudeFt;
-        if (met->wb.available) cfg.bowKg = met->wb.spec.bowLbs * 0.45359237;
+        if (met->wb.available) cfg.bowKg = met->wb.spec.bowLbs / kLbsPerKg;
         cfg.payloadKg = met->wb.available && met->wb.payloadLbs > 0
-            ? met->wb.payloadLbs * 0.45359237
+            ? met->wb.payloadLbs / kLbsPerKg
             : static_cast<double>(met->totalLoadKg);
 
         if (met->fuel.available && met->fuel.totalRequiredLbs > 0) {
             cfg.fuelLbs = met->fuel.totalRequiredLbs;
-            cfg.fuelKg = met->fuel.totalRequiredLbs * 0.45359237;
+            cfg.fuelKg = met->fuel.totalRequiredLbs / kLbsPerKg;
         }
 
         if (met->wb.cgComputed) {
@@ -379,7 +379,7 @@ void DispatchController::syncPluginMissionList() {
             std::stable_sort(sorted.begin(), sorted.end(),
                              [](const StationLoad& a, const StationLoad& b) { return a.armIn < b.armIn; });
             for (const StationLoad& sl : sorted) {
-                cfg.stationsKg.append(sl.lbs * 0.45359237);
+                cfg.stationsKg.append(sl.lbs / kLbsPerKg);
             }
         }
     }

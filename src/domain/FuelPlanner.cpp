@@ -1,4 +1,5 @@
 #include "FuelPlanner.h"
+#include "Units.h"
 
 #include <QStringList>
 #include <algorithm>
@@ -113,11 +114,11 @@ FuelPlan planFuel(
     fp.extraFuelLbs = std::max(0, extraFuelLbs);
 
     fp.alternateFuelLbs = planAlternateLeg(ac, tables, alternateDistanceNm, altBurn, fromTables && profile->antiIce).fuelLbs;
-    fp.usableFuelKg = static_cast<int>(std::lround(fp.usableFuelLbs / 2.20462));
+    fp.usableFuelKg = lbsToKg(fp.usableFuelLbs);
     fp.contingencyFuelLbs = roundLbs(fp.tripFuelLbs * (fp.contingencyPercent / 100.0));
     fp.totalRequiredLbs = fp.taxiFuelLbs + fp.tripFuelLbs + fp.contingencyFuelLbs +
                           fp.alternateFuelLbs + fp.reserveFuelLbs + fp.extraFuelLbs;
-    fp.totalRequiredKg = static_cast<int>(std::lround(fp.totalRequiredLbs / 2.20462));
+    fp.totalRequiredKg = lbsToKg(fp.totalRequiredLbs);
     fp.totalRequiredGal = roundLbs(fp.totalRequiredLbs / fuelLbsPerGallon(tables));
     fp.marginLbs = fp.usableFuelLbs - fp.totalRequiredLbs;
     return fp;

@@ -20,7 +20,6 @@ constexpr AltitudeLevel kAltitudes[] = {
 };
 constexpr int kDefaultAltitude = 9; // FL340
 
-constexpr int kTurbulenceLowestFt = 10000;
 constexpr int kTurbulenceHighestFt = 45000;
 constexpr int kTurbulenceDefaultFt = 34000;
 

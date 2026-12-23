@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Units.h"
 #include "FuelPlanner.h"
 #include "Models.h"
 #include "PerformanceTables.h"
@@ -159,8 +160,6 @@ int calculateDistanceNm(const Airport& dep, const Airport& arr);
 bool routeFitsAirports(const ProposedRoute& route, const Airport* dep, const Airport* arr);
 int calculateInitialBearing(const Airport& dep, const Airport& arr);
 int nmToKm(int nm);
-int kgToLbs(int kg);
-int lbsToKg(int lbs);
 int estimateFlightMinutes(int distanceNm, int cruiseSpeedKts = 450);
 
 QString formatDuration(int minutes);

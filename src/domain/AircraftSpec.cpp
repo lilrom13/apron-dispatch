@@ -1,4 +1,5 @@
 #include "AircraftSpec.h"
+#include "Units.h"
 
 #include <cmath>
 
@@ -25,8 +26,6 @@ CategoryFigures categoryFigures(const QString& category) {
     if (category == "Turboprop") return {9, 1000, 270, 1500, 3000};
     return {8, 1000, 450, 3000, 4500};
 }
-
-int lbsToKg(int lbs) { return static_cast<int>(std::lround(lbs / 2.20462)); }
 
 // The cruise speed of the file: as given, or the fastest of its standard cruise mode at the highest altitude.
 int fileCruiseKtas(const PerformanceTables& t) {
