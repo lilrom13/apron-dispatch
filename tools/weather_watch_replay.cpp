@@ -11,6 +11,7 @@
 #include <QFile>
 #include <QHash>
 #include <QTextStream>
+#include <QTimeZone>
 #include <cmath>
 #include <iostream>
 
