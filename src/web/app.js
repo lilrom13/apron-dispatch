@@ -1126,8 +1126,55 @@ function openNotes(mission) {
   drawInk();
   openChecklists(mission);
 }
+// The form printed behind the handwriting: every part of a clearance has its box
+const NOTE_FORM = [
+  [['DEPARTURE ATIS', ['INFO', 'RUNWAY', 'QNH'], ['WIND', 'TEMP / DEW']],
+   ['CLEARANCE', ['CLEARED TO', 'RUNWAY'], ['ROUTE / SID'], ['ALTITUDE', 'SQUAWK'], ['FREQUENCY', 'SLOT']]],
+  [['TAXI', ['RUNWAY', 'HOLD SHORT'], ['VIA']],
+   ['ARRIVAL ATIS', ['INFO', 'RUNWAY', 'QNH'], ['WIND', 'TRANS. LEVEL']],
+   ['APPROACH', ['APPROACH / STAR'], ['GO AROUND']]],
+];
+function drawNoteForm(ctx, width, height) {
+  const columns = width > 620 ? NOTE_FORM : [NOTE_FORM.flat()];
+  const small = 11000 / width;
+  const w = 1000 / columns.length;
+  ctx.textBaseline = 'top';
+  columns.forEach((boxes, c) => {
+    const rows = boxes.reduce((n, b) => n + b.length - 1, 0);
+    const head = small * 2;
+    const row = Math.max(small * 3.4, (height / width * 1000 - head * boxes.length) / rows);
+    let y = 0;
+    for (const [title, ...lines] of boxes) {
+      ctx.fillStyle = '#dcd6c0';
+      ctx.fillRect(c * w, y, w, head);
+      ctx.fillStyle = '#4a4636';
+      ctx.font = `700 ${small}px system-ui`;
+      ctx.fillText(title, c * w + small * 0.6, y + small * 0.5);
+      y += head;
+      for (const line of lines) {
+        ctx.font = `600 ${small * 0.9}px system-ui`;
+        line.forEach((name, i) => {
+          ctx.strokeStyle = '#cfc8ae';
+          ctx.strokeRect(c * w + i * w / line.length, y, w / line.length, row);
+          ctx.fillStyle = '#6b654e';
+          ctx.fillText(name, c * w + i * w / line.length + small * 0.6, y + small * 0.4);
+        });
+        y += row;
+      }
+    }
+  });
+}
+let noteForm = storage.get('noteform') !== '0';
+$('note-form').setAttribute('aria-pressed', noteForm);
+$('note-form').onclick = () => {
+  noteForm = !noteForm;
+  storage.set('noteform', noteForm ? '1' : '0');
+  $('note-form').setAttribute('aria-pressed', noteForm);
+  drawInk();
+};
 function drawInk() {
   const canvas = $('ink');
+  canvas.classList.toggle('form', noteForm);
   const { width, height } = canvas.getBoundingClientRect();
   if (!width) return;
   const ratio = devicePixelRatio || 1;
@@ -1135,6 +1182,8 @@ function drawInk() {
   canvas.height = height * ratio;
   const ctx = canvas.getContext('2d');
   ctx.scale(ratio * width / 1000, ratio * width / 1000);
+  ctx.lineWidth = 1000 / width;
+  if (noteForm) drawNoteForm(ctx, width, height);
   ctx.lineWidth = 2200 / width;
   ctx.lineJoin = ctx.lineCap = 'round';
   ctx.strokeStyle = '#14213d';

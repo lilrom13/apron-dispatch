@@ -129,7 +129,7 @@ The page shows the mission chosen under **Tracked Mission**:
 - **Side view**: clouds, icing, storms, turbulence and wind along the route by altitude, see [Weather](Weather.md#along-the-route).
 - **Flight plan**: alerts, times, takeoff and landing data, fuel and weights. They follow every change on the PC.
 - **Checklists**: tap an item to tick it; the next one is marked. The speeds, fuel, runways, flaps and QNH of the mission are filled in. What is ticked stays on the device, for each mission. See [below](#checklists) to write your own.
-- **Notes**: one page for each mission, to type or to write on with a finger or a pencil, for example a clearance. Notes stay on the device.
+- **Notes**: one page for each mission, to type or to write on with a finger or a pencil. Behind the writing is a form with a box for every part of the ATIS, the clearance, the taxi route and the approach; the **Form** button takes it away. Notes stay on the device.
 
 | Side view | Flight plan | Notes |
 |---|---|---|
