@@ -109,6 +109,7 @@ nav button[aria-pressed="true"] { background: #24406a; color: #fff; }
 #page-notes label, #page-notes > span { color: var(--muted); font-size: 14px; }
 #page-notes p { margin: 0; }
 textarea {
+  flex: none;
   padding: 10px 14px;
   border: 1px solid var(--line);
   border-radius: 8px;
