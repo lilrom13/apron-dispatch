@@ -196,9 +196,23 @@ struct PluginContext {
     bool showBtnBack = false;
     bool showBtnScroll = false;
     std::vector<MissionRowHit> missionHits;
+    bool windowPoppedOut = false;
 };
 
 PluginContext* g_ctx = nullptr;
+
+// ---- X-Plane's Log.txt -------------------------------------------------------------------------
+
+// Written to the file at once, so that it is there after a crash. Main thread only, and only for what the pilot
+// does and what comes of it: X-Plane and all plugins share this file.
+void logLine(const std::string& text) {
+    std::string line = "[Apron Dispatch] " + text;
+    for (char& c : line) {
+        if (static_cast<unsigned char>(c) < 0x20) c = ' ';
+    }
+    line += '\n';
+    XPLMDebugString(line.c_str());
+}
 
 // ---- Settings persistence (<pluginDir>/settings.ini) ------------------------------------------
 
@@ -449,6 +463,7 @@ void showWindow(PluginContext& ctx, bool visible) {
     if (visible && ctx.drVrEnabled && XPLMGetDatai(ctx.drVrEnabled) != 0) {
         XPLMSetWindowPositioningMode(ctx.window, xplm_WindowVR, -1);
     }
+    if ((XPLMGetWindowIsVisible(ctx.window) != 0) != visible) logLine(visible ? "Window opened" : "Window closed");
     XPLMSetWindowIsVisible(ctx.window, visible ? 1 : 0);
     if (visible) XPLMBringWindowToFront(ctx.window);
 }
@@ -557,12 +572,21 @@ int64_t currentSimUtcSec(const PluginContext& ctx) {
     return simUtcEpochFromDatarefs(localDays, zuluSec, localSec, lon, refEpoch);
 }
 
+// A button of the setup page, with the line before the work: a crash in it shows which one it was
+void runSetupAction(PluginContext& ctx, const char* button, void (*action)(PluginContext&)) {
+    logLine(std::string(button) + " pressed");
+    action(ctx);
+    if (!ctx.setupFeedback.empty()) logLine(std::string(button) + ": " + ctx.setupFeedback);
+}
+
 void startSelectedMission(PluginContext& ctx) {
+    logLine("START MISSION pressed");
     const AircraftConfig& cfg = ctx.linkState.aircraftConfig;
     const PreflightReadiness rd = currentReadiness(ctx);
     if (!ctx.linkState.connected || !cfg.available || !rd.canStart()) {
         ctx.setupFeedback = "Resolve all [!!] pre-flight checks before starting.";
         ctx.setupFeedbackOk = false;
+        logLine("START MISSION: " + ctx.setupFeedback);
         return;
     }
     const bool acftDone = isBriefingLoadMatched(ctx);
@@ -584,6 +608,7 @@ void endActiveMission(PluginContext& ctx, bool isAbort = false) {
     const std::string id = !ctx.timeline.missionId.empty()
         ? ctx.timeline.missionId
         : ctx.linkState.selectedMissionId;
+    logLine(isAbort ? "Mission aborted" : "Mission ended with its button");
     if (!id.empty() && ctx.tcp && ctx.tcp->isConnected()) {
         if (isAbort) {
             ctx.tcp->sendLine(encodeAbortMission(id));
@@ -622,6 +647,7 @@ void loadFlightPlan(PluginContext& ctx, const ApplyResult& res) {
     ctx.plan.message = res.flightPlanMessage;
     if (res.flightPlanText.empty()) {
         ctx.plan.state = PlanLoad::State::Failed;
+        logLine("Flight plan not loaded: " + ctx.plan.message);
         return;
     }
     // In X-Plane since 12.1, which is newer than this SDK
@@ -630,11 +656,14 @@ void loadFlightPlan(PluginContext& ctx, const ApplyResult& res) {
     if (!load) {
         ctx.plan.state = PlanLoad::State::Failed;
         ctx.plan.message = "X-Plane 12.1 needed. Load " + ctx.plan.name + " in the FMS yourself.";
+        logLine("Flight plan not loaded: " + ctx.plan.message);
         return;
     }
     for (const int device : {0, 1}) { // the pilot's and the co-pilot's unit
+        logLine("Loading flight plan " + ctx.plan.name + " into FMS " + std::to_string(device + 1));
         load(device, res.flightPlanText.c_str(), static_cast<unsigned int>(res.flightPlanText.size()));
     }
+    logLine("Flight plan handed to X-Plane");
     ctx.plan.state = PlanLoad::State::Loaded;
     ctx.plan.sinceSec = XPLMGetElapsedTime();
 }
@@ -652,6 +681,7 @@ PlanStatus planStatus(PluginContext& ctx) {
     if (plan.state == State::Asked && waited > 8.0f) {
         plan.state = State::Failed;
         plan.message = "No answer. Is Apron Dispatch up to date?";
+        logLine("Flight plan not loaded: " + plan.message);
     }
     switch (plan.state) {
         case State::None: return {State::None, "Flight plan: not loaded"};
@@ -670,6 +700,7 @@ void acknowledgeCurrent(PluginContext& ctx) {
     ctx.linkState.currentIndex = currentAlert(ctx.linkState); // never one that is still held back
     if (ctx.linkState.currentIndex >= alerts.size()) return;
     CockpitAlert& cur = alerts[ctx.linkState.currentIndex];
+    logLine("Alert acknowledged: " + cur.title);
     cur.acknowledged = true;
     if (ctx.tcp && ctx.tcp->isConnected()) {
         ctx.tcp->sendLine(encodeAck(cur.id, cur.revision));
@@ -684,6 +715,7 @@ void handleAlertTriggers(PluginContext& ctx, const ApplyResult& res) {
     if (res.missionStartedReply) {
         ctx.setupFeedback = res.missionStartedMessage;
         ctx.setupFeedbackOk = res.missionStartedOk;
+        logLine((res.missionStartedOk ? "The program has started it: " : "The program did not start it: ") + res.missionStartedMessage);
         if (res.missionStartedOk) {
             if (!ctx.timeline.active && ctx.linkState.aircraftConfig.available) {
                 startMissionTimeline(ctx.timeline, ctx.linkState.aircraftConfig,
@@ -707,6 +739,7 @@ void handleAlertTriggers(PluginContext& ctx, const ApplyResult& res) {
             startMissionTimeline(ctx.timeline, ctx.linkState.aircraftConfig,
                                  XPLMGetElapsedTime(), currentSimUtcSec(ctx));
         }
+        logLine("Mission completed: " + res.missionCompletedMessage);
         markTimelineCompleted(ctx.timeline, XPLMGetElapsedTime(), currentSimUtcSec(ctx),
                               res.missionCompletedMessage);
         ctx.viewMode = ViewMode::ActiveMission;
@@ -1548,6 +1581,7 @@ int onMouseClick(XPLMWindowID, int x, int y, XPLMMouseStatus status, void* inRef
     if (ctx->viewMode == ViewMode::Missions) {
         for (const MissionRowHit& hit : ctx->missionHits) {
             if (hit.rect.contains(x, y)) {
+                logLine("Mission chosen");
                 ctx->linkState.selectedMissionId = hit.id;
                 ctx->setupFeedback.clear();
                 if (ctx->tcp && ctx->tcp->isConnected()) {
@@ -1576,21 +1610,22 @@ int onMouseClick(XPLMWindowID, int x, int y, XPLMMouseStatus status, void* inRef
     }
 
     if (ctx->showBtnLoadPlan && ctx->btnLoadPlan.contains(x, y)) {
-        askForFlightPlan(*ctx);
+        runSetupAction(*ctx, "LOAD FLIGHT PLAN", askForFlightPlan);
+        if (!ctx->plan.message.empty()) logLine("LOAD FLIGHT PLAN: " + ctx->plan.message);
         return 1;
     }
 
     if (ctx->viewMode == ViewMode::MissionSetup) {
         if (ctx->showBtnSetTime && ctx->btnSetTime.contains(x, y)) {
-            setSimTimeToBriefing(*ctx);
+            runSetupAction(*ctx, "SET TIME", setSimTimeToBriefing);
             return 1;
         }
         if (ctx->showBtnEnableWx && ctx->btnEnableWx.contains(x, y)) {
-            enableLiveWeather(*ctx);
+            runSetupAction(*ctx, "ENABLE LIVE WX", enableLiveWeather);
             return 1;
         }
         if (ctx->showBtnApplyLoad && ctx->btnApplyLoad.contains(x, y)) {
-            applyBriefingToAircraft(*ctx);
+            runSetupAction(*ctx, "APPLY LOAD", applyBriefingToAircraft);
             return 1;
         }
         if (ctx->showBtnStartMission && ctx->startMissionEnabled && ctx->btnStartMission.contains(x, y)) {
@@ -1611,6 +1646,7 @@ int onMouseClick(XPLMWindowID, int x, int y, XPLMMouseStatus status, void* inRef
 
     // Active Mission Timeline view buttons
     if (ctx->showBtnEndHere && ctx->btnEndHere.contains(x, y)) {
+        logLine("END HERE pressed");
         // The timeline stays: the program answers with the completed mission, or says there what is missing
         if (ctx->tcp && ctx->tcp->isConnected()) ctx->tcp->sendLine(encodeCompleteMission(ctx->timeline.missionId));
         return 1;
@@ -1661,12 +1697,18 @@ float onFlightLoop(float, float, int, void* inRefcon) {
     if (poll.justConnected) {
         ctx->linkState.connected = true;
         ctx->linkState.disconnectedSinceSec = 0;
+        logLine("Connected to the program");
         ctx->tcp->sendLine(encodeHello(APRON_PLUGIN_VERSION, "12"));
     }
     if (poll.justDisconnected) {
         ctx->linkState.connected = false;
         ctx->linkState.disconnectedSinceSec = wallSec;
+        logLine("Connection to the program lost");
     }
+
+    const bool poppedOut = ctx->window && XPLMWindowIsPoppedOut(ctx->window) != 0;
+    if (poppedOut != ctx->windowPoppedOut) logLine(poppedOut ? "Window popped out" : "Window back in X-Plane");
+    ctx->windowPoppedOut = poppedOut;
 
     for (const std::string& line : poll.lines) {
         const ApplyResult r = applyServerMessage(ctx->linkState, line, wallSec, lowAgl);
@@ -1749,6 +1791,7 @@ void onMenuAction(void* inMenuRef, void* inItemRef) {
             saveSettings(*ctx);
             break;
         case kMenuTest:
+            logLine("Test alert");
             triggerTestAlert(*ctx);
             break;
         default:
@@ -1782,6 +1825,8 @@ PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc) {
     std::strcpy(outDesc, "Mission pre-flight gate, briefing load/fuel/CG setup, and weather watch for Apron Dispatch.");
 
     XPLMEnableFeature("XPLM_USE_NATIVE_PATHS", 1);
+
+    logLine("Plugin " APRON_PLUGIN_VERSION " started");
 
     g_ctx = new PluginContext();
     g_ctx->settingsPath = computeSettingsPath();
