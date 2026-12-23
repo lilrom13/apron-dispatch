@@ -190,6 +190,7 @@ std::optional<FuelOutlook> fuelOutlook(const MissionMetrics& plan, const RoutePr
     o.atLandingLbs = static_cast<int>(std::lround(state.fuelTotalLbs - (flight.totalBurnLbs() - burned)));
     o.reserveLbs = f.reserveFuelLbs;
     o.minimumLbs = f.reserveFuelLbs + f.alternateFuelLbs;
+    o.toGoMin = static_cast<int>(std::lround(flight.totalMinutes() - flight.minutesAt(progress.totalRouteNm - progress.distanceRemainingNm)));
     return o;
 }
 

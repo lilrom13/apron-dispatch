@@ -58,6 +58,7 @@
 
 ### Corrected
 
+- Weather Watch estimates the landing fuel from the planned burn of the climb, the cruise and the descent, no longer from the cruise burn all the way: it warned too early in the descent and too late in the climb.
 - The ETA on the live tab and the tablet is on the clock of the cockpit. It was on the clock of the PC, which is another time when you fly at another time of the day.
 - **Briefing as PDF**: exporting no longer waits for the printers of Windows, says so when the file cannot be written, and prints only the pages that were chosen in the print window.
 - A mission made from a Little Navmap plan departs now, as every new mission. It was set to tomorrow, for which there is no weather.

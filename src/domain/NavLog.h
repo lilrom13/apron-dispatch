@@ -75,6 +75,7 @@ struct FuelOutlook {
     int atLandingLbs = 0;    // when the rest burns what was planned for it
     int minimumLbs = 0;      // to land with: the alternate and the reserve
     int reserveLbs = 0;
+    int toGoMin = 0;         // planned from here to the landing
 };
 // Nothing on the ground, and without a route, a fuel plan or a fuel reading
 std::optional<FuelOutlook> fuelOutlook(const MissionMetrics& plan, const RouteProgress& progress, const XPlaneAircraftState& state);

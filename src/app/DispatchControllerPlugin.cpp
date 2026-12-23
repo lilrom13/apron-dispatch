@@ -2,6 +2,7 @@
 #include "DispatchController.h"
 #include "WeatherWatchRunner.h"
 #include "domain/AviationCalc.h"
+#include "domain/NavLog.h"
 #include "domain/RouteWeather.h"
 #include "domain/RunwayPlanning.h"
 
@@ -184,6 +185,10 @@ WeatherWatchJob DispatchController::buildWeatherWatchJob() const {
             in.arrivalRunway = met->arrRunway.end;
             in.reserveFuelLbs = met->fuel.reserveFuelLbs;
             in.contingencyFuelLbs = met->fuel.contingencyFuelLbs;
+            if (const auto fuel = fuelOutlook(*met, currentRouteProgress(), in.aircraft)) {
+                in.toGoBurnLbs = static_cast<int>(std::lround(in.aircraft.fuelTotalLbs)) - fuel->atLandingLbs;
+                in.toGoMin = fuel->toGoMin;
+            }
         }
         if (ac) {
             const Aircraft eff = effectiveAircraft(*ac, performanceTablesFor(ac));
