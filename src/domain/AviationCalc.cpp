@@ -10,7 +10,6 @@ namespace apron {
 
 namespace {
 constexpr double kNmToKm = 1.852;
-constexpr double kKgToLbs = 2.20462;
 
 } // namespace
 
@@ -42,14 +41,6 @@ int calculateInitialBearing(const Airport& dep, const Airport& arr) {
 
 int nmToKm(int nm) {
     return static_cast<int>(std::lround(nm * kNmToKm));
-}
-
-int kgToLbs(int kg) {
-    return static_cast<int>(std::lround(kg * kKgToLbs));
-}
-
-int lbsToKg(int lbs) {
-    return static_cast<int>(std::lround(lbs / kKgToLbs));
 }
 
 int estimateFlightMinutes(int distanceNm, int cruiseSpeedKts) {

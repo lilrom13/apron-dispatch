@@ -25,6 +25,7 @@
 
 - **Briefing as PDF**: exporting no longer waits for the printers of Windows, says so when the file cannot be written, and prints only the pages that were chosen in the print window.
 - A mission made from a Little Navmap plan departs now, as every new mission. It was set to tomorrow, for which there is no weather.
+- **Weather Watch**: a visibility of "6+" miles in the briefing was not understood.
 - An airport can no longer be saved without a position, and new weather no longer changes the level chosen in the wind chart.
 - **A route for other airports**: when the departure or the arrival was changed after a route was attached, the fuel, the times and the map still followed the old route, without a word. It is now left out, and the alert *ROUTE IS FOR OTHER AIRPORTS* says so in the form and on the briefing.
 - **The departure time in the mission form**: changing it did not check the forecast and the other flights of the aircraft again until something else changed.

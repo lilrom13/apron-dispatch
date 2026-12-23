@@ -2,6 +2,7 @@
 // post-flight records, logbook and maintenance.
 #include "domain/Economy.h"
 #include "domain/FlightStatistics.h"
+#include "domain/Visibility.h"
 #include "domain/AviationCalc.h"
 #include "domain/Debrief.h"
 #include "domain/FlightRecorder.h"
@@ -1434,6 +1435,22 @@ private slots:
         QCOMPARE(months.last().minutes, 120);
         QCOMPARE(months.last().flights, 2);
         QCOMPARE(months[5].flights, 0);
+    }
+
+    void visibilityIsReadAsWritten() {
+        const auto miles = [](const char* text) { return visibilitySm(text).value_or(-1.0); };
+        QCOMPARE(miles("CAVOK"), 10.0);
+        QCOMPARE(miles("10+"), 10.0);
+        QCOMPARE(miles("6+"), 6.0);
+        QCOMPARE(miles("3"), 3.0);
+        QCOMPARE(miles("1 1/2 SM"), 1.5);
+        QCOMPARE(miles("1 1/2"), 1.5);
+        QCOMPARE(miles("1/4"), 0.25);
+        QCOMPARE(miles("M1/4SM"), 0.25);
+        QCOMPARE(miles("2.5SM"), 2.5);
+        QVERIFY(std::abs(miles("0800") - 0.497) < 0.001 && std::abs(miles("4000 M") - 2.485) < 0.001);
+        QCOMPARE(miles("9999"), 6.2);
+        QVERIFY(!visibilitySm("").has_value() && !visibilitySm("////").has_value());
     }
 
     void moneyOfAFlight() {

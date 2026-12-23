@@ -1,4 +1,5 @@
 #include "WeatherWatch.h"
+#include "Visibility.h"
 #include "AviationCalc.h"
 #include "Geo.h"
 #include "RunwayPlanning.h"
@@ -504,45 +505,6 @@ struct BriefingMatch {
     QString note = "Not in the briefing";
 };
 
-std::optional<double> parseVisibilitySm(const QString& raw) {
-    const QString s = raw.trimmed().toUpper();
-    if (s.isEmpty()) return std::nullopt;
-    if (s == "CAVOK" || s.contains("10+") || s.contains(">10") || s.contains("P6SM")) return 10.0;
-    if (s.contains("9999")) return 6.2;
-
-    // Mixed fraction e.g. "1 1/2 SM"
-    static const QRegularExpression reMixed(R"((\d+)\s+(\d+)/(\d+)\s*SM)");
-    if (const auto m = reMixed.match(s); m.hasMatch()) {
-        const double den = m.captured(3).toDouble();
-        if (den > 0.0) return m.captured(1).toDouble() + m.captured(2).toDouble() / den;
-    }
-    // Simple fraction e.g. "1/2 SM" or "M1/4SM"
-    static const QRegularExpression reFrac(R"((\d+)/(\d+)\s*SM)");
-    if (const auto m = reFrac.match(s); m.hasMatch()) {
-        const double den = m.captured(2).toDouble();
-        if (den > 0.0) return m.captured(1).toDouble() / den;
-    }
-    // Statute miles e.g. "3 SM" or "2.5SM"
-    static const QRegularExpression reSm(R"((\d+(?:\.\d+)?)\s*SM)");
-    if (const auto m = reSm.match(s); m.hasMatch()) {
-        return m.captured(1).toDouble();
-    }
-    // Metric meters e.g. "4000M" or "800 M"
-    static const QRegularExpression reMeters(R"((\d+(?:\.\d+)?)\s*M\b)");
-    if (const auto m = reMeters.match(s); m.hasMatch()) {
-        return m.captured(1).toDouble() / 1609.344;
-    }
-    // Bare 4-digit metric e.g. "0800"
-    static const QRegularExpression reFourDigit(R"(^(\d{4})$)");
-    if (const auto m = reFourDigit.match(s); m.hasMatch()) {
-        return m.captured(1).toDouble() / 1609.344;
-    }
-    bool ok = false;
-    const double val = s.toDouble(&ok);
-    if (ok) return val;
-    return std::nullopt;
-}
-
 BriefingMatch compareWithBriefing(const WatchHazard& h, const WeatherWatchInput& in, const WeatherWatchSettings& cfg) {
     BriefingMatch out;
     const bool routeMatches = !in.missionRouteKey.isEmpty() &&
@@ -568,9 +530,8 @@ BriefingMatch compareWithBriefing(const WatchHazard& h, const WeatherWatchInput&
             const bool escalated = static_cast<int>(h.level) > static_cast<int>(briefedLevel);
             const bool grew = (newLen - briefedLen) >= cfg.growthMinDeltaNm &&
                               (briefedLen <= 0.0 || newLen >= briefedLen * (1.0 + cfg.growthRatioThreshold));
-            const bool topsReached = h.kind == WatchHazardKind::Storm && bh.topFt < h.baseFt && h.topFt >= h.baseFt;
             out.known = true;
-            out.significantChange = escalated || grew || topsReached;
+            out.significantChange = escalated || grew;
             out.note = out.significantChange ? "Worse than briefed" : "In the briefing";
             if (!out.significantChange) return out;
         }
@@ -582,7 +543,7 @@ BriefingMatch compareWithBriefing(const WatchHazard& h, const WeatherWatchInput&
         if (!bwx || bwx->metarRaw.isEmpty()) return out;
         WatchAlertLevel briefedLevel = WatchAlertLevel::None;
         if (h.kind == WatchHazardKind::AirportCeilingVis) {
-            const auto bVis = parseVisibilitySm(bwx->visibility);
+            const auto bVis = visibilitySm(bwx->visibility);
             const bool warn = (bwx->ceilingFt && *bwx->ceilingFt < cfg.airportWarningCeilingFt) ||
                               (bVis && *bVis < cfg.airportWarningVisSm);
             const bool caut = (bwx->ceilingFt && *bwx->ceilingFt < cfg.airportCautionCeilingFt) ||
@@ -1091,7 +1052,7 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
         if (wx.metarRaw.isEmpty()) continue;
 
         // Ceiling / visibility
-        const auto visSm = parseVisibilitySm(wx.visibility);
+        const auto visSm = visibilitySm(wx.visibility);
         const bool warnCeil = wx.ceilingFt && *wx.ceilingFt < cfg.airportWarningCeilingFt;
         const bool warnVis = visSm && *visSm < cfg.airportWarningVisSm;
         const bool cautCeil = wx.ceilingFt && *wx.ceilingFt < cfg.airportCautionCeilingFt;

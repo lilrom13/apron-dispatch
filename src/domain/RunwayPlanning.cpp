@@ -30,6 +30,12 @@ QString normalizeRunwayIdent(const QString& ident) {
     return s;
 }
 
+QString runwayNumber(const QString& ident) {
+    static const QRegularExpression number("^(0[1-9]|[12]\\d|3[0-6])[LCR]?$");
+    const QString r = normalizeRunwayIdent(ident);
+    return number.match(r).hasMatch() ? r : QString();
+}
+
 QStringList routeWithoutAirports(const QString& route, const QString& departureIcao, const QString& arrivalIcao) {
     QStringList parts = route.toUpper().split(' ', Qt::SkipEmptyParts);
     const auto isAirport = [](const QString& part, const QString& icao) { return part == icao || part.startsWith(icao + '/'); };

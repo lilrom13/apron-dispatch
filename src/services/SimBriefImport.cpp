@@ -23,7 +23,6 @@ const QString kSimBriefUrl = "https://www.simbrief.com/api/xml.fetcher.php";
 
 namespace {
 
-constexpr double kLbPerKg = 2.20462262;
 
 // Empty fields arrive as {} or [], everything else as text.
 QString text(const QJsonObject& o, const char* key) {
@@ -162,7 +161,7 @@ std::optional<SimBriefPlan> parseSimBriefPlan(const QByteArray& json, QString* e
         out.departureTimeUtc = QDateTime::fromSecsSinceEpoch(at, QTimeZone::utc()).toString("yyyy-MM-ddTHH:mm");
     }
     out.enrouteMinutes = whole(times, "est_time_enroute", 1.0 / 60.0);
-    const double toLbs = text(root.value("params").toObject(), "units").startsWith("kg", Qt::CaseInsensitive) ? kLbPerKg : 1.0;
+    const double toLbs = text(root.value("params").toObject(), "units").startsWith("kg", Qt::CaseInsensitive) ? kLbsPerKg : 1.0;
     out.tripFuelLbs = whole(fuel, "enroute_burn", toLbs);
     out.blockFuelLbs = whole(fuel, "plan_ramp", toLbs);
     out.zeroFuelLbs = whole(weights, "est_zfw", toLbs);

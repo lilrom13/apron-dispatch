@@ -13,14 +13,6 @@ const QString kSimBriefDispatchUrl = "https://dispatch.simbrief.com/options/cust
 
 namespace {
 
-constexpr double kKgPerLb = 0.45359237;
-
-QString runwayNumber(const QString& ident) {
-    static const QRegularExpression number("^(0[1-9]|[12]\\d|3[0-6])[LCR]?$");
-    const QString r = normalizeRunwayIdent(ident);
-    return number.match(r).hasMatch() ? r : QString();
-}
-
 // "LFML/31R SID1 MTL UN852 LFPO" -> "SID1 MTL UN852"; a route that is only DCT is no route.
 QString routeBetween(const QString& route, const QString& orig, const QString& dest) {
     QStringList parts = routeWithoutAirports(route, orig, dest);
@@ -57,7 +49,7 @@ SimBriefRequest simBriefRequestFor(const Mission& mission, const Airport* dep, c
     if (metrics) {
         r.pax = metrics->paxCount;
         if (metrics->wb.available && metrics->wb.zeroFuel.weightLbs > 0) {
-            r.zeroFuelKg = static_cast<int>(std::lround(metrics->wb.zeroFuel.weightLbs * kKgPerLb));
+            r.zeroFuelKg = lbsToKg(metrics->wb.zeroFuel.weightLbs);
         } else {
             r.cargoKg = std::max(0, metrics->cargoWeightKg);
         }

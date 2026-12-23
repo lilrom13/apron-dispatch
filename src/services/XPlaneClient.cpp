@@ -1,5 +1,6 @@
 #include "XPlaneClient.h"
 #include "domain/Geo.h"
+#include "domain/Units.h"
 
 #include <QDateTime>
 #include <QHostInfo>
@@ -17,7 +18,6 @@ namespace {
 
 constexpr double kMetersToFeet = 3.280839895;
 constexpr double kMpsToKnots = 1.943844492;
-constexpr double kKgToLbs = 2.2046226218;
 constexpr int kDefaultRadrPointsPerFrame = 75;
 // X-Plane scans a regular grid around the aircraft: one cell per NM (1/60 deg of latitude, and
 // 1/60 deg / cos(latitude) of longitude), about 63,000 points, refreshed every 15 to 40 seconds.
@@ -590,8 +590,8 @@ void XPlaneClient::applyDatarefValue(qint32 id, float v) {
         case DrefPitch:       m_state.pitchDeg = v; break;
         case DrefRoll:        m_state.rollDeg = v; break;
         case DrefVsFpm:       m_state.verticalSpeedFpm = v; break;
-        case DrefFuelTotalKg: m_state.fuelTotalLbs = std::max(0.0, v * kKgToLbs); break;
-        case DrefGrossWtKg:   m_state.grossWeightLbs = std::max(0.0, v * kKgToLbs); break;
+        case DrefFuelTotalKg: m_state.fuelTotalLbs = std::max(0.0, v * kLbsPerKg); break;
+        case DrefGrossWtKg:   m_state.grossWeightLbs = std::max(0.0, v * kLbsPerKg); break;
         case DrefOnGround:
             m_state.onGround = (v > 0.5f);
             if (!m_state.simReplay) m_probe.ground(QDateTime::currentMSecsSinceEpoch(), m_state.onGround);
