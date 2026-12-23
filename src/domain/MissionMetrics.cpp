@@ -413,8 +413,8 @@ void MetricsBuilder::load() {
     for (const auto& p : mission.passengers) {
         m.estimatedPaxWeightKg += p.weightKg > 0 ? p.weightKg : kStandardPaxWeightKg;
     }
-    m.cargoWeightKg = mission.payload.hasPayload ? std::max(0, mission.payload.weightKg) : 0;
-    m.baggageWeightKg = std::max(0, mission.payload.baggageWeightKg);
+    m.cargoWeightKg = mission.payload.hasPayload ? std::max(0.0, mission.payload.weightKg) : 0.0;
+    m.baggageWeightKg = std::max(0.0, mission.payload.baggageWeightKg);
     m.totalLoadKg = m.cargoWeightKg + m.baggageWeightKg + m.estimatedPaxWeightKg;
 }
 
@@ -602,12 +602,12 @@ void MetricsBuilder::capacityAlerts() {
         });
     }
 
-    if (m.totalLoadKg > ac->maxPayloadKg) {
+    if (shownLoad(m.totalLoadKg) > shownLoad(ac->maxPayloadKg)) {
         m.alerts.append({
             AlertLevel::Danger,
             "MAX PAYLOAD EXCEEDED",
-            QString("Est. total load %1 kg (PAX + baggage + cargo) exceeds %2 limit (%3 kg%4).")
-                .arg(m.totalLoadKg).arg(ac->tailNumber).arg(ac->maxPayloadKg).arg(estimateNote(resolved->sources.maxPayloadKg))
+            QString("Est. total load %1 (PAX + baggage + cargo) exceeds %2 limit (%3%4).")
+                .arg(loadText(m.totalLoadKg), ac->tailNumber, loadText(ac->maxPayloadKg), estimateNote(resolved->sources.maxPayloadKg))
         });
     }
 }

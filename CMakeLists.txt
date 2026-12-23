@@ -59,6 +59,7 @@ add_library(apron_domain STATIC
     src/domain/NavData.cpp
     src/domain/ArrivalBrief.cpp
     src/domain/DepartureCheck.cpp
+    src/domain/Units.cpp
     src/domain/NavLog.cpp
     src/domain/Checklist.cpp
     src/domain/FlightTracking.h

@@ -441,7 +441,7 @@ private slots:
         QCOMPARE(mb.takeoffFlaps, QString("15"));
         QCOMPARE(mb.landingFlaps, QString("FULL"));
         QVERIFY(mb.antiIce);
-        QCOMPARE(mb.passengers.first().weightKg, 61);
+        QCOMPARE(mb.passengers.first().weightKg, 61.0);
         QCOMPARE(mb.weather.stations.first().windGustKts, std::optional<int>(25));
         QCOMPARE(mb.weather.source, data.missions.first().weather.source);
         QCOMPARE(mb.weather.route.routeKey, QString("A-B"));
@@ -1169,6 +1169,45 @@ private slots:
         QVERIFY(asked.last().startsWith("username=some pilot") && asked.last().endsWith("&json=1"));
     }
 
+    void loadsCanBeInPounds() {
+        QCOMPARE(loadText(84), QString("84 kg"));
+        QCOMPARE(loadInBothUnits(84), QString("84 kg (185 lb)"));
+        setLoadUnit(LoadUnit::Pounds);
+        const auto back = qScopeGuard([]() { setLoadUnit(LoadUnit::Kilograms); });
+        QCOMPARE(loadText(84), QString("185 lb"));
+        QCOMPARE(loadInBothUnits(84), QString("185 lb (84 kg)"));
+        for (int lbs = 0; lbs <= 2000; ++lbs) QCOMPARE(shownLoad(enteredLoad(lbs)), lbs); // every pound comes back
+        QCOMPARE(enteredLoad(185, 84.0), 84.0); // not touched
+        QCOMPARE(shownLoad(3 * enteredLoad(187)), 3 * 187);
+
+        // Saved and read again, to the pound; whole kilograms stay whole numbers in the file
+        QTemporaryDir dir;
+        AppData data;
+        data.settings.loadsInPounds = true;
+        Mission m;
+        m.id = "m";
+        Passenger p;
+        p.fullName = "Ann Berg";
+        p.weightKg = enteredLoad(187);
+        m.passengers << p;
+        data.missions << m;
+        const QJsonObject json = JsonDataStore::serialize(data);
+        const QJsonObject saved = json["missions"].toArray()[0].toObject()["passengers"].toArray()[0].toObject();
+        QCOMPARE(saved["baggageKg"].toInt(-1), 8);
+        AppData read;
+        QVERIFY(JsonDataStore::deserialize(json, read));
+        QVERIFY(read.settings.loadsInPounds);
+        QCOMPARE(shownLoad(read.missions.first().passengers.first().weightKg), 187);
+
+        // A list in pounds, in kilograms by its heading, and mixed
+        QCOMPARE(kgToLbs(parsePassengerCsv("Ann,Guest,,20,187\n").value(0).weightKg), 187);
+        QCOMPARE(parsePassengerCsv("Name,Weight (kg)\nAnn,61\n").value(0).weightKg, 61.0);
+        QCOMPARE(parsePassengerCsv("Name,Weight\nAnn,61 kg\n").value(0).weightKg, 61.0);
+        setLoadUnit(LoadUnit::Kilograms);
+        QCOMPARE(kgToLbs(parsePassengerCsv("Name,Weight (lbs)\nAnn,150\n").value(0).weightKg), 150);
+        QCOMPARE(kgToLbs(parsePassengerCsv("Name,Weight\nAnn,150 lb\n").value(0).weightKg), 150);
+    }
+
     void passengerListsAreRead() {
         QString err;
         // As a German or French spreadsheet saves it, in the Windows character set
@@ -1176,11 +1215,11 @@ private slots:
         QVERIFY2(p.size() == 2, qPrintable(err));
         QCOMPARE(p[0].fullName, QString::fromUtf8("Eva M\xc3\xbcller"));
         QCOMPARE(p[0].notes, QString("Window; left"));
-        QCOMPARE(p[0].baggageKg, 12);
-        QCOMPARE(p[0].weightKg, 61);
+        QCOMPARE(p[0].baggageKg, 12.0);
+        QCOMPARE(p[0].weightKg, 61.0);
         QCOMPARE(p[0].role, QString("Guest"));
         QCOMPARE(p[1].fullName, QString("Roux"));
-        QCOMPARE(p[1].weightKg, kStandardPaxWeightKg); // 999 kg is no weight
+        QCOMPARE(p[1].weightKg, double(kStandardPaxWeightKg)); // 999 kg is no weight
         p = parsePassengerCsv("\xef\xbb\xbf" "Ann Berg,vip,P123,0,70,\"Says \"\"hi\"\"\"\nBob Holm\n", &err); // without column names
         QCOMPARE(p.size(), 2);
         QCOMPARE(p[0].fullName, QString("Ann Berg"));
@@ -1207,7 +1246,7 @@ private slots:
         newer.passengers = {ann, Passenger{}};
         const auto known = knownPassengers({newer, older});
         QCOMPARE(known.size(), 1);
-        QCOMPARE(known.first().weightKg, 66);
+        QCOMPARE(known.first().weightKg, 66.0);
         QVERIFY(known.first().id.isEmpty());
     }
 

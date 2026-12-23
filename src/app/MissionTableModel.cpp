@@ -176,7 +176,7 @@ QVariant MissionTableModel::data(const QModelIndex& index, int role) const {
             case ColAircraft: return ac ? ac->tailNumber : "UNASSIGNED";
             case ColPax: return QString::number(met.paxCount);
             case ColPayload:
-                return m.payload.hasPayload ? QString("YES %1KG").arg(met.cargoWeightKg) : "NO";
+                return m.payload.hasPayload ? "YES " + loadText(met.cargoWeightKg).toUpper() : "NO";
             case ColFlags:
                 if (dangers > 0) return QString("DANGER %1").arg(dangers + warnings);
                 if (warnings > 0) return QString("WARN %1").arg(warnings);

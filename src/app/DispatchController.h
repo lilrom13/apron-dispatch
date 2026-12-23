@@ -58,7 +58,7 @@ struct WeatherWatchJobResult;
 struct OpsStats {
     int activeMissions = 0;
     int withPayload = 0;
-    int activeCargoKg = 0;
+    double activeCargoKg = 0;
     int totalPax = 0;
     int alertCount = 0;       // warnings + dangers on active missions
     int dangerCount = 0;      // dangers on active missions

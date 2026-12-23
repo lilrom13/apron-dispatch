@@ -88,14 +88,14 @@ ResolvedAircraft resolve(const Aircraft& own, const PerformanceTables* tables) {
     pick(ac.wb.mlwLbs, s.mlwLbs, own.wb.mlwLbs, t.weights.mlwLbs);
     pick(ac.wb.mzfwLbs, s.mzfwLbs, own.wb.mzfwLbs, t.weights.mzfwLbs);
 
-    pick(ac.maxPayloadKg, s.maxPayloadKg, own.maxPayloadKg, t.maxPayloadLbs > 0 ? lbsToKg(t.maxPayloadLbs) : 0);
+    pick(ac.maxPayloadKg, s.maxPayloadKg, own.maxPayloadKg, t.maxPayloadLbs > 0 ? lbsToExactKg(t.maxPayloadLbs) : 0.0);
     if (s.maxPayloadKg == ValueSource::None && ac.wb.mzfwLbs > ac.wb.bowLbs && ac.wb.bowLbs > 0) {
-        estimateIfNone(ac.maxPayloadKg, s.maxPayloadKg, lbsToKg(ac.wb.mzfwLbs - ac.wb.bowLbs));
+        estimateIfNone(ac.maxPayloadKg, s.maxPayloadKg, lbsToExactKg(ac.wb.mzfwLbs - ac.wb.bowLbs));
     }
 
     const CategoryFigures c = categoryFigures(ac.category);
     estimateIfNone(ac.maxPassengers, s.maxPassengers, c.passengers);
-    estimateIfNone(ac.maxPayloadKg, s.maxPayloadKg, c.payloadKg);
+    estimateIfNone(ac.maxPayloadKg, s.maxPayloadKg, static_cast<double>(c.payloadKg));
     estimateIfNone(ac.cruiseSpeedKts, s.cruiseSpeedKts, c.cruiseKts);
     estimateIfNone(ac.maxRangeNm, s.maxRangeNm, c.rangeNm);
     estimateIfNone(ac.minRunwayFt, s.minRunwayFt, c.runwayFt);

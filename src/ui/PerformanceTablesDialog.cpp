@@ -130,10 +130,9 @@ PerformanceTablesDialog::PerformanceTablesDialog(
     root->setContentsMargins(8, 8, 8, 8);
     root->setSpacing(8);
 
-    auto* banner = new QLabel(QString("%1  |  %2 (%3)  |  ROUTE: %4  |  EST LOAD: %5 KG (%6 LB)")
+    auto* banner = new QLabel(QString("%1  |  %2 (%3)  |  ROUTE: %4  |  EST LOAD: %5")
                                   .arg(m_perf.name.toUpper(), m_aircraft.tailNumber, m_aircraft.model, route)
-                                  .arg(met.totalLoadKg)
-                                  .arg(kgToLbs(met.totalLoadKg)),
+                                  .arg(loadInBothUnits(met.totalLoadKg).toUpper()),
                               this);
     banner->setFrameStyle(QFrame::Panel | QFrame::Sunken);
     banner->setStyleSheet(themed("background:#0a246a; color:#ffffff; font-family:'Courier New',monospace; "

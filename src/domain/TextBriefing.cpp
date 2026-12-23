@@ -252,11 +252,11 @@ void TextBriefing::passengers() {
     } else {
         for (int i = 0; i < mission.passengers.size(); ++i) {
             const auto& p = mission.passengers[i];
-            QString row = QString("%1. %2 [%3] | WT: %4 KG | BAG: %5 KG%6")
+            QString row = QString("%1. %2 [%3] | WT: %4 | BAG: %5%6")
                               .arg(i + 1, 2, 10, QChar('0'))
                               .arg(p.fullName, p.role.toUpper())
-                              .arg(p.weightKg)
-                              .arg(p.baggageKg)
+                              .arg(loadText(p.weightKg).toUpper())
+                              .arg(loadText(p.baggageKg).toUpper())
                               .arg(p.hasCarryOn ? " (CARRY-ON)" : "");
             if (!p.documentRef.isEmpty()) row += " | DOC: " + p.documentRef;
             if (!p.notes.isEmpty()) row += " | NOTE: " + p.notes;
@@ -273,21 +273,20 @@ void TextBriefing::payload() {
           << "--- 4. PAYLOAD & WEIGHT SUMMARY ----------------------------------------";
     if (mission.payload.hasPayload) {
         lines << "CARGO        : " + (mission.payload.description.isEmpty() ? "DEDICATED CARGO" : mission.payload.description);
-        lines << QString("CARGO WEIGHT : %1 KG (%2 LBS)").arg(m.cargoWeightKg).arg(kgToLbs(m.cargoWeightKg));
-        lines << QString("BAGGAGE      : %1 KG (%2 LBS)").arg(m.baggageWeightKg).arg(kgToLbs(m.baggageWeightKg));
+        lines << "CARGO WEIGHT : " + loadInBothUnits(m.cargoWeightKg).toUpper();
+        lines << "BAGGAGE      : " + loadInBothUnits(m.baggageWeightKg).toUpper();
         if (!mission.payload.specialHandling.isEmpty()) {
             lines << "HANDLING     : " + mission.payload.specialHandling;
         }
     } else {
         lines << "CARGO        : NONE (NO DEDICATED PAYLOAD)";
-        lines << QString("BAGGAGE      : %1 KG (%2 LBS)").arg(m.baggageWeightKg).arg(kgToLbs(m.baggageWeightKg));
+        lines << "BAGGAGE      : " + loadInBothUnits(m.baggageWeightKg).toUpper();
     }
-    lines << QString("PAX WEIGHT   : %1 KG (%2 PAX, STANDARD %3 KG UNLESS ENTERED)")
-                 .arg(m.estimatedPaxWeightKg).arg(m.paxCount).arg(kStandardPaxWeightKg);
-    lines << QString("TOTAL LOAD   : %1 KG (%2 LBS)%3")
-                 .arg(m.totalLoadKg)
-                 .arg(kgToLbs(m.totalLoadKg))
-                 .arg(ac ? QString("  [MAX: %1 KG]").arg(ac->maxPayloadKg) : "");
+    lines << QString("PAX WEIGHT   : %1 (%2 PAX, STANDARD %3 UNLESS ENTERED)")
+                 .arg(loadText(m.estimatedPaxWeightKg).toUpper()).arg(m.paxCount).arg(loadText(kStandardPaxWeightKg).toUpper());
+    lines << QString("TOTAL LOAD   : %1%2")
+                 .arg(loadInBothUnits(m.totalLoadKg).toUpper(),
+                      ac ? QString("  [MAX: %1]").arg(loadText(ac->maxPayloadKg).toUpper()) : QString());
 }
 
 void TextBriefing::fuel() {

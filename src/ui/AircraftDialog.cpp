@@ -114,7 +114,7 @@ AircraftDialog::AircraftDialog(const std::optional<Aircraft>& initial, const QLi
         return s;
     };
     m_maxPax = mkSpin(500, " PAX", 1);
-    m_maxPayload = mkSpin(50000, " kg", 10);
+    m_maxPayload = mkSpin(shownLoad(50000), " " + loadUnitName(), 10);
     m_cruise = mkSpin(700, " KTAS", 5);
     m_range = mkSpin(12000, " NM", 50);
     m_minRwy = mkSpin(15000, " ft", 50);
@@ -480,7 +480,7 @@ void AircraftDialog::refreshFileHints() {
                                  : QString());
     };
     hint(m_maxPax, f.maxPassengers, s.maxPassengers, " PAX");
-    hint(m_maxPayload, f.maxPayloadKg, s.maxPayloadKg, " kg");
+    hint(m_maxPayload, shownLoad(f.maxPayloadKg), s.maxPayloadKg, " " + loadUnitName());
     hint(m_cruise, f.cruiseSpeedKts, s.cruiseSpeedKts, " KTAS");
     hint(m_range, f.maxRangeNm, s.maxRangeNm, " NM");
     hint(m_minRwy, f.minRunwayFt, s.minRunwayFt, " ft");
@@ -623,7 +623,8 @@ void AircraftDialog::applyAircraftToFields(const Aircraft& ac) {
     m_charterPrice->setValue(ac.charterPricePerHour);
     m_hourlyCost->setValue(ac.costPerHour);
     m_checklists->setPlainText(ac.checklists);
-    m_maxPayload->setValue(ac.maxPayloadKg);
+    m_payloadBeforeKg = ac.maxPayloadKg;
+    m_maxPayload->setValue(shownLoad(ac.maxPayloadKg));
     m_cruise->setValue(ac.cruiseSpeedKts);
     m_range->setValue(ac.maxRangeNm);
     m_minRwy->setValue(ac.minRunwayFt);
@@ -712,7 +713,7 @@ Aircraft AircraftDialog::resultAircraft() const {
     ac.category = m_category->currentData().toString();
     ac.homeBaseIcao = m_homeBase->text().trimmed().toUpper();
     ac.maxPassengers = m_maxPax->value();
-    ac.maxPayloadKg = m_maxPayload->value();
+    ac.maxPayloadKg = enteredLoad(m_maxPayload->value(), m_payloadBeforeKg);
     ac.cruiseSpeedKts = m_cruise->value();
     ac.maxRangeNm = m_range->value();
     ac.minRunwayFt = m_minRwy->value();

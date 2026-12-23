@@ -20,8 +20,8 @@ struct SimBriefRequest {
     int cruiseAltFt = 0;           // 0 = SimBrief's choice
     QString origRwy, destRwy;      // runway numbers only, never "AUTO"
     int pax = 0;
-    int cargoKg = 0;               // not sent with zeroFuelKg: SimBrief would ignore it
-    int zeroFuelKg = 0;            // 0 = SimBrief works it out
+    double cargoKg = 0;            // not sent with zeroFuelLbs: SimBrief would ignore it
+    int zeroFuelLbs = 0;           // 0 = SimBrief works it out
     QString captain;
     QString staticId;              // letters, digits and _ only
 };

@@ -344,14 +344,15 @@ void DispatchController::syncPluginMissionList() {
             computed = computeMetrics(*m);
             met = &computed;
         }
+        cfg.loadsInPounds = loadUnit() == LoadUnit::Pounds;
         cfg.paxCount = met->paxCount;
-        cfg.baggageKg = met->baggageWeightKg;
-        cfg.cargoKg = met->cargoWeightKg;
+        cfg.baggageKg = static_cast<int>(std::lround(met->baggageWeightKg));
+        cfg.cargoKg = static_cast<int>(std::lround(met->cargoWeightKg));
         cfg.plannedCruiseAltFt = met->cruiseAltitudeFt;
         if (met->wb.available) cfg.bowKg = met->wb.spec.bowLbs / kLbsPerKg;
         cfg.payloadKg = met->wb.available && met->wb.payloadLbs > 0
             ? met->wb.payloadLbs / kLbsPerKg
-            : static_cast<double>(met->totalLoadKg);
+            : met->totalLoadKg;
 
         if (met->fuel.available && met->fuel.totalRequiredLbs > 0) {
             cfg.fuelLbs = met->fuel.totalRequiredLbs;

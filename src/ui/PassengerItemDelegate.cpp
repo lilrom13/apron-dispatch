@@ -1,6 +1,7 @@
 #include "PassengerItemDelegate.h"
 #include "app/PassengerTableModel.h"
 #include "domain/Models.h"
+#include "domain/Units.h"
 
 #include <QComboBox>
 #include <QCompleter>
@@ -33,14 +34,14 @@ QWidget* PassengerItemDelegate::createEditor(
     }
     if (index.column() == PassengerTableModel::ColBaggage) {
         auto* spin = new QSpinBox(parent);
-        spin->setRange(0, 150);
-        spin->setSuffix(" kg");
+        spin->setRange(0, shownLoad(150));
+        spin->setSuffix(" " + loadUnitName());
         return spin;
     }
     if (index.column() == PassengerTableModel::ColWeight) {
         auto* spin = new QSpinBox(parent);
-        spin->setRange(1, 250);
-        spin->setSuffix(" kg");
+        spin->setRange(1, shownLoad(250));
+        spin->setSuffix(" " + loadUnitName());
         spin->setToolTip("Body weight for weight & balance (child / infant weights are allowed)");
         return spin;
     }

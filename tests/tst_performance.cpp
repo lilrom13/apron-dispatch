@@ -1030,7 +1030,7 @@ private slots:
         QCOMPARE(r.aircraft.cruiseSpeedKts, 390);
         QCOMPARE(r.sources.cruiseSpeedKts, ValueSource::Tail);
         QCOMPARE(r.aircraft.maxPassengers, 6);
-        QCOMPARE(r.aircraft.maxPayloadKg, 900);
+        QCOMPARE(r.aircraft.maxPayloadKg, 900.0);
         QCOMPARE(r.aircraft.wb.mtowLbs, 12000);
         QCOMPARE(r.sources.mtowLbs, ValueSource::Tail);
         // Each weight on its own: the others come from the file.
@@ -1049,7 +1049,7 @@ private slots:
         QCOMPARE(r.aircraft.category, QString("Very Light Jet"));
         QCOMPARE(r.sources.category, ValueSource::File);
         QCOMPARE(r.aircraft.maxPassengers, 4);
-        QCOMPARE(r.aircraft.maxPayloadKg, 590); // 1300 lb
+        QCOMPARE(kgToLbs(r.aircraft.maxPayloadKg), 1300);
         QCOMPARE(r.sources.maxPayloadKg, ValueSource::File);
         QCOMPARE(r.aircraft.cruiseSpeedKts, 340);
         QCOMPARE(r.aircraft.maxRangeNm, 1150);
@@ -1066,7 +1066,7 @@ private slots:
         Aircraft ac;
         ac.icaoType = "EXLJ";
         const ResolvedAircraft r = resolveAircraft(ac, &t);
-        QCOMPARE(r.aircraft.maxPayloadKg, 998); // (9800 - 7600) lb
+        QCOMPARE(kgToLbs(r.aircraft.maxPayloadKg), 9800 - 7600);
         QCOMPARE(r.sources.maxPayloadKg, ValueSource::Estimate);
         // Without cruiseKtas: the fastest of the first cruise mode at its highest level, still from the file.
         QVERIFY(r.aircraft.cruiseSpeedKts > 0);

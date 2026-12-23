@@ -230,7 +230,7 @@ void OperationsTab::onDataChanged() {
 
     m_statActive->setText(QString::number(stats.activeMissions));
     m_statPax->setText(QString::number(stats.totalPax));
-    m_statPayload->setText(QString("%1 (%2 kg)").arg(stats.withPayload).arg(stats.activeCargoKg));
+    m_statPayload->setText(QString("%1 (%2)").arg(stats.withPayload).arg(loadText(stats.activeCargoKg)));
     m_statAirports->setText(QString::number(data.airports.size()));
     m_statFleet->setText(QString::number(data.aircraft.size()));
     m_statAlerts->setText(stats.dangerCount > 0
@@ -317,10 +317,10 @@ void OperationsTab::updateInspector() {
                            : QString("%1 PAX (%2)").arg(paxNames.size()).arg(paxNames.join(", ")));
 
     m_inspPayload->setText(sel->payload.hasPayload
-                               ? QString("%1 (%2 kg)")
+                               ? QString("%1 (%2)")
                                      .arg(sel->payload.description.isEmpty() ? "Cargo" : sel->payload.description)
-                                     .arg(met.cargoWeightKg)
-                               : QString("None (Baggage: %1 kg)").arg(met.baggageWeightKg));
+                                     .arg(loadText(met.cargoWeightKg))
+                               : QString("None (Baggage: %1)").arg(loadText(met.baggageWeightKg)));
 
     const QString depFbo = !sel->departureFbo.isEmpty() ? sel->departureFbo : (dep ? dep->fboName : "");
     const QString arrFbo = !sel->arrivalFbo.isEmpty() ? sel->arrivalFbo : (arr ? arr->fboName : "");

@@ -1,5 +1,6 @@
 #include "PassengerTableModel.h"
 #include "domain/RandomPassenger.h"
+#include "domain/Units.h"
 
 #include <QRandomGenerator>
 #include <algorithm>
@@ -47,11 +48,11 @@ QList<Passenger> PassengerTableModel::passengers() const {
     return out;
 }
 
-int PassengerTableModel::totalBaggageKg() const {
-    int total = 0;
+double PassengerTableModel::totalBaggageKg() const {
+    double total = 0;
     for (const auto& p : m_passengers) {
         if (p.fullName.trimmed().isEmpty()) continue;
-        total += std::max(0, p.baggageKg);
+        total += std::max(0.0, p.baggageKg);
     }
     return total;
 }
@@ -103,10 +104,10 @@ QVariant PassengerTableModel::data(const QModelIndex& index, int role) const {
     if (role == PassengerIdRole) return p.id;
 
     if (role == Qt::ToolTipRole && index.column() == ColCarryOn) {
-        return QStringLiteral("Standard carry-on bag (+8 kg)");
+        return QString("Standard carry-on bag (+%1)").arg(loadText(kCarryOnKg));
     }
     if (role == Qt::ToolTipRole && index.column() == ColWeight) {
-        return QString("Body weight used for weight & balance (standard %1 kg)").arg(kStandardPaxWeightKg);
+        return QString("Body weight used for weight & balance (standard %1)").arg(loadText(kStandardPaxWeightKg));
     }
     if (role == Qt::ToolTipRole && index.column() == ColName && p.fullName.trimmed().isEmpty()) {
         return QStringLiteral("Unnamed rows are not saved and do not count toward baggage or weight");
@@ -127,9 +128,9 @@ QVariant PassengerTableModel::data(const QModelIndex& index, int role) const {
             case ColName:     return p.fullName;
             case ColRole:     return p.role;
             case ColDocument: return p.documentRef;
-            case ColCarryOn:  return p.hasCarryOn ? QStringLiteral("Yes (+8 kg)") : QStringLiteral("No");
-            case ColBaggage:  return QString("%1 kg").arg(p.baggageKg);
-            case ColWeight:   return QString("%1 kg").arg(p.weightKg);
+            case ColCarryOn:  return p.hasCarryOn ? QString("Yes (+%1)").arg(loadText(kCarryOnKg)) : QStringLiteral("No");
+            case ColBaggage:  return loadText(p.baggageKg);
+            case ColWeight:   return loadText(p.weightKg);
             case ColNotes:    return p.notes;
             default:          return {};
         }
@@ -141,8 +142,8 @@ QVariant PassengerTableModel::data(const QModelIndex& index, int role) const {
             case ColRole:     return p.role;
             case ColDocument: return p.documentRef;
             case ColCarryOn:  return p.hasCarryOn;
-            case ColBaggage:  return p.baggageKg;
-            case ColWeight:   return p.weightKg;
+            case ColBaggage:  return shownLoad(p.baggageKg);
+            case ColWeight:   return shownLoad(p.weightKg);
             case ColNotes:    return p.notes;
             default:          return {};
         }
@@ -159,7 +160,7 @@ bool PassengerTableModel::setData(const QModelIndex& index, const QVariant& valu
         const bool checked = (value.toInt() == Qt::Checked);
         if (p.hasCarryOn == checked) return false;
         p.hasCarryOn = checked;
-        p.baggageKg = checked ? std::min(150, p.baggageKg + 8) : std::max(0, p.baggageKg - 8);
+        p.baggageKg = checked ? std::min(150.0, p.baggageKg + kCarryOnKg) : std::max(0.0, p.baggageKg - kCarryOnKg);
         emit dataChanged(index, this->index(index.row(), ColBaggage),
                          {Qt::CheckStateRole, Qt::DisplayRole, Qt::EditRole});
         emit baggageTotalChanged(totalBaggageKg());
@@ -180,7 +181,7 @@ bool PassengerTableModel::setData(const QModelIndex& index, const QVariant& valu
             return true;
         }
         case ColWeight: {
-            const int kg = std::clamp(value.toInt(), 1, 250);
+            const double kg = std::clamp(enteredLoad(value.toInt(), p.weightKg), 1.0, 250.0);
             if (p.weightKg == kg) return false;
             p.weightKg = kg;
             emit dataChanged(index, index, {Qt::DisplayRole, Qt::EditRole});
@@ -194,7 +195,7 @@ bool PassengerTableModel::setData(const QModelIndex& index, const QVariant& valu
             p.documentRef = value.toString();
             break;
         case ColBaggage: {
-            const int kg = std::clamp(value.toInt(), 0, 150);
+            const double kg = std::clamp(enteredLoad(value.toInt(), p.baggageKg), 0.0, 150.0);
             if (p.baggageKg == kg) return false;
             p.baggageKg = kg;
             emit dataChanged(index, index, {Qt::DisplayRole, Qt::EditRole});
@@ -229,8 +230,8 @@ QVariant PassengerTableModel::headerData(int section, Qt::Orientation orientatio
         case ColRole:     return "Role";
         case ColDocument: return "Passport / ID";
         case ColCarryOn:  return "Carry-On";
-        case ColBaggage:  return "Bag (kg)";
-        case ColWeight:   return "Weight (kg)";
+        case ColBaggage:  return QString("Bag (%1)").arg(loadUnitName());
+        case ColWeight:   return QString("Weight (%1)").arg(loadUnitName());
         case ColNotes:    return "Passenger Notes";
         default:          return {};
     }
