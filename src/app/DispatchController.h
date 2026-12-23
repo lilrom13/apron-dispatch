@@ -156,7 +156,8 @@ public:
     std::optional<Mission> buildNextLeg(const QString& missionId) const; // not saved yet, for the mission dialog
     // The legs of a new trip as drafts, each as soon as the aircraft is ready after the one before. Not saved yet.
     QList<Mission> planTrip(const TripRequest& request, QString* errorOut = nullptr) const;
-    QList<FlightOffer> flightOffers(const OfferRequest& request, QString* whyNone = nullptr) const;
+    // `notes` says which aircraft have none, and why
+    QList<FlightOffer> flightOffers(const OfferRequest& request, QString* notes = nullptr) const;
     std::optional<Mission> createTrip(const TripRequest& request, QString* errorOut = nullptr); // gives the first leg
     // The legs that leave after this one and have not been started. Give the mission as it was before a change.
     QList<Mission> laterLegs(const Mission& mission) const;

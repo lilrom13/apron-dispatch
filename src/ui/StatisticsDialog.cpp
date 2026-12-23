@@ -108,7 +108,7 @@ void StatChart::paintEvent(QPaintEvent*) {
         p.setPen(QPen(std::abs(tick) < step * 0.01 ? kQuietInk : kGrid, 1.0));
         p.drawLine(QPointF(plot.left(), y(tick)), QPointF(plot.right(), y(tick)));
         p.setPen(kQuietInk);
-        p.drawText(QRectF(0, y(tick) - 8, kLeft - 6, 16), Qt::AlignRight | Qt::AlignVCenter, QString::number(tick, 'f', step < 1.0 ? 1 : 0));
+        p.drawText(QRectF(0, y(tick) - 8, kLeft - 6, 16), Qt::AlignRight | Qt::AlignVCenter, QLocale(QLocale::English).toString(tick, 'f', std::abs(step - std::round(step)) > 0.01 ? 1 : 0));
     }
 
     const double slot = plot.width() / double(m_marks.size());
@@ -135,7 +135,7 @@ void StatChart::paintEvent(QPaintEvent*) {
             p.fillPath(path, color);
         }
         const double textWidth = p.fontMetrics().horizontalAdvance(m.below);
-        if (!m.below.isEmpty() && x - textWidth / 2 > textEnd + 8 && x + textWidth / 2 <= width()) {
+        if (!m.below.isEmpty() && x - textWidth / 2 > textEnd + 8 && x + textWidth / 2 <= width() - 4) {
             p.setPen(kQuietInk);
             p.drawText(QRectF(x - textWidth / 2 - 2, plot.bottom() + 4, textWidth + 4, 15), Qt::AlignCenter, m.below);
             textEnd = x + textWidth / 2;

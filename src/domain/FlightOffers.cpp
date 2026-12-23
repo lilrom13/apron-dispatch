@@ -1,7 +1,9 @@
 #include "FlightOffers.h"
 #include "PostFlight.h"
+#include "RandomPassenger.h"
 
 #include <algorithm>
+#include <iterator>
 
 namespace apron {
 
@@ -34,14 +36,7 @@ constexpr Customer kCustomers[] = {
     {"Organ transport", "Medical / Evac", 1, 3, "Transport box", "Every minute counts."},
     {"Patient going home", "Medical / Evac", 2, 4, "Stretcher and oxygen", "A slow climb and descent for the patient."},
 };
-constexpr const char* kFirstNames[] = {"Anna", "Bruno", "Carla", "David", "Elena", "Farid", "Greta", "Hugo", "Ines", "Jonas", "Karim", "Laura",
-                                       "Mateo", "Nora", "Oscar", "Paula", "Quentin", "Rosa", "Samir", "Tilda", "Uwe", "Vera", "Willem", "Yara"};
-constexpr const char* kLastNames[] = {"Almeida", "Berg", "Costa", "Dubois", "Eriksen", "Fischer", "Garnier", "Haddad", "Ivanov", "Jansen", "Keller", "Lindqvist",
-                                      "Moreau", "Novak", "Olsen", "Petit", "Quinn", "Rossi", "Santos", "Tanaka", "Urban", "Vogel", "Weber", "Zeman"};
 constexpr int kShortestNm = 60;
-
-template <class T, size_t N>
-const T& anyOf(const T (&list)[N], QRandomGenerator& random) { return list[random.bounded(static_cast<int>(N))]; }
 
 int longestRunway(const Airport& a) {
     int best = a.longestRunwayFt.value_or(0);
@@ -89,7 +84,7 @@ std::optional<Mission> makeOffer(const AppData& data, const Aircraft& aircraft, 
     if (inReach.isEmpty()) return std::nullopt;
 
     const Airport& to = *inReach[random.bounded(static_cast<int>(inReach.size()))];
-    const Customer& customer = anyOf(kCustomers, random);
+    const Customer& customer = kCustomers[random.bounded(static_cast<int>(std::size(kCustomers)))];
     Mission m;
     m.title = customer.title;
     m.flightType = customer.type;
@@ -102,9 +97,11 @@ std::optional<Mission> makeOffer(const AppData& data, const Aircraft& aircraft, 
     const int people = fewest + random.bounded(most - fewest + 1);
     int room = aircraft.maxPayloadKg > 0 ? aircraft.maxPayloadKg : 400;
     for (int i = 0; i < people; ++i) {
-        Passenger p;
-        p.fullName = QString("%1 %2").arg(anyOf(kFirstNames, random), anyOf(kLastNames, random));
-        p.baggageKg = 5 + random.bounded(16);
+        Passenger p = randomPassenger(m.passengers, random);
+        if (m.flightType == "Medical / Evac" || m.flightType == "Cargo / Payload") { // people at work
+            p.role = m.flightType == "Cargo / Payload" ? "Crew" : "Medical";
+            p.notes.clear();
+        }
         if (room < p.weightKg + p.baggageKg) break;
         room -= p.weightKg + p.baggageKg;
         m.passengers.append(p);
