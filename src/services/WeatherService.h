@@ -1,6 +1,7 @@
 #pragma once
 
 #include "domain/Models.h"
+#include "domain/Visibility.h"
 
 #include <QByteArray>
 #include <QDateTime>
@@ -31,8 +32,6 @@ WeatherBriefing buildWeatherBriefing(
 );
 // "LFPB, EGLF": the stations of a briefing that have no METAR.
 QString stationsWithoutReport(const WeatherBriefing& briefing);
-// "VFR" / "MVFR" / "IFR" / "LIFR" from ceiling and visibility (statute miles) when the feed has none.
-QString deriveFlightCategory(std::optional<int> ceilingFt, std::optional<double> visibilitySm);
 
 extern const QString kWeatherApiBase;
 

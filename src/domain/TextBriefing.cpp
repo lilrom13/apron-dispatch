@@ -200,6 +200,7 @@ void TextBriefing::weather() {
                                                        s.metarRaw.isEmpty() ? "NOT AVAILABLE" : s.metarRaw,
                                                        obs.isEmpty() ? QString() : "  [OBS " + obs + "]");
             if (!s.tafRaw.isEmpty()) lines << QString("%1 TAF     : %2").arg(padRight(s.icao, 4), s.tafRaw);
+            for (const QString& line : m.forecastLines(s.icao)) lines << QString("%1 FORECAST: %2").arg(padRight(s.icao, 4), line);
         }
         if (m.cruiseWind) {
             lines << QString("ROUTE WIND   : %1  [X-PLANE FORECAST FOR %2%3]")

@@ -875,15 +875,18 @@ void MissionDialog::updateWeatherSection(const Mission& preview, const MissionIn
         return chosen && rp.end ? rp.end->ident : QString();
     };
     QStringList stations;
-    const struct { const char* role; const Airport* apt; bool landing; QString planned; } rows[] = {
-        {"DEP", inputs.dep, false, plannedIdent(met.depRunway)},
-        {"ARR", inputs.arr, true, plannedIdent(met.arrRunway)},
-        {"ALT", inputs.alt, true, QString()},
+    const struct { const char* role; const char* when; const Airport* apt; bool landing; QString planned; } rows[] = {
+        {"DEP", "AT ETD", inputs.dep, false, plannedIdent(met.depRunway)},
+        {"ARR", "AT ETA", inputs.arr, true, plannedIdent(met.arrRunway)},
+        {"ALT", "IF DIVERTED", inputs.alt, true, QString()},
     };
     for (const auto& r : rows) {
         if (!r.apt) continue;
         const StationWeather* st = wx.find(r.apt->icao);
         stations << stationWeatherLine(r.role, *r.apt, st, recommendedRunwayText(*r.apt, st, r.landing, minRwy, r.planned));
+        for (const QString& line : met.forecastLines(r.apt->icao)) {
+            if (line.startsWith(r.when)) stations << "      " + line;
+        }
     }
     show(m_wxStations, stations.isEmpty() ? QStringList{"Choose the departure and the arrival."} : stations);
 

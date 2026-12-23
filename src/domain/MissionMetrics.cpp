@@ -169,44 +169,106 @@ void addWeightBalanceAlerts(MissionMetrics& m, const Aircraft& ac) {
     }
 }
 
-void addWeatherAlerts(MissionMetrics& m, const StationWeather* depWx, const StationWeather* arrWx, const StationWeather* altWx,
-                      bool hasAlternate) {
-    if (depWx && depWx->flightCategory.compare("LIFR", Qt::CaseInsensitive) == 0) {
+// The category to plan with. The report of now says little about an arrival hours later: then the TAF counts.
+struct PlannedWeather {
+    QString icao;
+    QString category;
+    bool forecast = false;
+};
+PlannedWeather plannedWeather(const StationWeather* wx, const std::optional<TafOutlook>& forecast) {
+    constexpr qint64 kReportHoldsSec = 90 * 60;
+    PlannedWeather p;
+    if (!wx) return p;
+    p.icao = wx->icao;
+    p.category = wx->flightCategory.toUpper();
+    if (!forecast || forecast->planningCategory().isEmpty()) return p;
+    const QDateTime observed = parseUtcDateTime(wx->observedUtc);
+    p.forecast = !observed.isValid() || std::abs(observed.secsTo(forecast->at)) > kReportHoldsSec;
+    if (p.forecast) p.category = forecast->planningCategory();
+    return p;
+}
+
+void addWeatherAlerts(MissionMetrics& m, const PlannedWeather& depWx, const PlannedWeather& arrWx, const PlannedWeather& altWx, bool hasAlternate) {
+    const auto kind = [](const PlannedWeather& p) { return p.forecast ? QString("FORECAST ") : QString(); };
+    if (depWx.category == "LIFR") {
         m.alerts.append({
             AlertLevel::Warning,
-            QString("LIFR AT DEP (%1)").arg(depWx->icao),
+            QString("%1LIFR AT DEP (%2)").arg(kind(depWx), depWx.icao),
             "Departure below 500 ft ceiling or 1 SM visibility. Check takeoff minima and a takeoff alternate."
         });
     }
-    const QString cat = arrWx ? arrWx->flightCategory.toUpper() : QString();
-    const QString altCat = altWx ? altWx->flightCategory.toUpper() : QString();
+    const QString cat = arrWx.category, altCat = altWx.category;
     if (cat == "LIFR") {
         m.alerts.append({
             AlertLevel::Warning,
-            QString("LIFR AT ARR (%1)").arg(arrWx->icao),
-            "Destination below 500 ft ceiling or 1 SM visibility. Check approach minima and the TAF."
+            QString("%1LIFR AT ARR (%2)").arg(kind(arrWx), arrWx.icao),
+            QString("Destination below 500 ft ceiling or 1 SM visibility. Check approach minima%1.").arg(arrWx.forecast ? "" : " and the TAF")
         });
     }
     if ((cat == "IFR" || cat == "LIFR") && !hasAlternate) {
         m.alerts.append({
             AlertLevel::Warning,
-            QString("IMC AT ARR WITHOUT ALTERNATE (%1)").arg(arrWx->icao),
+            QString("%1IMC AT ARR WITHOUT ALTERNATE (%2)").arg(kind(arrWx), arrWx.icao),
             "Destination is IFR/LIFR and no alternate is planned."
+        });
+    } else if (!hasAlternate && m.arrForecast && m.arrForecast->alternateNeeded()) {
+        m.alerts.append({
+            AlertLevel::Warning,
+            QString("ALTERNATE NEEDED (%1)").arg(m.arrForecast->icao),
+            QString("The TAF has a ceiling below 2,000 ft or less than 3 SM around the arrival: %1.").arg(tafOutlookText(*m.arrForecast))
         });
     }
     if (altCat == "LIFR") {
         m.alerts.append({
             AlertLevel::Warning,
-            QString("LIFR AT ALT (%1)").arg(altWx->icao),
-            "Alternate below 500 ft ceiling or 1 SM visibility. Choose another alternate, or check its minima and the TAF."
+            QString("%1LIFR AT ALT (%2)").arg(kind(altWx), altWx.icao),
+            QString("Alternate below 500 ft ceiling or 1 SM visibility. Choose another alternate, or check its minima%1.").arg(altWx.forecast ? "" : " and the TAF")
         });
     } else if (altCat == "IFR" && (cat == "IFR" || cat == "LIFR")) {
         m.alerts.append({
             AlertLevel::Warning,
-            QString("IMC AT ARR AND ALT (%1, %2)").arg(arrWx->icao, altWx->icao),
+            QString("%1IMC AT ARR AND ALT (%2, %3)").arg(arrWx.forecast && altWx.forecast ? "FORECAST " : "", arrWx.icao, altWx.icao),
             "Destination and alternate are both IFR. Choose an alternate with better weather, or check the minima and the TAF."
         });
     }
+    const struct { const char* place; const std::optional<TafOutlook>& forecast; } ends[] = {{"DEP", m.depForecast}, {"ARR", m.arrForecast}};
+    for (const auto& end : ends) {
+        if (!end.forecast || !(end.forecast->expected.thunderstorm || end.forecast->possible.thunderstorm)) continue;
+        m.alerts.append({AlertLevel::Warning, QString("THUNDERSTORMS FORECAST AT %1 (%2)").arg(end.place, end.forecast->icao),
+                         QString("TAF for %1: %2.").arg(formatUtcTimeOnly(end.forecast->at), tafOutlookText(*end.forecast))});
+    }
+}
+
+// The runway is planned with the wind of now: does it still fit the forecast wind?
+void addForecastWindAlert(MissionMetrics& m, const RunwayPlan& rp, const Airport* airport, const std::optional<TafOutlook>& forecast,
+                          const Aircraft& ac, const PerformanceTables* tables, const QString& place) {
+    if (!airport || !rp.end || !forecast || !forecast->expected.windDirDegTrue || !forecast->expected.windKts) return;
+    const auto limit = [](int own, int ofType, int usual) { return own > 0 ? own : ofType > 0 ? ofType : usual; };
+    const int maxCross = limit(ac.limits.maxCrosswindKts, tables ? tables->maxCrosswindKts : 0, kDefaultMaxCrosswindKts);
+    const int direction = *forecast->expected.windDirDegTrue;
+    const int speed = std::max(*forecast->expected.windKts, forecast->expected.gustKts.value_or(0));
+    const WindComponents then = windComponents(rp.end->headingTrue, direction, speed);
+    const bool cross = then.crosswindKts > maxCross;
+    constexpr int kNoticeKts = 5;
+    if (!cross && then.tailwindKts() < kNoticeKts) return;
+    // Known already from the report of now
+    if (rp.wind && !cross && rp.wind->tailwindKts() > 0) return;
+    if (cross && std::max(rp.wind ? rp.wind->crosswindKts : 0, rp.gustWind ? rp.gustWind->crosswindKts : 0) > maxCross) return;
+    QString better;
+    int most = -999;
+    for (const RunwayEnd& end : runwayEnds(*airport)) {
+        const int head = windComponents(end.headingTrue, direction, speed).headwindKts;
+        if (end.lengthFt >= ac.minRunwayFt && end.ident != rp.end->ident && head > most) {
+            most = head;
+            better = end.ident;
+        }
+    }
+    if (most <= then.headwindKts) better.clear();
+    m.alerts.append({AlertLevel::Warning, QString("FORECAST %1 AT %2 (%3 %4)").arg(cross ? "CROSSWIND" : "TAILWIND", place, rp.airportIcao, rp.end->ident),
+                     QString("TAF for %1: wind %2 at %3 kt, %4 kt %5.%6")
+                         .arg(formatUtcTimeOnly(forecast->at)).arg(direction, 3, 10, QChar('0')).arg(speed)
+                         .arg(cross ? then.crosswindKts : then.tailwindKts()).arg(cross ? "across" : "from behind",
+                              better.isEmpty() ? QString() : " Runway " + better + " fits better.")});
 }
 
 class MetricsBuilder {
@@ -226,6 +288,7 @@ public:
         flightProfile();
         routeHazards();
         times();
+        forecasts();
         runways();
         assignmentAlerts();
         if (!ac) return m;
@@ -253,6 +316,7 @@ private:
     void flightProfile();
     void routeHazards();
     void times();
+    void forecasts();
     bool isLocalFlight() const { return dep && arr && dep->id == arr->id; }
     bool hasOtherAlternate() const { return alt && (!arr || alt->id != arr->id); }
     void runways();
@@ -411,6 +475,19 @@ void MetricsBuilder::times() {
     if (depDt.isValid()) {
         m.etaUtc = depDt.addSecs(static_cast<qint64>(m.estimatedMinutes) * 60);
     }
+}
+
+void MetricsBuilder::forecasts() {
+    const QDateTime departure = parseUtcDateTime(mission.departureDateTimeUtc), fetched = parseUtcDateTime(mission.weather.fetchedAtUtc);
+    const auto outlook = [&](const StationWeather* wx, const QDateTime& at) -> std::optional<TafOutlook> {
+        if (!wx || wx->tafRaw.isEmpty() || !at.isValid()) return std::nullopt;
+        auto o = tafAt(parseTaf(wx->tafRaw, fetched.isValid() ? fetched : departure), at);
+        if (o) o->icao = wx->icao;
+        return o;
+    };
+    m.depForecast = outlook(depWx, departure);
+    m.arrForecast = outlook(arrWx, m.etaUtc);
+    if (alt) m.altForecast = outlook(mission.weather.find(alt->icao), m.etaUtc.addSecs(m.alternateMinutes * 60));
 }
 
 void MetricsBuilder::runways() {
@@ -780,7 +857,10 @@ void MetricsBuilder::weatherAlerts() {
     };
     addWindAlerts(m, m.depRunway, *ac, tables, "DEP", m.takeoff && m.takeoff->valid ? note(m.takeoff->notCounted, "takeoff field length") : QString());
     addWindAlerts(m, m.arrRunway, *ac, tables, "ARR", m.landing && m.landing->valid ? note(m.landing->notCounted, "landing distance") : QString());
-    addWeatherAlerts(m, depWx, arrWx, hasOtherAlternate() ? mission.weather.find(alt->icao) : nullptr, hasOtherAlternate());
+    const StationWeather* altWx = hasOtherAlternate() ? mission.weather.find(alt->icao) : nullptr;
+    addWeatherAlerts(m, plannedWeather(depWx, m.depForecast), plannedWeather(arrWx, m.arrForecast), plannedWeather(altWx, m.altForecast), hasOtherAlternate());
+    addForecastWindAlert(m, m.depRunway, dep, m.depForecast, *ac, tables, "DEP");
+    addForecastWindAlert(m, m.arrRunway, arr, m.arrForecast, *ac, tables, "ARR");
     if (!isActiveStatus(mission.status)) return;
     const QString file = tables ? tables->identity() : "none";
     if (!mission.signedAircraftFile.isEmpty() && mission.signedAircraftFile != file && mission.status != MissionStatus::InFlight) {
@@ -897,6 +977,15 @@ MissionMetrics computeMissionMetrics(
     in.alt = alt;
     if (ac) in.burnCorrectionPct = ac->burnCorrectionPct;
     return computeMissionMetrics(mission, in);
+}
+
+QStringList MissionMetrics::forecastLines(const QString& icao) const {
+    QStringList out;
+    const struct { const char* when; const std::optional<TafOutlook>& forecast; } all[] = {{"AT ETD", depForecast}, {"AT ETA", arrForecast}, {"IF DIVERTED", altForecast}};
+    for (const auto& a : all) {
+        if (a.forecast && a.forecast->icao == icao) out << QString("%1 %2  %3").arg(a.when, formatUtcTimeOnly(a.forecast->at), tafOutlookText(*a.forecast));
+    }
+    return out;
 }
 
 } // namespace apron

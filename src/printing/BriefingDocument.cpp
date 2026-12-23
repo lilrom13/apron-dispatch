@@ -475,6 +475,7 @@ void BriefingWriter::runwaysAndWeather() {
             c.insertText(st.metarRaw.isEmpty() ? "NOT AVAILABLE" : st.metarRaw, monoFmt(9.2));
             c.insertText("\nTAF   ", fLabel);
             c.insertText(st.tafRaw.isEmpty() ? "NOT AVAILABLE" : st.tafRaw, monoFmt(9.0));
+            for (const QString& line : m.forecastLines(st.icao)) c.insertText("\n" + line, monoFmt(9.2, true));
         }
         if (m.cruiseWind) {
             const RouteForecast& route = mission.weather.route;

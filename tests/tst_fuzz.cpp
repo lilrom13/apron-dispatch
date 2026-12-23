@@ -6,6 +6,7 @@
 #include "domain/RouteFinder.h"
 #include "domain/Debrief.h"
 #include "domain/RunwayPlanning.h"
+#include "domain/Taf.h"
 #include "services/AircraftTypeFile.h"
 #include "services/GribDecoder.h"
 #include "services/JsonDataStore.h"
@@ -18,6 +19,7 @@
 #include "services/XPlaneClient.h"
 #include "services/XPlaneWeatherReader.h"
 
+#include <QTimeZone>
 #include <QFile>
 #include <QRandomGenerator>
 #include <QTemporaryDir>
@@ -109,6 +111,14 @@ private slots:
         });
         row("METAR service", kMetarJson, 5000, [](const QByteArray& d) { QString e; parseMetarJson(d, &e); });
         row("TAF service", kTafJson, 3000, [](const QByteArray& d) { QString e; parseTafJson(d, &e); });
+        row("TAF", "TAF LFPB 151700Z 1518/1624 24012G25KT 9999 BKN014 PROB40 TEMPO 1520/1524 1 1/2SM +TSRA VV002 FM161000 VRB03MPS CAVOK BECMG 1612/1614 NSW",
+            20000, [](const QByteArray& d) {
+                const QDateTime ref(QDate(2026, 12, 15), QTime(17, 0), QTimeZone::utc());
+                const Taf taf = parseTaf(QString::fromLatin1(d), ref);
+                for (int h = 0; h < 40; h += 5) {
+                    if (const auto o = tafAt(taf, ref.addSecs(h * 3600))) tafOutlookText(*o);
+                }
+            });
         const QByteArray grib = gribMessage(6, 3, 9, {0, 0, 0, 0, 10, 25, 100, 60, 5, 5, 5, 5}) + gribMessage(6, 4, 9, QList<qint64>(12, 7));
         QCOMPARE(decodeGribFile(grib).size(), 2);
         row("GRIB", grib, 30000, [](const QByteArray& d) { decodeGribFile(d); });

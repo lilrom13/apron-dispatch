@@ -28,7 +28,7 @@ While X-Plane is connected, *Fetch X-Plane Weather* never uses the METARs online
 | Line | Shows |
 |---|---|
 | Source | Where the weather is from, the time it is for, and when it was fetched. |
-| Airports | For each airport the flight category, the wind, and the runway for that wind with its head- and crosswind. |
+| Airports | For each airport the flight category, the wind, and the runway for that wind with its head- and crosswind. Under it, what the TAF says for the time you are there. |
 | Hazards | Storms and turbulence on the planned path: how far from the departure, near which waypoint, and at what altitude. |
 | Cruise Level | The level with the least headwind and the fewest hazards for the direction of flight (odd levels eastbound, even westbound), within 6,000 ft of the planned one. The planned level stays unless another is better by 5 kt or more. |
 
@@ -59,6 +59,7 @@ Fetching from aviationweather.gov needs an internet connection. If the service i
 The *Runways & Weather* section of the briefing shows, per airport:
 
 - the raw METAR and TAF,
+- what the TAF says for the planned times, see [below](#the-forecast-for-your-arrival),
 - wind (`250/12G22KT`, `VRB03KT`), visibility, ceiling, temperature, dew point and QNH,
 - the **flight category**, coloured on the sheet:
 
@@ -68,6 +69,20 @@ The *Runways & Weather* section of the briefing shows, per airport:
 | MVFR | 1000–3000 ft | 3–5 SM |
 | IFR | 500–999 ft | 1–3 SM |
 | LIFR | below 500 ft | below 1 SM |
+
+## The forecast for your arrival
+
+A METAR tells you the weather of now; you land hours later. So the program reads the TAF for the time you need each airport: the departure at the ETD, the arrival at the ETA, the alternate at the ETA and the flight there. The briefing, the mission form and the tablet show it in one line:
+
+`AT ETA 19:30Z  VFR, 240/12KT, 9999, CEILING 4500 FT; TEMPO IFR, 240/12KT, 3000 M, CEILING 1200 FT, -SHRA`
+
+- **TEMPO** and **PROB** groups within an hour of the time are shown after the main forecast. TEMPO and PROB40 count for the planning, PROB30 does not.
+- While the weather changes (**BECMG**), the worse of the two counts.
+- When the METAR is more than 90 minutes older than the time you need it for, the alerts about low clouds and visibility use the TAF. They are then called *FORECAST ...*.
+- **ALTERNATE NEEDED**: without an alternate, when the TAF has a ceiling below 2,000 ft or less than 3 SM within an hour of the arrival. This is close to what most rules ask for; check your own.
+- **FORECAST CROSSWIND** and **FORECAST TAILWIND**: the planned runway does not suit the wind of the TAF, with the runway that fits better. Runways, speeds and distances themselves use the METAR.
+
+A TAF that does not cover the time, or that cannot be read, changes nothing: the METAR counts.
 
 ## What the weather changes
 

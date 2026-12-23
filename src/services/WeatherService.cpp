@@ -28,21 +28,11 @@ std::optional<double> numberOrNull(const QJsonValue& v) {
     return std::nullopt;
 }
 
-// "6+", "10", "1 1/2", "3/4", "P6SM" -> statute miles
 QString utcIso(qint64 epochSecs) {
     return QDateTime::fromSecsSinceEpoch(epochSecs, QTimeZone::utc()).toString(Qt::ISODate);
 }
 
 } // namespace
-
-QString deriveFlightCategory(std::optional<int> ceilingFt, std::optional<double> visibilitySm) {
-    const int ceil = ceilingFt.value_or(99999);
-    const double vis = visibilitySm.value_or(99.0);
-    if (ceil < 500 || vis < 1.0) return "LIFR";
-    if (ceil < 1000 || vis < 3.0) return "IFR";
-    if (ceil <= 3000 || vis <= 5.0) return "MVFR";
-    return visibilitySm ? "VFR" : QString(); // good weather is never assumed
-}
 
 QList<StationWeather> parseMetarJson(const QByteArray& json, QString* error) {
     QList<StationWeather> out;
