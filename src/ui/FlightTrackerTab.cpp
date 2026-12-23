@@ -5,6 +5,7 @@
 #include "app/DispatchController.h"
 #include "domain/AviationCalc.h"
 #include "domain/Geo.h"
+#include "domain/NavLog.h"
 #include "services/XPlaneClient.h"
 
 #include <QAction>
@@ -382,6 +383,9 @@ QWidget* FlightTrackerTab::buildTelemetryPanel(QWidget* parent) {
     m_valSpeeds = addReadout(tf, "Speeds:");
     m_valCourse = addReadout(tf, "HDG / TRK / VS:");
     m_valFuel = addReadout(tf, "Fuel / Gross:");
+    m_valFuelPlan = addReadout(tf, "Fuel to Plan:");
+    m_valFuelPlan->setToolTip("The fuel on board against the plan at this point of the route, and what is left at the landing\n"
+                              "when the rest of the flight burns what was planned for it. Needed: the alternate and the reserve.");
     m_valActiveLeg = addReadout(tf, "Active Leg:");
     m_valRemaining = addReadout(tf, "Rem / ETA:");
     m_valMilestones = addReadout(tf, "OOOI Actuals:");
@@ -648,6 +652,8 @@ void FlightTrackerTab::updateTelemetryPanels() {
         m_valSpeeds->setText("---");
         m_valCourse->setText("---");
         m_valFuel->setText("---");
+        m_valFuelPlan->setText("---");
+        m_valFuelPlan->setStyleSheet({});
         m_valActiveLeg->setText(prog.hasRoute
                                     ? QString("%1 -> %2 (Planned %3 NM)")
                                           .arg(prog.fromIdent, prog.toIdent)
@@ -705,6 +711,10 @@ void FlightTrackerTab::updateTelemetryPanels() {
         fuelLine += QString(" [RES %1%2 lb]").arg(aboveRes >= 0 ? "+" : "").arg(aboveRes);
     }
     m_valFuel->setText(fuelLine);
+    const auto outlook = met ? fuelOutlook(*met, prog, st) : std::nullopt;
+    m_valFuelPlan->setText(outlook ? describeFuelOutlook(*outlook) : QString("---"));
+    m_valFuelPlan->setStyleSheet(!outlook || outlook->atLandingLbs >= outlook->minimumLbs ? QString()
+                                 : outlook->atLandingLbs < outlook->reserveLbs ? "color:#900000; font-weight:bold;" : "color:#8a4b00;");
 
     if (prog.hasRoute) {
         const QString xtkDir = std::abs(prog.crossTrackErrorNm) < 0.05

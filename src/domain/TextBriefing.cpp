@@ -1,4 +1,5 @@
 #include "AviationCalc.h"
+#include "NavLog.h"
 #include "RouteWeather.h"
 
 #include <algorithm>
@@ -151,6 +152,20 @@ void TextBriefing::proposedRoute() {
                 wpIdents << (w.airway.isEmpty() ? w.ident : QString("%1->%2").arg(w.airway, w.ident));
             }
             lines << QString("WAYPOINTS (%1): %2").arg(pr.waypoints.size()).arg(wpIdents.join(" "));
+            const auto cells = [](const QStringList& c) {
+                static constexpr int kWidths[] = {9, 6, 7, 9, 9, 9, 8};
+                QString line;
+                for (int i = 0; i < c.size(); ++i) line += c[i].leftJustified(kWidths[i]);
+                return line.trimmed();
+            };
+            lines << "" << "NAV LOG" << cells({"IDENT", "TRK", "TOT NM", "LEVEL", "ETO", "FUEL LB", "MIN LB"});
+            for (const NavLogRow& r : buildNavLog(mission, in, m)) {
+                lines << cells({r.ident, r.legNm > 0.0 ? QString("%1").arg(r.trackTrue, 3, 10, QChar('0')) : QString("---"),
+                                QString::number(qRound(r.totalNm)), formatLevel(r.altitudeFt),
+                                r.etoUtc.isValid() ? formatUtcTimeOnly(r.etoUtc) : "+" + formatDuration(r.minutes),
+                                m.fuel.available ? QString::number(r.fuelLbs) : QString("---"),
+                                m.fuel.available ? QString::number(r.minimumFuelLbs) : QString("---")});
+            }
         }
     }
 }

@@ -1,5 +1,7 @@
 #include "KneeboardData.h"
 #include "domain/MissionStatus.h"
+#include "domain/NavLog.h"
+#include "domain/RouteWeather.h"
 
 #include <QJsonArray>
 
@@ -83,6 +85,17 @@ Card weightCard(const WeightBalanceResult& wb) {
     return c;
 }
 
+Card navLogCard(const QList<NavLogRow>& log, bool withFuel) {
+    Card c("Nav log");
+    for (const NavLogRow& r : log) {
+        QStringList parts{formatLevel(r.altitudeFt), r.etoUtc.isValid() ? formatUtcTimeOnly(r.etoUtc) : "+" + formatDuration(r.minutes)};
+        if (withFuel) parts << pounds(r.fuelLbs);
+        c.row(r.ident, parts.join(", "));
+    }
+    c.note(QString("Planned times from the ETD without taxi") + (withFuel ? ", and the fuel on board." : "."));
+    return c;
+}
+
 Card takeoffCard(const Airport& dep, const MissionMetrics& met) {
     const TakeoffResult& to = *met.takeoff;
     Card c("Takeoff " + dep.icao);
@@ -135,6 +148,7 @@ QJsonObject kneeboardJson(const Mission& mission, const MissionInputs& in, const
     if (in.arr && met.landing && met.landing->valid) cards.append(landingCard(*in.arr, met).json());
     if (met.fuel.available) cards.append(fuelCard(met).json());
     if (met.wb.available) cards.append(weightCard(met.wb).json());
+    if (const QList<NavLogRow> log = buildNavLog(mission, in, met); !log.isEmpty()) cards.append(navLogCard(log, met.fuel.available).json());
 
     QJsonArray alerts;
     for (const MissionAlert& a : met.alerts) {

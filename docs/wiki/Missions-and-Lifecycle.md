@@ -119,6 +119,23 @@ Sections:
 
 ![First page of the printed release](../images/briefing-print.png)
 
+### Navigation log
+
+With a route attached, the *Proposed Route* section has a line for each waypoint:
+
+| Column | Meaning |
+|---|---|
+| VIA | Airway to the waypoint, or *DCT* |
+| TRK | True track from the waypoint before |
+| LEG NM, TOT NM | Distance of the leg, and from the departure |
+| LEVEL | Where the planned climb, cruise and descent put you there |
+| ETO | Planned time over it, from the ETD and without taxi like the ETA |
+| FUEL LB | Fuel on board there, when you load what the fuel plan says |
+| MIN LB | The least you need there: the rest of the trip, the alternate and the reserve. With less, land earlier or change the alternate. |
+| ACTUAL | Empty, for your own notes |
+
+The climb, the cruise and the descent are counted at their own rates from the aircraft file. Without one, time and fuel are spread evenly over the distance. Of the 10 minutes for the departure and the approach, three are before the first waypoint and the rest before the landing.
+
 ## More than one flight
 
 - **Week View** on the Operations Board shows a week of the fleet, a row for each aircraft, with times in UTC. A red frame marks a mission with a danger alert. Click a mission for its summary, double-click it for its briefing.
