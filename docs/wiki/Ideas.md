@@ -21,7 +21,7 @@ New ideas, not sorted yet.
 
 ## Dispatch
 
-- **NOTAMs** for departure, arrival and alternate; closed runways leave the planning automatically.
+- **NOTAMs without SimBrief**, fetched from an official service (they need a key today).
 
 ## Live flight and map
 

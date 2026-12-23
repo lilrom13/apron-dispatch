@@ -263,6 +263,7 @@ MissionInputs DispatchController::inputsFor(const Mission& m) const {
         else if (!in.ac->maintenance.isEmpty()) in.maintenance = maintenanceStatuses(*in.ac, data().missions, today());
         if (!in.maintenance.isEmpty()) in.usedBefore = m_schedule.usedBefore(m);
     }
+    applyNotices(in, m);
     return in;
 }
 

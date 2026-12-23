@@ -2,6 +2,7 @@
 #include "Colours.h"
 #include "RunwayDiagram.h"
 #include "domain/AirportRadio.h"
+#include "domain/AirportNotices.h"
 #include "domain/TechnicalLog.h"
 #include "domain/AviationCalc.h"
 #include "domain/NavLog.h"
@@ -327,6 +328,15 @@ void BriefingWriter::routing() {
             if (!r.line.isEmpty()) parts << r.line;
             if (!r.landingAid.isEmpty()) parts << QString("RWY %1: %2").arg(r.runway, r.landingAid);
             writeCell(tbl, row, 1, parts.join("\n"), monoFmt(9.2));
+        }
+        cur.movePosition(QTextCursor::End);
+    }
+
+    if (const QList<AirportNotices> notices = noticesOf(inputs, mission); !notices.isEmpty()) {
+        QTextTable* tbl = cur.insertTable(static_cast<int>(notices.size()), 2, gridTableFormat({20.0, 80.0}, false));
+        for (int row = 0; row < notices.size(); ++row) {
+            writeCell(tbl, row, 0, QString("NOTICES %1 (%2)").arg(notices[row].icao, notices[row].place), fLabel, Qt::AlignLeft, hdrBg);
+            writeCell(tbl, row, 1, noticeLines(notices[row]).join("\n"), fNormal);
         }
         cur.movePosition(QTextCursor::End);
     }

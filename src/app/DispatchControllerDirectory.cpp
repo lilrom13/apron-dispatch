@@ -119,6 +119,35 @@ std::optional<Airport> DispatchController::saveAirport(Airport airport, QString*
     return airport;
 }
 
+void DispatchController::saveNotices(const QHash<QString, QList<AirportNotice>>& byIcao) {
+    const ChangeHistory::Together together(m_history, "Airport Notices");
+    QList<Airport> changed;
+    for (auto it = byIcao.cbegin(); it != byIcao.cend(); ++it) {
+        const Airport* a = findAirportByIcao(it.key());
+        if (!a || (a->notices.isEmpty() && it.value().isEmpty())) continue;
+        RecordChange<Airport> change{*a, *a};
+        change.after->notices = it.value();
+        changed << *change.after;
+        m_history.add({"Notices " + a->icao, change});
+    }
+    if (changed.isEmpty()) return;
+    checkStore(m_store->saveAirports(changed));
+    syncModels();
+    QStringList icaos;
+    for (const Airport& a : changed) icaos << a.icao;
+    emit statusMessage("NOTICES SAVED: " + icaos.join(", ") + ".");
+}
+
+int DispatchController::addNotices(const QList<NoticeOf>& notices) {
+    QHash<QString, QList<AirportNotice>> added, all;
+    for (const NoticeOf& n : notices) added[n.icao] << n.notice;
+    for (auto it = added.cbegin(); it != added.cend(); ++it) {
+        if (const Airport* a = findAirportByIcao(it.key())) all[it.key()] = mergeNotices(a->notices, it.value(), QDateTime::currentDateTimeUtc());
+    }
+    saveNotices(all);
+    return static_cast<int>(all.size());
+}
+
 DeleteResult DispatchController::deleteAirport(const QString& airportId) {
     QString label;
     RecordChange<Airport> change;
@@ -158,6 +187,7 @@ AirportImportResult DispatchController::importAirportsFromApi(const QList<Airpor
             if (!existing->parkingSpots.isEmpty()) incoming.parkingSpots = existing->parkingSpots;
             incoming.frequencies = existing->frequencies;
             incoming.landingAids = existing->landingAids;
+            incoming.notices = existing->notices;
             incoming.fuelPricePerGal = existing->fuelPricePerGal;
             if (!existing->fboName.isEmpty()) incoming.fboName = existing->fboName;
             if (!existing->notes.isEmpty()) incoming.notes = existing->notes;

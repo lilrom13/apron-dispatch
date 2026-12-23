@@ -8,6 +8,7 @@
 #include "app/DispatchController.h"
 #include "app/PassengerTableModel.h"
 #include "services/PassengerList.h"
+#include "domain/AirportNotices.h"
 #include "domain/Economy.h"
 #include "domain/LittleNavmapLink.h"
 #include "domain/RunwayPlanning.h"
@@ -1295,6 +1296,7 @@ MissionInputs MissionDialog::previewInputs(const Mission& m) const {
         in.burnCorrectionPct = in.ac->burnCorrectionPct;
         in.landingFactor = m_controller->data().settings.landingFactor;
     }
+    applyNotices(in, m);
     return in;
 }
 
@@ -1339,7 +1341,7 @@ void MissionDialog::onLoadLnmPlan() {
 void MissionDialog::takeOwnRoute(const QString& typed) {
     const Mission preview = resultMission();
     const MissionInputs inputs = previewInputs(preview);
-    if (!m_controller || !inputs.dep || !inputs.arr || inputs.dep == inputs.arr) {
+    if (!m_controller || !inputs.dep || !inputs.arr || inputs.dep->id == inputs.arr->id) {
         QMessageBox::information(this, "Route", "Choose two different airports first.");
         return;
     }
@@ -1505,6 +1507,11 @@ void MissionDialog::applySimBriefPlan(const SimBriefPlan& plan) {
         return;
     }
     m_proposedRoute = plan.plan.route;
+    if (m_controller && m_controller->addNotices(plan.notices) > 0) {
+        for (Airport& a : m_airports) {
+            if (const Airport* now = m_controller->findAirport(a.id)) a.notices = now->notices;
+        }
+    }
     if (plan.plan.alternateAirport) {
         const int depIdx = ensureAirportInCombos(*plan.plan.alternateAirport);
         if (depIdx >= 0) {

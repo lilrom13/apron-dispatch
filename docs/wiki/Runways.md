@@ -34,6 +34,17 @@ The **radio frequencies** (ATIS, ground, tower, approach) come with the stands, 
 
 Stands can be assigned as Departure/Arrival stands on the mission form, appear on the briefing and desktop/iPad maps, and are checked by the [X-Plane cockpit plugin](Cockpit-Plugin-and-Weather-Watch.md) and automatic end-of-mission detection.
 
+## Notices (NOTAM)
+
+**Notices...** in the *Airports Directory*, or *More → Airport Notices (NOTAM)...* on the briefing, lists what is out of service at the airports: a number, the times in UTC, what it closes, and the text.
+
+- **Paste NOTAMs...** reads them from any website, one or many at once. It needs the usual form with `A)`, `B)`, `C)` and `E)`, or the American one that starts with `!`.
+- A plan from SimBrief brings the NOTAMs of its airports along, when it has them. Newer ones replace those with the same number, and those that are over go.
+- **Closes** is a runway (`07/25`), several (`07L/25R, 07R/25L`) or `AIRPORT`. A flight that leaves or arrives in that time is planned with another runway and gets an alert. An hour is added on both sides.
+- The program fills it in only when the text is plain about it. A closure for some aircraft, or for some hours of the day, stays a text for you to judge, so read the notices.
+
+The briefing and the tablet page list the notices in effect for the flight.
+
 ## How the planned runway is chosen
 
 For departure and arrival, in this order:

@@ -81,6 +81,7 @@ The website is your choice, in **File → Settings... → Chart Website**: the a
 
 - The aircraft with the same registration is chosen, else the first one of the same type.
 - Flight time, trip and block fuel, zero-fuel and takeoff weight of the SimBrief plan are written in the mission's notes. The briefing has both, so you can compare. The program still makes its own fuel plan.
+- The NOTAMs in the plan are kept as [notices](Runways.md#notices-notam) of the airports, and a closed runway is not used.
 - Passengers and cargo are not taken over.
 - Only the ID goes to `www.simbrief.com`, and only when you ask for the import.
 

@@ -13,6 +13,7 @@
 #include <QDateTime>
 #include <QList>
 #include <QString>
+#include <memory>
 #include <optional>
 
 namespace apron {
@@ -157,6 +158,9 @@ struct MissionInputs {
     QString landedIcao; // after a diversion
     int burnCorrectionPct = 0; // in `tables` already; the estimate for a category needs it
     QList<TripLeg> trip;       // all legs by departure time, empty for a single flight
+    QDateTime arrivalGuessUtc; // for the notices: the metrics are not known yet
+    // Airports with the runways closed that a notice closes; dep, arr and alt point to them
+    QList<std::shared_ptr<const Airport>> withNotices;
 };
 
 QString crewNameWithLicence(const QString& name, const QString& licence, const QString& ifUnnamed);

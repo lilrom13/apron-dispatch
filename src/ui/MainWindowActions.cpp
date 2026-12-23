@@ -9,6 +9,7 @@
 #include "FleetTab.h"
 #include "MissionDialog.h"
 #include "MissionsTab.h"
+#include "NoticesDialog.h"
 #include "PerformanceTablesDialog.h"
 #include "WeatherChartsDialog.h"
 #include "PostFlightDialog.h"
@@ -333,6 +334,17 @@ void MainWindow::onEditAirport(const QString& airportId) {
     const Airport* found = m_controller->findAirport(airportId);
     if (!found) return;
     editAirport(*found);
+}
+
+void MainWindow::onAirportNotices(const QStringList& airportIds) {
+    QList<Airport> airports;
+    for (const QString& id : airportIds) {
+        const Airport* a = m_controller->findAirport(id);
+        if (a && std::none_of(airports.cbegin(), airports.cend(), [&](const Airport& b) { return b.id == a->id; })) airports << *a;
+    }
+    if (airports.isEmpty()) return;
+    NoticesDialog dlg(airports, this);
+    if (dlg.exec() == QDialog::Accepted) m_controller->saveNotices(dlg.notices());
 }
 
 void MainWindow::onDownloadRunways() {

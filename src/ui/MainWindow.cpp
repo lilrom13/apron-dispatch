@@ -255,6 +255,7 @@ void MainWindow::connectTabs() {
     connect(m_briefingTab, &BriefingTab::statusChangeRequested, this, &MainWindow::onStatusChange);
     connect(m_briefingTab, &BriefingTab::postFlightRequested, this, &MainWindow::onPostFlight);
     connect(m_briefingTab, &BriefingTab::debriefRequested, this, &MainWindow::onOpenDebrief);
+    connect(m_briefingTab, &BriefingTab::noticesRequested, this, &MainWindow::onAirportNotices);
     connect(m_briefingTab, &BriefingTab::openRouteWeatherRequested, this, &MainWindow::onOpenRouteWeather);
     connect(m_briefingTab, &BriefingTab::openPerformanceTablesRequested, this, &MainWindow::onOpenPerformanceTables);
     connect(m_briefingTab, &BriefingTab::statusNotification, this, &MainWindow::setStatusMsg);
@@ -271,6 +272,7 @@ void MainWindow::connectTabs() {
     connect(m_airportsTab, &AirportsTab::importRunwaysFileRequested, this, &MainWindow::onImportRunwaysFile);
     connect(m_airportsTab, &AirportsTab::importXPlaneParkingRequested, this, &MainWindow::onImportXPlaneParking);
     connect(m_airportsTab, &AirportsTab::editAirportRequested, this, &MainWindow::onEditAirport);
+    connect(m_airportsTab, &AirportsTab::noticesRequested, this, [this](const QString& id) { onAirportNotices({id}); });
     connect(m_airportsTab, &AirportsTab::deleteAirportRequested, this, &MainWindow::onDeleteAirport);
 
     connect(m_fleetTab, &FleetTab::addAircraftRequested, this, &MainWindow::onAddAircraft);

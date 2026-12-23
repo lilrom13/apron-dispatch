@@ -1,5 +1,6 @@
 #include "KneeboardData.h"
 #include "domain/AirportRadio.h"
+#include "domain/AirportNotices.h"
 #include "domain/TechnicalLog.h"
 #include "domain/Checklist.h"
 #include "domain/MissionStatus.h"
@@ -207,6 +208,12 @@ QJsonObject kneeboardJson(const Mission& mission, const MissionInputs& in, const
     }
     if (met.depForecast || met.arrForecast || met.altForecast) cards.append(forecastCard(in, met).json());
     if (const QList<AirportRadio> radio = radioOf(in, met); !radio.isEmpty()) cards.append(radioCard(radio).json());
+    for (const AirportNotices& a : noticesOf(in, mission)) {
+        Card c("Notices " + a.icao);
+        if (a.closed) c.row("Airport", "CLOSED");
+        for (const QString& line : noticeLines(a)) c.row(line.startsWith("CLOSED: ") ? "Closed" : "", line.startsWith("CLOSED: ") ? line.mid(8) : line);
+        cards.append(c.json());
+    }
     if (met.fuel.available) cards.append(fuelCard(met).json());
     if (met.wb.available) cards.append(weightCard(met.wb).json());
     if (!in.trip.isEmpty()) cards.append(tripCard(in.trip, mission.id).json());

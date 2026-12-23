@@ -125,6 +125,12 @@ PlanDraft DispatchController::buildDraftMissionFromSimBrief(const SimBriefPlan& 
     Mission& m = draft.mission;
     if (!plan.departureTimeUtc.isEmpty()) m.departureDateTimeUtc = plan.departureTimeUtc;
     m.operationalNotes = plan.summary(); // to compare with the plan of this program
+    addNotices(plan.notices);
+    for (Airport& a : draft.pendingAirports) {
+        QList<AirportNotice> own;
+        for (const NoticeOf& n : plan.notices) if (n.icao == a.icao) own << n.notice;
+        a.notices = mergeNotices({}, own, QDateTime::currentDateTimeUtc());
+    }
 
     const auto& fleet = data().aircraft;
     const auto use = [&](auto matches) {

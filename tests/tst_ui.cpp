@@ -8,6 +8,7 @@
 #include "services/JsonDataStore.h"
 #include "ui/AircraftDialog.h"
 #include "ui/AirlineDialog.h"
+#include "ui/NoticesDialog.h"
 #include "ui/TripDialog.h"
 #include "ui/StatisticsDialog.h"
 #include "ui/BriefingTab.h"
@@ -845,6 +846,24 @@ private slots:
         QVERIFY(text.contains("Capt. A. Pilot (LIC ATPL-77)"));
         MainWindow w(m_ctl.get());
         QVERIFY(w.windowTitle().startsWith("Nova Air"));
+    }
+
+    void noticesArePastedAndPrinted() {
+        const Mission m = m_ctl->data().missions.first();
+        const Airport dep = *m_ctl->findAirport(m.departureAirportId);
+        NoticesDialog dlg({dep});
+        QCOMPARE(dlg.addPasted("nothing"), 0);
+        const QString etd = parseUtcDateTime(m.departureDateTimeUtc).toString("yyMMdd") + "0000";
+        const QString text = QString("A0001/26 NOTAMN\nA) %1 B) %2 C) PERM\nE) PAPI RWY 25 U/S\n\nA0002/26 NOTAMN\nA) ZZZZ B) %2 C) PERM\nE) AD CLSD\n").arg(dep.icao, etd);
+        QCOMPARE(dlg.addPasted(text), 1);
+        QCOMPARE(dlg.addPasted(text), 0); // there already
+        const auto all = dlg.notices();
+        QCOMPARE(all.value(dep.icao).size(), 1);
+        m_ctl->saveNotices(all);
+        const auto doc = createBriefingDocument(m, m_ctl->inputsFor(m), m_ctl->computeMetrics(m));
+        QVERIFY2(doc->toPlainText().contains("A0001/26: PAPI RWY 25 U/S"), qPrintable(doc->toPlainText().left(3000)));
+        AirportDialog edit(*m_ctl->findAirport(dep.id));
+        QCOMPARE(edit.resultAirport().notices.size(), 1); // editing the airport keeps them
     }
 
     void airlineColourIsKeptAndPrinted() {

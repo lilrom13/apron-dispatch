@@ -1840,6 +1840,35 @@ private slots:
         QVERIFY(m_ctl->findMission(id));
     }
 
+    void noticesAreKeptWithTheAirport() {
+        const Airport first = m_ctl->data().airports.first();
+        const int before = static_cast<int>(m_ctl->data().airports.size());
+        AirportNotice n;
+        n.number = "A1/31";
+        n.text = "AD CLSD";
+        n.closes = kClosesAirport;
+        n.untilUtc = "2099-01-01T00:00";
+        QCOMPARE(m_ctl->addNotices({{first.icao, n}, {"ZZZZ", n}}), 1); // one airport is not in the directory
+        QCOMPARE(m_ctl->findAirport(first.id)->notices.size(), 1);
+        QCOMPARE(m_ctl->addNotices({{first.icao, n}}), 1); // known already
+        QCOMPARE(m_ctl->findAirport(first.id)->notices.size(), 1);
+        QCOMPARE(m_ctl->data().airports.size(), before);
+
+        // Saved, and a flight there has the alert
+        AppData read;
+        QVERIFY(JsonDataStore::deserialize(JsonDataStore::serialize(m_ctl->data()), read, nullptr));
+        const auto same = std::find_if(read.airports.cbegin(), read.airports.cend(), [&](const Airport& a) { return a.id == first.id; });
+        QVERIFY(same != read.airports.cend() && same->notices.size() == 1 && same->notices.first().closes == kClosesAirport);
+        Mission m = newMission("VA-NTC-1");
+        m.departureAirportId = first.id;
+        const MissionMetrics met = m_ctl->computeMetrics(m);
+        QVERIFY(std::any_of(met.alerts.cbegin(), met.alerts.cend(), [](const MissionAlert& a) { return a.title.startsWith("DEPARTURE AIRPORT CLOSED"); }));
+        m_ctl->saveNotices({{first.icao, {}}});
+        QVERIFY(m_ctl->findAirport(first.id)->notices.isEmpty());
+        m_ctl->undo();
+        QCOMPARE(m_ctl->findAirport(first.id)->notices.size(), 1);
+    }
+
     void plannedFlightsGoToACalendar() {
         Mission m = newMission("VA-CAL-1");
         m.departureDateTimeUtc = "2031-05-04T22:30";

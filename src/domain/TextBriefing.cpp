@@ -1,4 +1,5 @@
 #include "AirportRadio.h"
+#include "AirportNotices.h"
 #include "TechnicalLog.h"
 #include "AviationCalc.h"
 #include "NavLog.h"
@@ -140,6 +141,10 @@ void TextBriefing::routing() {
     for (const AirportRadio& r : radioOf(in, m)) {
         if (!r.line.isEmpty()) lines << QString("%1: %2").arg(padRight("RADIO " + r.icao, 13), r.line);
         if (!r.landingAid.isEmpty()) lines << QString("%1: RWY %2 %3").arg(padRight(r.line.isEmpty() ? "RADIO " + r.icao : QString(), 13), r.runway, r.landingAid);
+    }
+    for (const AirportNotices& a : noticesOf(in, mission)) {
+        const QStringList each = noticeLines(a);
+        for (qsizetype i = 0; i < each.size(); ++i) lines << QString("%1: %2").arg(padRight(i == 0 ? "NOTICES " + a.icao : QString(), 13), each[i]);
     }
 }
 
