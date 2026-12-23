@@ -349,7 +349,11 @@ QList<DebriefPhase> flightPhases(const QList<TrackPoint>& track, qint64 takeoffS
     return out;
 }
 
-QString starsText(double points) { return QString("%1 of 5").arg(points / 20.0, 0, 'f', 1); }
+namespace {
+QString stars(double points) { return QString::number(std::round(points / 2.0) / 10.0, 'f', 1); } // 20 points each
+} // namespace
+
+QString starsText(double points) { return stars(points) + " of 5"; }
 
 std::optional<PassengerRating> ratePassengers(const Mission& mission, const FlightLog& log, std::optional<int> arrivalDelayMin, bool diverted) {
     if (mission.passengers.isEmpty() || log.touchdown.contacts <= 0 || log.landingEstimated) return std::nullopt;
@@ -416,7 +420,7 @@ Debrief buildDebrief(const Mission& mission, const MissionMetrics& plan, const A
         const int points = d.passengers->points;
         s.rows << DebriefRow{"Rating", {}, starsText(points).toUpper(), {}, points >= 80 ? DebriefTone::Good : points < 60 ? DebriefTone::Bad : DebriefTone::Plain};
         for (const PassengerRating::Remark& x : d.passengers->remarks) {
-            s.rows << DebriefRow{x.what, {}, x.how, x.points == 0 ? QString() : QString("%1%2").arg(x.points > 0 ? "+" : "").arg(x.points / 20.0, 0, 'f', 1),
+            s.rows << DebriefRow{x.what, {}, x.how, x.points == 0 ? QString() : (x.points > 0 ? "+" : "") + stars(x.points),
                                  x.points < 0 ? DebriefTone::Bad : x.points > 0 ? DebriefTone::Good : DebriefTone::Plain};
         }
         d.sections << s;
