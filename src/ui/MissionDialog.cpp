@@ -9,6 +9,7 @@
 #include "app/PassengerTableModel.h"
 #include "app/Theme.h"
 #include "services/PassengerList.h"
+#include "printing/LoadingGraph.h"
 #include "domain/AirportNotices.h"
 #include "domain/Daylight.h"
 #include "domain/Economy.h"
@@ -716,6 +717,7 @@ QWidget* MissionDialog::buildFuelGroup(QWidget* parent) {
     auto* group = new QGroupBox("7. Fuel && Weights", parent);
     auto* lay = new QVBoxLayout(group);
     lay->setSpacing(4);
+    m_loadingGraph = new QLabel(group);
     for (QLabel** l : {&m_fuelBasis, &m_fuelTotal, &m_fuelParts, &m_towLine, &m_wbLine, &m_moneyLine}) {
         *l = new QLabel(group);
         (*l)->setTextFormat(Qt::PlainText);
@@ -724,6 +726,8 @@ QWidget* MissionDialog::buildFuelGroup(QWidget* parent) {
         (*l)->setWordWrap(true);
         lay->addWidget(*l);
     }
+    lay->addWidget(m_loadingGraph, 0, Qt::AlignLeft); // only for an aircraft with arms and limits
+    m_loadingGraph->hide();
     auto* extraRow = new QHBoxLayout();
     extraRow->addWidget(new QLabel("Extra Fuel:", group));
     m_extraFuel = new QSpinBox(group);
@@ -1854,6 +1858,12 @@ void MissionDialog::updateLiveSummary() {
                                        met.wb.cgComputed ? QString() : QString("  |  CG not computed")));
             m_wbLine->setStyleSheet(themed(bad ? "color:#900000; font-weight:bold;" : "color:#005c1c;"));
         }
+        const double sharp = devicePixelRatioF();
+        const QImage graph = met.wb.available && met.wb.cgComputed ? loadingGraph(met.wb, QSize(480, 180), sharp) : QImage();
+        QPixmap picture = QPixmap::fromImage(graph);
+        picture.setDevicePixelRatio(sharp);
+        m_loadingGraph->setPixmap(picture);
+        m_loadingGraph->setVisible(!graph.isNull());
     }
 
     QStringList warns;

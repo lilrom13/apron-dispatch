@@ -185,6 +185,7 @@ private:
     QLabel* m_towLine = nullptr;
     QSpinBox* m_extraFuel = nullptr;
     QLabel* m_wbLine = nullptr;
+    QLabel* m_loadingGraph = nullptr;
 
     QComboBox* m_captain = nullptr;
     QComboBox* m_firstOfficer = nullptr;

@@ -14,6 +14,7 @@
 #include "ui/StatisticsDialog.h"
 #include "app/Theme.h"
 #include "printing/Colours.h"
+#include "printing/LoadingGraph.h"
 #include "ui/BriefingTab.h"
 #include "ui/FleetTab.h"
 #include "ui/DebriefDialog.h"
@@ -678,6 +679,35 @@ private slots:
         QCOMPARE(legs->item(1, 1)->text(), QString("LFMN"));
         line->setText("LFPB LFMN LSG");
         QVERIFY(!create->isEnabled() && legs->rowCount() == 0);
+    }
+
+    void loadingGraphShowsTheLimits() {
+        WeightBalanceSpec spec;
+        spec.bowLbs = 5500;
+        spec.bowArmIn = 250.0;
+        spec.mtowLbs = 8600;
+        spec.mlwLbs = 8000;
+        spec.mzfwLbs = 6700;
+        spec.fuelArmIn = 252.0;
+        spec.stations = {{"Cabin", "Pax", 200.0, 0, 4}};
+        WeightBalanceInput in;
+        in.rampFuelLbs = 2000;
+        in.taxiFuelLbs = 100;
+        in.tripFuelLbs = 1000;
+        QVERIFY(loadingGraph(computeWeightBalance(spec, in), QSize(480, 200), 1.0).isNull()); // no limits entered
+        spec.envelope = {{5000, 244.0, 256.0}, {8600, 247.0, 256.0}};
+        const auto pixelsOf = [](const QImage& image, QRgb colour) {
+            int n = 0;
+            for (int y = 0; y < image.height(); ++y) for (int x = 0; x < image.width(); ++x) n += (image.pixel(x, y) & 0xffffff) == (colour & 0xffffff);
+            return n;
+        };
+        const QImage good = loadingGraph(computeWeightBalance(spec, in), QSize(480, 200), 2.0);
+        QCOMPARE(good.size(), QSize(960, 400));
+        QCOMPARE(pixelsOf(good, 0xa80000), 0);
+        spec.bowArmIn = 230.0; // far too much forward
+        QVERIFY(pixelsOf(loadingGraph(computeWeightBalance(spec, in), QSize(480, 200), 2.0), 0xa80000) > 50);
+        spec.envelope = {{5000, 244.0, 244.0}, {5000, 244.0, 244.0}}; // nothing to draw between
+        loadingGraph(computeWeightBalance(spec, in), QSize(480, 200), 1.0);
     }
 
     void theDarkLookIsReadable() {
