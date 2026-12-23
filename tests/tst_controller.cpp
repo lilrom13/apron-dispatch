@@ -1358,8 +1358,8 @@ private slots:
             r.landingUtc = day + "10:50";
             r.onBlockUtc = day + "11:00";
             r.actualPic = "P. Ilot";
-            r.fuelOutLbs = 9000;
-            r.fuelInLbs = 9000 - plan.taxiFuelLbs - qRound(plan.tripFuelLbs * 1.2);
+            r.fuelOutLbs = plan.totalRequiredLbs + plan.tripFuelLbs;
+            r.fuelInLbs = r.fuelOutLbs - plan.taxiFuelLbs - qRound(plan.tripFuelLbs * 1.2);
             r.landings = 1;
             QString err;
             QVERIFY2(m_ctl->recordPostFlight(m->id, r, &err), qPrintable(err));

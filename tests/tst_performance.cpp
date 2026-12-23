@@ -713,6 +713,7 @@ private slots:
         st.longitude = 4.9;
         st.altitudeMslFt = st.altitudeAglFt = 35000;
         st.groundSpeedKts = 400;
+        st.onGround = false;
         st.fuelTotalLbs = mid.fuelLbs;
         const RouteProgress progress = computeRouteProgress(st, &m, &dep, &arr, &ac);
         const auto asPlanned = fuelOutlook(met, progress, st);
