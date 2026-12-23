@@ -1300,6 +1300,7 @@ MissionInputs MissionDialog::previewInputs(const Mission& m) const {
         in.burnCorrectionPct = in.ac->burnCorrectionPct;
         in.landingFactor = m_controller->data().settings.landingFactor;
     }
+    if (m_controller) in.minimums = m_controller->data().settings.minimums;
     applyNotices(in, m);
     return in;
 }

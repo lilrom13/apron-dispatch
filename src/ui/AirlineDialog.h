@@ -55,6 +55,9 @@ private:
     QSpinBox* m_minRest = nullptr;
     QSpinBox* m_maxHours = nullptr;
     QSpinBox* m_turnaround = nullptr;
+    QSpinBox* m_minCeiling = nullptr;
+    QDoubleSpinBox* m_minVisibility = nullptr;
+    QSpinBox* m_maxWind = nullptr;
 };
 
 } // namespace apron

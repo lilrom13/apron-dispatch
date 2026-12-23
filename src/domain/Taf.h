@@ -55,6 +55,7 @@ struct TafOutlook {
     QString possibleKind;   // "TEMPO", "PROB30", "PROB40"; empty without
     bool worseIsPossible() const { return !possibleKind.isEmpty(); }
     // For an alternate it takes more than a 30 % chance
+    const TafConditions& planning() const;
     QString planningCategory() const;
     bool alternateNeeded() const; // below 2,000 ft or 3 SM within an hour, as in most rules
 };

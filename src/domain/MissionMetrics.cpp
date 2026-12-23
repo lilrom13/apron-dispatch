@@ -4,6 +4,7 @@
 #include "AirportNotices.h"
 #include "Daylight.h"
 #include "TechnicalLog.h"
+#include "Visibility.h"
 
 #include <algorithm>
 #include <cmath>
@@ -176,6 +177,9 @@ struct PlannedWeather {
     QString icao;
     QString category;
     bool forecast = false;
+    std::optional<int> ceilingFt;
+    std::optional<double> visibility; // statute miles
+    int windKts = 0;                  // gusts included
 };
 PlannedWeather plannedWeather(const StationWeather* wx, const std::optional<TafOutlook>& forecast) {
     constexpr qint64 kReportHoldsSec = 90 * 60;
@@ -183,11 +187,37 @@ PlannedWeather plannedWeather(const StationWeather* wx, const std::optional<TafO
     if (!wx) return p;
     p.icao = wx->icao;
     p.category = wx->flightCategory.toUpper();
+    p.ceilingFt = wx->ceilingFt;
+    p.visibility = visibilitySm(wx->visibility);
+    p.windKts = std::max(wx->windSpeedKts, wx->windGustKts.value_or(0));
     if (!forecast || forecast->planningCategory().isEmpty()) return p;
     const QDateTime observed = parseUtcDateTime(wx->observedUtc);
     p.forecast = !observed.isValid() || std::abs(observed.secsTo(forecast->at)) > kReportHoldsSec;
-    if (p.forecast) p.category = forecast->planningCategory();
+    if (p.forecast) {
+        const TafConditions& then = forecast->planning();
+        p.category = then.category();
+        p.ceilingFt = then.ceilingFt;
+        p.visibility = then.visibilitySm;
+        const auto wind = [](const TafConditions& c) { return std::max(c.windKts.value_or(0), c.gustKts.value_or(0)); };
+        p.windKts = std::max(wind(forecast->expected), wind(then));
+    }
     return p;
+}
+
+void addMinimumsAlert(MissionMetrics& m, const WeatherMinimums& least, const PlannedWeather& p, const QString& place) {
+    QStringList broken;
+    if (least.ceilingFt > 0 && p.ceilingFt && *p.ceilingFt < least.ceilingFt) {
+        broken << QString("the ceiling is %1 ft, the airline wants %2 ft").arg(*p.ceilingFt).arg(least.ceilingFt);
+    }
+    if (least.visibilitySm > 0.0 && p.visibility && *p.visibility < least.visibilitySm - 0.01) {
+        broken << QString("the visibility is %1 SM, the airline wants %2 SM").arg(*p.visibility, 0, 'g', 2).arg(least.visibilitySm, 0, 'g', 2);
+    }
+    if (least.maxWindKts > 0 && p.windKts > least.maxWindKts) {
+        broken << QString("the wind reaches %1 kt, the airline flies up to %2 kt").arg(p.windKts).arg(least.maxWindKts);
+    }
+    if (broken.isEmpty()) return;
+    m.alerts.append({AlertLevel::Warning, QString("BELOW THE AIRLINE'S WEATHER MINIMUMS (%1 %2)").arg(place, p.icao),
+                     QString("%1: %2.").arg(p.forecast ? "In the TAF" : "In the METAR", broken.join("; "))});
 }
 
 void addWeatherAlerts(MissionMetrics& m, const PlannedWeather& depWx, const PlannedWeather& arrWx, const PlannedWeather& altWx, bool hasAlternate) {
@@ -279,7 +309,7 @@ public:
         : mission(mission), dep(in.dep), arr(in.arr),
           resolved(in.ac ? std::optional<ResolvedAircraft>(resolvedFor(in)) : std::nullopt),
           ac(resolved ? &resolved->aircraft : nullptr), alt(in.alt), maintenance(in.maintenance), tables(in.tables),
-          landingFactor(in.landingFactor), usedBefore(in.usedBefore), notices(noticesOf(in, mission)) {}
+          landingFactor(in.landingFactor), minimums(in.minimums), usedBefore(in.usedBefore), notices(noticesOf(in, mission)) {}
 
     // The order matters: each step uses the results of the ones before.
     MissionMetrics build() {
@@ -350,6 +380,7 @@ private:
     const QList<MaintenanceStatus>& maintenance;
     const PerformanceTables* tables;
     const double landingFactor;
+    const WeatherMinimums minimums;
     const AircraftUse usedBefore;
     const QList<AirportNotices> notices;
     const WeightBalanceSpec spec = ac ? effectiveWeightSpec(*ac, tables) : WeightBalanceSpec{};
@@ -895,7 +926,11 @@ void MetricsBuilder::weatherAlerts() {
     addWindAlerts(m, m.depRunway, *ac, tables, "DEP", m.takeoff && m.takeoff->valid ? note(m.takeoff->notCounted, "takeoff field length") : QString());
     addWindAlerts(m, m.arrRunway, *ac, tables, "ARR", m.landing && m.landing->valid ? note(m.landing->notCounted, "landing distance") : QString());
     const StationWeather* altWx = hasOtherAlternate() ? mission.weather.find(alt->icao) : nullptr;
-    addWeatherAlerts(m, plannedWeather(depWx, m.depForecast), plannedWeather(arrWx, m.arrForecast), plannedWeather(altWx, m.altForecast), hasOtherAlternate());
+    const PlannedWeather atDep = plannedWeather(depWx, m.depForecast), atArr = plannedWeather(arrWx, m.arrForecast), atAlt = plannedWeather(altWx, m.altForecast);
+    addWeatherAlerts(m, atDep, atArr, atAlt, hasOtherAlternate());
+    addMinimumsAlert(m, minimums, atDep, "DEP");
+    addMinimumsAlert(m, minimums, atArr, "ARR");
+    addMinimumsAlert(m, minimums, atAlt, "ALT");
     addForecastWindAlert(m, m.depRunway, dep, m.depForecast, *ac, tables, "DEP");
     addForecastWindAlert(m, m.arrRunway, arr, m.arrForecast, *ac, tables, "ARR");
     if (!isActiveStatus(mission.status)) return;

@@ -34,7 +34,12 @@ Under the crew list: the longest duty, the least rest between two duties and the
 
 The limits (13, 10 and 100 hours) are usual ones for charter flights, not the exact rules of a country.
 
-**Least time on the ground** is for the aircraft: a mission that leaves sooner after the aircraft's flight before it gets the alert *SHORT TURNAROUND*. Set it to 0 to switch it off.
+### Limits of the airline
+
+Set one to 0 to switch it off.
+
+- **Time on the ground** is for the aircraft: a mission that leaves sooner after the aircraft's flight before it gets the alert *SHORT TURNAROUND*.
+- **Lowest ceiling**, **Least visibility** and **Strongest wind** (with the gusts) are the weather your airline flies in, for example stricter ones for a new pilot. They are off at first. The departure, the arrival and the alternate are compared with them: with the METAR when it is recent, else with the [TAF for the time you are there](Weather.md#the-forecast-for-your-arrival). The minimums on the approach chart still count; the program does not know them.
 
 ## Money
 

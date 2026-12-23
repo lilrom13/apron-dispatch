@@ -873,10 +873,12 @@ private slots:
         dlg.setColour("nonsense");
         QVERIFY(dlg.settings().airlineColour.isEmpty());
         dlg.setColour("#FFCC00");
+        for (auto* spin : dlg.findChildren<QSpinBox*>()) if (spin->suffix() == " ft") spin->setValue(1500);
         QVERIFY(m_ctl->saveSettings(dlg.defaultCaptain(), dlg.settings()));
         const Mission m = m_ctl->data().missions.first();
         const MissionInputs in = m_ctl->inputsFor(m);
         QCOMPARE(in.airlineColour, QString("#ffcc00"));
+        QCOMPARE(in.minimums.ceilingFt, 1500);
         const auto bars = [&](const MissionInputs& with) {
             QSet<QString> colours;
             const auto doc = createBriefingDocument(m, with, m_ctl->computeMetrics(m));

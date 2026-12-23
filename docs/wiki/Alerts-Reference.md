@@ -58,7 +58,7 @@ Alerts appear on the briefing, the state line of the briefing tab and the operat
 | AIRCRAFT DOUBLE BOOKED | Danger | The aircraft flies another mission at the same time. Drafts and cancelled missions do not count. |
 | CREW DOUBLE BOOKED | Danger | The captain or first officer flies another mission at the same time. |
 | AIRCRAFT NOT AT DEPARTURE | Warning | The aircraft's mission before this one ends at another airport. |
-| SHORT TURNAROUND | Warning | The aircraft lands less than the [least time on the ground](Airline-and-Crew.md#duty-limits) before this flight, or after its departure time. A flight that was recorded counts with its real arrival, so a delay shows on the next flight. |
+| SHORT TURNAROUND | Warning | The aircraft lands less than the [least time on the ground](Airline-and-Crew.md#limits-of-the-airline) before this flight, or after its departure time. A flight that was recorded counts with its real arrival, so a delay shows on the next flight. |
 | LICENCE / MEDICAL EXPIRED | Danger | The date in the [crew list](Airline-and-Crew.md) is before the day of the flight. |
 | LICENCE / MEDICAL EXPIRES SOON | Info | Less than 30 days after the flight. |
 | LANDING CURRENCY | Info | A flight with passengers, and fewer than three landings of the captain in the logbook in the 90 days before. Only for captains who have flights in the logbook, which gives the landings of a flight to its captain. |
@@ -68,6 +68,7 @@ Alerts appear on the briefing, the state line of the briefing tab and the operat
 | CREW FLIGHT HOURS | Warning | More than 100 hours of flight in the 28 days up to the end of this flight. |
 | FORECAST LIFR / IMC ... | Warning | The same as the alerts for low clouds and visibility above, but from the [TAF for the time you are there](Weather.md#the-forecast-for-your-arrival). |
 | ALTERNATE NEEDED | Warning | No alternate, and the TAF has a ceiling below 2,000 ft or less than 3 SM within an hour of the arrival. |
+| BELOW THE AIRLINE'S WEATHER MINIMUMS (DEP / ARR / ALT) | Warning | The ceiling, the visibility or the wind breaks a [limit of your airline](Airline-and-Crew.md#limits-of-the-airline). The text says which one, and whether the METAR or the TAF was used. |
 | THUNDERSTORMS FORECAST AT DEP / ARR | Warning | The TAF has thunderstorms or CB within an hour of the departure or the arrival. |
 | FORECAST CROSSWIND / TAILWIND AT DEP / ARR | Warning | The wind of the TAF is above the crosswind limit on the planned runway, or gives 5 kt or more of tailwind. |
 | STORMS ON THE ROUTE | Warning | Storm clouds reach the flight path, in the climb, the cruise or the descent, see [Weather](Weather.md#along-the-route). |

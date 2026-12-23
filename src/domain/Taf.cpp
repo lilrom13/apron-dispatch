@@ -175,9 +175,11 @@ Taf parseTaf(const QString& raw, const QDateTime& reference) {
     return taf;
 }
 
-QString TafOutlook::planningCategory() const {
-    return badness(possible) > badness(expected) && !possibleKind.startsWith("PROB30") ? possible.category() : expected.category();
+const TafConditions& TafOutlook::planning() const {
+    return badness(possible) > badness(expected) && !possibleKind.startsWith("PROB30") ? possible : expected;
 }
+
+QString TafOutlook::planningCategory() const { return planning().category(); }
 
 bool TafOutlook::alternateNeeded() const {
     const auto low = [](const TafConditions& c) { return c.ceilingFt.value_or(99999) < 2000 || c.visibilitySm.value_or(99.0) < 3.0; };

@@ -443,6 +443,11 @@ constexpr auto settingsFields = [](auto& io, auto& s) {
         in("crewCostPerHour", economy.crewCostPerHour);
         in("airportFee", economy.airportFee);
     });
+    io.object("weatherMinimums", s.minimums, [](auto& in, auto& minimums) {
+        in("ceilingFt", minimums.ceilingFt);
+        in("visibilitySm", minimums.visibilitySm);
+        in("maxWindKts", minimums.maxWindKts);
+    });
     io.object("crewLimits", s.crewLimits, [](auto& in, auto& limits) {
         in("maxDutyHours", limits.maxDutyHours);
         in("minRestHours", limits.minRestHours);
