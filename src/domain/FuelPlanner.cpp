@@ -134,6 +134,7 @@ QString describeRouting(const RoutingAllowance& r) {
     QStringList parts;
     if (r.extraNm > 0) parts << QString("%1 NM MORE THAN THE STRAIGHT LINE").arg(r.extraNm);
     if (r.procedures) parts << "DEPARTURE AND APPROACH";
+    if (r.enteredMinutes > 0) parts << QString("%1 MIN FOR THE ENTERED TIME").arg(r.enteredMinutes);
     return QString("%1: %2 MIN, %3 LB").arg(parts.join(", ")).arg(r.minutes).arg(r.fuelLbs);
 }
 

@@ -47,6 +47,7 @@ private:
     std::string m_rxBuf;
     std::string m_txBuf;
     bool m_wsaReady = false;
+    bool m_lostWhileSending = false;
 };
 
 } // namespace apron_plugin

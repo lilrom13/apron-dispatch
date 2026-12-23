@@ -16,6 +16,7 @@
 #include "services/XPlaneWeatherReader.h"
 
 #include <QNetworkDatagram>
+#include <QNetworkReply>
 #include <QTcpSocket>
 #include <QUdpSocket>
 #include <QtEndian>
@@ -997,6 +998,28 @@ private slots:
         QCOMPARE(p->plan.route.cruisingAltFt, 36000);
         QCOMPARE(p->plan.route.waypoints.size(), 6);
         QVERIFY(p->plan.route.routeDistanceNm > 540 && p->plan.route.routeDistanceNm < 620); // along the fixes
+    }
+
+    void runwayDownloadTellsOfFailures() {
+        int asked = 0;
+        QList<LocalHttpServer::Reply> open;
+        LocalHttpServer server([&](const HttpRequest&, const LocalHttpServer::Reply& reply) {
+            ++asked;
+            open << reply; // no answer yet
+        });
+        QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+        RunwayDataClient client;
+        client.setSource(QUrl(QString("http://127.0.0.1:%1/runways.csv").arg(server.port())));
+        QSignalSpy failed(&client, &RunwayDataClient::failed), downloaded(&client, &RunwayDataClient::downloaded);
+        client.download();
+        QTRY_COMPARE(asked, 1);
+        client.download(); // the first one is no failure, only replaced
+        QTRY_COMPARE(asked, 2);
+        QCOMPARE(failed.size(), 0);
+        // What a transfer timeout does
+        for (QNetworkReply* r : client.findChildren<QNetworkReply*>()) r->abort();
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(downloaded.size(), 0);
     }
 
     void simBriefClientAsksForThePilot() {

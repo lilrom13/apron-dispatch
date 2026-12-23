@@ -170,6 +170,70 @@ private:
     }
 
 private slots:
+    void cockpitListHasTheNextFlightsFirst() {
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        const auto add = [&](const QString& code, int hours) {
+            Mission m = newMission(code);
+            m.departureDateTimeUtc = now.addSecs(hours * 3600).toString(Qt::ISODate);
+            return m_ctl->saveMission(m)->id;
+        };
+        for (int i = 0; i < 70; ++i) add(QString("VA-FAR-%1").arg(i), 100 + i);
+        const QString next = add("VA-NEXT", 1), over = add("VA-OVER", 2);
+        QVERIFY(m_ctl->transitionMissionStatus(over, MissionStatus::Cancelled));
+        const auto ids = [this] {
+            QStringList out;
+            for (const PluginMissionItem& i : m_ctl->pluginLinkServer()->missionList()) out << i.id;
+            return out;
+        };
+        m_ctl->setTrackedMissionId(next);
+        QVERIFY(ids().size() == 60 && ids().first() == next && !ids().contains(over));
+        m_ctl->setTrackedMissionId(over); // chosen in the app: the cockpit shows it too
+        QCOMPARE(ids().mid(0, 2), QStringList({over, next}));
+        // Whatever the names are, the plugin can read the line
+        QVERIFY(PluginLinkServer::encodeMissions(m_ctl->pluginLinkServer()->missionList(), next).size() < 16 * 1024);
+    }
+
+    void aReplayDoesNotTouchTheRecordedFlight() {
+        const auto saved = m_ctl->saveMission(newMission("VA-REPLAY"));
+        QVERIFY(saved);
+        const Airport dep = *m_ctl->findAirport(saved->departureAirportId);
+        FakeSimulator sim;
+        const auto put = [&sim](double lat, double lon, bool onGround, float feet) {
+            sim.values["sim/flightmodel/position/latitude"] = static_cast<float>(lat);
+            sim.values["sim/flightmodel/position/longitude"] = static_cast<float>(lon);
+            sim.values["sim/flightmodel/failures/onground_any"] = onGround ? 1.0f : 0.0f;
+            sim.values["sim/flightmodel/position/elevation"] = feet / 3.28f;
+            sim.values["sim/flightmodel/position/y_agl"] = onGround ? 0.0f : feet / 3.28f;
+            sim.values["sim/flightmodel/position/groundspeed"] = 80.0f;
+        };
+        sim.values["sim/time/is_in_replay"] = 0.0f;
+        put(dep.latitude + 0.05, dep.longitude, false, 3000.0f);
+        DispatchSettings s = m_ctl->data().settings;
+        s.xplaneHost = "127.0.0.1";
+        s.xplaneUdpPort = sim.port();
+        QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, s));
+        m_ctl->setTrackedMissionId(saved->id);
+        m_ctl->connectXPlane();
+        QTRY_VERIFY(m_ctl->flightMilestones().airborneSeen && !m_ctl->flightTrack().isEmpty());
+        const qsizetype points = m_ctl->flightTrack().size();
+
+        sim.values["sim/time/is_in_replay"] = 1.0f;
+        QTRY_VERIFY(m_ctl->xplaneClient()->aircraftState().simReplay);
+        put(dep.latitude + 1.0, dep.longitude + 1.0, true, 0.0f);
+        QTRY_VERIFY(m_ctl->xplaneClient()->aircraftState().onGround && m_ctl->xplaneClient()->aircraftState().latitude > dep.latitude + 0.9);
+        QTest::qWait(500);
+        QVERIFY(m_ctl->flightMilestones().airborneSeen && m_ctl->flightMilestones().landingUtc.isEmpty());
+        QCOMPARE(m_ctl->flightTrack().size(), points);
+
+        put(dep.latitude + 0.05, dep.longitude, false, 3000.0f);
+        QTRY_VERIFY(!m_ctl->xplaneClient()->aircraftState().onGround);
+        sim.values["sim/time/is_in_replay"] = 0.0f;
+        QTRY_VERIFY(!m_ctl->xplaneClient()->aircraftState().simReplay);
+        QTest::qWait(500);
+        QVERIFY(m_ctl->flightMilestones().airborneSeen && m_ctl->flightMilestones().landings == 0);
+        m_ctl->disconnectXPlane();
+    }
+
     void weatherComesFromXPlaneWhileConnected() {
         // The simulator's clock is five hours behind, and its real weather follows it
         const QDateTime simTime = QDateTime::currentDateTimeUtc().addSecs(-5 * 3600);

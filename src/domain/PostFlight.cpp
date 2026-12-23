@@ -84,7 +84,8 @@ QList<LogbookEntry> buildLogbook(const AppData& data) {
         LogbookEntry base;
         base.missionId = m.id;
         base.missionCode = m.missionCode;
-        base.dateUtc = parseUtcDateTime(m.postFlight.offBlockUtc).date().toString(Qt::ISODate);
+        base.offBlockUtc = parseUtcDateTime(m.postFlight.offBlockUtc);
+        base.dateUtc = base.offBlockUtc.date().toString(Qt::ISODate);
         base.departureIcao = airports.value(m.departureAirportId) ? airports.value(m.departureAirportId)->icao : "????";
         base.arrivalIcao = airports.value(m.arrivalAirportId) ? airports.value(m.arrivalAirportId)->icao : "????";
         if (const Aircraft* ac = fleet.value(m.aircraftId)) {
@@ -113,7 +114,7 @@ QList<LogbookEntry> buildLogbook(const AppData& data) {
         }
     }
     std::sort(out.begin(), out.end(), [](const LogbookEntry& a, const LogbookEntry& b) {
-        if (a.dateUtc != b.dateUtc) return a.dateUtc > b.dateUtc;
+        if (a.offBlockUtc != b.offBlockUtc) return a.offBlockUtc > b.offBlockUtc;
         return a.missionCode > b.missionCode;
     });
     return out;

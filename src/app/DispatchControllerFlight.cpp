@@ -16,11 +16,21 @@ namespace apron {
 
 QString DispatchController::chooseDefaultTrackedMissionId() const {
     const auto& missions = m_store->data().missions;
+    const QDateTime oldest = QDateTime::currentDateTimeUtc().addSecs(-12 * 3600);
     for (MissionStatus preferred : {MissionStatus::InFlight, MissionStatus::Released,
                                     MissionStatus::Briefed, MissionStatus::Scheduled, MissionStatus::Draft}) {
+        const Mission* first = nullptr;
+        QDateTime firstEtd;
         for (const auto& m : missions) {
-            if (m.status == preferred) return m.id;
+            if (m.status != preferred) continue;
+            if (!first) first = &m;
+            // The next one to leave, not one that was forgotten
+            const QDateTime etd = parseUtcDateTime(m.departureDateTimeUtc);
+            if (!etd.isValid() || etd < oldest || (firstEtd.isValid() && etd >= firstEtd)) continue;
+            first = &m;
+            firstEtd = etd;
         }
+        if (first) return first->id;
     }
     return missions.isEmpty() ? QString{} : missions.first().id;
 }
@@ -196,6 +206,10 @@ void DispatchController::completeMissionAtTheStand(const XPlaneAircraftState& st
 
 void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) {
     if (!state.valid) return;
+    if (state.simReplay) { // looking at a flight again is no second flight
+        emit xplaneTrackingUpdated();
+        return;
+    }
 
     const QDateTime nowUtc = state.receivedAtUtc.isValid() ? state.receivedAtUtc : QDateTime::currentDateTimeUtc();
     const auto trackedMission = findMission(m_trackedMissionId);

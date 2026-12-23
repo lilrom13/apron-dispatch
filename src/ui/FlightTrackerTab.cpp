@@ -677,7 +677,7 @@ void FlightTrackerTab::updateTelemetryPanels() {
         m_phaseBanner->setText(QString("%1PHASE: %2%3  |  %4")
                                    .arg(xp->linkState() == XPlaneLinkState::Live ? "" : "LAST KNOWN - ",
                                         toString(prog.phase),
-                                        st.simPaused ? " [PAUSED]" : "",
+                                        st.simReplay ? " [REPLAY]" : st.simPaused ? " [PAUSED]" : "",
                                         st.onGround ? "ON GROUND" : "AIRBORNE"));
     }
 

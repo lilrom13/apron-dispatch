@@ -1,6 +1,6 @@
 # Cockpit Plugin & Weather Watch
 
-Apron Dispatch includes an optional native **X-Plane 12 cockpit plugin (`v0.6.4`)** and a live **Weather Watch** engine. Basic flight tracking and map radar work over UDP without the plugin; installing the plugin adds an in-cockpit mission desk, pre-flight setup and loading, an in-flight timeline, and audible Weather Watch alerts.
+Apron Dispatch includes an optional native **X-Plane 12 cockpit plugin (`v0.6.5`)** and a live **Weather Watch** engine. Basic flight tracking and map radar work over UDP without the plugin; installing the plugin adds an in-cockpit mission desk, pre-flight setup and loading, an in-flight timeline, and audible Weather Watch alerts.
 
 ## Installing or updating the plugin
 
@@ -21,7 +21,7 @@ When both programs are running, the plugin connects automatically to Apron Dispa
 
 Open the floating window from X-Plane's **Plugins → Apron Dispatch → Show window** menu (or bind the `apron_dispatch/toggle_window` command). The window never grabs keyboard focus so cockpit shortcuts keep working.
 
-1. **Missions:** lists active missions synced with Apron Dispatch. Selecting one updates the tracked mission on the desktop tab.
+1. **Missions:** lists the missions that can still be flown (up to 60), the nearest departure first. Selecting one updates the tracked mission on the desktop tab.
 2. **Mission Setup (pre-flight gate):** checks every departure condition before unlocking **START MISSION**:
    - **On ground & departure airport** (within 5 NM) and **briefed parking stand** (within 50 m, when assigned) — if you are elsewhere, the line says **Restart at stand**: start the flight at that stand from X-Plane's **Flight Configuration**, where the stands have the same names. X-Plane then clears the stand and puts you on it. The plugin does not move the aircraft itself: doing so crashed or froze X-Plane, or put the aircraft into another one parked at the stand.
    - **Simulator UTC time** (within ±1 hour of ETD) — use **SET `<HH:MMZ>`** to set X-Plane 15 minutes before ETD.
@@ -36,6 +36,8 @@ Open the floating window from X-Plane's **Plugins → Apron Dispatch → Show wi
 
 - Menu (**Plugins → Apron Dispatch**): *Show window*, *Audio & voice...*, *Acknowledge alert*, *Abort active mission*, *Sound*, *Speech*, *Test alert*.
 - Assignable commands: `apron_dispatch/toggle_window`, `apron_dispatch/acknowledge`.
+- Weather alerts are shown on every page, also when the mission was not started in the cockpit.
+- X-Plane's replay is not a flight: the timeline, the recording and the Weather Watch wait until it ends.
 - **Sterile cockpit rule:** below 1,000 ft AGL, caution alerts are held until climb-out and voice readouts are suppressed.
 
 ## Weather Watch

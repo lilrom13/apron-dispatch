@@ -17,8 +17,11 @@ The trip fuel is for the distance of the attached route, and more than that:
 |---|---|
 | 10 % of the distance | Only while there is **no route** from Little Navmap or SimBrief: the distance is then the straight line between the airports. The alert **FUEL WITHOUT A ROUTE** says so. |
 | 10 minutes for the departure, the arrival and the approach | Always, with climb, cruise and descent tables. A Little Navmap plan only names the procedures, so their way is not in its distance. The category estimate has such minutes in it already. |
+| The minutes that an **entered flight time** is longer than the calculated one | At the cruise fuel flow. A shorter time takes no fuel off. |
 
-The briefing shows both under *Trip includes*. They are typical figures. For a long arrival, expected holding, circuits or a detour around weather, enter **Extra Fuel** in the second step of the mission form. After a flight, the [debrief](Post-Flight-and-Logbook.md#flight-debrief) shows the distance and the fuel against the plan.
+The briefing shows them under *Trip includes*. They are typical figures. For a long arrival, expected holding, circuits or a detour around weather, enter **Extra Fuel** in the second step of the mission form. After a flight, the [debrief](Post-Flight-and-Logbook.md#flight-debrief) shows the distance and the fuel against the plan.
+
+A **local flight** (departure and arrival the same) needs an entered flight time for its fuel and its weights. The tables are then read for a distance that fits this time.
 
 The wind of the [route forecast](Weather.md#along-the-route) is counted in both. The alternate leg is without wind and includes a 9-minute missed-approach allowance. Total fuel above the usable capacity raises **INSUFFICIENT FUEL**.
 

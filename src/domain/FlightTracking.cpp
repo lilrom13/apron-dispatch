@@ -429,18 +429,23 @@ RouteProgress computeRouteProgress(
         ? std::clamp(prog.distanceFlownNm / prog.totalRouteNm, 0.0, 1.0)
         : 0.0;
 
-    const double effectiveSpeedKts = state.groundSpeedKts >= 45.0
-        ? state.groundSpeedKts
-        : (aircraft && aircraft->cruiseSpeedKts > 0 ? static_cast<double>(aircraft->cruiseSpeedKts) : 340.0);
+    const int plannedAlt = (mission && mission->proposedRoute.cruisingAltFt > 0)
+        ? mission->proposedRoute.cruisingAltFt
+        : 0;
+    const double cruiseKts = aircraft && aircraft->cruiseSpeedKts > 0 ? static_cast<double>(aircraft->cruiseSpeedKts) : 340.0;
+    // On the way up most of the flight is still flown faster than now
+    const bool descentIsFar = prog.distanceRemainingNm > state.altitudeMslFt / 1000.0 * 3.0 + 20.0;
+    const bool climbing = !state.onGround && descentIsFar &&
+                          (state.verticalSpeedFpm > 300.0 ||
+                           (state.altitudeMslFt < plannedAlt * 0.85 && prog.distanceFlownNm < prog.distanceRemainingNm));
+    const double effectiveSpeedKts = state.groundSpeedKts < 45.0 ? cruiseKts
+                                     : climbing ? std::max(cruiseKts, state.groundSpeedKts) : state.groundSpeedKts;
     if (effectiveSpeedKts > 1.0 && prog.distanceRemainingNm > 0.1) {
         prog.eteRemainingMin = std::max(1, static_cast<int>(std::lround((prog.distanceRemainingNm / effectiveSpeedKts) * 60.0)));
         const QDateTime baseUtc = state.receivedAtUtc.isValid() ? state.receivedAtUtc : QDateTime::currentDateTimeUtc();
         prog.etaUtc = baseUtc.addSecs(static_cast<qint64>(prog.eteRemainingMin) * 60);
     }
 
-    const int plannedAlt = (mission && mission->proposedRoute.cruisingAltFt > 0)
-        ? mission->proposedRoute.cruisingAltFt
-        : 0;
     const bool airborneOrDownroute = !state.onGround || prog.distanceFlownNm > 10.0;
     prog.phase = detectFlightPhase(state, prog.directFromDepNm, prog.directToDestNm, plannedAlt, airborneOrDownroute);
     return prog;

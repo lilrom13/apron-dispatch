@@ -7,6 +7,7 @@
 #include <QNetworkRequest>
 #include <QUrl>
 #include <cmath>
+#include <utility>
 
 namespace apron {
 
@@ -138,7 +139,7 @@ bool RunwayDataClient::isBusy() const {
 }
 
 void RunwayDataClient::download() {
-    if (m_reply) m_reply->abort();
+    if (QNetworkReply* old = std::exchange(m_reply, nullptr)) old->abort();
     QNetworkRequest req{m_source};
     req.setHeader(QNetworkRequest::UserAgentHeader, kUserAgent);
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
@@ -148,7 +149,7 @@ void RunwayDataClient::download() {
     connect(reply, &QNetworkReply::downloadProgress, this, &RunwayDataClient::progress);
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         reply->deleteLater();
-        if (reply->error() == QNetworkReply::OperationCanceledError) return;
+        if (m_reply != reply) return; // superseded; a timeout also counts as cancelled, but has to be told
         if (reply->error() != QNetworkReply::NoError) {
             emit failed(reply->errorString());
             return;

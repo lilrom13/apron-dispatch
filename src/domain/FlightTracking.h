@@ -61,6 +61,7 @@ struct XPlaneAircraftState {
     bool parkingBrakeSet = true;
     bool engineRunning = false;
     bool simPaused = false;
+    bool simReplay = false; // a flight of before is shown again: nothing of it counts
 
     // Live X-Plane weather at the aircraft & surrounding region
     double ambientTempC = 15.0;

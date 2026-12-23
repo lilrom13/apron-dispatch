@@ -4,6 +4,7 @@
 #include <QRegularExpression>
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 
 namespace apron {
 
@@ -104,6 +105,15 @@ std::optional<double> runwaySlopePercent(const Airport& airport, const RunwayEnd
     return percent;
 }
 
+bool isPavedRunway(const QString& surface) {
+    const QString s = surface.toUpper();
+    const auto has = [&s](std::initializer_list<const char*> words) {
+        return std::any_of(words.begin(), words.end(), [&s](const char* w) { return s.contains(QLatin1String(w)); });
+    };
+    if (has({"ASP", "CON", "BIT", "PEM", "TAR", "PAVED"})) return !s.startsWith("UNPAVED");
+    return !has({"GRS", "GRASS", "TURF", "GRV", "GRAVEL", "GRE", "DIRT", "SAND", "SOIL", "CLAY", "EARTH", "LATER", "CORAL", "WATER", "SNOW", "ICE"});
+}
+
 RunwaySurface surfaceFromMetar(const QString& metarRaw) {
     static const QRegularExpression weather("^[-+]?(?:MI|BC|PR|DR|BL|SH|TS|FZ)*((?:DZ|RA|SN|SG|IC|PL|GR|GS|UP)+)$");
     static const QStringList frozen{"SN", "SG", "PL", "GR", "GS"};
@@ -185,6 +195,9 @@ RunwaySelection selectRunway(
         if (usable(e) >= preferMinLengthFt) ends.append(e);
     }
     if (ends.isEmpty()) ends = all;
+    if (std::any_of(ends.cbegin(), ends.cend(), [](const RunwayEnd& e) { return isPavedRunway(e.surface); })) {
+        ends.removeIf([](const RunwayEnd& e) { return !isPavedRunway(e.surface); });
+    }
 
     const bool windKnown = weather && weather->windDirDegTrue.has_value() && weather->windSpeedKts > 0;
     if (windKnown) {

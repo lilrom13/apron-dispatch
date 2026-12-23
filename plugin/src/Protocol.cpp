@@ -795,6 +795,28 @@ ApplyResult releaseHeldAlerts(PluginLinkState& state) {
     return res;
 }
 
+std::vector<size_t> visibleAlerts(const PluginLinkState& state) {
+    std::vector<size_t> out;
+    for (size_t i = 0; i < state.alerts.size(); ++i) {
+        if (!state.alerts[i].heldBelowAgl) out.push_back(i);
+    }
+    return out;
+}
+
+size_t currentAlert(const PluginLinkState& state) {
+    const std::vector<size_t> visible = visibleAlerts(state);
+    if (visible.empty()) return state.alerts.size();
+    return std::find(visible.begin(), visible.end(), state.currentIndex) != visible.end() ? state.currentIndex : visible.front();
+}
+
+void stepAlert(PluginLinkState& state, int direction) {
+    const std::vector<size_t> visible = visibleAlerts(state);
+    if (visible.empty()) return;
+    const auto n = static_cast<int>(visible.size());
+    const auto pos = static_cast<int>(std::find(visible.begin(), visible.end(), currentAlert(state)) - visible.begin());
+    state.currentIndex = visible[static_cast<size_t>(((pos + direction) % n + n) % n)];
+}
+
 std::string encodeHello(const std::string& pluginVersion, const std::string& xplaneVersion) {
     return "{\"type\":\"hello\",\"protocol\":" + std::to_string(kProtocolVersion) +
            ",\"version\":\"" + jsonEscape(pluginVersion) +

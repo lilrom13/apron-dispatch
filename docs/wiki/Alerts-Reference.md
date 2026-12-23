@@ -4,7 +4,7 @@ Alerts appear on the briefing, the state line of the briefing tab and the operat
 
 | Alert | Level | Cause |
 |---|---|---|
-| SAME DEPARTURE & ARRIVAL | Warning | Departure and arrival are the same airport. |
+| SAME DEPARTURE & ARRIVAL | Warning | Departure and arrival are the same airport. A local flight needs an entered flight time for its fuel. |
 | NO AIRCRAFT ASSIGNED | Info | The mission has no aircraft. |
 | EXCEEDS AIRCRAFT RANGE | Danger | Route longer than the aircraft's range. |
 | NEAR MAXIMUM RANGE | Warning | Route uses most of the aircraft's range. |

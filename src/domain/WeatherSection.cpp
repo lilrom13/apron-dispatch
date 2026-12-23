@@ -130,7 +130,9 @@ std::optional<LevelAdvice> recommendCruiseLevel(const RouteForecast& forecast, c
     const double climbAndDescentPerFt = (planned.climbNm + planned.descentNm) / planned.cruiseFt;
     constexpr int kWorthKts = 5;
     int bestScore = atPlanned.score() - kWorthKts + 1; // another level must be better by kWorthKts
-    for (int alt = eastbound ? 3000 : 4000; alt <= highest; alt += 2000) {
+    // 2,000 ft apart for one direction up to FL410, then 4,000 ft: FL430 and 470 to the west, FL450 and 490 to the east
+    const auto nextLevel = [](int ft) { return ft + (ft < 40000 ? 2000 : ft == 40000 ? 3000 : 4000); };
+    for (int alt = eastbound ? 3000 : 4000; alt <= highest; alt = nextLevel(alt)) {
         if (alt < lowest || alt == planned.cruiseFt) continue;
         if (climbAndDescentPerFt * alt > planned.totalNm * 0.8) break;
         const LevelScore s = scoreLevel(forecast, planned, alt);

@@ -569,7 +569,8 @@ QByteArray WeatherWebServer::stateJson(const QString& planOfDevice, const QStrin
                                        {"iasKts", std::round(st.iasKts)},
                                        {"vsFpm", std::round(st.verticalSpeedFpm)},
                                        {"onGround", st.onGround},
-                                       {"paused", st.simPaused}};
+                                       {"paused", st.simPaused},
+                                       {"replay", st.simReplay}};
         const auto turbulenceForecast = m_controller->forecastTurbulenceAtAircraft();
         root["weather"] = QJsonObject{{"tempC", rounded(st.ambientTempC, 1)},
                                       {"windDir", std::round(st.windDirTrueDeg)},
