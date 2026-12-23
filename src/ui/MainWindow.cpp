@@ -224,11 +224,13 @@ void MainWindow::connectController() {
 }
 
 void MainWindow::connectTabs() {
+    connect(m_opsTab, &OperationsTab::missionRescheduled, this, &MainWindow::offerToMoveLaterLegs);
     for (const MissionActions* actions : {m_opsTab->actions(), m_missionsTab->actions()}) {
         connect(actions, &MissionActions::openBriefingRequested, this, &MainWindow::onOpenBriefing);
         connect(actions, &MissionActions::editMissionRequested, this, &MainWindow::onEditMission);
         connect(actions, &MissionActions::nextLegRequested, this, &MainWindow::onNextLeg);
         connect(actions, &MissionActions::duplicateMissionRequested, this, &MainWindow::onDuplicateMission);
+        connect(actions, &MissionActions::repeatMissionRequested, this, &MainWindow::onRepeatMission);
         connect(actions, &MissionActions::openRouteWeatherRequested, this, &MainWindow::onOpenRouteWeather);
         connect(actions, &MissionActions::openPerformanceTablesRequested, this, &MainWindow::onOpenPerformanceTables);
         connect(actions, &MissionActions::deleteMissionRequested, this, &MainWindow::onDeleteMission);

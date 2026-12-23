@@ -637,6 +637,7 @@ QList<FlightOffer> DispatchController::flightOffers(const OfferRequest& request,
 std::optional<Mission> DispatchController::createTrip(const TripRequest& request, QString* errorOut) {
     std::optional<Mission> first;
     const QList<Mission> legs = planTrip(request, errorOut);
+    const ChangeHistory::Together oneStep(m_history, "New trip " + request.airports.join('-'));
     for (Mission leg : legs) {
         leg.missionCode = nextMissionCode();
         if (first) leg.tripId = first->id;
@@ -660,6 +661,7 @@ QList<Mission> DispatchController::laterLegs(const Mission& mission) const {
 
 int DispatchController::moveMissions(const QList<Mission>& missions, int minutes, QString* errorOut) {
     int moved = 0;
+    const ChangeHistory::Together oneStep(m_history, "Move later legs");
     for (Mission m : missions) {
         const QDateTime from = parseUtcDateTime(m.departureDateTimeUtc);
         if (!from.isValid()) continue;
@@ -671,20 +673,81 @@ int DispatchController::moveMissions(const QList<Mission>& missions, int minutes
     return moved;
 }
 
-std::optional<Mission> DispatchController::duplicateMission(const QString& missionId) {
-    const auto found = findMission(missionId);
-    if (!found) return std::nullopt;
-
-    Mission copy = *found;
+// The same flight again: not signed, without the weather and the record of the other one.
+static Mission copyOf(const Mission& mission) {
+    Mission copy = mission;
     copy.id.clear();
     copy.tripId.clear();
-    copy.missionCode = nextMissionCode();
-    copy.title = found->title.isEmpty() ? QString{} : found->title + " (copy)";
     copy.status = MissionStatus::Draft;
     copy.weather = {};
     copy.postFlight = {};
     clearSignOff(copy);
     for (auto& p : copy.passengers) p.id.clear();
+    return copy;
+}
+
+QList<QList<Mission>> DispatchController::planRepeats(const RepeatRequest& request) const {
+    const auto first = findMission(request.missionId);
+    if (!first) return {};
+    QList<Mission> flights{*first};
+    if (request.wholeTrip) {
+        flights.clear();
+        for (const Mission& m : data().missions) if (tripKey(m) == tripKey(*first) && m.status != MissionStatus::Cancelled) flights.append(m);
+        std::sort(flights.begin(), flights.end(), [](const Mission& a, const Mission& b) { return a.departureDateTimeUtc < b.departureDateTimeUtc; });
+    }
+    const QDateTime original = flights.isEmpty() ? QDateTime() : parseUtcDateTime(flights.first().departureDateTimeUtc);
+    if (!original.isValid()) return {};
+    QSet<QString> planned; // creating them a second time adds only what is missing
+    const auto keyOf = [](const Mission& m) { return QStringList{m.departureAirportId, m.arrivalAirportId, m.aircraftId, m.departureDateTimeUtc}.join('|'); };
+    for (const Mission& m : data().missions) if (m.status != MissionStatus::Cancelled) planned.insert(keyOf(m));
+
+    constexpr int kMostFlights = 100;
+    QList<QList<Mission>> out;
+    for (QDate day = request.from; day.isValid() && day <= request.to; day = day.addDays(1)) {
+        if (!request.weekdays.contains(day.dayOfWeek())) continue;
+        const qint64 days = original.date().daysTo(day);
+        QList<Mission> copies;
+        for (const Mission& m : std::as_const(flights)) {
+            Mission copy = copyOf(m);
+            const QDateTime departure = parseUtcDateTime(m.departureDateTimeUtc).addDays(days);
+            copy.departureDateTimeUtc = departure.toString("yyyy-MM-ddTHH:mm");
+            if (m.status != MissionStatus::Draft) copy.status = MissionStatus::Scheduled;
+            if (!request.withPassengers) copy.passengers.clear();
+            if (departure.isValid() && !planned.contains(keyOf(copy))) copies.append(copy);
+        }
+        if ((out.size() + 1) * flights.size() > kMostFlights) break;
+        if (!copies.isEmpty()) out.append(copies);
+    }
+    return out;
+}
+
+int DispatchController::createRepeats(const RepeatRequest& request, QString* errorOut) {
+    const auto first = findMission(request.missionId);
+    if (!first) return 0;
+    int created = 0;
+    const ChangeHistory::Together oneStep(m_history, "Repeat " + first->missionCode);
+    for (const QList<Mission>& flights : planRepeats(request)) {
+        QString tripId;
+        for (Mission m : flights) {
+            m.missionCode = nextMissionCode();
+            m.tripId = tripId;
+            const auto saved = saveMission(std::move(m), errorOut);
+            if (!saved) return created;
+            if (tripId.isEmpty() && flights.size() > 1) tripId = saved->id;
+            ++created;
+        }
+    }
+    emit statusMessage(QString("%1 REPEATED: %2 MISSION(S) ADDED. CTRL+Z TAKES THEM BACK.").arg(first->missionCode).arg(created));
+    return created;
+}
+
+std::optional<Mission> DispatchController::duplicateMission(const QString& missionId) {
+    const auto found = findMission(missionId);
+    if (!found) return std::nullopt;
+
+    Mission copy = copyOf(*found);
+    copy.missionCode = nextMissionCode();
+    copy.title = found->title.isEmpty() ? QString{} : found->title + " (copy)";
 
     QString err;
     const auto saved = saveMission(std::move(copy), &err);
@@ -881,9 +944,15 @@ QString DispatchController::restore(const RecordChange<Airport>& change, bool un
 bool DispatchController::reverse(bool undo) {
     auto change = m_history.take(undo);
     if (!change) return false;
-    const QString text = change->text;
-    const QString error = std::visit([&](const auto& what) { return restore(what, undo); }, change->what);
-    if (error.isEmpty()) m_history.keep(std::move(*change), undo);
+    const QString text = change->groupText.isEmpty() ? change->text : change->groupText;
+    QString error;
+    while (change) {
+        error = std::visit([&](const auto& what) { return restore(what, undo); }, change->what);
+        if (!error.isEmpty()) break;
+        const int group = change->group;
+        m_history.keep(std::move(*change), undo);
+        change = m_history.continues(group, undo) ? m_history.take(undo) : std::nullopt;
+    }
     syncModels();
     fillMissingStands(); // an airport may be back as it was before its stands were read
     const QString label = undo ? "UNDO" : "REDO";

@@ -117,6 +117,15 @@ struct TripRequest {
     bool withRoutes = false; // where one is found
 };
 
+struct RepeatRequest {
+    QString missionId;
+    bool wholeTrip = false;
+    QSet<int> weekdays; // 1 = Monday
+    QDate from;
+    QDate to;
+    bool withPassengers = false;
+};
+
 class DispatchController : public QObject {
     Q_OBJECT
 public:
@@ -166,6 +175,9 @@ public:
     QList<Mission> laterLegs(const Mission& mission) const;
     int moveMissions(const QList<Mission>& missions, int minutes, QString* errorOut = nullptr); // how many were moved
     std::optional<Mission> duplicateMission(const QString& missionId);
+    // The same flight, or trip, on other days at the same time (UTC): one list for each day, without what is planned already.
+    QList<QList<Mission>> planRepeats(const RepeatRequest& request) const;
+    int createRepeats(const RepeatRequest& request, QString* errorOut = nullptr); // how many missions were added
     bool deleteMission(const QString& missionId);
     std::optional<Mission> transitionMissionStatus(const QString& missionId, MissionStatus to,
                                                    QString* errorOut = nullptr);

@@ -69,7 +69,7 @@ Everything the app can do is in the menus. The toolbar only has the two ways to 
 | Menu | Contents |
 |---|---|
 | File | Back up and restore your data, open the data folder, settings. |
-| Edit | Undo and redo, with the name of the change: "Undo Delete VA-2612-003". The last 50 changes since the program was started. |
+| Edit | Undo and redo, with the name of the change: "Undo Delete VA-2612-003". The last 200 changes since the program was started; what was made in one go, such as a trip, is undone in one go. |
 | Mission | New mission, open a Little Navmap flight plan, print the briefing or export it as PDF. |
 | Airports | Look up an airport online, add one by hand, download the runways or load them from a file. |
 | Airline | Airline profile and crew, add an aircraft, add an aircraft file. |

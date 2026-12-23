@@ -12,6 +12,7 @@
 #include "PerformanceTablesDialog.h"
 #include "WeatherChartsDialog.h"
 #include "PostFlightDialog.h"
+#include "RepeatDialog.h"
 #include "SettingsDialog.h"
 #include "TripDialog.h"
 #include "FlightOffersDialog.h"
@@ -160,6 +161,14 @@ void MainWindow::onDuplicateMission(const QString& missionId) {
     if (const auto copy = m_controller->duplicateMission(missionId)) {
         m_briefingTab->selectMission(copy->id);
     }
+}
+
+void MainWindow::onRepeatMission(const QString& missionId) {
+    RepeatDialog dlg(m_controller, missionId, this);
+    if (dlg.exec() != QDialog::Accepted) return;
+    QString err;
+    m_controller->createRepeats(dlg.request(), &err);
+    if (!err.isEmpty()) QMessageBox::warning(this, "Not All Missions Added", err);
 }
 
 void MainWindow::onDeleteMission(const QString& missionId) {

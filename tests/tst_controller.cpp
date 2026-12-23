@@ -1839,6 +1839,67 @@ private slots:
         QVERIFY(m_ctl->findMission(id));
     }
 
+    void flightsAreRepeated() {
+        Mission m = newMission("VA-RPT-1");
+        m.departureDateTimeUtc = "2031-03-03T09:00"; // a Monday
+        Passenger p;
+        p.fullName = "A. Rowe";
+        m.passengers = {p};
+        const auto first = m_ctl->saveMission(m);
+        QVERIFY(first);
+        const int before = static_cast<int>(m_ctl->data().missions.size());
+        RepeatRequest r;
+        r.missionId = first->id;
+        r.weekdays = {1, 3};
+        r.from = QDate(2031, 3, 3); // its own day is planned already
+        r.to = QDate(2031, 3, 16);
+        QCOMPARE(m_ctl->planRepeats(r).size(), 3); // Wednesday, Monday, Wednesday
+        QCOMPARE(m_ctl->createRepeats(r), 3);
+        QCOMPARE(m_ctl->planRepeats(r).size(), 0); // nothing twice
+        const Mission last = m_ctl->data().missions.last();
+        QStringList times;
+        for (const Mission& x : m_ctl->data().missions) if (x.departureDateTimeUtc.startsWith("2031-03") && x.id != first->id) times << x.departureDateTimeUtc;
+        times.sort();
+        QCOMPARE(times, (QStringList{"2031-03-05T09:00", "2031-03-10T09:00", "2031-03-12T09:00"}));
+        QVERIFY(last.status == MissionStatus::Scheduled);
+
+        // One step back and forth
+        QCOMPARE(m_ctl->undoText(), QString("Repeat VA-RPT-1"));
+        QVERIFY(m_ctl->undo());
+        QCOMPARE(m_ctl->data().missions.size(), before);
+        QVERIFY(m_ctl->redo());
+        QCOMPARE(m_ctl->data().missions.size(), before + 3);
+        QVERIFY(m_ctl->undo());
+        QVERIFY(m_ctl->undo()); // the mission itself
+        QCOMPARE(m_ctl->data().missions.size(), before - 1);
+
+        // A trip stays together, also over midnight
+        TripRequest trip;
+        for (int i : {0, 1, 0}) trip.airports << m_ctl->data().airports.at(i).icao;
+        trip.departureUtc = QDateTime(QDate(2031, 3, 4), QTime(22, 0), QTimeZone::utc());
+        trip.aircraftId = m_ctl->data().aircraft.first().id;
+        trip.captain = "Capt. Test";
+        QString error;
+        const auto leg = m_ctl->createTrip(trip, &error);
+        QVERIFY2(leg, qPrintable(error));
+        r.missionId = leg->id;
+        r.wholeTrip = true;
+        r.weekdays = {2};
+        r.from = QDate(2031, 3, 11);
+        r.to = QDate(2031, 3, 18);
+        const auto days = m_ctl->planRepeats(r);
+        QCOMPARE(days.size(), 2);
+        QCOMPARE(days.first().size(), 2);
+        QCOMPARE(days.first().first().departureDateTimeUtc, QString("2031-03-11T22:00"));
+        QCOMPARE(m_ctl->createRepeats(r), 4);
+        QHash<QString, int> trips;
+        for (const Mission& x : m_ctl->data().missions) if (x.departureDateTimeUtc >= "2031-03-11") ++trips[tripKey(x)];
+        QCOMPARE(trips.size(), 2);
+        for (int legs : std::as_const(trips)) QCOMPARE(legs, 2);
+        QVERIFY(m_ctl->undo() && m_ctl->undo()); // the repeats, then the trip
+        QVERIFY(!m_ctl->findMission(leg->id));
+    }
+
     void refusedMissionLeavesNoAirportBehind() {
         QVERIFY(m_ctl->saveMission(newMission("VA-PEND-1")));
         Airport fresh;
