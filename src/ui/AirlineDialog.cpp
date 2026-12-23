@@ -109,6 +109,10 @@ AirlineDialog::AirlineDialog(const AppData& data, QWidget* parent) : QDialog(par
     m_minRest = addLimit("Least rest:", set.minRestHours, 48, "Flights with less rest between them count as one duty");
     m_minRest->setSpecialValueText("None");
     m_maxHours = addLimit("Flight time in 28 days:", set.maxFlightHours28Days, 400, "Off-block to on-block, planned and flown");
+    m_turnaround = addLimit("Least time on the ground:", m_initial.minTurnaroundMin, 240, "Of an aircraft, from the arrival of a flight to the departure of its next one");
+    m_turnaround->setSuffix(" min");
+    m_turnaround->setSingleStep(5);
+    m_turnaround->setSpecialValueText("Not checked");
     limits->addStretch();
     crewLay->addLayout(limits);
     root->addWidget(crewBox, 1);
@@ -248,6 +252,7 @@ DispatchSettings AirlineDialog::settings() const {
     s.airlineCallsign = m_callsign->text().trimmed().toUpper();
     s.economy = {m_money->isChecked(), m_currency->text().trimmed().toUpper(), m_fuelPrice->value(), m_crewCost->value(), m_airportFee->value()};
     s.crewLimits = {m_maxDuty->value(), m_minRest->value(), m_maxHours->value()};
+    s.minTurnaroundMin = m_turnaround->value();
     return s;
 }
 

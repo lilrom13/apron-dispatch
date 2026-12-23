@@ -33,6 +33,8 @@ Under the crew list: the longest duty, the least rest between two duties and the
 
 The limits (13, 10 and 100 hours) are usual ones for charter flights, not the exact rules of a country.
 
+**Least time on the ground** is for the aircraft: a mission that leaves sooner after the aircraft's flight before it gets the alert *SHORT TURNAROUND*. Set it to 0 to switch it off.
+
 ## Money
 
 Tick **Money** in the same window to have the income, the costs and the result of every flight counted. It is a game for your virtual airline: the figures it starts with are made up.
