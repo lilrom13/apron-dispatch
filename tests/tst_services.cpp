@@ -6,8 +6,10 @@
 #include "services/LocalHttpServer.h"
 #include "services/LogFile.h"
 #include "services/OsmTileProvider.h"
+#include "services/PluginInstaller.h"
 #include "services/RunwayDatabase.h"
 #include "services/TrackFile.h"
+#include "services/UpdateChecker.h"
 #include "services/WeatherService.h"
 #include "services/XPlaneAirportParser.h"
 #include "services/XPlaneClient.h"
@@ -1165,6 +1167,57 @@ private slots:
         QVERIFY(apt.findParkingSpot("d falcon 1") != nullptr);
         QCOMPARE(apt.findParkingSpot("d falcon 1")->name, QString("D Falcon 1"));
         QVERIFY(apt.findParkingSpot("nonexistent") == nullptr);
+    }
+
+    void newerReleaseIsFound() {
+        QVERIFY(isNewerVersion("0.3.0", "0.2.9") && isNewerVersion("0.10.0", "0.9.0") && isNewerVersion("v0.3.0", "0.3.0-beta.4"));
+        QVERIFY(isNewerVersion("0.3.0-beta.10", "0.3.0-beta.9") && isNewerVersion("0.3.0-rc.1", "0.3.0-beta.9"));
+        for (const auto& [a, b] : {std::pair("0.3.0", "0.3.0"), {"0.3.0-beta.1", "0.3.0"}, {"0.3.0-beta.1", "0.3.0-beta.1"}, {"nightly", "0.1.0"}, {"0.1.0", ""}}) {
+            QVERIFY2(!isNewerVersion(a, b), a);
+        }
+        const auto release = [](const QString& tag, bool beta, const QString& host = "github.com") {
+            return QJsonObject{{"tag_name", tag}, {"prerelease", beta}, {"name", "Apron Dispatch " + tag}, {"html_url", "https://" + host + "/x/" + tag}};
+        };
+        const auto json = [](const QJsonArray& all) { return QJsonDocument(all).toJson(); };
+        const QByteArray betas = json({release("v0.2.0-beta.3", true), release("v0.3.0-beta.1", true), release("v0.1.0-beta.4", true)});
+        QCOMPARE(newerRelease(betas, "0.2.0-beta.3")->version, QString("0.3.0-beta.1"));
+        QCOMPARE(newerRelease(betas, "0.2.0-beta.3")->page, QUrl("https://github.com/x/v0.3.0-beta.1"));
+        QVERIFY(!newerRelease(betas, "0.3.0-beta.1") && !newerRelease(betas, "0.3.0"));
+        // A beta is not for somebody with a final version
+        const QByteArray both = json({release("v0.4.0-beta.1", true), release("v0.3.0", false)});
+        QVERIFY(!newerRelease(both, "0.3.0"));
+        QCOMPARE(newerRelease(both, "0.3.0-beta.2")->version, QString("0.4.0-beta.1"));
+        QVERIFY(!newerRelease(json({release("v9.0.0", false, "example.com")}), "0.3.0")); // only GitHub's own page is opened
+        QString error;
+        QVERIFY(!newerRelease(R"({"message":"rate limit"})", "0.3.0", &error) && !error.isEmpty());
+    }
+
+    void pluginIsInstalledForThisSystem() {
+        QTemporaryDir from, xplane;
+#if defined(Q_OS_WIN)
+        const QString file = "win_x64/ApronDispatch.xpl";
+#elif defined(Q_OS_MACOS)
+        const QString file = "mac_x64/ApronDispatch.xpl";
+#else
+        const QString file = "lin_x64/ApronDispatch.xpl";
+#endif
+        const auto write = [](const QString& path, const QByteArray& bytes) {
+            QDir().mkpath(QFileInfo(path).absolutePath());
+            QFile f(path);
+            return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+        };
+        QString error;
+        QVERIFY(!installXPlanePluginFrom({}, xplane.path(), &error) && error.contains(file));
+        QVERIFY(write(from.filePath(file), "first") && write(from.filePath("version.txt"), "0.6.5\n"));
+        QVERIFY(installedXPlanePluginVersion(xplane.path()).isEmpty());
+        QVERIFY2(installXPlanePluginFrom(from.path(), xplane.path(), &error), qPrintable(error));
+        QCOMPARE(installedXPlanePluginVersion(xplane.path()), QString("0.6.5"));
+        QVERIFY(write(from.filePath(file), "second") && write(from.filePath("version.txt"), "0.6.6\n"));
+        QVERIFY(installXPlanePluginFrom(from.path(), xplane.path(), &error));
+        QCOMPARE(installedXPlanePluginVersion(xplane.path()), QString("0.6.6"));
+        QFile installed(xplane.filePath("Resources/plugins/ApronDispatch/" + file));
+        QVERIFY(installed.open(QIODevice::ReadOnly));
+        QCOMPARE(installed.readAll(), QByteArray("second"));
     }
 };
 

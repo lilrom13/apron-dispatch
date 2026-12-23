@@ -167,6 +167,7 @@ int main(int argc, char* argv[]) {
             controller.startPluginLink();
             controller.startWeatherWatch();
             window.startWebViewIfWanted();
+            window.checkForUpdatesIfWanted();
         });
         if (!crashReport.isEmpty()) QTimer::singleShot(0, &window, [&window, crashReport]() { window.showCrashReport(crashReport); });
         if (const QString kind = parser.value(crashOpt); !kind.isEmpty()) {

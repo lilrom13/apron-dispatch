@@ -17,6 +17,7 @@
 #include <QPrintDialog>
 #include <QPrinter>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QStandardPaths>
 #include <QTabWidget>
 #include <QToolTip>
@@ -321,11 +322,11 @@ void WeatherChartsDialog::refresh() {
 
     // 3. Wind & Temperature (UAD) tab
     const int defaultLevel = m_cruiseAltitudeFt > 0 ? nearestAltitudeLevel(m_cruiseAltitudeFt) : weatherLayerInfo(WeatherLayer::Wind).defaultLevel;
-    m_levelCombo->blockSignals(true);
-    const int comboIdx = m_levelCombo->findData(defaultLevel);
-    if (comboIdx >= 0) m_levelCombo->setCurrentIndex(comboIdx);
-    m_levelCombo->blockSignals(false);
-    m_selectedWindLevel = defaultLevel;
+    if (defaultLevel != m_cruiseWindLevel) { // new weather leaves the level that was chosen
+        const QSignalBlocker blocker(m_levelCombo);
+        m_cruiseWindLevel = m_selectedWindLevel = defaultLevel;
+        m_levelCombo->setCurrentIndex(m_levelCombo->findData(defaultLevel));
+    }
     refreshWindTemp();
 
     // 4. Vertical Profile tab
@@ -387,7 +388,6 @@ void WeatherChartsDialog::triggerExportPdf() {
 }
 
 bool WeatherChartsDialog::exportPdf(const QString& path) const {
-
     // Not a QPrinter: that asks Windows about its printers first, which can take most of a minute
     QPdfWriter writer(path);
     writer.setTitle(m_missionCode + " weather charts");

@@ -61,7 +61,7 @@ Get Apron Dispatch from the [Releases](../../releases) page. For Windows 10 and 
 
 Windows may warn about an unknown publisher, because the program is not signed: *More info*, then *Run anyway*.
 
-On Linux, take `ApronDispatch-<version>-linux-x86_64.tar.gz`, unpack it and start the `.AppImage` in it: Qt is inside, nothing to install. The X-Plane plugin is next to it, in `Resources/plugins/ApronDispatch`: copy that folder into X-Plane's `Resources/plugins/`.
+On Linux, take `ApronDispatch-<version>-linux-x86_64.tar.gz`, unpack it and start the `.AppImage` in it: Qt is inside, nothing to install. Leave the folder `Resources` next to it: the X-Plane plugin in it is installed from *File → Settings*.
 
 [Getting started](docs/wiki/Getting-Started.md) goes through the installation, the settings and a first mission.
 

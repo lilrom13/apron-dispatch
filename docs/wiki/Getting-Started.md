@@ -25,7 +25,7 @@ Both keep your data in the same place (see below), so you can change from one to
 `ApronDispatch-<version>-linux-x86_64.tar.gz`, for 64-bit PCs:
 
 1. Unpack it to any folder and start the `.AppImage` in it. Qt is inside, there is nothing to install. If it does not start, allow it to run as a program in its file properties, or with `chmod +x`.
-2. For the [cockpit plugin](Cockpit-Plugin-and-Weather-Watch.md), copy the folder `Resources/plugins/ApronDispatch` next to it into X-Plane's `Resources/plugins/`.
+2. For the [cockpit plugin](Cockpit-Plugin-and-Weather-Watch.md), leave the folder `Resources` next to it and use **File → Settings... → Install X-Plane Plugin...**.
 
 To build it yourself, see [Building](Building.md).
 
@@ -42,6 +42,10 @@ Your data lives in one JSON file:
 On Linux it is `~/.local/share/ApronDispatch/apron-dispatch-data.json`.
 
 See [Data and backups](Data-and-Backups.md) for backups and recovery.
+
+## New versions
+
+**Help → Check for a New Version...** asks GitHub which versions are published, and opens the download page when there is a newer one. Tick *Check every time the program starts* in its message to be told without asking; it is off until you do. Nothing about you or your data is sent, and nothing is downloaded or installed by itself.
 
 ## Set yourself up
 

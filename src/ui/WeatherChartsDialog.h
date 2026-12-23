@@ -70,6 +70,7 @@ private:
     WeatherFieldPtr m_windField;
     WeatherFieldPtr m_tempField;
     int m_selectedWindLevel = 0;
+    int m_cruiseWindLevel = -1; // the level m_selectedWindLevel was set to for the cruise level
     RouteCrossSection m_section;
     RouteProfileView m_profileView;
 };

@@ -41,7 +41,6 @@ New ideas, not sorted yet.
 
 - French translation, with the language in the settings.
 - A modern light and dark theme next to the classic look.
-- Check for a new version at startup.
 - Kilograms or pounds, litres or gallons, chosen in the settings.
 - Faster mission entry from the keyboard.
 
@@ -50,6 +49,6 @@ New ideas, not sorted yet.
 - **SQLite storage** for several users on a shared drive and for years of logbook.
 - **Background work**: read the 4 MB runway file and recalculate large mission boards off the screen thread.
 - **Change history**: who changed what and when on each mission.
-- **`.lnmpln` file association** in the setup file; code signing against the SmartScreen warning; a macOS package; installing the plugin from *Settings* on Linux.
+- **`.lnmpln` file association** in the setup file; code signing against the SmartScreen warning; a macOS package.
 - **More tests**: UI tests of the status menu and post-flight flow.
 - **CI**: coverage on Linux, an MSVC build, `clang-tidy` and `clang-format`, several Qt versions.
