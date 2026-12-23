@@ -107,6 +107,7 @@ struct Airport {
     QString updatedAt;
     QList<Runway> runways;
     QList<ParkingSpot> parkingSpots;
+    double fuelPricePerGal = 0.0; // 0 = the usual price of the airline
 
     const ParkingSpot* findParkingSpot(const QString& spotName) const {
         const QString want = spotName.trimmed();
@@ -189,6 +190,8 @@ struct Aircraft {
     int baseCycles = 0;
     QList<MaintenanceItem> maintenance;
     int burnCorrectionPct = 0; // this tail burns so much more (or less) than its aircraft file or its category says
+    int charterPricePerHour = 0; // what a customer pays, for a block hour as planned
+    int costPerHour = 0;         // maintenance, insurance, lease: without fuel and crew
     QString checklists; // text for parseChecklists(); empty = those of another tail of its type, else the standard ones
 };
 
@@ -377,6 +380,7 @@ struct Mission {
     QString signedAircraftFile; // identity() of the aircraft file at sign-off, "none" without one; empty = not known
     WeatherBriefing weather;
     PostFlightRecord postFlight;
+    int agreedPrice = 0; // for the whole flight; 0 = by the hour
     QString tripId; // of the mission that the trip began with; empty for that one and for a mission without a trip
 };
 
@@ -404,6 +408,15 @@ struct CrewLimits {
     int maxFlightHours28Days = 100;
 };
 
+// Prices and costs, in whole units of the currency but for the fuel. Off until the user wants it.
+struct EconomySettings {
+    bool enabled = false;
+    QString currency = "EUR";
+    double fuelPricePerGal = 5.5; // a US gallon
+    int crewCostPerHour = 150;    // all pilots together, a block hour
+    int airportFee = 400;         // landing and handling, for each landing
+};
+
 struct DispatchSettings {
     // The airline, on every screen and printed briefing
     QString airlineLogo; // PNG picture as Base64, empty = none
@@ -425,6 +438,7 @@ struct DispatchSettings {
     bool webServerAutoStart = false;
     bool webServerBriefing = false; // the whole briefing, with the names of crew and passengers
     CrewLimits crewLimits;
+    EconomySettings economy;
 };
 
 struct AppData {

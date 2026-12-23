@@ -33,6 +33,25 @@ Under the crew list: the longest duty, the least rest between two duties and the
 
 The limits (13, 10 and 100 hours) are usual ones for charter flights, not the exact rules of a country.
 
+## Money
+
+Tick **Money** in the same window to have the income, the costs and the result of every flight counted. It is a game for your virtual airline: the figures it starts with are made up.
+
+| What | Where you set it | Counts |
+|---|---|---|
+| Income | *Charter Price* in the aircraft's window, or a *Price* agreed in the mission form | The charter price for the planned hours, also when the flight takes longer. Owner and positioning flights bring in only an agreed price. |
+| Fuel | The airline's price for a US gallon, or the *Fuel Price* of the departure airport | What the flight burns, taxi included |
+| Aircraft | *Operating Cost* in the aircraft's window | The block hours: maintenance, insurance and lease |
+| Crew | *Crew, a block hour* | The block hours, all pilots together |
+| Fees | *Each landing* | Each landing |
+
+- The **mission form** shows the expected result in step 2, under the fuel.
+- The **[debrief](Post-Flight-and-Logbook.md#flight-debrief)** compares it with the time and the fuel of the real flight.
+- The **[statistics](Post-Flight-and-Logbook.md#statistics)** show the result of each month and each aircraft.
+- Prices are not kept with a flight: after a change, old flights count with the new ones too.
+
+**Cheaper fuel at the departure**: when a gallon costs less there than at the destination, an alert says how much more you can take for the next flight within the tanks and the weight limits, and what it saves. About 4 % of this fuel an hour is burned by carrying it, and that is taken off. Enter it as *Extra Fuel*.
+
 ## Where it is saved
 
 In the data file, together with everything else, so it is part of every [backup](Data-and-Backups.md). A data file from an older version keeps its airline name and default captain.

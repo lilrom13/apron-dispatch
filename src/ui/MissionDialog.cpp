@@ -8,6 +8,7 @@
 #include "app/DispatchController.h"
 #include "app/PassengerTableModel.h"
 #include "services/PassengerList.h"
+#include "domain/Economy.h"
 #include "domain/LittleNavmapLink.h"
 #include "domain/RunwayPlanning.h"
 #include "domain/SimBriefLink.h"
@@ -265,7 +266,24 @@ QWidget* MissionDialog::buildIdentificationGroup(QWidget* parent) {
     m_title = new QLineEdit(routeGroup);
     m_title->setPlaceholderText("Client / Trip Reference (optional)");
     rg->addWidget(new QLabel("Title / Ref:", routeGroup), 1, 0);
-    rg->addWidget(m_title, 1, 1, 1, 5);
+    m_price = new QSpinBox(routeGroup);
+    m_price->setRange(0, 100000000);
+    m_price->setSingleStep(100);
+    m_price->setGroupSeparatorShown(true);
+    m_price->setSpecialValueText("By the hour");
+    m_price->setSuffix(" " + m_controller->data().settings.economy.currency);
+    m_price->setToolTip("The price agreed for this flight. Otherwise the charter price of the aircraft counts for the planned hours.");
+    auto* priceLabel = new QLabel("Price:", routeGroup);
+    if (m_controller->data().settings.economy.enabled) {
+        rg->addWidget(m_title, 1, 1, 1, 3);
+        rg->addWidget(priceLabel, 1, 4);
+        rg->addWidget(m_price, 1, 5);
+    } else {
+        rg->addWidget(m_title, 1, 1, 1, 5);
+        priceLabel->hide();
+        m_price->hide();
+    }
+    connect(m_price, &QSpinBox::valueChanged, this, &MissionDialog::updateLiveSummary);
 
     m_depAirport = new QComboBox(routeGroup);
     m_arrAirport = new QComboBox(routeGroup);
@@ -661,7 +679,7 @@ QWidget* MissionDialog::buildFuelGroup(QWidget* parent) {
     auto* group = new QGroupBox("7. Fuel && Weights", parent);
     auto* lay = new QVBoxLayout(group);
     lay->setSpacing(4);
-    for (QLabel** l : {&m_fuelBasis, &m_fuelTotal, &m_fuelParts, &m_towLine, &m_wbLine}) {
+    for (QLabel** l : {&m_fuelBasis, &m_fuelTotal, &m_fuelParts, &m_towLine, &m_wbLine, &m_moneyLine}) {
         *l = new QLabel(group);
         (*l)->setTextFormat(Qt::PlainText);
         (*l)->setStyleSheet(kInfoStyle);
@@ -873,6 +891,7 @@ void MissionDialog::showMission(const Mission& m) {
     m_type->setCurrentText(m.flightType);
     selectData(m_status, static_cast<int>(m.status));
     m_title->setText(m.title);
+    m_price->setValue(m.agreedPrice);
     selectData(m_depAirport, m.departureAirportId);
     selectData(m_arrAirport, m.arrivalAirportId);
     selectData(m_altAirport, m.alternateAirportId);
@@ -1640,6 +1659,17 @@ void MissionDialog::updateLiveSummary() {
                             .arg(met.totalLoadKg).arg(kgToLbs(met.totalLoadKg))
                             .arg(ac ? QString(" / Max %1 kg").arg(ac->maxPayloadKg) : ""));
     showFuel(met, alt);
+    if (m_moneyLine) {
+        const EconomySettings& economy = m_controller->data().settings.economy;
+        const auto money = plannedMoney(economy, preview, inputs, met);
+        QString text = money ? "MONEY: " + describeMoney(*money, economy.currency) + "." : QString();
+        if (const auto offer = tankeringOffer(economy, inputs, met)) {
+            text += QString(" Fuel costs less at %1 than at %2: up to %3 lb more on board save about %4.")
+                        .arg(dep->icao, arr->icao).arg(offer->extraLbs).arg(moneyText(offer->saving, economy.currency));
+        }
+        m_moneyLine->setText(text);
+        m_moneyLine->setVisible(!text.isEmpty());
+    }
 
     if (m_wbLine) {
         if (!met.wb.available) {
@@ -1732,6 +1762,7 @@ Mission MissionDialog::resultMission() const {
     m.id = m_existingId;
     m.missionCode = m_code->text().trimmed().toUpper();
     m.title = m_title->text().trimmed();
+    m.agreedPrice = m_price->value();
     m.status = static_cast<MissionStatus>(m_status->currentData().toInt());
     m.flightType = m_type->currentText();
     m.departureAirportId = m_depAirport->currentData().toString();

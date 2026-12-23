@@ -76,6 +76,8 @@ private:
     QSpinBox* m_minRwy = nullptr;
 
     QSpinBox* m_burnCorrection = nullptr;
+    QSpinBox* m_charterPrice = nullptr;
+    QSpinBox* m_hourlyCost = nullptr;
     QLabel* m_fuelInfo = nullptr; // where the fuel figures come from; red for an estimate
 
     QPlainTextEdit* m_notes = nullptr;

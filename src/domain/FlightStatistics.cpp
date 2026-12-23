@@ -27,6 +27,7 @@ FlightTotals totalsOf(const QList<FlownFlight>& flights) {
         t.distanceNm += f.distanceNm;
         t.fuelUsedLbs += f.fuelUsedLbs;
         airports << f.departureIcao << f.arrivalIcao;
+        if (f.result) t.result = t.result.value_or(0) + *f.result;
         if (f.landingFpm) landings << *f.landingFpm;
         if (f.fuelDifferencePct) fuel << *f.fuelDifferencePct;
         if (f.arrivalDelayMin) {
@@ -44,13 +45,14 @@ FlightTotals totalsOf(const QList<FlownFlight>& flights) {
 QList<MonthHours> hoursByMonth(const QList<FlownFlight>& flights, int months, const QDate& last) {
     QList<MonthHours> out;
     const QDate end(last.year(), last.month(), 1);
-    for (int i = months - 1; i >= 0; --i) out.append({end.addMonths(-i), 0, 0});
+    for (int i = months - 1; i >= 0; --i) out.append({end.addMonths(-i), 0, 0, 0});
     for (const FlownFlight& f : flights) {
         const QDate day = f.offBlockUtc.date();
         for (MonthHours& m : out) {
             if (m.month.year() != day.year() || m.month.month() != day.month()) continue;
             m.minutes += f.blockMinutes;
             ++m.flights;
+            m.result += f.result.value_or(0);
         }
     }
     return out;

@@ -344,6 +344,7 @@ private:
     void onAircraftFolderChanged();
     void rebuildMetricsCache();
     QList<MissionAlert> burnAlert(const Mission& mission) const;
+    QList<MissionAlert> tankeringAlert(const Mission& mission, const MissionMetrics& metrics) const;
     bool checkStore(const StoreResult& res);
     void fillRunwaysFromCache(QList<Airport*> airports) const;
     void fillMissingRunways();

@@ -130,6 +130,20 @@ AircraftDialog::AircraftDialog(const std::optional<Aircraft>& initial, const QLi
     pg->addWidget(m_minRwy, 2, 1);
     root->addWidget(perfGroup);
 
+    auto* moneyGroup = new QGroupBox("Money", this);
+    auto* mg = new QGridLayout(moneyGroup);
+    mg->setSpacing(6);
+    m_charterPrice = mkSpin(1000000, " an hour", 100);
+    m_charterPrice->setToolTip("What a customer pays for a block hour, unless the mission has a price of its own");
+    m_hourlyCost = mkSpin(1000000, " an hour", 50);
+    m_hourlyCost->setToolTip("Maintenance, insurance and lease for a block hour, without fuel and crew");
+    for (QSpinBox* spin : {m_charterPrice, m_hourlyCost}) spin->setSpecialValueText("Not set");
+    mg->addWidget(new QLabel("Charter Price:", this), 0, 0);
+    mg->addWidget(m_charterPrice, 0, 1);
+    mg->addWidget(new QLabel("Operating Cost:", this), 0, 2);
+    mg->addWidget(m_hourlyCost, 0, 3);
+    root->addWidget(moneyGroup);
+
     // Fuel: from the aircraft file only. Without one (or without its climb, cruise and descent tables) the plan
     // uses typical figures for the category, and this says so in red.
     auto* fuelGroup = new QGroupBox("Fuel && Burn", this);
@@ -553,6 +567,8 @@ void AircraftDialog::applyAircraftToFields(const Aircraft& ac) {
     if (!ac.homeBaseIcao.isEmpty()) m_homeBase->setText(ac.homeBaseIcao);
     m_maxPax->setValue(ac.maxPassengers);
     m_burnCorrection->setValue(ac.burnCorrectionPct);
+    m_charterPrice->setValue(ac.charterPricePerHour);
+    m_hourlyCost->setValue(ac.costPerHour);
     m_checklists->setPlainText(ac.checklists);
     m_maxPayload->setValue(ac.maxPayloadKg);
     m_cruise->setValue(ac.cruiseSpeedKts);
@@ -658,6 +674,8 @@ Aircraft AircraftDialog::resultAircraft() const {
     ac.baseCycles = m_baseCycles->value();
     ac.maintenance = maintenanceFromTable();
     ac.burnCorrectionPct = m_burnCorrection->value();
+    ac.charterPricePerHour = m_charterPrice->value();
+    ac.costPerHour = m_hourlyCost->value();
     ac.checklists = m_checklists->toPlainText().trimmed();
     return ac;
 }

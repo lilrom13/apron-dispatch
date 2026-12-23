@@ -23,8 +23,6 @@ New ideas, not sorted yet.
 
 - **NOTAMs** for departure, arrival and alternate; closed runways leave the planning automatically.
 - **Airline colours** on the briefing and in the window.
-- **Virtual airline economics**: charter price, fuel, fees, crew cost, profit per mission and per aircraft.
-- **Fuel price and tankering** advice.
 
 ## Live flight and map
 

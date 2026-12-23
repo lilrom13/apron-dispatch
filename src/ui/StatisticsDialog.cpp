@@ -1,6 +1,7 @@
 #include "StatisticsDialog.h"
 #include "DebriefDialog.h"
 #include "app/DispatchController.h"
+#include "domain/Economy.h"
 
 #include <QComboBox>
 #include <QGridLayout>
@@ -14,12 +15,13 @@
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace apron {
 
 namespace {
 const QColor kInk("#191919"), kQuietInk("#595959"), kGrid("#e2e2e2"), kAboveZero("#257de0"), kBelowZero("#8a8f98");
-constexpr int kLeft = 48, kTop = 26, kBottom = 22, kRight = 12;
+constexpr int kLeft = 56, kTop = 26, kBottom = 22, kRight = 12;
 constexpr int kFlightsShown = 40; // a chart of single flights stays readable
 
 // A round step so that about four of them cover the span.
@@ -34,7 +36,7 @@ QString signedText(int value) { return (value > 0 ? "+" : "") + QString::number(
 
 StatChart::StatChart(const QString& title, bool dots, const QString& whenEmpty, QWidget* parent)
     : QWidget(parent), m_title(title), m_dots(dots), m_whenEmpty(whenEmpty) {
-    setMinimumSize(380, 210);
+    setMinimumSize(340, 210);
     setMouseTracking(true);
     setAccessibleName(title);
 }
@@ -196,6 +198,13 @@ StatisticsDialog::StatisticsDialog(DispatchController* controller, QWidget* pare
     grid->addWidget(m_landings, 0, 1);
     grid->addWidget(m_delays, 1, 0);
     grid->addWidget(m_fuel, 1, 1);
+    if (const EconomySettings& economy = m_controller->data().settings.economy; economy.enabled) {
+        m_results = new StatChart(QString("Result per month (%1)").arg(economy.currency), false, "No flights in this period.", this);
+        m_byAircraft = new StatChart(QString("Result per aircraft (%1)").arg(economy.currency), false, "No flights in this period.", this);
+        grid->addWidget(m_results, 0, 2);
+        grid->addWidget(m_byAircraft, 1, 2);
+        resize(1320, 660);
+    }
     root->addLayout(grid, 1);
     for (StatChart* chart : {m_landings, m_delays, m_fuel}) {
         connect(chart, &StatChart::missionActivated, this, [this](const QString& id) { DebriefDialog(m_controller, id, this).exec(); });
@@ -236,7 +245,8 @@ void StatisticsDialog::refresh() {
                       tile(number.toString(t.airports), "airports") +
                       tile(t.onTimePct ? QString("%1 %").arg(*t.onTimePct) : "--", "landed on time") +
                       tile(t.usualLandingFpm ? QString("%1 ft/min").arg(*t.usualLandingFpm) : "--", "usual landing") +
-                      tile(t.usualFuelPct ? signedText(*t.usualFuelPct) + " %" : "--", "usual trip fuel") + "</tr></table>");
+                      tile(t.usualFuelPct ? signedText(*t.usualFuelPct) + " %" : "--", "usual trip fuel") +
+                      (t.result ? tile(moneyText(*t.result, m_controller->data().settings.economy.currency), "result") : QString()) + "</tr></table>");
 
     QList<StatMark> hours;
     for (const MonthHours& m : hoursByMonth(flights, 12, today)) {
@@ -244,6 +254,22 @@ void StatisticsDialog::refresh() {
         hours.append({m.minutes / 60.0, month, QString("%1 %2: %3, %4 flight(s)").arg(month).arg(m.month.year()).arg(formatDuration(m.minutes)).arg(m.flights), {}});
     }
     m_hours->setMarks(hours);
+    if (m_results) {
+        const QString currency = m_controller->data().settings.economy.currency;
+        QList<StatMark> results, tails;
+        for (const MonthHours& m : hoursByMonth(flights, 12, today)) {
+            const QString month = QLocale(QLocale::English).toString(m.month, "MMM");
+            results.append({double(m.result), month, QString("%1 %2: %3").arg(month).arg(m.month.year()).arg(moneyText(m.result, currency)), {}});
+        }
+        for (const Aircraft& ac : m_controller->data().aircraft) {
+            QList<FlownFlight> own;
+            std::copy_if(flights.cbegin(), flights.cend(), std::back_inserter(own), [&](const FlownFlight& f) { return f.aircraftId == ac.id; });
+            const FlightTotals of = totalsOf(own);
+            if (of.flights > 0) tails.append({double(of.result.value_or(0)), ac.tailNumber, QString("%1: %2, %3 flight(s)").arg(ac.tailNumber, moneyText(of.result.value_or(0), currency)).arg(of.flights), {}});
+        }
+        m_results->setMarks(results);
+        m_byAircraft->setMarks(tails);
+    }
 
     const auto marksOf = [&](std::optional<int> FlownFlight::*figure, const QString& unit, bool withSign) {
         QList<StatMark> marks;
