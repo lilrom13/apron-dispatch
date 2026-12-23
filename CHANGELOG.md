@@ -1,9 +1,15 @@
 # Changelog
 
-## Unreleased (overnight build)
+## 0.3.0-beta.1 (2026-12-23)
 
 ### Added
 
+- **Cockpit plugin `v0.6.10`** has its part of what follows. Update it from *File > Settings*, with X-Plane closed.
+- **Flight debrief**: a completed flight against its plan. It shows how late or early it left and landed and what caused it, the fuel at each point with what was used and left above the final reserve, the time, distance and fuel of each phase, the takeoff and the landing (landing rate, G, bounces, speed at 50 ft against VREF, runway, wind, weight), and a diagram of the altitude and the fuel. Open it from the *Pilot Logbook*, the briefing's *More* menu, or the live tab, where it takes the place of *Record Post-Flight...* once the flight is completed. Flights recorded by earlier versions show only what they have.
+- **Planning in the mission form**: the departure, arrival and alternate can be typed, with the matching airports suggested. The form has *Plan in Little Navmap* (the airports and the runways for the wind, ready to calculate the route), *Plan in SimBrief* (SimBrief filled in from the form) and *Get SimBrief Plan* (the generated plan back into the form). *Save* is now *Generate Mission*, and asks before saving a mission without aircraft, weather or route.
+- **Mission form in two steps, with a map**: first the flight details, then *Go to Flight Planning* for the weather and the route next to a map of the flight. The map shows the route, the alternate and the airports with their weather, and the weather layer you choose: rain, clouds, storms, turbulence, visibility, wind or temperature.
+- **Weather in the mission form**: a section of its own with *Fetch X-Plane Weather* (the weather X-Plane flies in, for its time) and *Fetch Real-World Weather* (the real reports of now, whatever X-Plane is set to). It shows the source, each airport's wind with the runway for it, the storms and turbulence on the route with the nearest waypoint, and the cruise level with the least headwind and the fewest hazards, within 6,000 ft of the planned one.
+- **Linux package**: every release and every CI build now also has a Linux download next to the Windows one: an AppImage with Qt inside, which runs without installing Qt, and the X-Plane plugin for Linux (`lin_x64`), to copy into X-Plane's `Resources/plugins/`.
 - **Navigation log with times and fuel**: the briefing shows for every waypoint the track, the level in the climb, cruise and descent, the planned time and fuel on board, and the least fuel you need there for the rest of the trip, the alternate and the reserve, with room to write down the actual time and fuel. It replaces the coordinates. The tablet page has it as a card, and the text briefing as a table.
 - **Fuel to plan in flight**: the live view and the tablet page say how much more or less fuel you have than planned at this point, and what will be left at the landing.
 - **Checklists on the tablet**: the iPad view has a new page with the checklists of the aircraft, to tick off with a finger. You write them as plain text in the aircraft window, and the speeds, fuel, flaps, runways and QNH of the mission are filled in. There are standard ones to start from.
@@ -13,9 +19,9 @@
 - **Open with Apron Dispatch**: the setup file offers the program for Little Navmap's flight plans (`.lnmpln`) in the *Open with* menu of Windows. Starting the program a second time brings the running one to the front, and hands it the file.
 - The handwritten notes on the tablet have a form behind them, with a box for every part of the ATIS, the clearance, the taxi route and the approach. *Form* takes it away.
 - **A new flight from one line**: type `LFPB LSGG 1400`, `LBG GVA tomorrow 0830` or `LFPB LFMN 24/12 F-HVLD` in *Edit > Go To...* (`Ctrl+K`) and press Enter; the mission form opens with the airports, the time (UTC) and the aircraft filled in.
-- **LOAD FLIGHT PLAN** in the cockpit window puts the route of the mission into the aircraft's FMS (plugin 0.6.10, X-Plane 12.1 or newer).
+- **LOAD FLIGHT PLAN** in the cockpit window puts the route of the mission into the aircraft's FMS (X-Plane 12.1 or newer).
 - **One checklist at a time on the tablet**: choose it at the top, and it fills the page with larger lines. When it is complete, a button opens the next one.
-- **Fuel and weights in kilograms**: *File > Settings > Fuel and Weights in*, for the forms, the briefing, the debrief, the tablet and the cockpit (plugin 0.6.9). The fuel volume is then in litres. Aircraft files stay in pounds.
+- **Fuel and weights in kilograms**: *File > Settings > Fuel and Weights in*, for the forms, the briefing, the debrief, the tablet and the cockpit. The fuel volume is then in litres. Aircraft files stay in pounds.
 - **Crew Overview...** in the *Airline* menu: where each pilot is, when they are rested, their next flight, hours, landings and papers.
 - **Set Up in X-Plane...** puts the aircraft of a mission on its stand in X-Plane 12.4 or newer, at the time of the mission. X-Plane is started when it is not running.
 - **Compare Departure Times...** shows the alerts of a mission for every hour around the planned one (weather, opening hours, night, crew, aircraft) and the best of them.
@@ -28,7 +34,7 @@
 - **Passengers rate the flight** with up to five stars in the debrief: for the arrival time, the landing, the turbulence and a diversion. The average of the newest 20 flights is the reputation of the airline: customers in *Find a Flight* pay up to 10 % more for a good one and up to 25 % less for a bad one.
 - **How much to refuel**: when the flight before of the aircraft was recorded, the fuel plan says what is left in the tanks and how much to add, in the mission form, the briefing and on the tablet.
 - **Loads in pounds**: *File > Settings > Loads in* shows and takes the weights of passengers, bags, cargo and the payload of an aircraft in pounds, on the screen, in the briefing, in the cockpit and for SimBrief. A passenger list can name its unit (*Weight (lb)*, *185 lb*).
-- **Check before takeoff**: the live tab, the tablet and the cockpit say what is not as planned in X-Plane: too little fuel, over the takeoff or landing weight, another load, the wrong airport, another aircraft type, or an empty weight or MTOW that does not fit the weights the program plans with. (Plugin 0.6.8 shows it in amber.) *From X-Plane* in the aircraft window (tab Weight & Balance) fills them in.
+- **Check before takeoff**: the live tab, the tablet and the cockpit say what is not as planned in X-Plane: too little fuel, over the takeoff or landing weight, another load, the wrong airport, another aircraft type, or an empty weight or MTOW that does not fit the weights the program plans with. *From X-Plane* in the aircraft window (tab Weight & Balance) fills them in.
 - **Loading graph**: for an aircraft with arms and centre of gravity limits, the briefing and the mission form draw the limits as an area with the take-off, the landing and the zero fuel point in it. The aircraft window shows the limits while you enter them, so a typing mistake is easy to see.
 - The mission form offers the terminals (FBO) of earlier missions at the same airport while you type, and shows which one counts when the field stays empty.
 - **Dark look** for flying at night: *View > Look > Dark*, from the next start of the program. The printed briefing stays black on white.
@@ -40,7 +46,7 @@
 - **Weather minimums** in *Airline > Airline Profile and Crew*: set the lowest ceiling, the least visibility and the strongest wind your airline flies in, and a mission planned in worse weather gets an alert.
 - **Local times and daylight**: the briefing, the mission form and the tablet show the local time at both ends, sunrise and sunset, and whether it is night. A landing or takeoff in the dark on a runway without lights is an alert. The logbook counts night hours and night landings, also in the CSV export, and a flight with passengers that lands at night says when its captain has not landed at night in the last 90 days. The time zone of an airport comes from its country; you can enter another one.
 - **Airport notices (NOTAM)**: paste them, enter them, or get them with a SimBrief plan. A closed runway is left out of the planning of the flights at that time, a closed airport is an alert, and the briefing and the tablet list what is in effect.
-- **Nav log in the cockpit** (plugin 0.6.7): the in-sim window shows the next point, whether you are early or late there, and the fuel against the plan and at landing.
+- **Nav log in the cockpit**: the in-sim window shows the next point, whether you are early or late there, and the fuel against the plan and at landing.
 - **The arrival in flight**: when to start the descent and how fast, and the landing with the weight of now and X-Plane's report of the arrival: VREF, VAPP, the distance needed against the runway, the wind, and the runway the wind favours when the planned one has a tailwind. On the live tab, the tablet and in the cockpit.
 - **Airline colour**: chosen next to the logo, for the headings of the briefing and the bar at the top of the window.
 - **Calendar**: *File > Export Calendar...* writes the planned flights to an .ics file for a phone or a calendar program.
@@ -66,10 +72,28 @@
 - **New versions**: *Help → Check for a New Version...* asks GitHub, and can do so at every start when you tick it. *Help → User Guide* opens this documentation.
 - **Linux**: the cockpit plugin is installed and updated from *File → Settings*, as on Windows, and X-Plane is found in the usual Steam folders.
 - **Real fuel burn**: after three recorded flights, the aircraft's form says how much more or less it burned than planned, with a button that corrects all its fuel plans from then on. An alert says so when a plan is 5 points or more off. Flights already flown keep their plan.
-- **Diversions**: a flight that lands at its alternate completes by itself there, and one that ends at any other airport of the directory, or back at the departure, is recorded there with *END HERE* in the cockpit plugin (`v0.6.6`) or *Landed at* in the post-flight dialog. The logbook, the position of the aircraft in the schedule, the next leg and the debrief use the airport where it really landed. Until now such a flight could not be completed in X-Plane, and was always recorded at the planned arrival.
+- **Diversions**: a flight that lands at its alternate completes by itself there, and one that ends at any other airport of the directory, or back at the departure, is recorded there with *END HERE* in the cockpit plugin or *Landed at* in the post-flight dialog. The logbook, the position of the aircraft in the schedule, the next leg and the debrief use the airport where it really landed. Until now such a flight could not be completed in X-Plane, and was always recorded at the planned arrival.
 
 ### Corrected
 
+- **Too little fuel**: without a route the fuel was for the straight line between the airports, and with one it left out the way of the departure and the approach, which a Little Navmap plan does not contain. The trip now has 10 % more distance until a route is attached, and always 10 minutes for the departure and the approach. The briefing says how much that is, and warns (*FUEL WITHOUT A ROUTE*). Flight times and the ETA are longer by the same minutes.
+- **A bounce** was counted as a second landing, and a stop on the way to the stand after landing as the time on block.
+- **Flight recording over a lost link**: when X-Plane's link was lost, or the program was closed, over the landing, the takeoff and the track were deleted or the landing was never recorded. It now counts as the landing of the same flight. When it was not seen, its time is an estimate from the distance and the ground speed, and the logbook remarks say so. Starting again at the departure is still a new flight.
+- **Undo of an automatic completion**: the mission completed itself again a second later. It now completes by itself once for each landing.
+- **Ending another mission in the cockpit** deleted the recording of the mission being flown.
+- **Turbulence between the wind levels**: the briefing looked for turbulence only at the 13 levels of the wind forecast and missed it at FL210, FL270 or FL410. It now reads all levels of X-Plane's turbulence file, every 1,000 ft.
+- **Weather Watch**: a briefed storm more than 60 minutes ahead was called cleared, and a storm that grew slowly was never announced again.
+- **Weather section of the mission form**: after a change of the route, the hazards and the cruise level were still judged with the forecast of the route before. It now asks for the weather to be fetched again.
+- **Cockpit plugin**: *APPLY LOAD* left out the crew, so X-Plane's aircraft was lighter than the briefing. The crew is now loaded in the front seats, as the briefing's BOW less X-Plane's empty weight. Spoken times were wrong when X-Plane's clock differs from the PC's, and acknowledged alerts came back after a reconnect.
+- **Plan in Little Navmap and SimBrief** sent the airports twice when the route names their runways (`LFPB/25 ... LSGG/22`).
+- **A mission that is refused**, for example for a code already in use, no longer leaves its new airports in the directory.
+- **Best cruise level** of the mission form is looked for within 6,000 ft of the planned one: a jet could be sent down to 4,000 ft to avoid a little turbulence in the descent.
+- **Point of safe return** was up to half the climb and descent distance away with too little fuel for either.
+- **Plan in Little Navmap with Little Navmap open**: an open Little Navmap received the plan but first asked whether to save the one it showed, sometimes behind other windows, so nothing seemed to happen. The plan now replaces the open one without asking.
+- **Weather with X-Plane at its menu**: when X-Plane did not answer (closed, or no flight loaded), fetching the weather went to the latest weather online. *Fetch X-Plane Weather* now reads X-Plane's own weather files for the mission's departure time first. A departure later today, for which X-Plane has no file yet, takes its newest one.
+- **Weather of the simulator's time**: with X-Plane's clock set back, fetching the weather used the latest weather online unless you had connected to X-Plane first or started the mission. It now looks for X-Plane by itself, waits until its clock and weather setting are known, and says so when it had to use the internet.
+- **Airports without weather reports**: when X-Plane has the reports of the time but none for the mission's airports, the status bar names them, with the nearest one that has a report, instead of asking you to wait and fetch again.
+- **Parking stands of new airports**: adding an airport filled in its runways but left its stands empty until you pressed *Import XP Parking*. They now come from X-Plane's scenery by themselves, in the background, for every way of adding an airport and for airports already in the directory without any.
 - In the printed briefing, a table row at the end of a page could be torn apart, with the name of the waypoint on the next page.
 - When both pilots are on duty for too long on the same flights, that is one alert instead of two.
 - The mission summary showed an empty `[ROUTE: ]` for a flight plan without a route text.
@@ -94,38 +118,6 @@
 - **A time-out** of the airport search or of the runway download left the window waiting for ever.
 - **Alternate** the same as the destination counted as an alternate: *IMC AT ARR WITHOUT ALTERNATE* was missing.
 - **Logbook**: several flights on one day were sorted by mission code. They are now sorted by their off-block time.
-- **Cockpit plugin `v0.6.6`** has its part of these corrections. Update it from *File > Settings*.
-
-## Unreleased
-
-### Added
-
-- **Flight debrief**: a completed flight against its plan. It shows how late or early it left and landed and what caused it, the fuel at each point with what was used and left above the final reserve, the time, distance and fuel of each phase, the takeoff and the landing (landing rate, G, bounces, speed at 50 ft against VREF, runway, wind, weight), and a diagram of the altitude and the fuel. Open it from the *Pilot Logbook*, the briefing's *More* menu, or the live tab, where it takes the place of *Record Post-Flight...* once the flight is completed. Flights recorded by earlier versions show only what they have.
-- **Planning in the mission form**: the departure, arrival and alternate can be typed, with the matching airports suggested. The form has *Plan in Little Navmap* (the airports and the runways for the wind, ready to calculate the route), *Plan in SimBrief* (SimBrief filled in from the form) and *Get SimBrief Plan* (the generated plan back into the form). *Save* is now *Generate Mission*, and asks before saving a mission without aircraft, weather or route.
-- **Mission form in two steps, with a map**: first the flight details, then *Go to Flight Planning* for the weather and the route next to a map of the flight. The map shows the route, the alternate and the airports with their weather, and the weather layer you choose: rain, clouds, storms, turbulence, visibility, wind or temperature.
-- **Weather in the mission form**: a section of its own with *Fetch X-Plane Weather* (the weather X-Plane flies in, for its time) and *Fetch Real-World Weather* (the real reports of now, whatever X-Plane is set to). It shows the source, each airport's wind with the runway for it, the storms and turbulence on the route with the nearest waypoint, and the cruise level with the least headwind and the fewest hazards, within 6,000 ft of the planned one.
-- **Linux package**: every release and every CI build now also has a Linux download next to the Windows one: an AppImage with Qt inside, which runs without installing Qt, and the X-Plane plugin for Linux (`lin_x64`), to copy into X-Plane's `Resources/plugins/`.
-
-### Corrected
-
-- **Too little fuel**: without a route the fuel was for the straight line between the airports, and with one it left out the way of the departure and the approach, which a Little Navmap plan does not contain. The trip now has 10 % more distance until a route is attached, and always 10 minutes for the departure and the approach. The briefing says how much that is, and warns (*FUEL WITHOUT A ROUTE*). Flight times and the ETA are longer by the same minutes.
-- **A bounce** was counted as a second landing, and a stop on the way to the stand after landing as the time on block.
-- **Flight recording over a lost link**: when X-Plane's link was lost, or the program was closed, over the landing, the takeoff and the track were deleted or the landing was never recorded. It now counts as the landing of the same flight. When it was not seen, its time is an estimate from the distance and the ground speed, and the logbook remarks say so. Starting again at the departure is still a new flight.
-- **Undo of an automatic completion**: the mission completed itself again a second later. It now completes by itself once for each landing.
-- **Ending another mission in the cockpit** deleted the recording of the mission being flown.
-- **Turbulence between the wind levels**: the briefing looked for turbulence only at the 13 levels of the wind forecast and missed it at FL210, FL270 or FL410. It now reads all levels of X-Plane's turbulence file, every 1,000 ft.
-- **Weather Watch**: a briefed storm more than 60 minutes ahead was called cleared, and a storm that grew slowly was never announced again.
-- **Weather section of the mission form**: after a change of the route, the hazards and the cruise level were still judged with the forecast of the route before. It now asks for the weather to be fetched again.
-- **Cockpit plugin `v0.6.4`**: *APPLY LOAD* left out the crew, so X-Plane's aircraft was lighter than the briefing. The crew is now loaded in the front seats, as the briefing's BOW less X-Plane's empty weight. Spoken times were wrong when X-Plane's clock differs from the PC's, and acknowledged alerts came back after a reconnect. Update it from *File > Settings*.
-- **Plan in Little Navmap and SimBrief** sent the airports twice when the route names their runways (`LFPB/25 ... LSGG/22`).
-- **A mission that is refused**, for example for a code already in use, no longer leaves its new airports in the directory.
-- **Best cruise level** of the mission form is looked for within 6,000 ft of the planned one: a jet could be sent down to 4,000 ft to avoid a little turbulence in the descent.
-- **Point of safe return** was up to half the climb and descent distance away with too little fuel for either.
-- **Plan in Little Navmap with Little Navmap open**: an open Little Navmap received the plan but first asked whether to save the one it showed, sometimes behind other windows, so nothing seemed to happen. The plan now replaces the open one without asking.
-- **Weather with X-Plane at its menu**: when X-Plane did not answer (closed, or no flight loaded), fetching the weather went to the latest weather online. *Fetch X-Plane Weather* now reads X-Plane's own weather files for the mission's departure time first. A departure later today, for which X-Plane has no file yet, takes its newest one.
-- **Weather of the simulator's time**: with X-Plane's clock set back, fetching the weather used the latest weather online unless you had connected to X-Plane first or started the mission. It now looks for X-Plane by itself, waits until its clock and weather setting are known, and says so when it had to use the internet.
-- **Airports without weather reports**: when X-Plane has the reports of the time but none for the mission's airports, the status bar names them, with the nearest one that has a report, instead of asking you to wait and fetch again.
-- **Parking stands of new airports**: adding an airport filled in its runways but left its stands empty until you pressed *Import XP Parking*. They now come from X-Plane's scenery by themselves, in the background, for every way of adding an airport and for airports already in the directory without any.
 
 ### Changed
 
