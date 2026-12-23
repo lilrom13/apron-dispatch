@@ -48,6 +48,7 @@ add_library(apron_domain STATIC
     src/domain/PostFlight.h
     src/domain/PostFlight.cpp
     src/domain/BurnHistory.cpp
+    src/domain/CalendarFile.cpp
     src/domain/ChartLink.cpp
     src/domain/Economy.cpp
     src/domain/FlightOffers.cpp

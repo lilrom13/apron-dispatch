@@ -62,6 +62,7 @@ private:
     void onNewMissionFromSimBrief();
     void onNewTrip();
     void onFindFlight();
+    void onExportCalendar();
     void offerToMoveLaterLegs(const Mission& before, const Mission& after);
     void onEditMission(const QString& missionId);
     void onNextLeg(const QString& missionId);

@@ -1840,6 +1840,30 @@ private slots:
         QVERIFY(m_ctl->findMission(id));
     }
 
+    void plannedFlightsGoToACalendar() {
+        Mission m = newMission("VA-CAL-1");
+        m.departureDateTimeUtc = "2031-05-04T22:30";
+        m.captainName = "Zo\u00eb Quite-Long-Name, of the \u00cele-de-France; and a second line to fold";
+        const auto saved = m_ctl->saveMission(m);
+        QVERIFY(saved);
+        m.missionCode = "VA-CAL-2";
+        m.departureDateTimeUtc = "2031-05-01T08:00";
+        QVERIFY(m_ctl->saveMission(m));
+        m.missionCode = "VA-CAL-3";
+        m.status = MissionStatus::Cancelled;
+        QVERIFY(m_ctl->saveMission(m));
+        int count = 0;
+        const QByteArray file = m_ctl->calendarOfPlannedFlights(QDateTime(QDate(2031, 5, 2), QTime(0, 0), QTimeZone::utc()), &count);
+        QCOMPARE(count, 1); // one is over, one cancelled
+        for (const QByteArray& one : file.split('\n')) QVERIFY2(one.size() <= 76 && (one.isEmpty() || one.endsWith('\r')), one.constData());
+        const QString text = QString::fromUtf8(QByteArray(file).replace("\r\n ", ""));
+        QVERIFY(text.startsWith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n") && text.endsWith("END:VCALENDAR\r\n"));
+        QVERIFY(text.contains("UID:" + saved->id + "@apron-dispatch\r\n"));
+        QVERIFY(text.contains("DTSTART:20310504T223000Z\r\nDTEND:2031050"));
+        QVERIFY(text.contains("SUMMARY:VA-CAL-1 "));
+        QVERIFY2(text.contains("Crew: Zo\u00eb Quite-Long-Name\\, of the \u00cele-de-France\\; and a second line to fold\\nPassengers"), qPrintable(text));
+    }
+
     void missionsRememberTheirChanges() {
         setDispatcher("D. Spatcher");
         const auto added = m_ctl->saveMission(newMission("VA-HIS-1"));

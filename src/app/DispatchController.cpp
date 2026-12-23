@@ -1,5 +1,6 @@
 #include "DispatchController.h"
 #include "WeatherWatchRunner.h"
+#include "domain/CalendarFile.h"
 #include "domain/MissionChanges.h"
 #include "domain/TechnicalLog.h"
 #include "domain/AircraftSpec.h"
@@ -727,6 +728,24 @@ QList<QList<Mission>> DispatchController::planRepeats(const RepeatRequest& reque
         if (!copies.isEmpty()) out.append(copies);
     }
     return out;
+}
+
+QByteArray DispatchController::calendarOfPlannedFlights(const QDateTime& nowUtc, int* count) const {
+    QList<CalendarFlight> flights;
+    for (const Mission& m : data().missions) {
+        const MissionMetrics* plan = metricsFor(m.id);
+        const QDateTime departure = parseUtcDateTime(m.departureDateTimeUtc);
+        if (!isActiveStatus(m.status) || !plan || !departure.isValid() || !plan->etaUtc.isValid() || plan->etaUtc < nowUtc) continue;
+        const Airport* from = findAirport(m.departureAirportId);
+        const Airport* to = findAirport(m.arrivalAirportId);
+        const Aircraft* aircraft = findAircraft(m.aircraftId);
+        const auto place = [](const Airport* a) { return a ? (a->icao + " " + a->name).trimmed() : QString("airport not chosen"); };
+        flights.append({m, place(from), place(to), from ? from->icao : "?", to ? to->icao : "?",
+                        aircraft ? (aircraft->tailNumber + " " + aircraft->model).trimmed() : QString(), departure, plan->etaUtc});
+    }
+    std::sort(flights.begin(), flights.end(), [](const CalendarFlight& a, const CalendarFlight& b) { return a.departure < b.departure; });
+    if (count) *count = static_cast<int>(flights.size());
+    return calendarFile(flights, data().settings.airlineName, nowUtc);
 }
 
 int DispatchController::createRepeats(const RepeatRequest& request, QString* errorOut) {
