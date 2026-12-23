@@ -14,6 +14,20 @@ namespace apron {
 // names the table and row, so a mistake in one number never ends up in a briefing.
 std::optional<PerformanceTables> readAircraftType(const QByteArray& json, QString* errorOut = nullptr);
 
+// The tables that a file can have, with their columns
+enum class AircraftFileCell { Text, Flag, Number };
+struct AircraftFileColumn {
+    QString name;
+    AircraftFileCell kind = AircraftFileCell::Number;
+    bool needed = true;
+    bool mayBeEmpty = false; // the chart has no figure there
+};
+struct AircraftFileTable {
+    QString section;
+    QList<AircraftFileColumn> columns;
+};
+const QList<AircraftFileTable>& aircraftFileTables();
+
 struct AircraftTypes {
     QList<PerformanceTables> types;
     QStringList problems; // files that are not used, and why

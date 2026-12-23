@@ -63,6 +63,7 @@ private:
     void onNewMissionFromLnmPlan();
     void newMissionFromLnmPlan(const QString& path);
     void addAircraftFile(const QString& path);
+    void editAircraftFile(const QString& path); // empty = a new one
     void onNewMissionFromSimBrief();
     void onNewTrip();
     void onFindFlight();
@@ -95,6 +96,7 @@ private:
     void onAddAircraft();
     void onImportAircraftFile();
     void onOpenAircraftFilesFolder();
+    void onEditAircraftFile();
     void onEditAircraft(const QString& aircraftId);
     void onDeleteAircraft(const QString& aircraftId);
 

@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 #include "AircraftDialog.h"
+#include "AircraftFileDialog.h"
 #include "AirlineDialog.h"
 #include "AirportDialog.h"
 #include "AirportLookupDialog.h"
@@ -515,6 +516,22 @@ void MainWindow::addAircraftFile(const QString& path) {
                  tails.isEmpty() ? QString("No aircraft in your fleet uses it yet. It is used for aircraft with one of these ICAO types.")
                                  : "Used for: " + tails.join(", ") + "."));
     showAircraftFileProblems();
+}
+
+void MainWindow::onEditAircraftFile() {
+    const QString path = QFileDialog::getOpenFileName(this, "Edit Aircraft File", m_controller->prepareAircraftFilesFolder(), "Aircraft File (*.json)");
+    if (path.isEmpty()) return;
+    QString error;
+    if (!AircraftFileDialog::readFile(path, &error)) {
+        QMessageBox::warning(this, "Edit Aircraft File", QFileInfo(path).fileName() + " cannot be edited here.\n\n" + error);
+        return;
+    }
+    editAircraftFile(path);
+}
+
+void MainWindow::editAircraftFile(const QString& path) {
+    AircraftFileDialog dlg(m_controller, path, this);
+    if (dlg.exec() == QDialog::Accepted) showAircraftFileProblems();
 }
 
 void MainWindow::onOpenAircraftFilesFolder() {

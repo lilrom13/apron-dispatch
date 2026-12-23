@@ -282,6 +282,8 @@ public:
     void reloadAircraftFiles();
     // Checks the file and copies it to aircraftFileTarget.
     std::optional<PerformanceTables> importAircraftFile(const QString& filePath, QString* errorOut = nullptr);
+    // From the editor, also with a mistake: it is then not used, and aircraftFiles().problems says why.
+    bool saveAircraftFile(const QString& path, const QByteArray& json, QString* errorOut = nullptr);
 
     // Post-flight records
     QList<LogbookEntry> logbook() const;

@@ -668,6 +668,20 @@ QString DispatchController::aircraftFileTarget(const QString& filePath) const {
     return aircraftFilesFolder() + name;
 }
 
+bool DispatchController::saveAircraftFile(const QString& path, const QByteArray& json, QString* errorOut) {
+    const QString folder = QFileInfo(path).path();
+    QString error;
+    QSaveFile out(path);
+    if (!QDir().mkpath(folder)) error = "Could not create the folder " + QDir::toNativeSeparators(folder);
+    else if (!out.open(QIODevice::WriteOnly) || out.write(json) != json.size() || !out.commit()) error = out.errorString();
+    if (!error.isEmpty()) {
+        if (errorOut) *errorOut = error;
+        return false;
+    }
+    reloadAircraftFiles();
+    return true;
+}
+
 std::optional<PerformanceTables> DispatchController::importAircraftFile(const QString& filePath, QString* errorOut) {
     const auto fail = [errorOut](const QString& why) -> std::optional<PerformanceTables> {
         if (errorOut) *errorOut = why;
@@ -681,11 +695,8 @@ std::optional<PerformanceTables> DispatchController::importAircraftFile(const QS
     if (!type) return std::nullopt;
 
     const QFileInfo target(aircraftFileTarget(filePath));
-    if (!QDir().mkpath(target.path())) return fail("Could not create the folder " + QDir::toNativeSeparators(target.path()));
     type->fileName = target.fileName();
-    QSaveFile out(target.filePath());
-    if (!out.open(QIODevice::WriteOnly) || out.write(json) != json.size() || !out.commit()) return fail(out.errorString());
-    reloadAircraftFiles();
+    if (!saveAircraftFile(target.filePath(), json, errorOut)) return std::nullopt;
     emit statusMessage("AIRCRAFT FILE ADDED: " + type->name.toUpper());
     return type;
 }

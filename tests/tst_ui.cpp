@@ -8,6 +8,7 @@
 #include "services/JsonDataStore.h"
 #include "ui/AircraftDialog.h"
 #include "ui/AirlineDialog.h"
+#include "ui/AircraftFileDialog.h"
 #include "ui/NoticesDialog.h"
 #include "ui/TripDialog.h"
 #include "ui/QuickFindDialog.h"
@@ -51,6 +52,8 @@
 #include <QComboBox>
 #include <QCompleter>
 #include <QLineEdit>
+#include <QListWidget>
+#include <QTableView>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -492,6 +495,40 @@ private slots:
         QVERIFY(shows("before your change"));
         QVERIFY(!shows("None along the planned path"));
         QVERIFY(!shows(" recommended"));
+    }
+
+    void anAircraftFileIsEdited() {
+        const QString example = QStringLiteral(APRON_SOURCE_DIR) + "/aircraft-types/example-light-jet.json";
+        AircraftFileDialog dlg(m_ctl.get(), example);
+        QCOMPARE(dlg.problem(), QString());
+        const PerformanceTables before = *readAircraftType(aircraftFileText(*AircraftFileDialog::readFile(example, nullptr)));
+        const PerformanceTables same = *readAircraftType(aircraftFileText(dlg.file()));
+        QCOMPARE(same.takeoff.size(), before.takeoff.size());
+        QCOMPARE(same.takeoff.last().fieldHw30Ft, before.takeoff.last().fieldHw30Ft);
+        QCOMPARE(same.weights.mtowLbs, before.weights.mtowLbs);
+        QCOMPARE(same.climbSchedule, before.climbSchedule);
+        QCOMPARE(same.altitudeForDistance.last().belowNm, 0);
+
+        auto* sections = dlg.findChild<QListWidget*>("sections");
+        auto* cells = dlg.findChild<QTableView*>("cells");
+        QVERIFY(sections && cells);
+        for (int i = 0; i < sections->count(); ++i) if (sections->item(i)->text().startsWith("Holding")) sections->setCurrentRow(i);
+        QAbstractItemModel* holding = cells->model();
+        const int rows = holding->rowCount();
+        QCOMPARE(rows, static_cast<int>(before.holding.size()));
+        cells->setCurrentIndex(holding->index(0, 3));
+        dlg.paste("161\t700"); // over two cells of the first row
+        QCOMPARE(readAircraftType(aircraftFileText(dlg.file()))->holding.first().kias, 161);
+        cells->setCurrentIndex(holding->index(rows - 1, 0));
+        dlg.paste("no\t5000\t9000\t150\t600\nno\t5000\t-\tfast\t600");
+        QCOMPARE(holding->rowCount(), rows + 1);
+        QTRY_VERIFY2(dlg.problem().startsWith("holding, row"), qPrintable(dlg.problem()));
+        QVERIFY(dlg.findChild<QLabel*>("status")->text().startsWith("NOT COMPLETE"));
+
+        // A new one has everything to do
+        AircraftFileDialog empty(m_ctl.get());
+        QVERIFY(empty.problem().contains("name"));
+        QCOMPARE(empty.file().keys(), QStringList({"format", "formatVersion"}));
     }
 
     // Fields left at 0 follow the aircraft file: the dialog shows its values and saves 0.
