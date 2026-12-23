@@ -1890,12 +1890,15 @@ private slots:
         QCOMPARE(m_ctl->planRepeats(r).size(), 3); // Wednesday, Monday, Wednesday
         QCOMPARE(m_ctl->createRepeats(r), 3);
         QCOMPARE(m_ctl->planRepeats(r).size(), 0); // nothing twice
-        const Mission last = m_ctl->data().missions.last();
         QStringList times;
-        for (const Mission& x : m_ctl->data().missions) if (x.departureDateTimeUtc.startsWith("2031-03") && x.id != first->id) times << x.departureDateTimeUtc;
+        for (const Mission& x : m_ctl->data().missions) {
+            if (!x.departureDateTimeUtc.startsWith("2031-03") || x.id == first->id) continue;
+            times << x.departureDateTimeUtc;
+            QVERIFY(x.status == MissionStatus::Scheduled);
+            QVERIFY(x.passengers.isEmpty() == !r.withPassengers);
+        }
         times.sort();
         QCOMPARE(times, (QStringList{"2031-03-05T09:00", "2031-03-10T09:00", "2031-03-12T09:00"}));
-        QVERIFY(last.status == MissionStatus::Scheduled);
 
         // One step back and forth
         QCOMPARE(m_ctl->undoText(), QString("Repeat VA-RPT-1"));

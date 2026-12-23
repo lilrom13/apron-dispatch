@@ -445,6 +445,7 @@ QWidget* FlightTrackerTab::buildRouteWeatherPanel(QWidget* parent) {
     rwLay->addWidget(m_wxSourceLabel);
 
     m_wxTable = makeRecordTable(routeWxBox, {"ICAO", "ROLE", "CAT", "WIND", "CEIL / VIS", "TEMP / QNH"});
+    m_wxTable->setObjectName("routeWeather");
     m_wxTable->verticalHeader()->setDefaultSectionSize(22);
     m_wxTable->horizontalHeader()->setHighlightSections(false);
     rwLay->addWidget(m_wxTable, 1);
@@ -480,6 +481,7 @@ QWidget* FlightTrackerTab::buildNavLogPanel(QWidget* parent) {
     auto* lay = new QVBoxLayout(page);
     lay->setContentsMargins(8, 6, 8, 6);
     m_navLog = makeRecordTable(page, {"POINT", "LEVEL", "PLAN", "FLOWN", "TIME +/-", "FUEL PLAN", "FUEL", "FUEL +/-"});
+    m_navLog->setObjectName("navLog");
     m_navLog->setToolTip("Time since takeoff and fuel on board at each point of the route. Bold: as flown. The others: as expected\n"
                          "with the time and the fuel at the last point. Red: less than the trip, the alternate and the reserve need from there.");
     m_navLog->verticalHeader()->setDefaultSectionSize(22);
