@@ -38,4 +38,7 @@ struct NearbyRequest {
 // The nearest ones first. An airport of the directory counts with the runway that is known there.
 QList<NearbyAirport> nearbyAirports(const QList<Airfield>& world, const QList<Airport>& directory, const NearbyRequest& request);
 
+// The order for an alternate: instrument weather after the others, below 500 ft or 1 SM last, else as it was
+void badWeatherLast(QList<NearbyAirport>& airports);
+
 } // namespace apron

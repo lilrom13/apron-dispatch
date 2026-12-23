@@ -2,6 +2,7 @@
 // post-flight records, logbook and maintenance.
 #include "domain/AirportNotices.h"
 #include "domain/Daylight.h"
+#include "domain/NearbyAirports.h"
 #include "domain/QuickFind.h"
 #include "domain/Taf.h"
 #include "domain/TechnicalLog.h"
@@ -1318,6 +1319,20 @@ private slots:
     }
 
     // ---- TAF ----------------------------------------------------------------------------------------
+    void alternatesInBadWeatherComeLast() {
+        QList<NearbyAirport> list;
+        for (const char* category : {"LIFR", "", "IFR", "VFR", "MVFR"}) {
+            NearbyAirport a;
+            a.field.icao = QString("A%1").arg(list.size());
+            a.weather.flightCategory = category;
+            list << a;
+        }
+        badWeatherLast(list);
+        QStringList order;
+        for (const NearbyAirport& a : list) order << a.field.icao;
+        QCOMPARE(order, QStringList({"A1", "A3", "A4", "A2", "A0"}));
+    }
+
     void quickFindRanksTheTitleFirst() {
         const QList<FindItem> items{{"Mission", "m1", "VA-2612-005", "LFPB Paris to LFMN Nice, Scheduled"},
                                     {"Airport", "a1", "LFMN / NCE", QString::fromUtf8("Nice C\xc3\xb4te d'Azur Airport, Nice, France")},
