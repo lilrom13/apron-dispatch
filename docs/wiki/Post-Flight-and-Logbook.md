@@ -53,6 +53,7 @@ The debrief compares a completed flight with its plan. Open it with **Flight Deb
 - **Runway**: X-Plane does not name it, so it comes from the heading. Parallel runways cannot be told apart: the planned one is shown if it is among them.
 - **Without a recording** of X-Plane, or with one of an earlier version, only the times and the fuel (and the track) are there.
 - **Copy as Text** copies everything, for a message or a forum.
+- **Save as PDF...** puts the diagram and all figures on one page.
 
 ### What the passengers say
 
