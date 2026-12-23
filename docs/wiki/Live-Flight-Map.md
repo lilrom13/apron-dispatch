@@ -128,6 +128,10 @@ Things to know:
 - Tick **Start the web view together with the application** to have it on every time.
 - A web page cannot keep the iPad awake. For a long flight, set *Settings > Display & Brightness > Auto-Lock* on the iPad.
 
+### Nearest airports on the tablet
+
+Under the flight data, **Nearest airports** opens the same list as [below](#nearest-airports), up to date with the flight.
+
 ### Checklists
 
 Open the aircraft in the *Fleet Registry* and write its checklists in the tab **Checklists**:
@@ -161,3 +165,17 @@ If the page does not open:
 - **Automatic end-of-mission detection:** after landing, once stopped at the destination with engines shut down and the parking brake set, Apron Dispatch completes the mission automatically and saves the flown track. The [flight debrief](Post-Flight-and-Logbook.md#flight-debrief) is then behind the button that was *Record Post-Flight...*. Any stand of the arrival airport will do, not only the planned one: X-Plane's parked or AI aircraft can take it, and a plugin cannot keep it free. The stand you stopped at (within 50 m) goes into the logbook remarks, such as *LSGG stand 69 (briefed 48A)*.
 - **Track cleanup:** pre-departure ground positions away from the departure airport and simulator teleport jumps are filtered out so cross-country lines are not drawn on the map.
 - **Weather Watch bar:** shows the live `WATCH:` and `PLUGIN:` status, active/nearby enroute weather alerts, and an **Acknowledge** button (see [Cockpit plugin & Weather Watch](Cockpit-Plugin-and-Weather-Watch.md)).
+
+### Nearest airports
+
+A passenger is ill, or a warning light comes on: **Nearest Airports...** lists the ten airports closest to the aircraft where it could land.
+
+| Column | Meaning |
+|---|---|
+| Course | True course to it |
+| Distance, Time | In a straight line without wind, with some minutes for the approach |
+| Longest Runway | Only paved runways, at least as long as the *Min Runway* of the tracked aircraft (3,000 ft without one) |
+| Fuel Left | What would be in the tanks there, in red when it is not enough |
+| Weather | The flight category of X-Plane's report. Select a line to read the report. |
+
+All airports with an ICAO code are in it, not only those of your directory. They come from the runway list of OurAirports; until that is downloaded (*Airports → Download Runways for Every Airport*) you see only your own. The list does not look at the performance tables, the wind or the width of the runway: it is a first idea for a simulator, not a decision.

@@ -409,6 +409,25 @@ QString XPlaneWeatherReader::findXPlaneMetarFile(const QString& xplaneFolder, co
     return best;
 }
 
+void XPlaneWeatherReader::readFile(const QString& metarFile) {
+    const QDateTime modified = QFileInfo(metarFile).lastModified();
+    if (m_cachedFilePath == metarFile && m_cachedMtime == modified) return;
+    QFile f(metarFile);
+    if (!f.open(QIODevice::ReadOnly)) return;
+    m_cachedBytes = f.readAll();
+    m_cachedFilePath = metarFile;
+    m_cachedMtime = modified;
+}
+
+QHash<QString, StationWeather> XPlaneWeatherReader::reportsFor(const QString& configuredXPlaneFolder, const QSet<QString>& icaos,
+                                                               const QDateTime& weatherTimeUtc) {
+    QDateTime reportsUtc;
+    const QString file = icaos.isEmpty() ? QString() : findXPlaneMetarFile(detectXPlaneFolder(configuredXPlaneFolder), weatherTimeUtc, &reportsUtc);
+    if (file.isEmpty()) return {};
+    readFile(file);
+    return parseXPlaneMetarFile(m_cachedBytes, icaos, reportsUtc);
+}
+
 XPlaneRouteWeatherReport XPlaneWeatherReader::resolveRouteAndVicinityWeather(
     const QString& configuredXPlaneFolder,
     const Mission* mission,
@@ -501,18 +520,10 @@ XPlaneRouteWeatherReport XPlaneWeatherReader::resolveRouteAndVicinityWeather(
     QHash<QString, StationWeather> xpMetars;
 
     if (!metarFile.isEmpty()) {
-        const QFileInfo fi(metarFile);
         report.metarFilePath = metarFile;
         report.sourceDescription = "X-Plane real weather, " + timeLabel(report.reportsUtc);
 
-        if (m_cachedFilePath != metarFile || m_cachedMtime != fi.lastModified()) {
-            QFile f(metarFile);
-            if (f.open(QIODevice::ReadOnly)) {
-                m_cachedBytes = f.readAll();
-                m_cachedFilePath = metarFile;
-                m_cachedMtime = fi.lastModified();
-            }
-        }
+        readFile(metarFile);
 
         QSet<QString> wanted;
         for (auto it = candidates.cbegin(); it != candidates.cend(); ++it) {

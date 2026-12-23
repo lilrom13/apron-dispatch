@@ -2,6 +2,8 @@
 #include "DispatchController.h"
 #include "domain/AviationCalc.h"
 #include "domain/Checklist.h"
+#include "domain/AircraftSpec.h"
+#include "domain/FuelPlanner.h"
 #include "services/RunwayDatabase.h"
 #include "services/XPlaneAirportParser.h"
 
@@ -14,6 +16,7 @@
 #include <QThread>
 #include <QTimer>
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace apron {
@@ -40,6 +43,54 @@ void DispatchController::fillRunwaysFromCache(QList<Airport*> airports) const {
     for (Airport* a : airports) {
         if (a && a->runways.isEmpty()) a->runways = parsed.value(a->icao.toUpper());
     }
+}
+
+QList<NearbyAirport> DispatchController::airportsNear(NearbyRequest request, const Aircraft* aircraft) const {
+    constexpr int kAnyRunwayFt = 3000;
+    if (request.minRunwayFt <= 0) {
+        const auto ac = effectiveAircraft(aircraft, performanceTablesFor(aircraft));
+        request.minRunwayFt = ac && ac->minRunwayFt > 0 ? ac->minRunwayFt : kAnyRunwayFt;
+    }
+    if (const QDateTime changed = QFileInfo(runwayCachePath()).lastModified(); changed.isValid() && changed != m_airfieldsFrom) {
+        if (QFile f(runwayCachePath()); f.open(QIODevice::ReadOnly)) m_airfields = parseAirfields(f.readAll());
+        m_airfieldsFrom = changed;
+    }
+    QList<NearbyAirport> out = nearbyAirports(m_airfields, data().airports, request);
+    const XPlaneAircraftState& st = m_xplane->aircraftState();
+    const bool realWeather = !isXPlaneConnected() || st.weatherSource < 0 || st.weatherSource == 1;
+    if (!realWeather) return out; // X-Plane's reports are of the real weather
+    QSet<QString> icaos;
+    for (const NearbyAirport& a : out) icaos.insert(a.field.icao);
+    const auto reports = m_xplaneWxReader.reportsFor(data().settings.xplaneFolder, icaos, xplaneWeatherTimeUtc());
+    for (NearbyAirport& a : out) a.weather = reports.value(a.field.icao);
+    return out;
+}
+
+QList<NearbyAirport> DispatchController::airportsAroundAircraft() const {
+    if (!isXPlaneConnected()) return {};
+    const XPlaneAircraftState& st = m_xplane->aircraftState();
+    const auto mission = findMission(m_trackedMissionId);
+    const Aircraft* own = mission ? findAircraft(mission->aircraftId) : nullptr;
+    // The window and every tablet ask for it: once for some seconds and about two miles
+    const QString key = QString("%1 %2 %3 %4").arg(std::lround(st.latitude * 30.0)).arg(std::lround(st.longitude * 30.0))
+                            .arg(QDateTime::currentSecsSinceEpoch() / 10).arg(own ? own->id : QString());
+    if (key == m_aroundKey) return m_around;
+    NearbyRequest request;
+    request.latitude = st.latitude;
+    request.longitude = st.longitude;
+    m_around = airportsNear(request, own);
+    if (own) {
+        const PerformanceTables* tables = performanceTablesFor(own);
+        const Aircraft ac = effectiveAircraft(*own, tables);
+        for (NearbyAirport& a : m_around) {
+            const AlternateLeg leg = planAlternateLeg(ac, tables, std::max(1, static_cast<int>(std::lround(a.distanceNm))), categoryFuel(ac.category).burnLph,
+                                                      mission->antiIce);
+            a.minutes = leg.minutes;
+            a.fuelLeftLbs = static_cast<int>(std::lround(st.fuelTotalLbs)) - leg.fuelLbs;
+        }
+    }
+    m_aroundKey = key;
+    return m_around;
 }
 
 std::optional<Airport> DispatchController::saveAirport(Airport airport, QString* errorOut) {

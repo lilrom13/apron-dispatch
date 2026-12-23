@@ -634,8 +634,37 @@ function updatePanel() {
       ['Icing', percent(w.icing)],
     ]);
   }
+  updateNearest(state.nearest || []);
   updateStations();
   updateLayer();
+}
+
+// Where to land from here when something goes wrong
+let nearestShown = '';
+function updateNearest(list) {
+  const key = JSON.stringify(list);
+  if (key === nearestShown) return;
+  nearestShown = key;
+  $('nearest-box').hidden = !list.length;
+  $('nearest').replaceChildren(...list.map((a) => {
+    const li = document.createElement('li');
+    const line = (tag, text, cls) => {
+      const e = document.createElement(tag);
+      e.textContent = text;
+      if (cls) e.className = cls;
+      li.append(e);
+    };
+    line('strong', a.icao);
+    line('span', a.category || 'No report', `cat ${CATEGORY[a.category] ? a.category : ''}`);
+    line('span', a.name, 'line');
+    const facts = [`${String(a.course).padStart(3, '0')}° true`, `${a.nm} NM`];
+    if (has(a.minutes)) facts.push(`${a.minutes} min`);
+    facts.push(`runway ${feet(a.runwayFt)}`);
+    line('span', facts.join(', '), 'line');
+    if (has(a.fuelLeftLbs)) line('span', a.fuelLeftLbs > 0 ? `${a.fuelLeftLbs} lb of fuel left` : 'Not enough fuel', a.fuelLeftLbs > 0 ? 'line' : 'line bad');
+    if (a.metar) line('span', a.metar, 'line muted');
+    return li;
+  }));
 }
 
 let layerShown = '';

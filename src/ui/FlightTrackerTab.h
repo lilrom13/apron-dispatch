@@ -6,6 +6,7 @@
 #include "services/XPlaneWeatherReader.h"
 
 #include <QPair>
+#include <QPointer>
 #include <QWidget>
 #include <optional>
 
@@ -24,6 +25,7 @@ class DispatchController;
 class FlightWeatherMapWidget;
 class WeatherLayerPicker;
 class RefreshWhenShown;
+class NearbyAirportsDialog;
 
 class FlightTrackerTab : public QWidget {
     Q_OBJECT
@@ -64,6 +66,7 @@ private:
     QTimer* m_wxRefreshTimer = nullptr;
     RefreshWhenShown* m_refresh = nullptr;
     bool m_missionsChanged = false;
+    QPointer<NearbyAirportsDialog> m_nearest;
     std::optional<XPlaneLinkState> m_shownLink;
     XPlaneRouteWeatherReport m_lastWxReport;
     double m_lastWxRefreshLat = 999.0;
@@ -75,6 +78,7 @@ private:
     QLabel* m_linkBadge = nullptr;
     QPushButton* m_btnConnect = nullptr;
     QAction* m_actReloadWx = nullptr;
+    QAction* m_actNearest = nullptr;
     QAction* m_actAutoStatus = nullptr;
     QAction* m_actPostFlight = nullptr;
     QAction* m_actSettings = nullptr;

@@ -52,6 +52,7 @@ add_library(apron_domain STATIC
     src/domain/FlightOffers.cpp
     src/domain/FlightStatistics.cpp
     src/domain/FmsPlan.cpp
+    src/domain/NearbyAirports.cpp
     src/domain/NavLog.cpp
     src/domain/Checklist.cpp
     src/domain/FlightTracking.h
@@ -272,6 +273,7 @@ add_library(apron_ui STATIC
     src/ui/DebriefDialog.cpp
     src/ui/StatisticsDialog.h
     src/ui/FlightOffersDialog.cpp
+    src/ui/NearbyAirportsDialog.cpp
     src/ui/StatisticsDialog.cpp
     src/ui/FleetScheduleWidget.h
     src/ui/FleetScheduleWidget.cpp

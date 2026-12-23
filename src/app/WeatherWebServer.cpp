@@ -543,6 +543,16 @@ QByteArray WeatherWebServer::stateJson(const QString& planOfDevice, const QStrin
     root["planVersion"] = planVersion;
     if (planVersion != planOfDevice) root["plan"] = plan;
 
+    QJsonArray nearest;
+    for (const NearbyAirport& a : m_controller->airportsAroundAircraft()) {
+        QJsonObject o{{"icao", a.field.icao}, {"name", a.name}, {"nm", std::round(a.distanceNm)}, {"course", std::round(a.bearingTrueDeg)},
+                      {"runwayFt", a.field.longestPavedFt}, {"category", a.weather.flightCategory}, {"metar", a.weather.metarRaw}};
+        if (a.minutes > 0) o["minutes"] = a.minutes;
+        if (a.fuelLeftLbs) o["fuelLeftLbs"] = *a.fuelLeftLbs;
+        nearest.append(o);
+    }
+    root["nearest"] = nearest;
+
     if (progress.hasRoute) {
         root["progress"] = QJsonObject{{"phase", toString(progress.phase)},
                                        {"from", progress.fromIdent},

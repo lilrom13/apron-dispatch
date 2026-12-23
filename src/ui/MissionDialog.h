@@ -69,6 +69,8 @@ private:
     const Airport* findAirport(const QString& id) const;
     const Airport* findAirportByIcao(const QString& icao) const;
     int ensureAirportInCombos(const RouteWaypoint& wp);
+    int addPendingAirport(Airport created);
+    void suggestAlternates();
     void updateRouteBanner();
     // Saves the form as it is and keeps it open (weather belongs to a saved mission). False when it cannot.
     bool saveInPlace();
@@ -130,6 +132,7 @@ private:
     QComboBox* m_depAirport = nullptr;
     QComboBox* m_arrAirport = nullptr;
     QComboBox* m_altAirport = nullptr;
+    QPushButton* m_btnAlternates = nullptr;
     QComboBox* m_depRunway = nullptr;
     QComboBox* m_arrRunway = nullptr;
     QComboBox* m_depParking = nullptr;

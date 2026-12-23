@@ -226,6 +226,11 @@ dt { color: var(--muted); }
 dd { margin: 0; font-variant-numeric: tabular-nums; }
 .muted { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
 
+#nearest-box summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+#nearest { list-style: none; margin: 0; padding: 0; }
+#nearest > li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; border-top: 1px solid var(--line); padding: 8px 0; }
+#nearest .line { grid-column: 1 / -1; }
+#nearest .bad { color: #ff7a70; font-weight: 600; }
 #stations { list-style: none; margin: 0; padding: 0; }
 #stations > li { border-top: 1px solid var(--line); }
 #stations > li:first-child { border-top: 0; }
