@@ -11,7 +11,7 @@ namespace {
 constexpr double kMetresPerFoot = 0.3048;
 QString degrees(double v) { return QString::number(v, 'f', 6); }
 QString metres(double feet) { return QString::number(feet * kMetresPerFoot, 'f', 1); }
-QString utc(qint64 epochSec) { return QDateTime::fromSecsSinceEpoch(epochSec, QTimeZone::utc()).toString(Qt::ISODate); }
+QString utc(qint64 epochSec) { return QDateTime::fromSecsSinceEpoch(epochSec, QTimeZone::utc()).toString("yyyy-MM-ddTHH:mm:ss") + "Z"; }
 } // namespace
 
 QByteArray trackAsGpx(const QList<TrackPoint>& track, const QString& name) {
