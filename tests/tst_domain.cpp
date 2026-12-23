@@ -1735,6 +1735,18 @@ private slots:
         QCOMPARE(titles(Schedule(d, {}).alertsFor(next, {})), QStringList({"LICENCE EXPIRES SOON", "MEDICAL EXPIRED"}));
         next.passengers.append(Passenger{});
         QVERIFY(titles(Schedule(d, {}).alertsFor(next, {})).contains("LANDING CURRENCY"));
+        // A landing in the dark, after landings by day only
+        AppData night = d;
+        night.airports = {makeAirport("LFAA", 48, 2), makeAirport("LFBB", 48, 5)};
+        for (Mission* m : {&night.missions.first(), &next}) {
+            m->departureAirportId = night.airports[0].id;
+            m->arrivalAirportId = night.airports[1].id;
+        }
+        const auto atNight = [&](const char* arrival) { return titles(Schedule(night, {}).alertsFor(next, at(arrival))).contains("NIGHT CURRENCY"); };
+        QVERIFY(!atNight("2026-12-20T11:00") && atNight("2026-12-20T21:00"));
+        night.missions.first().postFlight.landingUtc = "2026-12-01T21:00";
+        night.missions.first().postFlight.onBlockUtc = "2026-12-01T21:10";
+        QVERIFY(!atNight("2026-12-20T21:00"));
         d.missions.first().postFlight.landings = 3;
         QVERIFY(!titles(Schedule(d, {}).alertsFor(next, {})).contains("LANDING CURRENCY"));
         d.missions.first().postFlight.actualPic.clear(); // the planned captain flew, as in the logbook
