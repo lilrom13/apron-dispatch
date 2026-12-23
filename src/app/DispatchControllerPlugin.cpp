@@ -354,6 +354,7 @@ void DispatchController::syncPluginMissionList() {
                 cfg.arrivalParkingHdg = spot->headingTrueDeg;
             }
         }
+        if (const Airport* alternate = findAirport(m->alternateAirportId)) cfg.alternateIcao = alternate->icao;
         const QDateTime depUtc = parseUtcDateTime(m->departureDateTimeUtc);
         if (depUtc.isValid()) {
             cfg.departureUtc = depUtc.toUTC().toString(Qt::ISODate);

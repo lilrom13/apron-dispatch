@@ -4,7 +4,7 @@
 
 ### Added
 
-- **Cockpit plugin `v0.6.11`** has its part of what follows. Update it from *File > Settings*, with X-Plane closed.
+- **Cockpit plugin `v0.6.12`** has its part of what follows. Update it from *File > Settings*, with X-Plane closed.
 - **Flight debrief**: a completed flight against its plan. It shows how late or early it left and landed and what caused it, the fuel at each point with what was used and left above the final reserve, the time, distance and fuel of each phase, the takeoff and the landing (landing rate, G, bounces, speed at 50 ft against VREF, runway, wind, weight), and a diagram of the altitude and the fuel. Open it from the *Pilot Logbook*, the briefing's *More* menu, or the live tab, where it takes the place of *Record Post-Flight...* once the flight is completed. Flights recorded by earlier versions show only what they have.
 - **Planning in the mission form**: the departure, arrival and alternate can be typed, with the matching airports suggested. The form has *Plan in Little Navmap* (the airports and the runways for the wind, ready to calculate the route), *Plan in SimBrief* (SimBrief filled in from the form) and *Get SimBrief Plan* (the generated plan back into the form). *Save* is now *Generate Mission*, and asks before saving a mission without aircraft, weather or route.
 - **Mission form in two steps, with a map**: first the flight details, then *Go to Flight Planning* for the weather and the route next to a map of the flight. The map shows the route, the alternate and the airports with their weather, and the weather layer you choose: rain, clouds, storms, turbulence, visibility, wind or temperature.
@@ -19,7 +19,7 @@
 - **Open with Apron Dispatch**: the setup file offers the program for Little Navmap's flight plans (`.lnmpln`) in the *Open with* menu of Windows. Starting the program a second time brings the running one to the front, and hands it the file.
 - The handwritten notes on the tablet have a form behind them, with a box for every part of the ATIS, the clearance, the taxi route and the approach. *Form* takes it away.
 - **A new flight from one line**: type `LFPB LSGG 1400`, `LBG GVA tomorrow 0830` or `LFPB LFMN 24/12 F-HVLD` in *Edit > Go To...* (`Ctrl+K`) and press Enter; the mission form opens with the airports, the time (UTC) and the aircraft filled in.
-- **LOAD FLIGHT PLAN** in the cockpit window puts the route of the mission into the aircraft's FMS (X-Plane 12.1 or newer).
+- **LOAD FLIGHT PLAN** in the cockpit window puts the route of the mission into the aircraft's FMS (X-Plane 12.1 or newer), and shows the alternate and the altitude to type in X-Plane's own flight plan form.
 - The cockpit plugin writes its version and the buttons you press to X-Plane's `Log.txt`, so that a crash is easier to explain.
 - **One checklist at a time on the tablet**: choose it at the top, and it fills the page with larger lines. When it is complete, a button opens the next one.
 - **Fuel and weights in kilograms**: *File > Settings > Fuel and Weights in*, for the forms, the briefing, the debrief, the tablet and the cockpit. The fuel volume is then in litres. Aircraft files stay in pounds.
