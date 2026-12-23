@@ -9,12 +9,13 @@
 
 namespace apron {
 
-QuickFindDialog::QuickFindDialog(const QList<FindItem>& items, QWidget* parent) : QDialog(parent), m_items(items) {
+QuickFindDialog::QuickFindDialog(const QList<FindItem>& items, QWidget* parent, std::function<std::optional<FindItem>(const QString&)> offer)
+    : QDialog(parent), m_items(items), m_offer(std::move(offer)) {
     setWindowTitle("Go To");
     resize(680, 420);
     auto* root = new QVBoxLayout(this);
     m_query = new QLineEdit(this);
-    m_query->setPlaceholderText("A mission, an airport, an aircraft, a pilot or a command, for example: nice, F-HVLD, print");
+    m_query->setPlaceholderText("A mission, an airport, an aircraft, a pilot or a command, for example: nice, F-HVLD, print.  A new flight: LFPB LSGG 1400");
     m_query->setClearButtonEnabled(true);
     m_query->installEventFilter(this);
     root->addWidget(m_query);
@@ -38,6 +39,7 @@ QuickFindDialog::QuickFindDialog(const QList<FindItem>& items, QWidget* parent) 
 
 void QuickFindDialog::showFound() {
     m_found = quickFind(m_items, m_query->text());
+    if (const auto offered = m_offer ? m_offer(m_query->text()) : std::nullopt) m_found.prepend(*offered);
     m_list->clear();
     for (const FindItem& item : m_found) new QTreeWidgetItem(m_list, {item.kind, item.title, item.detail});
     if (!m_found.isEmpty()) m_list->setCurrentItem(m_list->topLevelItem(0));

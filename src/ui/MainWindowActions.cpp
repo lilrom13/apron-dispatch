@@ -121,9 +121,25 @@ void MainWindow::onGoTo() {
     };
     for (const QAction* top : menuBar()->actions()) if (top->menu()) addMenu(addMenu, top->menu(), QString(top->text()).remove('&'));
 
-    QuickFindDialog dlg(items, this);
+    std::optional<TypedFlight> flight; // the one of the last text
+    QuickFindDialog dlg(items, this, [&](const QString& text) -> std::optional<FindItem> {
+        flight = readTypedFlight(text, data.airports, data.aircraft, QDateTime::currentDateTimeUtc());
+        if (!flight) return std::nullopt;
+        const Aircraft* ac = m_controller->findAircraft(flight->aircraftId);
+        return FindItem{"New flight", {}, place(flight->departureAirportId) + " to " + place(flight->arrivalAirportId),
+                        formatUtcDateTime(flight->departureUtc.toString("yyyy-MM-ddTHH:mm")) + (ac ? ", " + ac->tailNumber : QString())};
+    });
     if (dlg.exec() != QDialog::Accepted || !dlg.chosen()) return;
     const FindItem item = *dlg.chosen();
+    if (item.kind == "New flight" && flight) {
+        Mission m;
+        m.departureAirportId = flight->departureAirportId;
+        m.arrivalAirportId = flight->arrivalAirportId;
+        m.aircraftId = flight->aircraftId;
+        m.departureDateTimeUtc = flight->departureUtc.toString("yyyy-MM-ddTHH:mm");
+        runMissionDialog(m, {}, false);
+        return;
+    }
     if (item.kind == "Mission") onOpenBriefing(item.id);
     else if (item.kind == "Airport") onEditAirport(item.id);
     else if (item.kind == "Aircraft") onEditAircraft(item.id);

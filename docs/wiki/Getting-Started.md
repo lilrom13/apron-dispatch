@@ -83,7 +83,7 @@ Everything the app can do is in the menus. The toolbar only has the two ways to 
 
 | Keys | Command |
 |---|---|
-| `Ctrl+K` | **Go To**: type a few letters of a mission, a town, an aircraft, a pilot or a menu command, and press Enter. The arrow keys choose another line. |
+| `Ctrl+K` | **Go To**: type a few letters of a mission, a town, an aircraft, a pilot or a menu command, and press Enter. The arrow keys choose another line. **A new flight** can be typed there too: `LFPB LSGG 1400`, `LBG GVA tomorrow 0830`, `LFPB LFMN 24/12 F-HVLD`. Times are UTC. |
 | `Ctrl+N` | New mission |
 | `Ctrl+T` | New trip with several flights |
 | `Ctrl+F` | Find a flight |
