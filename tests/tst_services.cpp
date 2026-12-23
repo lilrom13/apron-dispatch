@@ -1414,8 +1414,8 @@ private slots:
 
         // The user's own navigation data counts first
         QVERIFY(write("Custom Data/earth_nav.dat", "I\n1200 Version - data cycle 2612, build 20261201\n"));
+        out.close(); // Windows does not replace a file that is open
         QVERIFY(writeFmsPlan(m, xplane.path(), &error).has_value());
-        out.close();
         QVERIFY(out.open(QIODevice::ReadOnly) && out.readAll().contains("CYCLE 2612"));
     }
 
