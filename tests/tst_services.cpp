@@ -1628,6 +1628,7 @@ private slots:
         m.missionCode = "VA-2612-005";
         QString error;
         QVERIFY(!writeFmsPlan(m, xplane.path(), &error) && error.contains("no route"));
+        QVERIFY(!buildFmsPlan(m, xplane.path(), &error));
 
         const auto point = [](const QString& ident, const QString& type, double lat, double lon) {
             RouteWaypoint w;
@@ -1655,6 +1656,8 @@ private slots:
         QVERIFY2(file.has_value(), qPrintable(error));
         QCOMPARE(file->name, QString("VA2612005"));
         QCOMPARE(file->leftOutProcedures, QStringList{"OLD2B"});
+        const auto built = buildFmsPlan(m, xplane.path(), &error); // for the cockpit plugin: the same, without a file
+        QVERIFY(built && built->path.isEmpty() && built->text == file->text && built->text.contains("SID NOVA1A"));
         QFile out(xplane.filePath("Output/FMS plans/VA2612005.fms"));
         QVERIFY(out.open(QIODevice::ReadOnly));
         QCOMPARE(QString::fromLatin1(out.readAll()), QString("I\n1100 Version\nCYCLE 2112\nADEP LFMN\nDEPRWY RW04L\nSID NOVA1A\nADES EINN\nNUMENR 5\n"

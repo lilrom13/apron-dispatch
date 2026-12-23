@@ -19,6 +19,7 @@
 #include "XPLMDisplay.h"
 #include "XPLMGraphics.h"
 #include "XPLMMenus.h"
+#include "XPLMNavigation.h"
 #include "XPLMPlanes.h"
 #include "XPLMPlugin.h"
 #include "XPLMProcessing.h"
@@ -65,6 +66,15 @@ enum class ViewMode {
     MissionSetup,  // Pre-flight checks: airport, UTC time, live weather, load -> Start Mission
     ActiveMission, // Exclusive active flight page: Dep -> Arr straight timeline, mission timer, End Mission
     AudioSettings  // Alert volume slider, chime/speech toggles, and OS voice selector
+};
+
+// The mission's route on its way into the FMS
+struct PlanLoad {
+    enum class State { None, Asked, Failed, Loaded } state = State::None;
+    std::string missionId;
+    std::string name;
+    std::string message;
+    float sinceSec = 0.0f;
 };
 
 struct MissionRowHit {
@@ -126,6 +136,7 @@ struct PluginContext {
     std::string configuredMissionId;
     std::string setupFeedback;
     bool setupFeedbackOk = true;
+    PlanLoad plan;
     PreflightReadiness lastReadiness;
     MissionTimeline timeline;
 
@@ -151,6 +162,7 @@ struct PluginContext {
     Rect btnSetTime;
     Rect btnEnableWx;
     Rect btnApplyLoad;
+    Rect btnLoadPlan;
     Rect btnStartMission;
     Rect btnEndMission;
     Rect btnEndHere; // landed at another airport than planned
@@ -176,6 +188,7 @@ struct PluginContext {
     bool showBtnSetTime = false;
     bool showBtnEnableWx = false;
     bool showBtnApplyLoad = false;
+    bool showBtnLoadPlan = false;
     bool showBtnStartMission = false;
     bool startMissionEnabled = false;
     bool showBtnEndMission = false;
@@ -589,6 +602,69 @@ void endActiveMission(PluginContext& ctx, bool isAbort = false) {
     ctx.viewMode = ViewMode::Missions;
 }
 
+void askForFlightPlan(PluginContext& ctx) {
+    ctx.setupFeedback.clear();
+    ctx.plan = PlanLoad{};
+    ctx.plan.missionId = ctx.linkState.aircraftConfig.missionId;
+    ctx.plan.sinceSec = XPLMGetElapsedTime();
+    if (!ctx.tcp || !ctx.tcp->isConnected()) {
+        ctx.plan.state = PlanLoad::State::Failed;
+        ctx.plan.message = "Apron Dispatch is not connected.";
+        return;
+    }
+    ctx.plan.state = PlanLoad::State::Asked;
+    ctx.tcp->sendLine(encodeRequestFlightPlan(ctx.plan.missionId));
+}
+
+void loadFlightPlan(PluginContext& ctx, const ApplyResult& res) {
+    if (ctx.plan.state != PlanLoad::State::Asked || res.flightPlanMissionId != ctx.plan.missionId) return;
+    ctx.plan.name = res.flightPlanName;
+    ctx.plan.message = res.flightPlanMessage;
+    if (res.flightPlanText.empty()) {
+        ctx.plan.state = PlanLoad::State::Failed;
+        return;
+    }
+    // In X-Plane since 12.1, which is newer than this SDK
+    using LoadPlan = void (*)(int device, const char* buffer, unsigned int length);
+    const auto load = reinterpret_cast<LoadPlan>(XPLMFindSymbol("XPLMLoadFMSFlightPlan"));
+    if (!load) {
+        ctx.plan.state = PlanLoad::State::Failed;
+        ctx.plan.message = "X-Plane 12.1 needed. Load " + ctx.plan.name + " in the FMS yourself.";
+        return;
+    }
+    for (const int device : {0, 1}) { // the pilot's and the co-pilot's unit
+        load(device, res.flightPlanText.c_str(), static_cast<unsigned int>(res.flightPlanText.size()));
+    }
+    ctx.plan.state = PlanLoad::State::Loaded;
+    ctx.plan.sinceSec = XPLMGetElapsedTime();
+}
+
+struct PlanStatus {
+    PlanLoad::State state = PlanLoad::State::None;
+    std::string text;
+};
+
+PlanStatus planStatus(PluginContext& ctx) {
+    using State = PlanLoad::State;
+    PlanLoad& plan = ctx.plan;
+    if (plan.missionId != ctx.linkState.aircraftConfig.missionId) plan = PlanLoad{};
+    const float waited = XPLMGetElapsedTime() - plan.sinceSec;
+    if (plan.state == State::Asked && waited > 8.0f) {
+        plan.state = State::Failed;
+        plan.message = "No answer. Is Apron Dispatch up to date?";
+    }
+    switch (plan.state) {
+        case State::None: return {State::None, "Flight plan: not loaded"};
+        case State::Asked: return {State::Asked, "Flight plan: loading..."};
+        case State::Failed: return {State::Failed, "[!!] " + plan.message};
+        case State::Loaded: break;
+    }
+    const int points = XPLMCountFMSEntries();
+    if (points >= 2) return {State::Loaded, "[OK] Flight plan: " + plan.name + " in the FMS (" + std::to_string(points) + " points)"};
+    if (waited < 5.0f) return {State::Asked, "Flight plan: loading..."};
+    return {State::Failed, "[!!] The FMS is empty. Load " + plan.name + " there yourself."}; // an aircraft with an FMC of its own
+}
+
 void acknowledgeCurrent(PluginContext& ctx) {
     auto& alerts = ctx.linkState.alerts;
     ctx.linkState.currentIndex = currentAlert(ctx.linkState); // never one that is still held back
@@ -617,6 +693,13 @@ void handleAlertTriggers(PluginContext& ctx, const ApplyResult& res) {
         } else {
             ctx.timeline = MissionTimeline{};
             ctx.viewMode = ViewMode::MissionSetup;
+        }
+    }
+    if (res.flightPlanReply) {
+        loadFlightPlan(ctx, res);
+        if (!ctx.plan.message.empty()) { // the row has no room for all of it
+            ctx.setupFeedback = ctx.plan.message;
+            ctx.setupFeedbackOk = false;
         }
     }
     if (res.missionCompletedReply) {
@@ -705,6 +788,7 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
     ctx->showBtnSetTime = false;
     ctx->showBtnEnableWx = false;
     ctx->showBtnApplyLoad = false;
+    ctx->showBtnLoadPlan = false;
     ctx->showBtnStartMission = false;
     ctx->startMissionEnabled = false;
     ctx->showBtnEndMission = false;
@@ -960,6 +1044,21 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
             ctx->showBtnApplyLoad = true;
             drawButton(ctx->btnApplyLoad, rd.loadOk ? "RE-APPLY" : "APPLY LOAD",
                        rd.loadOk ? ButtonStyle::Neutral : ButtonStyle::Accent, rd.onGround);
+            y -= 28;
+        }
+
+        // Row 5: The route in the FMS + [ LOAD FLIGHT PLAN ]. Not needed for the start.
+        {
+            const PlanStatus plan = planStatus(*ctx);
+            const bool loaded = plan.state == PlanLoad::State::Loaded;
+            const int planBtnW = 140;
+            const std::string line = fitText(plan.text, contentW - planBtnW - 8);
+            XPLMDrawString(loaded ? green : plan.state == PlanLoad::State::Failed ? amber : white, l + pad, y - 5,
+                           const_cast<char*>(line.c_str()), nullptr, xplmFont_Proportional);
+            ctx->btnLoadPlan = {r - pad - planBtnW, y + 8, r - pad, y - 13};
+            ctx->showBtnLoadPlan = true;
+            drawButton(ctx->btnLoadPlan, loaded ? "LOAD AGAIN" : "LOAD FLIGHT PLAN",
+                       loaded ? ButtonStyle::Neutral : ButtonStyle::Accent, ctx->linkState.connected);
             y -= 26;
         }
 
@@ -1318,6 +1417,19 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
 
         // From Apron Dispatch: the next point and the fuel against the plan
         int lineY = y - 28;
+        if (tl.stage == TimelineStage::PreTakeoff) { // in the air it would start the route again
+            const PlanStatus plan = planStatus(*ctx);
+            const bool loaded = plan.state == PlanLoad::State::Loaded;
+            const std::string planLine = fitText(plan.text, contentW);
+            XPLMDrawString(loaded ? green : plan.state == PlanLoad::State::Failed ? amber : white, l + pad, lineY,
+                           const_cast<char*>(planLine.c_str()), nullptr, xplmFont_Proportional);
+            lineY -= 18;
+            ctx->btnLoadPlan = {bx, btnTop, bx + 140, btnBot};
+            ctx->showBtnLoadPlan = true;
+            drawButton(ctx->btnLoadPlan, loaded ? "LOAD AGAIN" : "LOAD FLIGHT PLAN",
+                       loaded ? ButtonStyle::Neutral : ButtonStyle::Accent, ctx->linkState.connected);
+            bx += 146;
+        }
         if (ctx->linkState.connected && ctx->linkState.flightInfoMissionId == cfg.missionId) {
             for (const std::string& text : ctx->linkState.flightInfo) {
                 if (lineY < btnTop + 8) break;
@@ -1460,6 +1572,11 @@ int onMouseClick(XPLMWindowID, int x, int y, XPLMMouseStatus status, void* inRef
             ctx->viewMode = ViewMode::AudioSettings;
             return 1;
         }
+        return 1;
+    }
+
+    if (ctx->showBtnLoadPlan && ctx->btnLoadPlan.contains(x, y)) {
+        askForFlightPlan(*ctx);
         return 1;
     }
 

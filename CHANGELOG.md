@@ -13,6 +13,8 @@
 - **Open with Apron Dispatch**: the setup file offers the program for Little Navmap's flight plans (`.lnmpln`) in the *Open with* menu of Windows. Starting the program a second time brings the running one to the front, and hands it the file.
 - The handwritten notes on the tablet have a form behind them, with a box for every part of the ATIS, the clearance, the taxi route and the approach. *Form* takes it away.
 - **A new flight from one line**: type `LFPB LSGG 1400`, `LBG GVA tomorrow 0830` or `LFPB LFMN 24/12 F-HVLD` in *Edit > Go To...* (`Ctrl+K`) and press Enter; the mission form opens with the airports, the time (UTC) and the aircraft filled in.
+- **LOAD FLIGHT PLAN** in the cockpit window puts the route of the mission into the aircraft's FMS (plugin 0.6.10, X-Plane 12.1 or newer).
+- **One checklist at a time on the tablet**: choose it at the top, and it fills the page with larger lines. When it is complete, a button opens the next one.
 - **Fuel and weights in kilograms**: *File > Settings > Fuel and Weights in*, for the forms, the briefing, the debrief, the tablet and the cockpit (plugin 0.6.9). The fuel volume is then in litres. Aircraft files stay in pounds.
 - **Crew Overview...** in the *Airline* menu: where each pilot is, when they are rested, their next flight, hours, landings and papers.
 - **Set Up in X-Plane...** puts the aircraft of a mission on its stand in X-Plane 12.4 or newer, at the time of the mission. X-Plane is started when it is not running.

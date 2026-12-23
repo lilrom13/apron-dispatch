@@ -128,7 +128,7 @@ The page shows the mission chosen under **Tracked Mission**:
 - **Map**: the route and track, live radar, forecast, the weather at the aircraft, and METARs and TAFs. Tap an airport for its reports, or the map for the values there. **Layers** has the same choice of weather and level, and the dark map.
 - **Side view**: clouds, icing, storms, turbulence and wind along the route by altitude, see [Weather](Weather.md#along-the-route).
 - **Flight plan**: alerts, times, takeoff and landing data, fuel and weights. They follow every change on the PC.
-- **Checklists**: tap an item to tick it; the next one is marked. The speeds, fuel, runways, flaps and QNH of the mission are filled in. What is ticked stays on the device, for each mission. See [below](#checklists) to write your own.
+- **Checklists**: one list at a time over the whole page, chosen at the top. Tap an item to tick it; the next one is marked, and when a list is complete a button leads to the one after it. The speeds, fuel, runways, flaps and QNH of the mission are filled in. What is ticked stays on the device, for each mission. See [below](#checklists) to write your own.
 - **Notes**: one page for each mission, to type or to write on with a finger or a pencil. Behind the writing is a form with a box for every part of the ATIS, the clearance, the taxi route and the approach; the **Form** button takes it away. Notes stay on the device.
 
 | Side view | Flight plan | Notes |

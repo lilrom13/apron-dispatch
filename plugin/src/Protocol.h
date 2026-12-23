@@ -175,6 +175,11 @@ struct ApplyResult {
     std::string missionStartedMessage;
     bool missionCompletedReply = false;
     std::string missionCompletedMessage;
+    bool flightPlanReply = false;
+    std::string flightPlanMissionId;
+    std::string flightPlanName;    // of the file in Output/FMS plans
+    std::string flightPlanText;    // in X-Plane's format, empty = none
+    std::string flightPlanMessage; // why there is none, or what is left to do
     int chimeLevel = 0;      // 0 = none, 1 = caution, 2 = warning
     bool speak = false;
     std::string speakText;
@@ -233,6 +238,7 @@ std::string encodeStartMission(const std::string& missionId, bool aircraftConfig
 std::string encodeEndMission(const std::string& missionId);
 std::string encodeAbortMission(const std::string& missionId);
 std::string encodeCompleteMission(const std::string& missionId);
+std::string encodeRequestFlightPlan(const std::string& missionId);
 std::string encodePing();
 
 // Format elapsed seconds as "T+HH:MM:SS".

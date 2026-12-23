@@ -1066,61 +1066,83 @@ async function loadKneeboard() {
   $('plan-sheet').textContent = board.sheet || '';
 }
 
-// Checklists: what is ticked stays on this device, for each mission. A tick belongs to what the item said, so
-// it goes when the plan changes: another fuel or V1 has to be checked again.
+// Checklists: one at a time. What is ticked and which list is open stay on this device, for each mission. A tick
+// belongs to what the item said, so it goes when the plan changes: another fuel or V1 has to be checked again.
 let checklists = [];
 let ticked = new Set();
+let openList = null; // its title
 const itemKey = (list, n) => `${list.title}/${n}/${list.items[n].join('/')}`;
+const ticksIn = (list) => list.items.filter((_, n) => ticked.has(itemKey(list, n))).length;
+const isDone = (list) => ticksIn(list) === list.items.length;
 function openChecklists(mission) {
   try { ticked = new Set(JSON.parse(storage.get(`check.${mission}`))); } catch { ticked = new Set(); }
+  openList = storage.get(`list.${mission}`);
   drawChecklists();
 }
+function showChecklist(title) {
+  openList = title;
+  storage.set(`list.${notesOf}`, title);
+  drawChecklists();
+  $('check-list').scrollTop = 0;
+  $('check-tabs').querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
 function drawChecklists() {
-  let all = 0;
-  let done = 0;
-  let next = null; // the first one open after the last tick
-  for (const list of checklists) {
-    list.items.forEach((_, n) => {
-      ++all;
-      if (ticked.has(itemKey(list, n))) { ++done; next = null; } else next = next || itemKey(list, n);
-    });
+  const list = checklists.find((l) => l.title === openList) || checklists.find((l) => !isDone(l)) || checklists[0];
+  $('check-tabs').replaceChildren(...checklists.map((each) => {
+    const tab = document.createElement('button');
+    const count = document.createElement('small');
+    count.textContent = isDone(each) ? 'complete' : `${ticksIn(each)} / ${each.items.length}`;
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-selected', each === list);
+    tab.className = isDone(each) ? 'done' : '';
+    tab.append(each.title, count);
+    tab.onclick = () => showChecklist(each.title);
+    return tab;
+  }));
+  $('check-title').textContent = list ? list.title : 'Checklists';
+  $('check-count').textContent = list ? `${ticksIn(list)} of ${list.items.length} done` : '';
+  $('check-reset').disabled = !checklists.some(ticksIn);
+  const after = list && isDone(list) ? checklists.slice(checklists.indexOf(list) + 1).find((l) => !isDone(l)) : null;
+  $('check-next').hidden = !after;
+  if (after) {
+    $('check-next').textContent = `Next: ${after.title}`;
+    $('check-next').onclick = () => showChecklist(after.title);
   }
-  $('check-count').textContent = all ? `${done} of ${all} done` : 'Checklists';
-  $('check-reset').disabled = !done;
-  $('check-lists').replaceChildren(...checklists.map((list) => {
-    const box = document.createElement('section');
-    const title = document.createElement('h2');
-    const count = document.createElement('span');
-    const here = list.items.filter((_, n) => ticked.has(itemKey(list, n))).length;
-    count.textContent = here === list.items.length ? 'complete' : `${here} / ${list.items.length}`;
-    title.append(list.title, count);
-    box.className = here === list.items.length ? 'done' : '';
-    box.append(title, ...list.items.map(([text, answer], n) => {
-      const key = itemKey(list, n);
-      const item = document.createElement('button');
-      const name = document.createElement('span');
-      const value = document.createElement('b');
-      name.textContent = text;
-      value.textContent = answer;
-      item.setAttribute('role', 'checkbox');
-      item.setAttribute('aria-checked', ticked.has(key));
-      item.className = key === next ? 'next' : '';
-      item.append(name, value);
-      item.onclick = () => {
-        if (!ticked.delete(key)) ticked.add(key);
-        storage.set(`check.${notesOf}`, JSON.stringify([...ticked]));
-        drawChecklists();
-      };
-      return item;
-    }));
-    return box;
+  if (!list) {
+    $('check-list').replaceChildren();
+    return;
+  }
+  let next = -1; // the first one open after the last tick
+  list.items.forEach((_, n) => {
+    if (ticked.has(itemKey(list, n))) next = -1;
+    else if (next < 0) next = n;
+  });
+  $('check-list').replaceChildren(...list.items.map(([text, answer], n) => {
+    const key = itemKey(list, n);
+    const item = document.createElement('button');
+    const name = document.createElement('span');
+    const value = document.createElement('b');
+    name.textContent = text;
+    value.textContent = answer;
+    item.setAttribute('role', 'checkbox');
+    item.setAttribute('aria-checked', ticked.has(key));
+    item.className = n === next ? 'next' : '';
+    item.append(name, value);
+    item.onclick = () => {
+      if (!ticked.delete(key)) ticked.add(key);
+      storage.set(`check.${notesOf}`, JSON.stringify([...ticked]));
+      openList = list.title; // it stays open when it is complete
+      storage.set(`list.${notesOf}`, openList);
+      drawChecklists();
+    };
+    return item;
   }));
 }
 $('check-reset').onclick = () => {
   if (!confirm('Untick every item of this mission?')) return;
   ticked.clear();
   storage.set(`check.${notesOf}`, '[]');
-  drawChecklists();
+  if (checklists.length) showChecklist(checklists[0].title);
 };
 
 // Notes: typed text and lines drawn with a finger or pencil. x and y are thousandths of the width.

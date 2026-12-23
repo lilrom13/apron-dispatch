@@ -113,12 +113,15 @@
 </main>
 
 <main id="page-check" class="page" hidden>
+  <div id="check-tabs" role="tablist" aria-label="Checklists"></div>
   <div class="tools">
-    <strong id="check-count">Checklists</strong>
+    <strong id="check-title">Checklists</strong>
+    <span id="check-count" class="muted"></span>
+    <button id="check-next" hidden></button>
     <button id="check-reset">Untick all</button>
   </div>
   <p id="check-note" class="muted"></p>
-  <div id="check-lists"></div>
+  <div id="check-list"></div>
 </main>
 
 <main id="page-notes" class="page" hidden>

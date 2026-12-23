@@ -18,6 +18,7 @@
 #include <QDir>
 #include <QHash>
 #include <QLocale>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTimeZone>
 #include <QTimer>
@@ -192,6 +193,60 @@ private slots:
         QCOMPARE(ids().mid(0, 2), QStringList({over, next}));
         // Whatever the names are, the plugin can read the line
         QVERIFY(PluginLinkServer::encodeMissions(m_ctl->pluginLinkServer()->missionList(), next).size() < 16 * 1024);
+    }
+
+    void theCockpitGetsTheFlightPlan() {
+        QVERIFY(m_ctl->startPluginLink(0));
+        QTcpSocket cockpit;
+        cockpit.connectToHost(QHostAddress::LocalHost, m_ctl->pluginLinkServer()->port());
+        QVERIFY(cockpit.waitForConnected(2000));
+        QTRY_VERIFY(m_ctl->pluginLinkServer()->isPluginConnected());
+        const auto ask = [&](const QString& id) {
+            QJsonObject answer;
+            cockpit.write("{\"type\":\"request_flight_plan\",\"id\":\"" + id.toLatin1() + "\"}\n");
+            (void)QTest::qWaitFor([&] {
+                while (cockpit.canReadLine()) {
+                    const QJsonObject o = QJsonDocument::fromJson(cockpit.readLine()).object();
+                    if (o["type"] == "flight_plan") answer = o;
+                }
+                return !answer.isEmpty();
+            });
+            return answer;
+        };
+        Mission m = newMission("VA-2612-007");
+        const auto saved = m_ctl->saveMission(m);
+        QVERIFY(saved);
+        QVERIFY(ask(saved->id)["message"].toString().contains("no route"));
+        QVERIFY(!ask("unknown").value("ok").toBool(true));
+
+        const Airport dep = *m_ctl->findAirport(saved->departureAirportId), arr = *m_ctl->findAirport(saved->arrivalAirportId);
+        const auto end = [](const Airport& a) {
+            RouteWaypoint w;
+            w.ident = a.icao;
+            w.type = "AIRPORT";
+            w.latitude = a.latitude;
+            w.longitude = a.longitude;
+            return w;
+        };
+        m = *saved;
+        m.proposedRoute.hasRoute = true;
+        m.proposedRoute.departureIdent = dep.icao;
+        m.proposedRoute.destinationIdent = arr.icao;
+        m.proposedRoute.waypoints = {end(dep), end(arr)};
+        QVERIFY(m_ctl->saveMission(m));
+        const QJsonObject plan = ask(m.id);
+        QVERIFY(plan["ok"].toBool());
+        QCOMPARE(plan["name"].toString(), QString("VA2612007"));
+        QCOMPARE(plan["lines"].toArray().at(1).toString(), QString("1100 Version"));
+        QVERIFY(plan["lines"].toArray().contains("ADES " + arr.icao));
+
+        // A route that was made for another destination does not go into the FMS
+        m.proposedRoute.destinationIdent = "ZZZZ";
+        m.proposedRoute.waypoints.last().ident = "ZZZZ";
+        m.proposedRoute.waypoints.last().latitude += 5.0;
+        QVERIFY(m_ctl->saveMission(m));
+        const QJsonObject other = ask(m.id);
+        QVERIFY(!other["ok"].toBool() && other["message"].toString().contains("other airports"));
     }
 
     void aReplayDoesNotTouchTheRecordedFlight() {

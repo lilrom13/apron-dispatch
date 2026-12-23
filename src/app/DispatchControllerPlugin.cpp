@@ -5,6 +5,7 @@
 #include "domain/NavLog.h"
 #include "domain/RouteWeather.h"
 #include "domain/RunwayPlanning.h"
+#include "services/FmsPlanWriter.h"
 
 #include <QDateTime>
 #include <algorithm>
@@ -103,6 +104,26 @@ void DispatchController::connectPluginLink() {
             return;
         }
         clearMissionSession(id, QStringLiteral("ENDED"));
+    });
+    connect(m_pluginLink, &PluginLinkServer::flightPlanRequested, this, [this](const QString& id) {
+        const auto m = findMission(id);
+        if (!m) {
+            m_pluginLink->sendFlightPlan(id, false, {}, {}, "The mission is not in Apron Dispatch.");
+            return;
+        }
+        const MissionInputs in = inputsFor(*m);
+        QString error;
+        const auto plan = buildFmsPlan(*m, data().settings.xplaneFolder, &error);
+        if (!plan || !routeFitsAirports(m->proposedRoute, in.dep, in.arr)) {
+            m_pluginLink->sendFlightPlan(id, false, {}, {}, plan ? "The route is for other airports. Find a new one in the mission form." : error);
+            return;
+        }
+        // Also as a file: for an X-Plane before 12.1, and for an aircraft with an FMC of its own
+        writeFmsPlan(*m, data().settings.xplaneFolder, nullptr);
+        const QString note = plan->leftOutProcedures.isEmpty()
+            ? QString() : QString("Not in X-Plane's data, choose it yourself: %1.").arg(plan->leftOutProcedures.join(", "));
+        m_pluginLink->sendFlightPlan(id, true, plan->name, plan->text, note);
+        emit statusMessage(QString("FLIGHT PLAN OF %1 SENT TO THE COCKPIT.").arg(m->missionCode));
     });
     m_pluginLink->setAlertClock([this]() { return xplaneWeatherTimeUtc(); });
     connect(m_pluginLink, &PluginLinkServer::pluginConnected, this, [this](const QString& ver) {

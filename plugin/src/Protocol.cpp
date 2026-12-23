@@ -327,6 +327,7 @@ struct FlatMessage {
     std::string reason;
     bool ok = false;
     std::string message;
+    std::string name;
 
     // Missions list fields
     std::string selectedId;
@@ -416,6 +417,7 @@ bool parseFlatJsonObject(const std::string& line, FlatMessage& out) {
             else if (key == "nowUtc") out.nowUtc = std::move(val);
             else if (key == "reason") out.reason = std::move(val);
             else if (key == "message") out.message = std::move(val);
+            else if (key == "name") out.name = std::move(val);
             else if (key == "selectedId" || key == "selected_id") out.selectedId = std::move(val);
             else if (key == "missionId" || key == "mission_id") out.missionId = std::move(val);
             else if (key == "missionCode" || key == "mission_code") out.missionCode = std::move(val);
@@ -717,6 +719,17 @@ ApplyResult applyServerMessage(PluginLinkState& state, const std::string& line, 
         return res;
     }
 
+    if (msg.type == "flight_plan") {
+        res.flightPlanReply = true;
+        res.flightPlanMissionId = msg.id;
+        res.flightPlanName = msg.name;
+        res.flightPlanMessage = msg.message;
+        if (msg.ok) {
+            for (const std::string& text : msg.lines) res.flightPlanText += text + "\n";
+        }
+        return res;
+    }
+
     if (msg.type == "clear") {
         if (msg.id.empty()) return res;
         removeAlert(state, msg.id);
@@ -862,6 +875,10 @@ std::string encodeAbortMission(const std::string& missionId) {
 
 std::string encodeCompleteMission(const std::string& missionId) {
     return "{\"type\":\"complete_mission\",\"id\":\"" + jsonEscape(missionId) + "\"}\n";
+}
+
+std::string encodeRequestFlightPlan(const std::string& missionId) {
+    return "{\"type\":\"request_flight_plan\",\"id\":\"" + jsonEscape(missionId) + "\"}\n";
 }
 
 std::string encodePing() {

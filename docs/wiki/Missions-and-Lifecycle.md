@@ -64,6 +64,8 @@ No idea where to fly? **Mission → Find a Flight...** (`Ctrl+F`) offers up to t
 
 ## The route in X-Plane
 
+With the cockpit plugin and X-Plane 12.1 or newer, press **LOAD FLIGHT PLAN** in its [window](Cockpit-Plugin-and-Weather-Watch.md#cockpit-plugin-views): the route goes straight into the FMS. Without it:
+
 **Mission Briefing → More → Send Route to X-Plane** writes the route of the mission into X-Plane's folder `Output/FMS plans`, from where the FMC and the GPS units load it. The plan has the code of the mission without its dashes, for example `VA2612005`:
 
 - **FMC**: type the name into *CO ROUTE* on the route page.
