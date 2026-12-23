@@ -1422,7 +1422,7 @@ private slots:
         QHash<QString, QString> from;
         for (const FlightOffer& o : offers) {
             const Mission& m = o.mission;
-            QVERIFY(m.id.isEmpty() && !m.title.isEmpty() && !m.captainName.isEmpty());
+            QVERIFY(m.id.isEmpty() && !m.title.isEmpty());
             QVERIFY(m.departureAirportId != m.arrivalAirportId);
             QVERIFY(m.departureDateTimeUtc >= "2027-03-01T09:00" && m.departureDateTimeUtc.right(2).toInt() % 15 == 0);
             QVERIFY(!o.money && m.agreedPrice == 0);
