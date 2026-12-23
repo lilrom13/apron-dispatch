@@ -718,7 +718,7 @@ QWidget* MissionDialog::buildFuelGroup(QWidget* parent) {
     auto* lay = new QVBoxLayout(group);
     lay->setSpacing(4);
     m_loadingGraph = new QLabel(group);
-    for (QLabel** l : {&m_fuelBasis, &m_fuelTotal, &m_fuelParts, &m_towLine, &m_wbLine, &m_moneyLine}) {
+    for (QLabel** l : {&m_fuelBasis, &m_fuelTotal, &m_fuelParts, &m_uplift, &m_towLine, &m_wbLine, &m_moneyLine}) {
         *l = new QLabel(group);
         (*l)->setTextFormat(Qt::PlainText);
         (*l)->setStyleSheet(themed(kInfoStyle));
@@ -1329,7 +1329,10 @@ MissionInputs MissionDialog::previewInputs(const Mission& m) const {
         in.burnCorrectionPct = in.ac->burnCorrectionPct;
         in.landingFactor = m_controller->data().settings.landingFactor;
     }
-    if (m_controller) in.minimums = m_controller->data().settings.minimums;
+    if (m_controller) {
+        in.minimums = m_controller->data().settings.minimums;
+        in.inTanks = fuelInTanksBefore(m_controller->data().missions, m);
+    }
     applyNotices(in, m);
     return in;
 }
@@ -1725,7 +1728,7 @@ const Aircraft* MissionDialog::findAircraft(const QString& id) const {
 
 void MissionDialog::showFuel(const MissionMetrics& met, const Airport* alt) {
     const FuelPlan& f = met.fuel;
-    for (QLabel* l : {m_fuelBasis, m_fuelParts, m_towLine}) l->setVisible(f.available);
+    for (QLabel* l : {m_fuelBasis, m_fuelParts, m_uplift, m_towLine}) l->setVisible(f.available);
     const QString plain = kInfoStyle, red = plain + " color:#900000;", bold = " font-weight:bold;";
     if (!f.available) {
         m_fuelTotal->setText("Choose the airports and an aircraft to work out the fuel.");
@@ -1751,6 +1754,10 @@ void MissionDialog::showFuel(const MissionMetrics& met, const Airport* alt) {
     m_fuelParts->setText(parts.join(" + ") + QString("  |  TANKS %1, %2 LB %3").arg(f.usableFuelLbs).arg(std::abs(f.marginLbs))
                                                  .arg(f.marginLbs < 0 ? "TOO SMALL" : "FREE"));
     m_fuelParts->setStyleSheet(themed(f.marginLbs < 0 ? red : plain));
+
+    const QString uplift = describeUplift(f);
+    m_uplift->setVisible(!uplift.isEmpty());
+    m_uplift->setText("REFUEL: " + uplift.toUpper() + ".");
 
     m_towLine->setVisible(f.estimatedTowLbs > 0);
     const int margin = f.mtowLbs - f.estimatedTowLbs;

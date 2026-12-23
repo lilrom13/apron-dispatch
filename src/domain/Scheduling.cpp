@@ -279,6 +279,18 @@ Mission nextLegOf(const Mission& mission, const QDateTime& arrival, int turnarou
     return next;
 }
 
+FuelInTanks fuelInTanksBefore(const QList<Mission>& missions, const Mission& mission) {
+    if (mission.aircraftId.isEmpty() || mission.postFlight.recorded || !isActiveStatus(mission.status)) return {};
+    const Mission* last = nullptr;
+    for (const Mission& m : missions) { // the times are ISO texts, so they sort as they are
+        if (m.id == mission.id || m.aircraftId != mission.aircraftId || m.status == MissionStatus::Cancelled ||
+            m.departureDateTimeUtc >= mission.departureDateTimeUtc) continue;
+        if (!last || m.departureDateTimeUtc > last->departureDateTimeUtc) last = &m;
+    }
+    if (!last || !last->postFlight.recorded || last->postFlight.fuelInLbs <= 0) return {};
+    return {last->postFlight.fuelInLbs, last->missionCode};
+}
+
 QStringList knownTerminals(const QList<Mission>& missions, const QString& airportId) {
     QHash<QString, std::pair<int, QString>> used; // by the name in lower case
     const auto count = [&](const QString& name) {

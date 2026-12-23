@@ -1853,6 +1853,38 @@ private slots:
         QVERIFY(differencesFromSim(ac, {"C510", 5400, 8645}).isEmpty()); // nothing to compare with
     }
 
+    void theFuelInTheTanksIsKnownFromTheFlightBefore() {
+        const auto flight = [](const QString& id, const QString& etd, int fuelIn) {
+            Mission m;
+            m.id = m.missionCode = id;
+            m.aircraftId = "ac";
+            m.departureDateTimeUtc = etd;
+            m.status = fuelIn > 0 ? MissionStatus::Completed : MissionStatus::Scheduled;
+            m.postFlight.recorded = fuelIn > 0;
+            m.postFlight.fuelInLbs = fuelIn;
+            return m;
+        };
+        const Mission next = flight("C", "2026-12-20T10:00", 0);
+        QList<Mission> all{flight("A", "2026-12-18T10:00", 600), next, flight("B", "2026-12-19T10:00", 847)};
+        QCOMPARE(fuelInTanksBefore(all, next).lbs, 847);
+        QCOMPARE(fuelInTanksBefore(all, next).from, QString("B"));
+        QCOMPARE(fuelInTanksBefore(all, all[0]).lbs, 0); // flown
+        all << flight("D", "2026-12-20T06:00", 0);       // still to fly in between
+        QCOMPARE(fuelInTanksBefore(all, next).lbs, 0);
+        all.last().status = MissionStatus::Cancelled;
+        QCOMPARE(fuelInTanksBefore(all, next).lbs, 847);
+
+        FuelPlan plan;
+        plan.available = true;
+        plan.totalRequiredLbs = 1800;
+        plan.totalRequiredGal = 269;
+        QCOMPARE(describeUplift(plan), QString());
+        plan.inTanks = {847, "B"};
+        QCOMPARE(describeUplift(plan), QString("953 LB (~142 GAL) more, 847 LB are left from B"));
+        plan.inTanks.lbs = 2000;
+        QCOMPARE(describeUplift(plan), QString("NONE, 2000 LB are left from B, 200 more than needed"));
+    }
+
     void terminalsAreKnownFromEarlierMissions() {
         Mission a = flight("M1", "x", "y", "2026-12-20T08:00", "jet", "Ann"), b = a, c = flight("M3", "y", "x", "2026-12-20T08:00", "jet", "Ann");
         a.departureFbo = "Jet  Aviation ";

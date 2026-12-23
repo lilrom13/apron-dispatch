@@ -255,6 +255,7 @@ MissionInputs DispatchController::inputsFor(const Mission& m) const {
         if (c.name == m.firstOfficerName) in.sicLicence = c.licence;
     }
     in.trip = m_schedule.tripOf(m);
+    in.inTanks = fuelInTanksBefore(data().missions, m);
     if (isDiverted(m)) {
         const Airport* at = findAirport(endAirportId(m));
         in.landedIcao = at ? at->icao : "ANOTHER AIRPORT";

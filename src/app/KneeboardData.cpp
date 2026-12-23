@@ -72,6 +72,7 @@ Card fuelCard(const MissionMetrics& met) {
     Card c("Fuel");
     const FuelPlan& f = met.fuel;
     c.row("To load", pounds(f.totalRequiredLbs));
+    if (const QString uplift = describeUplift(f); !uplift.isEmpty()) c.row("Refuel", uplift);
     c.row("Taxi", pounds(f.taxiFuelLbs));
     c.row("Trip", pounds(f.tripFuelLbs));
     c.row("Contingency", pounds(f.contingencyFuelLbs));

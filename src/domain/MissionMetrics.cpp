@@ -309,7 +309,7 @@ public:
         : mission(mission), dep(in.dep), arr(in.arr),
           resolved(in.ac ? std::optional<ResolvedAircraft>(resolvedFor(in)) : std::nullopt),
           ac(resolved ? &resolved->aircraft : nullptr), alt(in.alt), maintenance(in.maintenance), tables(in.tables),
-          landingFactor(in.landingFactor), minimums(in.minimums), usedBefore(in.usedBefore), notices(noticesOf(in, mission)) {}
+          landingFactor(in.landingFactor), minimums(in.minimums), inTanks(in.inTanks), usedBefore(in.usedBefore), notices(noticesOf(in, mission)) {}
 
     // The order matters: each step uses the results of the ones before.
     MissionMetrics build() {
@@ -381,6 +381,7 @@ private:
     const PerformanceTables* tables;
     const double landingFactor;
     const WeatherMinimums minimums;
+    const FuelInTanks inTanks;
     const AircraftUse usedBefore;
     const QList<AirportNotices> notices;
     const WeightBalanceSpec spec = ac ? effectiveWeightSpec(*ac, tables) : WeightBalanceSpec{};
@@ -665,6 +666,7 @@ void MetricsBuilder::fuelAndBalance() {
     // Fuel and weight & balance
     if (m.distanceNm > 0 || (isLocalFlight() && m.estimatedMinutes > 0)) {
         FuelPlan fp = planFuel(*ac, tables, m.estimatedMinutes, m.alternateDistanceNm, m.flightProfile, m.fuel.routing, mission.extraFuelLbs);
+        fp.inTanks = inTanks;
         if (spec.hasWeights()) {
             WeightBalanceInput wbIn;
             wbIn.passengers = mission.passengers;

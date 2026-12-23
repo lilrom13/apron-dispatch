@@ -631,7 +631,9 @@ void BriefingWriter::fuel() {
             QString("FUEL LOADING PLAN (%1 | %2)")
                 .arg(m.fuel.sourceLabel.toUpper())
                 .arg(inputs.tables && inputs.tables->avgas() ? "AVGAS" : "JET-A1"));
-        const int fRows = (m.fuel.estimatedTowLbs > 0 ? 4 : 3) + (alt ? 1 : 0) + (m.fuel.routing.minutes > 0 ? 1 : 0) + (m.fuel.extraFuelLbs > 0 ? 1 : 0);
+        const QString uplift = describeUplift(m.fuel).toUpper();
+        const int fRows = (m.fuel.estimatedTowLbs > 0 ? 4 : 3) + (alt ? 1 : 0) + (m.fuel.routing.minutes > 0 ? 1 : 0) + (m.fuel.extraFuelLbs > 0 ? 1 : 0) +
+                          (uplift.isEmpty() ? 0 : 1);
         QTextTable* ftbl = cur.insertTable(fRows, 4, gridTableFormat({21.0, 29.0, 21.0, 29.0}, false));
         int rowIdx = 0;
         writeCell(ftbl, rowIdx, 0, "TAXI FUEL", fLabel, Qt::AlignLeft, hdrBg);
@@ -682,6 +684,13 @@ void BriefingWriter::fuel() {
                                        .arg(m.fuel.marginLbs),
                   m.fuel.marginLbs < 0 ? monoFmt(10.0, true, QColor("#900000")) : fBold);
         ++rowIdx;
+
+        if (!uplift.isEmpty()) {
+            writeCell(ftbl, rowIdx, 0, "REFUEL", fLabel, Qt::AlignLeft, hdrBg);
+            writeCell(ftbl, rowIdx, 1, uplift, fNormal);
+            ftbl->mergeCells(rowIdx, 1, 1, 3);
+            ++rowIdx;
+        }
 
         if (m.fuel.estimatedTowLbs > 0) {
             const bool overMtow = (m.fuel.mtowLbs > 0 && m.fuel.estimatedTowLbs > m.fuel.mtowLbs);
