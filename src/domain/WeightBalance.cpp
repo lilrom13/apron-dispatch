@@ -100,8 +100,8 @@ WeightBalanceResult computeWeightBalance(const WeightBalanceSpec& spec, const We
         if (remaining > 0) loads[targets.last()].lbs += remaining;
     };
 
-    r.baggageLbs = kgToLbs(std::max(0, in.baggageKg));
-    r.cargoLbs = kgToLbs(std::max(0, in.cargoKg));
+    r.baggageLbs = kgToLbs(std::max(0.0, in.baggageKg));
+    r.cargoLbs = kgToLbs(std::max(0.0, in.cargoKg));
     fillCompartments(r.baggageLbs, bagStations, cargoStations);
     fillCompartments(r.cargoLbs, cargoStations, bagStations);
     r.payloadLbs = r.paxLbs + r.baggageLbs + r.cargoLbs;

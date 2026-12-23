@@ -80,6 +80,7 @@ private:
     QLineEdit* m_homeBase = nullptr;
     QSpinBox* m_maxPax = nullptr;
     QSpinBox* m_maxPayload = nullptr;
+    double m_payloadBeforeKg = 0.0; // a number that is not touched stays exact
     QSpinBox* m_cruise = nullptr;
     QSpinBox* m_range = nullptr;
     QSpinBox* m_minRwy = nullptr;

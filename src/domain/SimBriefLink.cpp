@@ -21,8 +21,8 @@ QString routeBetween(const QString& route, const QString& orig, const QString& d
 }
 
 // SimBrief reads weights in thousands of the unit: 2,500 kg is "2.5".
-QString thousands(int kg) {
-    return QString::number(kg / 1000.0, 'f', 3).remove(QRegularExpression("\\.?0+$"));
+QString thousands(int weight) {
+    return QString::number(weight / 1000.0, 'f', 3).remove(QRegularExpression("\\.?0+$"));
 }
 
 } // namespace
@@ -49,9 +49,9 @@ SimBriefRequest simBriefRequestFor(const Mission& mission, const Airport* dep, c
     if (metrics) {
         r.pax = metrics->paxCount;
         if (metrics->wb.available && metrics->wb.zeroFuel.weightLbs > 0) {
-            r.zeroFuelKg = lbsToKg(metrics->wb.zeroFuel.weightLbs);
+            r.zeroFuelLbs = metrics->wb.zeroFuel.weightLbs;
         } else {
-            r.cargoKg = std::max(0, metrics->cargoWeightKg);
+            r.cargoKg = metrics->cargoWeightKg;
         }
     }
     r.captain = mission.captainName.trimmed();
@@ -91,9 +91,10 @@ QUrl simBriefDispatchUrl(const SimBriefRequest& request, QString* error) {
     add("origrwy", request.origRwy);
     add("destrwy", request.destRwy);
     if (request.pax > 0) add("pax", QString::number(request.pax));
-    if (request.zeroFuelKg > 0) add("manualzfw", thousands(request.zeroFuelKg));
-    else if (request.cargoKg > 0) add("cargo", thousands(request.cargoKg));
-    add("units", "KGS");
+    const bool pounds = loadUnit() == LoadUnit::Pounds;
+    if (request.zeroFuelLbs > 0) add("manualzfw", thousands(pounds ? request.zeroFuelLbs : lbsToKg(request.zeroFuelLbs)));
+    else if (request.cargoKg > 0) add("cargo", thousands(shownLoad(request.cargoKg)));
+    add("units", pounds ? "LBS" : "KGS");
     add("cpt", request.captain);
     add("static_id", request.staticId);
 

@@ -30,7 +30,7 @@ New ideas, not sorted yet.
 ## Usability
 
 - French translation, with the language in the settings.
-- Kilograms or pounds, litres or gallons, chosen in the settings.
+- Fuel and aircraft weights in kilograms, and litres next to gallons, chosen in the settings (loads can be in pounds or kilograms already).
 
 ## Technical
 

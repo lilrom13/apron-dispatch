@@ -366,6 +366,7 @@ struct FlatMessage {
     int baggageKg = 0;
     int cargoKg = 0;
     int plannedCruiseAltFt = 0;
+    bool loadsInPounds = false;
     bool hasCg = false;
     double cgArmIn = 0.0;
     double cgEnvelopePct = -1.0;
@@ -460,6 +461,7 @@ bool parseFlatJsonObject(const std::string& line, FlatMessage& out) {
             else if (key == "baggageKg") out.baggageKg = std::atoi(tok.c_str());
             else if (key == "cargoKg") out.cargoKg = std::atoi(tok.c_str());
             else if (key == "plannedCruiseAltFt") out.plannedCruiseAltFt = std::atoi(tok.c_str());
+            else if (key == "loadsInPounds") out.loadsInPounds = (tok == "true");
             else if (key == "hasCg") out.hasCg = (tok == "true");
             else if (key == "cgArmIn") out.cgArmIn = parseDouble(tok);
             else if (key == "cgEnvelopePct") out.cgEnvelopePct = parseDouble(tok, -1.0);
@@ -662,6 +664,7 @@ ApplyResult applyServerMessage(PluginLinkState& state, const std::string& line, 
         cfg.baggageKg = msg.baggageKg;
         cfg.cargoKg = msg.cargoKg;
         cfg.plannedCruiseAltFt = msg.plannedCruiseAltFt;
+        cfg.loadsInPounds = msg.loadsInPounds;
         cfg.hasCg = msg.hasCg;
         cfg.cgArmIn = msg.cgArmIn;
         cfg.cgEnvelopePct = msg.cgEnvelopePct;

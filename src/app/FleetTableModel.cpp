@@ -2,6 +2,7 @@
 #include "app/Theme.h"
 #include "domain/FuelPlanner.h"
 #include "domain/WeightBalance.h"
+#include "domain/Units.h"
 
 #include <QColor>
 #include <QFont>
@@ -56,7 +57,7 @@ QVariant FleetTableModel::headerData(int section, Qt::Orientation orientation, i
         case ColCategory: return "CATEGORY";
         case ColBase: return "BASE";
         case ColPax: return "PAX";
-        case ColMaxLoad: return "MAX LOAD (KG)";
+        case ColMaxLoad: return "MAX LOAD (" + loadUnitName().toUpper() + ")";
         case ColCruise: return "CRUISE (KTAS)";
         case ColRange: return "RANGE (NM)";
         case ColMinRwy: return "MIN RWY (FT)";
@@ -134,7 +135,7 @@ QVariant FleetTableModel::data(const QModelIndex& index, int role) const {
             case ColCategory: return ac.category.isEmpty() ? "-" : ac.category;
             case ColBase: return ac.homeBaseIcao.isEmpty() ? "-" : ac.homeBaseIcao;
             case ColPax: return shown(ac.maxPassengers, src.maxPassengers);
-            case ColMaxLoad: return shown(ac.maxPayloadKg, src.maxPayloadKg);
+            case ColMaxLoad: return shown(shownLoad(ac.maxPayloadKg), src.maxPayloadKg);
             case ColCruise: return shown(ac.cruiseSpeedKts, src.cruiseSpeedKts);
             case ColRange: return shown(ac.maxRangeNm, src.maxRangeNm);
             case ColMinRwy: return shown(ac.minRunwayFt, src.minRunwayFt);

@@ -225,7 +225,7 @@ private slots:
         model.setKnownPassengers({ann});
         model.addPassenger();
         QVERIFY(model.setData(model.index(0, PassengerTableModel::ColName), "ann berg"));
-        QCOMPARE(model.passengers().first().weightKg, 66);
+        QCOMPARE(model.passengers().first().weightKg, 66.0);
         QCOMPARE(model.passengers().first().notes, QString("Window seat"));
         Passenger filled;
         filled.notes = "Keep this";
@@ -525,10 +525,10 @@ private slots:
 
         const Aircraft out = dlg.resultAircraft();
         QCOMPARE(out.wb.mtowLbs, 0);
-        QCOMPARE(out.maxPayloadKg, 0);
+        QCOMPARE(out.maxPayloadKg, 0.0);
         QVERIFY(out.category.isEmpty());
         QCOMPARE(effectiveAircraft(out, m_ctl->performanceTablesFor(&out)).wb.mtowLbs, 12500);
-        QCOMPARE(effectiveAircraft(out, m_ctl->performanceTablesFor(&out)).maxPayloadKg, 590);
+        QCOMPARE(kgToLbs(effectiveAircraft(out, m_ctl->performanceTablesFor(&out)).maxPayloadKg), 1300);
 
         AircraftDialog noFile(*ac);
         bool none = false;
@@ -566,7 +566,7 @@ private slots:
         const Aircraft out = dlg.resultAircraft();
         QVERIFY(out.category.isEmpty());
         QCOMPARE(out.maxPassengers, 0);
-        QCOMPARE(out.maxPayloadKg, 0);
+        QCOMPARE(out.maxPayloadKg, 0.0);
         QCOMPARE(out.wb.mtowLbs, 0);
         QCOMPARE(out.limits.maxCrosswindKts, 0);
         QCOMPARE(out.wb.bowArmIn, 150.0); // arms are the tail's own

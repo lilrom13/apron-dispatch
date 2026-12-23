@@ -88,10 +88,10 @@ struct MissionMetrics {
     int alternateDistanceKm = 0;
     int alternateMinutes = 0;
     int paxCount = 0;
-    int cargoWeightKg = 0;
-    int baggageWeightKg = 0;
-    int estimatedPaxWeightKg = 0;
-    int totalLoadKg = 0;
+    double cargoWeightKg = 0;
+    double baggageWeightKg = 0;
+    double estimatedPaxWeightKg = 0;
+    double totalLoadKg = 0;
     FuelPlan fuel;
     WeightBalanceResult wb;
     RunwayPlan depRunway;

@@ -86,7 +86,7 @@ void FlightOffersDialog::refresh() {
         const auto place = [](const Airport* a) { return a ? QString("%1 %2").arg(a->icao, a->city) : QString(); };
         QStringList load;
         if (!m.passengers.isEmpty()) load << QString("%1 PAX").arg(m.passengers.size());
-        if (m.payload.hasPayload) load << QString("%1 kg").arg(m.payload.weightKg);
+        if (m.payload.hasPayload) load << loadText(m.payload.weightKg);
         QStringList cells{m.title, m.flightType, place(from), place(to), formatUtcDateTime(m.departureDateTimeUtc), formatDuration(o.metrics.estimatedMinutes),
                           QString("%1 NM").arg(o.metrics.distanceNm), load.isEmpty() ? QString("Empty") : load.join(" + "), ac ? ac->tailNumber : QString()};
         if (o.money) cells << moneyText(o.money->income, {}).trimmed() << moneyText(o.money->result(), {}).trimmed();

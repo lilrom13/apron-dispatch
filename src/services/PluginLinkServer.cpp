@@ -141,6 +141,7 @@ QByteArray PluginLinkServer::encodeAircraftConfig(const PluginAircraftConfig& cf
         {"baggageKg", std::max(0, cfg.baggageKg)},
         {"cargoKg", std::max(0, cfg.cargoKg)},
         {"plannedCruiseAltFt", std::max(0, cfg.plannedCruiseAltFt)},
+        {"loadsInPounds", cfg.loadsInPounds},
         {"hasCg", cfg.hasCg},
         {"cgArmIn", std::round(cfg.cgArmIn * 100.0) / 100.0},
         {"cgEnvelopePct", std::round(cfg.cgEnvelopePct * 10.0) / 10.0},

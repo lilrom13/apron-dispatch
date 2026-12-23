@@ -682,14 +682,14 @@ QWidget* MissionDialog::buildLoadGroup(QWidget* parent) {
     m_payloadDesc = new QLineEdit(plGroup);
     m_payloadDesc->setPlaceholderText("e.g. 4x Sealed Pelican Crates");
     m_payloadWeight = new QSpinBox(plGroup);
-    m_payloadWeight->setRange(0, 50000);
-    m_payloadWeight->setSuffix(" kg");
+    m_payloadWeight->setRange(0, shownLoad(50000));
+    m_payloadWeight->setSuffix(" " + loadUnitName());
 
     m_specialHandling = new QLineEdit(plGroup);
     m_specialHandling->setPlaceholderText("Fragile, climate-controlled, security handoff...");
     m_baggageWeight = new QSpinBox(plGroup);
-    m_baggageWeight->setRange(0, 10000);
-    m_baggageWeight->setSuffix(" kg");
+    m_baggageWeight->setRange(0, shownLoad(10000));
+    m_baggageWeight->setSuffix(" " + loadUnitName());
     m_baggageWeight->setEnabled(false);
 
     plGrid->addWidget(new QLabel("Cargo Description:", plGroup), 1, 0);
@@ -950,14 +950,14 @@ void MissionDialog::showMission(const Mission& m) {
     m_hasPayload->setChecked(m.payload.hasPayload);
     setPayloadEnabled(m.payload.hasPayload);
     m_payloadDesc->setText(m.payload.description);
-    m_payloadWeight->setValue(m.payload.weightKg);
+    m_payloadWeight->setValue(shownLoad(m.payload.weightKg));
 
-    const int paxBagSum = m_paxModel->totalBaggageKg();
+    const double paxBagSum = m_paxModel->totalBaggageKg();
     const bool matchesSum = (m.passengers.isEmpty() && m.payload.baggageWeightKg == 0) ||
-                            (m.payload.baggageWeightKg == paxBagSum);
+                            (std::abs(m.payload.baggageWeightKg - paxBagSum) < 0.01);
     m_autoSumBaggage->setChecked(matchesSum);
     m_baggageWeight->setEnabled(!matchesSum);
-    m_baggageWeight->setValue(m.payload.baggageWeightKg);
+    m_baggageWeight->setValue(shownLoad(m.payload.baggageWeightKg));
     m_specialHandling->setText(m.payload.specialHandling);
     if (!m.captainName.isEmpty()) m_captain->setEditText(m.captainName);
     m_firstOfficer->setEditText(m.firstOfficerName);
@@ -1033,7 +1033,7 @@ void MissionDialog::connectInputs() {
     connect(m_payloadWeight, &QSpinBox::valueChanged, this, &MissionDialog::updateLiveSummary);
     connect(m_baggageWeight, &QSpinBox::valueChanged, this, &MissionDialog::updateLiveSummary);
 
-    connect(m_paxModel, &PassengerTableModel::baggageTotalChanged, this, [this](int) {
+    connect(m_paxModel, &PassengerTableModel::baggageTotalChanged, this, [this](double) {
         syncBaggageFromPassengers();
         updateLiveSummary();
     });
@@ -1640,7 +1640,7 @@ void MissionDialog::removeSelectedPassengerRow() {
 void MissionDialog::syncBaggageFromPassengers() {
     if (!m_autoSumBaggage || !m_autoSumBaggage->isChecked() || !m_baggageWeight || !m_paxModel) return;
     m_baggageWeight->blockSignals(true);
-    m_baggageWeight->setValue(m_paxModel->totalBaggageKg());
+    m_baggageWeight->setValue(shownLoad(m_paxModel->totalBaggageKg()));
     m_baggageWeight->blockSignals(false);
 }
 
@@ -1807,22 +1807,22 @@ void MissionDialog::updateLiveSummary() {
     }
 
     m_summaryBanner->setText(
-        QString("ROUTE: %1 -> %2%3  |  %4 NM  |  ETE: %5  |  PAX: %6  |  LOAD: %7 KG  |  REQ FUEL: %8")
+        QString("ROUTE: %1 -> %2%3  |  %4 NM  |  ETE: %5  |  PAX: %6  |  LOAD: %7  |  REQ FUEL: %8")
             .arg(dep ? dep->icao : "----",
                  arr ? arr->icao : "----",
                  alt ? QString(" (ALT %1 +%2 NM)").arg(alt->icao).arg(met.alternateDistanceNm) : "")
             .arg(met.distanceNm)
             .arg(formatDuration(met.estimatedMinutes))
             .arg(met.paxCount)
-            .arg(met.totalLoadKg)
+            .arg(loadText(met.totalLoadKg).toUpper())
             .arg(!met.fuel.available ? QString("TBD")
                  : !met.distanceFromRoute && m_pages->currentIndex() == kDetailsPage ? QString("IN STEP 2, WITH THE ROUTE")
                  : QString("%1 LB (%2 KG)").arg(met.fuel.totalRequiredLbs).arg(met.fuel.totalRequiredKg)));
 
-    m_loadLine->setText(QString("LOAD: %1 PAX (%2 kg) + Baggage (%3 kg) + Cargo (%4 kg) = %5 kg (%6 lb)%7. The fuel follows in step 2, with the route.")
-                            .arg(met.paxCount).arg(met.estimatedPaxWeightKg).arg(met.baggageWeightKg).arg(met.cargoWeightKg)
-                            .arg(met.totalLoadKg).arg(kgToLbs(met.totalLoadKg))
-                            .arg(ac ? QString(" / Max %1 kg").arg(ac->maxPayloadKg) : ""));
+    m_loadLine->setText(QString("LOAD: %1 PAX (%2) + Baggage (%3) + Cargo (%4) = %5%6. The fuel follows in step 2, with the route.")
+                            .arg(met.paxCount).arg(loadText(met.estimatedPaxWeightKg), loadText(met.baggageWeightKg), loadText(met.cargoWeightKg))
+                            .arg(loadInBothUnits(met.totalLoadKg))
+                            .arg(ac ? " / Max " + loadText(ac->maxPayloadKg) : ""));
     showFuel(met, alt);
     if (m_moneyLine) {
         const EconomySettings& economy = m_controller->data().settings.economy;
@@ -1969,8 +1969,9 @@ Mission MissionDialog::resultMission() const {
     m.passengerNotes = m_paxNotes->text().trimmed();
     m.payload.hasPayload = m_hasPayload->isChecked();
     m.payload.description = m.payload.hasPayload ? m_payloadDesc->text().trimmed() : QString{};
-    m.payload.weightKg = m.payload.hasPayload ? m_payloadWeight->value() : 0;
-    m.payload.baggageWeightKg = m_baggageWeight->value();
+    m.payload.weightKg = m.payload.hasPayload ? enteredLoad(m_payloadWeight->value(), m.payload.weightKg) : 0;
+    m.payload.baggageWeightKg = m_autoSumBaggage->isChecked() ? m_paxModel->totalBaggageKg()
+                                                             : enteredLoad(m_baggageWeight->value(), m.payload.baggageWeightKg);
     m.payload.specialHandling = m.payload.hasPayload ? m_specialHandling->text().trimmed() : QString{};
 
     m.captainName = m_captain->currentText().trimmed();

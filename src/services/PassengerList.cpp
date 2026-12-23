@@ -1,7 +1,9 @@
 #include "PassengerList.h"
 #include "RunwayDatabase.h"
+#include "domain/Units.h"
 
 #include <QHash>
+#include <QRegularExpression>
 #include <QStringDecoder>
 #include <algorithm>
 
@@ -41,11 +43,22 @@ QChar separatorOf(const QString& line) {
     return best;
 }
 
-int kilograms(QString text, int lowest, int highest, int otherwise) {
-    text = text.remove("kg", Qt::CaseInsensitive).trimmed().replace(',', '.');
+// "84", "84 kg", "185 lb"; a number alone is in the unit the heading names, else in the one of the program
+double kilograms(QString text, const QString& heading, int lowest, int highest, double otherwise) {
+    static const QRegularExpression pounds("\\s*(lbs?|pounds?)\\.?$", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression metric("\\s*(kgs?|kilos?)\\.?$", QRegularExpression::CaseInsensitiveOption);
+    text = text.trimmed().replace(',', '.');
+    static const QRegularExpression headingPounds("\\b(lbs?|pounds?)\\b", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression headingMetric("\\b(kgs?|kilos?|kilograms?)\\b", QRegularExpression::CaseInsensitiveOption);
+    bool saysPounds = text.contains(pounds), saysKg = text.contains(metric);
+    if (!saysPounds && !saysKg) {
+        saysPounds = heading.contains(headingPounds);
+        saysKg = heading.contains(headingMetric);
+    }
     bool ok = false;
-    const double v = text.toDouble(&ok);
-    return ok && v >= lowest && v <= highest ? qRound(v) : otherwise;
+    const double v = text.remove(pounds).remove(metric).toDouble(&ok);
+    const double kg = saysPounds || (!saysKg && loadUnit() == LoadUnit::Pounds) ? lbsToExactKg(qRound(v)) : qRound(v);
+    return ok && kg >= lowest && kg <= highest ? kg : otherwise;
 }
 
 // Spreadsheets save as UTF-8 or in the Windows character set.
@@ -89,9 +102,13 @@ QList<Passenger> parsePassengerCsv(const QByteArray& csv, QString* error) {
 
     const QChar separator = separatorOf(lines.first());
     QList<Field> columns;
-    for (const QString& header : splitCsvLine(lines.first(), separator)) columns << fieldOf(header);
+    QStringList headings = splitCsvLine(lines.first(), separator);
+    for (const QString& heading : std::as_const(headings)) columns << fieldOf(heading);
     if (columns.contains(Name) || columns.contains(LastName)) lines.removeFirst();
-    else columns = {Name, RoleName, Document, Baggage, Weight, Notes};
+    else {
+        columns = {Name, RoleName, Document, Baggage, Weight, Notes};
+        headings.clear();
+    }
 
     QList<Passenger> out;
     const QStringList roles = passengerRoleList();
@@ -104,9 +121,9 @@ QList<Passenger> parsePassengerCsv(const QByteArray& csv, QString* error) {
         const auto role = std::find_if(roles.begin(), roles.end(), [&](const QString& r) { return r.compare(value(RoleName), Qt::CaseInsensitive) == 0; });
         p.role = role != roles.end() ? *role : QString("Guest");
         p.documentRef = value(Document);
-        p.baggageKg = kilograms(value(Baggage), 0, 150, p.baggageKg);
+        p.baggageKg = kilograms(value(Baggage), headings.value(columns.indexOf(Baggage)), 0, 150, p.baggageKg);
         p.hasCarryOn = p.baggageKg > 0;
-        p.weightKg = kilograms(value(Weight), 1, 250, p.weightKg);
+        p.weightKg = kilograms(value(Weight), headings.value(columns.indexOf(Weight)), 1, 250, p.weightKg);
         p.notes = value(Notes);
         if (out.size() >= kMaxPassengers) return fail(QString("The file has more than %1 passengers.").arg(kMaxPassengers));
         out << p;

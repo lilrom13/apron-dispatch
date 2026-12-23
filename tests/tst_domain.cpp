@@ -2739,6 +2739,11 @@ private slots:
         QCOMPARE(q.queryItemValue("manualzfw"), QString("60"));
         QVERIFY(!q.hasQueryItem("cargo"));
         QCOMPARE(q.queryItemValue("units"), QString("KGS"));
+        setLoadUnit(LoadUnit::Pounds);
+        const QUrlQuery inPounds(simBriefDispatchUrl(r, &error));
+        setLoadUnit(LoadUnit::Kilograms);
+        QCOMPARE(inPounds.queryItemValue("units"), QString("LBS"));
+        QCOMPARE(inPounds.queryItemValue("manualzfw"), QString("132.277"));
         QCOMPARE(q.queryItemValue("cpt", QUrl::FullyDecoded), QString("J. Pilot"));
     }
 

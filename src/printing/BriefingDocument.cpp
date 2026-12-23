@@ -577,14 +577,12 @@ void BriefingWriter::passengers() {
 
         for (int i = 0; i < mission.passengers.size(); ++i) {
             const auto& p = mission.passengers[i];
-            const QString bagTxt = QString("%1 kg%2")
-                                       .arg(p.baggageKg)
-                                       .arg(p.hasCarryOn ? " (CO)" : "");
+            const QString bagTxt = loadText(p.baggageKg) + (p.hasCarryOn ? " (CO)" : "");
             writeCell(tbl, i + 1, 0, QString("%1").arg(i + 1, 2, 10, QChar('0')), fNormal);
             writeCell(tbl, i + 1, 1, p.fullName, fBold);
             writeCell(tbl, i + 1, 2, p.role.toUpper(), fNormal);
             writeCell(tbl, i + 1, 3, p.documentRef.isEmpty() ? "---" : p.documentRef, fNormal);
-            writeCell(tbl, i + 1, 4, QString("%1 kg").arg(p.weightKg), fNormal);
+            writeCell(tbl, i + 1, 4, loadText(p.weightKg), fNormal);
             writeCell(tbl, i + 1, 5, bagTxt, fNormal);
             writeCell(tbl, i + 1, 6, p.notes.isEmpty() ? "---" : p.notes, fNormal);
         }
@@ -609,20 +607,19 @@ void BriefingWriter::payload() {
                              ? (mission.payload.description.isEmpty() ? "DEDICATED CARGO" : mission.payload.description)
                              : "NONE", fBold);
     writeCell(tbl, 0, 2, "CARGO WEIGHT", fLabel, Qt::AlignLeft, hdrBg);
-    writeCell(tbl, 0, 3, QString("%1 KG (%2 LB)").arg(m.cargoWeightKg).arg(kgToLbs(m.cargoWeightKg)), fNormal);
+    writeCell(tbl, 0, 3, loadInBothUnits(m.cargoWeightKg).toUpper(), fNormal);
 
     writeCell(tbl, 1, 0, "SPECIAL HANDLING", fLabel, Qt::AlignLeft, hdrBg);
     writeCell(tbl, 1, 1, mission.payload.hasPayload && !mission.payload.specialHandling.isEmpty()
                              ? mission.payload.specialHandling : "---", fNormal);
     writeCell(tbl, 1, 2, "BAGGAGE WEIGHT", fLabel, Qt::AlignLeft, hdrBg);
-    writeCell(tbl, 1, 3, QString("%1 KG (%2 LB)").arg(m.baggageWeightKg).arg(kgToLbs(m.baggageWeightKg)), fNormal);
+    writeCell(tbl, 1, 3, loadInBothUnits(m.baggageWeightKg).toUpper(), fNormal);
 
     writeCell(tbl, 2, 0, "EST. PAX WEIGHT", fLabel, Qt::AlignLeft, hdrBg);
-    writeCell(tbl, 2, 1, QString("%1 KG (%2 PAX, MANIFEST WEIGHTS)").arg(m.estimatedPaxWeightKg).arg(m.paxCount), fNormal);
+    writeCell(tbl, 2, 1, QString("%1 (%2 PAX, MANIFEST WEIGHTS)").arg(loadText(m.estimatedPaxWeightKg).toUpper()).arg(m.paxCount), fNormal);
     writeCell(tbl, 2, 2, "TOTAL EST. LOAD", fLabel, Qt::AlignLeft, hdrBg);
-    writeCell(tbl, 2, 3, QString("%1 KG%2")
-                             .arg(m.totalLoadKg)
-                             .arg(ac ? QString(" / %1 KG MAX").arg(ac->maxPayloadKg) : ""), fBold);
+    writeCell(tbl, 2, 3, loadText(m.totalLoadKg).toUpper() +
+                             (ac ? QString(" / %1 MAX").arg(loadText(ac->maxPayloadKg).toUpper()) : QString()), fBold);
     cur.movePosition(QTextCursor::End);
 }
 

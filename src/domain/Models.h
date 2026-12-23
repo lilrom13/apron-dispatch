@@ -50,6 +50,7 @@ inline QStringList loadStationKindList() {
 }
 
 constexpr int kStandardPaxWeightKg = 84;
+constexpr int kCarryOnKg = 8;
 
 struct CountryInfo {
     QString id;
@@ -213,7 +214,7 @@ struct Aircraft {
     // (domain/AircraftSpec.h). The same for the weights of wb and for limits.
     QString category;
     int maxPassengers = 0;
-    int maxPayloadKg = 0;
+    double maxPayloadKg = 0;
     int cruiseSpeedKts = 0;
     int maxRangeNm = 0;
     int minRunwayFt = 0;
@@ -239,16 +240,16 @@ struct Passenger {
     QString role = "VIP";
     QString documentRef;
     bool hasCarryOn = true;
-    int baggageKg = 8;
+    double baggageKg = kCarryOnKg;
     QString notes;
-    int weightKg = kStandardPaxWeightKg;
+    double weightKg = kStandardPaxWeightKg;
 };
 
 struct PayloadInfo {
     bool hasPayload = false;
     QString description;
-    int weightKg = 0;
-    int baggageWeightKg = 0;
+    double weightKg = 0;
+    double baggageWeightKg = 0;
     QString specialHandling;
 };
 
@@ -496,6 +497,7 @@ struct DispatchSettings {
     QString airlineColour; // "#0a246a", of the headings of the briefing and the name in the window; empty = none
     int minTurnaroundMin = 30; // of an aircraft between two flights, 0 = not checked
     WeatherMinimums minimums;
+    bool loadsInPounds = false; // passengers, bags and cargo; else in kilograms
 };
 
 struct AppData {

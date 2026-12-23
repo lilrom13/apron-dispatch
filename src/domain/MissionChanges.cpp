@@ -35,7 +35,7 @@ QStringList describeChanges(const Mission& before, const Mission& after, const s
     } else if (passengers(before) != passengers(after)) {
         out << "Passenger list";
     }
-    number("Cargo", before.payload.hasPayload ? before.payload.weightKg : 0, after.payload.hasPayload ? after.payload.weightKg : 0, " kg");
+    number("Cargo", shownLoad(before.payload.hasPayload ? before.payload.weightKg : 0), shownLoad(after.payload.hasPayload ? after.payload.weightKg : 0), " " + loadUnitName());
     const auto route = [](const ProposedRoute& r) { return r.hasRoute ? r.routeString.simplified() : QString(); };
     if (route(before.proposedRoute) != route(after.proposedRoute)) {
         out << (after.proposedRoute.hasRoute ? before.proposedRoute.hasRoute ? "Other route" : "Route attached" : "Route removed");

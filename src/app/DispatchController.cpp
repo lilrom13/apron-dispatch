@@ -193,6 +193,7 @@ void DispatchController::rebuildMetricsCache() {
 }
 
 void DispatchController::syncModels() {
+    setLoadUnit(data().settings.loadsInPounds ? LoadUnit::Pounds : LoadUnit::Kilograms);
     rebuildMetricsCache();
     const AppData& snapshot = m_store->data();
     if (!findMission(m_trackedMissionId)) setTrackedMissionId(chooseDefaultTrackedMissionId());

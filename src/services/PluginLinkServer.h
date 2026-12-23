@@ -55,6 +55,7 @@ struct PluginAircraftConfig {
     int baggageKg = 0;
     int cargoKg = 0;
     int plannedCruiseAltFt = 0;
+    bool loadsInPounds = false;  // how the window shows the load
     bool hasCg = false;
     double cgArmIn = 0.0;
     double cgEnvelopePct = -1.0; // 0..100 between fwd & aft limits (-1 if unknown)

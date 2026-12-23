@@ -14,6 +14,8 @@
 
 A weight left at 0 comes from the [aircraft file](Aircraft-Files.md#which-value-is-used) of the type; the field shows it as *From file: ...*. Enter arms, stations and the envelope from your aircraft's documentation to enable the CG check.
 
+**Kilograms or pounds.** *File → Settings... → Loads in* chooses the unit for passengers, bags, cargo and the maximum payload of an aircraft: in the forms, on the briefing, in the cockpit and in the plan that is sent to SimBrief. Aircraft weights and fuel are in pounds, with kilograms next to them where there is room.
+
 **From X-Plane.** While the program is connected to X-Plane, a button takes the weights of the loaded aircraft: BOW is its empty weight and one pilot, MTOW its maximum weight. Add a second pilot, bags and catering yourself. The check before the takeoff (below) compares both: another type, a BOW that leaves no room for a crew or is far too high, or another MTOW.
 
 **Before takeoff.** As long as the followed mission has not taken off, the program compares the aircraft in X-Plane with the plan: is it at the departure airport, is the planned fuel on board, is it over its takeoff weight or its landing weight on arrival, is the load the planned one. The line *Before Takeoff* of the *Live Flight* tab, the tablet and the window in the cockpit (in amber) say what is not as planned, and the program says it once more when the aircraft leaves the stand.

@@ -4,6 +4,7 @@
 #include "services/PluginInstaller.h"
 #include "services/XPlaneWeatherReader.h"
 
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFileDialog>
@@ -51,6 +52,11 @@ SettingsDialog::SettingsDialog(const DispatchSettings& settings, QWidget* parent
     m_charts->setToolTip("The page with the charts of an airport. {icao} stands for its code, for example https://chartfox.org/{icao}\n"
                          "The briefing and the tablet page link to it.");
     df->addRow("Chart Website:", m_charts);
+    m_loadUnit = new QComboBox(dispBox);
+    m_loadUnit->addItems({"Kilograms", "Pounds"});
+    m_loadUnit->setCurrentIndex(settings.loadsInPounds ? 1 : 0);
+    m_loadUnit->setToolTip("Passengers, bags, cargo and the payload of the aircraft. Fuel and aircraft weights are always in pounds.");
+    df->addRow("Loads in:", m_loadUnit);
     root->addWidget(dispBox);
 
     auto* xpBox = new QGroupBox("X-Plane Live Flight && Weather Link", this);
@@ -182,6 +188,7 @@ DispatchSettings SettingsDialog::settings() const {
     s.xplaneUdpPort = m_xplanePort->value();
     s.xplaneFolder = m_xplaneFolder->text().trimmed();
     s.chartWebsite = m_charts->text().trimmed();
+    s.loadsInPounds = m_loadUnit->currentIndex() == 1;
     return s;
 }
 

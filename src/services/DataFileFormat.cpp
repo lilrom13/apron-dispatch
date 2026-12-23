@@ -260,7 +260,7 @@ constexpr auto passengerFields = [](auto& io, auto& p) {
     io("role", p.role, QString("Guest"));
     io.filled("documentRef", p.documentRef);
     io("hasCarryOn", p.hasCarryOn);
-    io("baggageKg", p.baggageKg, p.hasCarryOn ? 8 : 0);
+    io("baggageKg", p.baggageKg, p.hasCarryOn ? double(kCarryOnKg) : 0.0);
     io("weightKg", p.weightKg);
     io.filled("notes", p.notes);
 };
@@ -431,6 +431,7 @@ constexpr auto settingsFields = [](auto& io, auto& s) {
     io.filled("xplaneFolder", s.xplaneFolder);
     io.filled("littleNavmapPath", s.littleNavmapPath);
     io("chartWebsite", s.chartWebsite);
+    io("loadsInPounds", s.loadsInPounds);
     io("minTurnaroundMin", s.minTurnaroundMin);
     io("webServerPort", s.webServerPort);
     io.filled("webServerCode", s.webServerCode);

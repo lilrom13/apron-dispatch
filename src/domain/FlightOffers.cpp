@@ -96,7 +96,7 @@ std::optional<Mission> makeOffer(const AppData& data, const Aircraft& aircraft, 
     const int seats = aircraft.maxPassengers > 0 ? aircraft.maxPassengers : 4;
     const int most = std::min(customer.most, seats), fewest = std::min(customer.fewest, most);
     const int people = fewest + random.bounded(most - fewest + 1);
-    int room = aircraft.maxPayloadKg > 0 ? aircraft.maxPayloadKg : 400;
+    double room = aircraft.maxPayloadKg > 0 ? aircraft.maxPayloadKg : 400.0;
     for (int i = 0; i < people; ++i) {
         Passenger p = randomPassenger(m.passengers, random);
         if (m.flightType == "Medical / Evac" || m.flightType == "Cargo / Payload") { // people at work
@@ -110,7 +110,7 @@ std::optional<Mission> makeOffer(const AppData& data, const Aircraft& aircraft, 
     if (*customer.cargo && room >= 20) {
         m.payload.hasPayload = true;
         m.payload.description = customer.cargo;
-        m.payload.weightKg = 10 + random.bounded(std::min(room, 300) - 9);
+        m.payload.weightKg = 10 + random.bounded(static_cast<int>(std::min(room, 300.0)) - 9);
     }
     // Soon, as the weather is for today, but with time for the planning
     QDateTime earliest = request.nowUtc.addSecs(45 * 60);
