@@ -550,6 +550,45 @@ private slots:
         QCOMPARE(info->computerName, QString("SIM-PC"));
     }
 
+    void xplaneTellsWhichAircraftIsLoaded() {
+        QUdpSocket sim;
+        QVERIFY(sim.bind(QHostAddress::LocalHost, 0));
+        XPlaneClient client;
+        client.connectToSim("127.0.0.1", sim.localPort());
+        QTRY_VERIFY(sim.hasPendingDatagrams());
+        QHash<QByteArray, qint32> ids; // what the program asks for, with its own number
+        QNetworkDatagram request;
+        const auto read = [&]() {
+            while (sim.hasPendingDatagrams()) {
+                request = sim.receiveDatagram();
+                const QByteArray d = request.data();
+                if (d.startsWith("RREF")) ids.insert(QByteArray(d.constData() + 13), qFromLittleEndian<qint32>(d.constData() + 9));
+            }
+            return ids.contains("sim/aircraft/view/acf_ICAO[3]") && ids.contains("sim/flightmodel/position/longitude");
+        };
+        QTRY_VERIFY(read());
+        QByteArray pkt("RREF,", 5);
+        const auto add = [&](const QByteArray& path, float value) {
+            char raw[8];
+            quint32 bits = 0;
+            std::memcpy(&bits, &value, 4);
+            qToLittleEndian<qint32>(ids.value(path), raw);
+            qToLittleEndian<quint32>(bits, raw + 4);
+            pkt.append(raw, 8);
+        };
+        add("sim/flightmodel/position/latitude", 48.9f);
+        add("sim/flightmodel/position/longitude", 2.4f);
+        add("sim/aircraft/weight/acf_m_empty", 2450.0f);
+        add("sim/aircraft/weight/acf_m_max", 3921.0f);
+        const QByteArray type = "C510";
+        for (int i = 0; i < 4; ++i) add("sim/aircraft/view/acf_ICAO[" + QByteArray::number(i) + "]", type[i]);
+        sim.writeDatagram(pkt, request.senderAddress(), static_cast<quint16>(request.senderPort()));
+        QTRY_COMPARE(client.aircraftState().simAircraft.type, QString("C510"));
+        QCOMPARE(client.aircraftState().simAircraft.emptyLbs, 5401);
+        QCOMPARE(client.aircraftState().simAircraft.maxLbs, 8644);
+        client.disconnectFromSim();
+    }
+
     void xplaneRadarKeepsEveryCellOfTheScan() {
         // Stand-in simulator on the loopback interface.
         QUdpSocket sim;

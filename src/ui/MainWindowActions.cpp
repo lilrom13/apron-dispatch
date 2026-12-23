@@ -348,6 +348,7 @@ bool MainWindow::editAirport(const std::optional<Airport>& initial) {
 
 bool MainWindow::editAircraft(const std::optional<Aircraft>& initial) {
     AircraftDialog dlg(initial, m_controller->aircraftFiles().types, this, initial ? m_controller->burnHistoryOf(initial->id) : BurnHistory{});
+    if (m_controller->xplaneClient()->isActive()) dlg.setSimAircraft(m_controller->xplaneClient()->aircraftState().simAircraft);
     while (dlg.exec() == QDialog::Accepted) {
         QString err;
         if (m_controller->saveAircraft(dlg.resultAircraft(), &err)) return true;

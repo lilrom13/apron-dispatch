@@ -52,6 +52,10 @@ enum DatarefId : qint32 {
     DrefLocalDay,
     DrefLoadFactor,
     DrefReplay,
+    DrefEmptyKg,
+    DrefMaxKg,
+    DrefType0, // one id per letter
+    DrefType3 = DrefType0 + 3,
 
     // X-Plane 12 aircraft & regional weather
     DrefXp12TempC = 100,
@@ -124,6 +128,12 @@ constexpr SubscriptionSpec kSubscriptions[] = {
     {DrefLocalDay,    1, "sim/time/local_date_days"},
     {DrefLocalVyMps, 20, "sim/flightmodel/position/local_vy"},
     {DrefLoadFactor, 20, "sim/flightmodel/forces/g_nrml"},
+    {DrefEmptyKg,     1, "sim/aircraft/weight/acf_m_empty"},
+    {DrefMaxKg,       1, "sim/aircraft/weight/acf_m_max"},
+    {DrefType0 + 0,   1, "sim/aircraft/view/acf_ICAO[0]"},
+    {DrefType0 + 1,   1, "sim/aircraft/view/acf_ICAO[1]"},
+    {DrefType0 + 2,   1, "sim/aircraft/view/acf_ICAO[2]"},
+    {DrefType0 + 3,   1, "sim/aircraft/view/acf_ICAO[3]"},
 
     // X-Plane 12 weather datarefs
     {DrefXp12TempC,      1, "sim/weather/aircraft/temperature_ambient_deg_c"},
@@ -432,6 +442,8 @@ void XPlaneClient::connectToSim(const QString& host, quint16 port) {
     m_probe.forgetPlace();
     m_state.bumpG.reset();
     m_engRunning.fill(false);
+    m_type.fill('\0');
+    m_state.simAircraft = {};
     m_state.engineRunning = false;
     m_hasXp12Temp = false;
     m_hasXp12Wind = false;
@@ -592,6 +604,13 @@ void XPlaneClient::applyDatarefValue(qint32 id, float v) {
         case DrefVsFpm:       m_state.verticalSpeedFpm = v; break;
         case DrefFuelTotalKg: m_state.fuelTotalLbs = std::max(0.0, v * kLbsPerKg); break;
         case DrefGrossWtKg:   m_state.grossWeightLbs = std::max(0.0, v * kLbsPerKg); break;
+        case DrefEmptyKg:     m_state.simAircraft.emptyLbs = std::max(0, static_cast<int>(std::lround(v * kLbsPerKg))); break;
+        case DrefMaxKg:       m_state.simAircraft.maxLbs = std::max(0, static_cast<int>(std::lround(v * kLbsPerKg))); break;
+        case DrefType0: case DrefType0 + 1: case DrefType0 + 2: case DrefType3: {
+            m_type[static_cast<size_t>(id - DrefType0)] = v > 32.0f && v < 127.0f ? static_cast<char>(v) : '\0';
+            m_state.simAircraft.type = QString::fromLatin1(m_type.data(), qstrnlen(m_type.data(), m_type.size())).toUpper();
+            break;
+        }
         case DrefOnGround:
             m_state.onGround = (v > 0.5f);
             if (!m_state.simReplay) m_probe.ground(QDateTime::currentMSecsSinceEpoch(), m_state.onGround);

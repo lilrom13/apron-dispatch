@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AircraftSpec.h"
 #include "Models.h"
 #include "RunwayPlanning.h"
 
@@ -94,6 +95,7 @@ struct XPlaneAircraftState {
     double simZuluSec = -1.0;            // seconds since midnight, -1 unknown
     double simLocalSec = -1.0;
     int simLocalDayOfYear = -1;          // 0 = 1 January
+    SimAircraft simAircraft;
 };
 
 /**

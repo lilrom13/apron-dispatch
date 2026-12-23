@@ -246,12 +246,16 @@ void DispatchController::restoreLiveFlight() {
     QTimer::singleShot(0, this, [this, text]() { emit statusMessage(text); }); // when the window is there
 }
 
+std::optional<Aircraft> DispatchController::plannedAircraft(const Mission& mission) const {
+    const Aircraft* own = findAircraft(mission.aircraftId);
+    return effectiveAircraft(own, performanceTablesFor(own));
+}
+
 RouteProgress DispatchController::currentRouteProgress() const {
     const auto m = findMission(m_trackedMissionId);
     const Airport* dep = m ? findAirport(m->departureAirportId) : nullptr;
     const Airport* arr = m ? findAirport(m->arrivalAirportId) : nullptr;
-    const Aircraft* own = m ? findAircraft(m->aircraftId) : nullptr;
-    const std::optional<Aircraft> ac = effectiveAircraft(own, performanceTablesFor(own));
+    const std::optional<Aircraft> ac = m ? plannedAircraft(*m) : std::nullopt;
     return computeRouteProgress(m_xplane->aircraftState(), m ? &(*m) : nullptr, dep, arr, ac ? &*ac : nullptr);
 }
 
