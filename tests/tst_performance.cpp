@@ -8,6 +8,7 @@
 #include "domain/FuelPlanner.h"
 #include "domain/PerformanceTables.h"
 #include "domain/RunwayPerformance.h"
+#include "services/AircraftFileEditing.h"
 #include "services/AircraftTypeFile.h"
 
 #include <QDir>
@@ -85,6 +86,46 @@ private slots:
     }
 
     // ---- The file -------------------------------------------------------------------------------
+    void aircraftFilesAreWrittenAndPastedInto() {
+        const QJsonObject example = QJsonDocument::fromJson(exampleJson()).object();
+        const QByteArray text = aircraftFileText(example);
+        QCOMPARE(QJsonDocument::fromJson(text).object(), example);
+        QVERIFY(text.contains("\n      [\"10\",false,\"dry\",0,0,9000,"));
+
+        const AircraftFileTable* holding = nullptr;
+        for (const AircraftFileTable& t : aircraftFileTables()) {
+            QVERIFY2(example.contains(t.section), qPrintable(t.section)); // the example has every table
+            QVERIFY(titleOfTable(t.section) != t.section && !hintOfTable(t.section).isEmpty());
+            if (t.section == "holding") holding = &t;
+        }
+        QVERIFY(holding);
+        QCOMPARE(holding->columns.size(), 5);
+        QCOMPARE(holding->columns.first().kind, AircraftFileCell::Flag);
+
+        const PastedCells named = readPastedCells("KIAS\taltitudeFt\n160\t5000\r\n\n170\t\n", *holding);
+        QCOMPARE(named.problem, QString());
+        QCOMPARE(named.columns, QStringList({"kias", "altitudeFt"}));
+        QCOMPARE(named.rows, QList<QStringList>({{"160", "5000"}, {"170", ""}}));
+        const PastedCells plain = readPastedCells("no;5000;\"9000\"", *holding);
+        QVERIFY(plain.columns.isEmpty());
+        QCOMPARE(plain.rows, QList<QStringList>({{"no", "5000", "9000"}}));
+        QVERIFY(readPastedCells("kias,speed\n1,2", *holding).problem.contains("speed"));
+        QVERIFY(!readPastedCells(" \n", *holding).problem.isEmpty());
+
+        const auto number = [](const QString& t) { return cellValue(t, AircraftFileCell::Number); };
+        QCOMPARE(number("12,500"), QJsonValue(12500));
+        QCOMPARE(number("12 500"), QJsonValue(12500));
+        QCOMPARE(number("0,85"), QJsonValue(0.85));
+        QCOMPARE(number(QString(QChar(0x2212)) + "15"), QJsonValue(-15));
+        QVERIFY(number("-").isNull() && number("").isNull());
+        QVERIFY(number("fast").isString());
+        QCOMPARE(cellValue("On", AircraftFileCell::Flag), QJsonValue(true));
+        QCOMPARE(cellValue("10", AircraftFileCell::Text), QJsonValue("10"));
+        QCOMPARE(cellText(true), QString("yes"));
+        QCOMPARE(cellText(12500.0), QString("12500"));
+        QCOMPARE(cellText(0.853), QString("0.853"));
+    }
+
     void exampleFileIsComplete() {
         QCOMPARE(m_example.name, QString("Example Light Jet"));
         QCOMPARE(m_example.weights.mtowLbs, 12500);

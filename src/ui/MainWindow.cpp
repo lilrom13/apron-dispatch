@@ -359,6 +359,8 @@ void MainWindow::buildMenus() {
     airline->addAction("&Add Aircraft...", this, &MainWindow::onAddAircraft);
     airline->addSeparator();
     airline->addAction("Add Aircraft &File (Performance Tables)...", this, &MainWindow::onImportAircraftFile);
+    airline->addAction("&New Aircraft File...", this, [this]() { editAircraftFile({}); });
+    airline->addAction("&Edit Aircraft File...", this, &MainWindow::onEditAircraftFile);
     airline->addAction("&Open Aircraft Files Folder", this, &MainWindow::onOpenAircraftFilesFolder);
 
     auto* live = menuBar()->addMenu("Li&ve Flight");

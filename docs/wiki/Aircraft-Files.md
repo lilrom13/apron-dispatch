@@ -66,6 +66,18 @@ Leave a field at 0 to follow the file: when the file is corrected, every aircraf
 
 ## Making a file
 
+**Airline → New Aircraft File...** opens the editor with an empty file, and **Airline → Edit Aircraft File...** one of your files. A file from another folder, such as the example, is the start of a new one: give it another name and ICAO type.
+
+![Aircraft file editor](../images/dialog-aircraft-file.png)
+
+- The list on the left has the single values and the thirteen tables. The line above a table says what it is for, and a column with a star is needed.
+- **Paste** (`Ctrl+V`) takes rows from a spreadsheet and writes them from the selected cell on. When the first row has the names of the columns, they can be in any order, and the rows replace the table or are added to it.
+- **Copy Table** puts the whole table with its column names on the clipboard, to be changed in a spreadsheet and pasted back.
+- *12,500*, *12 500* and *0,85* are read as numbers, *yes* and *no* as true and false. An empty cell or a dash means that the chart has no figure there.
+- The line at the bottom says what is still missing or wrong, and **Show** goes to the cell. An incomplete file can be saved, to go on later. It is not used until it is in order.
+
+### By hand
+
 Copy `aircraft-types\example-light-jet.json` from the program's folder (with the setup file that is `%LOCALAPPDATA%\Programs\Apron Dispatch`), and replace the numbers. All of its numbers are invented. It is a text file in JSON format; rows can be pasted from a spreadsheet.
 
 > Only share numbers that you are allowed to share. The tables in a manufacturer's manual usually belong to the manufacturer. For flight simulation only.

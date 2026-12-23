@@ -16,7 +16,6 @@ New ideas, not sorted yet.
 
 ## Aircraft and performance
 
-- **Aircraft file editor** inside the program, so nobody has to edit JSON by hand, and tables pasted from a spreadsheet.
 - **A place to share aircraft files** made by the community.
 
 ## Dispatch

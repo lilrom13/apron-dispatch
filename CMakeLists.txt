@@ -125,6 +125,8 @@ add_library(apron_services STATIC
     src/services/SeedData.cpp
     src/services/AircraftTypeFile.h
     src/services/AircraftTypeFile.cpp
+    src/services/AircraftFileEditing.h
+    src/services/AircraftFileEditing.cpp
     src/services/AirportsApiClient.h
     src/services/AirportsApiClient.cpp
     src/services/CrashReport.h
@@ -285,6 +287,8 @@ add_library(apron_ui STATIC
     src/ui/UiHelpers.h
     src/ui/AirlineDialog.h
     src/ui/AirlineDialog.cpp
+    src/ui/AircraftFileDialog.h
+    src/ui/AircraftFileDialog.cpp
     src/ui/TripDialog.cpp
     src/ui/TripDialog.h
     src/ui/MainWindowActions.cpp
