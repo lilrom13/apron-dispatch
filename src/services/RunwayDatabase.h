@@ -1,6 +1,7 @@
 #pragma once
 
 #include "domain/Models.h"
+#include "domain/NearbyAirports.h"
 
 #include <QByteArray>
 #include <QHash>
@@ -29,6 +30,10 @@ QHash<QString, QList<Runway>> parseOurAirportsRunways(
     const QSet<QString>& idents,
     QString* error = nullptr
 );
+
+// The airports of the world with an ICAO code and a paved runway of 1,500 ft or more, from the same file. Quick enough for
+// the screen thread: it takes a few fields of each line.
+QList<Airfield> parseAirfields(const QByteArray& csv);
 
 // Downloads runways.csv. A new download aborts the one in flight.
 class RunwayDataClient : public QObject {

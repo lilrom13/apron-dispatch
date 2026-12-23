@@ -1,4 +1,5 @@
 #include "PostFlight.h"
+#include "Daylight.h"
 #include "AviationCalc.h"
 
 #include <QHash>
@@ -32,6 +33,12 @@ std::optional<int> airborneMinutes(const PostFlightRecord& rec) {
 int fuelUsedLbs(const PostFlightRecord& rec) {
     return std::max(0, rec.fuelOutLbs - rec.fuelInLbs);
 }
+
+bool isDiverted(const Mission& m) {
+    return m.postFlight.recorded && !m.postFlight.landedAirportId.isEmpty() && m.postFlight.landedAirportId != m.arrivalAirportId;
+}
+
+const QString& endAirportId(const Mission& m) { return isDiverted(m) ? m.postFlight.landedAirportId : m.arrivalAirportId; }
 
 QStringList validatePostFlight(const PostFlightRecord& rec) {
     QStringList errors;
@@ -84,15 +91,22 @@ QList<LogbookEntry> buildLogbook(const AppData& data) {
         LogbookEntry base;
         base.missionId = m.id;
         base.missionCode = m.missionCode;
-        base.dateUtc = parseUtcDateTime(m.postFlight.offBlockUtc).date().toString(Qt::ISODate);
-        base.departureIcao = airports.value(m.departureAirportId) ? airports.value(m.departureAirportId)->icao : "????";
-        base.arrivalIcao = airports.value(m.arrivalAirportId) ? airports.value(m.arrivalAirportId)->icao : "????";
+        base.offBlockUtc = parseUtcDateTime(m.postFlight.offBlockUtc);
+        base.dateUtc = base.offBlockUtc.date().toString(Qt::ISODate);
+        const auto icao = [&airports](const QString& id) { return airports.value(id) ? airports.value(id)->icao : QStringLiteral("????"); };
+        base.departureIcao = icao(m.departureAirportId);
+        base.arrivalIcao = icao(endAirportId(m));
+        if (isDiverted(m)) base.plannedArrivalIcao = icao(m.arrivalAirportId);
         if (const Aircraft* ac = fleet.value(m.aircraftId)) {
             base.aircraftTail = ac->tailNumber;
             base.aircraftType = ac->icaoType.isEmpty() ? ac->model : ac->icaoType;
         }
         base.blockMinutes = *block;
         base.airborneMinutes = air.value_or(0);
+        const QDateTime onBlock = parseUtcDateTime(m.postFlight.onBlockUtc), landing = parseUtcDateTime(m.postFlight.landingUtc);
+        const Airport *from = airports.value(m.departureAirportId), *to = airports.value(endAirportId(m));
+        if (from && to) base.nightMinutes = nightMinutes(*from, *to, base.offBlockUtc, onBlock);
+        const bool landedAtNight = to && isNight(to->latitude, to->longitude, landing.isValid() ? landing : onBlock);
 
         const QString pic = m.postFlight.actualPic.trimmed().isEmpty() ? m.captainName.trimmed()
                                                                        : m.postFlight.actualPic.trimmed();
@@ -102,6 +116,7 @@ QList<LogbookEntry> buildLogbook(const AppData& data) {
             e.pilot = pic;
             e.role = "PIC";
             e.landings = m.postFlight.landings;
+            e.nightLandings = landedAtNight ? e.landings : 0;
             out.append(e);
         }
         if (!sic.isEmpty() && sic.compare(pic, Qt::CaseInsensitive) != 0) {
@@ -113,7 +128,7 @@ QList<LogbookEntry> buildLogbook(const AppData& data) {
         }
     }
     std::sort(out.begin(), out.end(), [](const LogbookEntry& a, const LogbookEntry& b) {
-        if (a.dateUtc != b.dateUtc) return a.dateUtc > b.dateUtc;
+        if (a.offBlockUtc != b.offBlockUtc) return a.offBlockUtc > b.offBlockUtc;
         return a.missionCode > b.missionCode;
     });
     return out;
@@ -137,6 +152,8 @@ QList<PilotTotals> pilotTotals(const QList<LogbookEntry>& entries) {
         if (e.role == "PIC") t.picMinutes += e.blockMinutes;
         else t.sicMinutes += e.blockMinutes;
         t.landings += e.landings;
+        t.nightMinutes += e.nightMinutes;
+        t.nightLandings += e.nightLandings;
         if (e.dateUtc > t.lastFlightUtc) t.lastFlightUtc = e.dateUtc;
     }
     std::sort(out.begin(), out.end(), [](const PilotTotals& a, const PilotTotals& b) {

@@ -9,7 +9,7 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: write
+  contents: read # only the job that publishes may write
 
 jobs:
   version:
@@ -24,8 +24,10 @@ jobs:
       - name: Check tag against project version
         id: check
         shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          tag='${{ github.ref_name }}'
+          tag="$TAG"
           if [[ ! $tag =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-.+)?$ ]]; then
             echo "Tag '$tag' is not vMAJOR.MINOR.PATCH[-suffix]" >&2; exit 1
           fi
@@ -107,6 +109,8 @@ jobs:
     name: Publish GitHub release
     needs: [version, windows, linux]
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
 
@@ -121,8 +125,9 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
         run: |
-          tag='${{ github.ref_name }}'
+          tag="$TAG"
           files=(dist/*-setup.exe dist/*-win64.zip dist/*-symbols.zip dist/*-linux-*.tar.gz)
           for f in "${files[@]}"; do [[ -f $f ]] || { echo "Missing release file: $f" >&2; exit 1; }; done
           args=("$tag" "${files[@]}" --title "Apron Dispatch $tag" --verify-tag)

@@ -3,8 +3,12 @@
 // undefined-behaviour sanitizers. The seed is fixed, so a failure can be repeated.
 #include "GribSample.h"
 #include "SimBriefSample.h"
+#include "domain/RouteFinder.h"
 #include "domain/Debrief.h"
 #include "domain/RunwayPlanning.h"
+#include "domain/Taf.h"
+#include "domain/WeatherWords.h"
+#include "domain/OpeningHours.h"
 #include "services/AircraftTypeFile.h"
 #include "services/GribDecoder.h"
 #include "services/JsonDataStore.h"
@@ -17,6 +21,7 @@
 #include "services/XPlaneClient.h"
 #include "services/XPlaneWeatherReader.h"
 
+#include <QTimeZone>
 #include <QFile>
 #include <QRandomGenerator>
 #include <QTemporaryDir>
@@ -108,9 +113,45 @@ private slots:
         });
         row("METAR service", kMetarJson, 5000, [](const QByteArray& d) { QString e; parseMetarJson(d, &e); });
         row("TAF service", kTafJson, 3000, [](const QByteArray& d) { QString e; parseTafJson(d, &e); });
+        row("NOTAMs", "(A1234/26 NOTAMN\nQ) LFFF/QMRLC/IV\nA) LFPB LFPG B) 2612200600 C) 2612251800 D) DLY 2200-0500\nE) RWY 07/25 AND 03/21 CLSD DUE TO WIP)\n\n"
+                      "!LAX 12/045 LAX RWY 07L/25R CLSD 2612010600-2612252359\n",
+            3000, [](const QByteArray& d) {
+                for (const NoticeOf& n : parseNotams(QString::fromLatin1(d))) {
+                    closedBy(n.notice.text);
+                    isInEffect(n.notice, QDateTime::currentDateTimeUtc());
+                }
+            });
+        row("TAF", "TAF LFPB 151700Z 1518/1624 24012G25KT 9999 BKN014 PROB40 TEMPO 1520/1524 1 1/2SM +TSRA VV002 FM161000 VRB03MPS CAVOK BECMG 1612/1614 NSW",
+            20000, [](const QByteArray& d) {
+                const QDateTime ref(QDate(2026, 12, 15), QTime(17, 0), QTimeZone::utc());
+                const Taf taf = parseTaf(QString::fromLatin1(d), ref);
+                for (int h = 0; h < 40; h += 5) {
+                    if (const auto o = tafAt(taf, ref.addSecs(h * 3600))) tafOutlookText(*o);
+                }
+                weatherInWords(QString::fromLatin1(d));
+            });
+        row("opening hours", "Mon-Fri 07:00-20:00, Sat 09:00-12:00 SR-SS; Sun H24", 20000, [](const QByteArray& d) {
+            Airport a;
+            a.timeZone = "Europe/Paris";
+            a.openingHours = QString::fromLatin1(d);
+            openState(a, QDateTime(QDate(2026, 3, 28), QTime(22, 0), QTimeZone::utc()));
+        });
         const QByteArray grib = gribMessage(6, 3, 9, {0, 0, 0, 0, 10, 25, 100, 60, 5, 5, 5, 5}) + gribMessage(6, 4, 9, QList<qint64>(12, 7));
         QCOMPARE(decodeGribFile(grib).size(), 2);
         row("GRIB", grib, 30000, [](const QByteArray& d) { decodeGribFile(d); });
+        const QByteArray nav = " 44.2 7.2 OUTA ENRT LF 1\n 44.8 7.4 MIDA ENRT LF 1\n 3 45.9 6.5 3000 11570 130 1.0 VRA ENRT LS X\n"
+                               "OUTA LF 11 MIDA LF 11 N 2 195 460 UM1-UN5\nMIDA LF 11 VRA LS 3 F 2 195 460 UM1\nSID:010,5,OUT1A,RW04B,OUTA,LF,E,A,E;\n";
+        row("navigation data", nav, 3000, [](const QByteArray& d) {
+            RouteRequest r;
+            r.departure.latitude = 43.6;
+            r.departure.longitude = 7.2;
+            r.arrival.latitude = 46.2;
+            r.arrival.longitude = 6.1;
+            r.departures = departuresOf(d, "04L");
+            const NavData data(d, d, d);
+            findRoute(data, r);
+            readRoute(data, r, QString::fromLatin1(d.left(200)));
+        });
         row("simulator values", buildRrefRequestPacket(5, 1, "sim/a").replace(0, 5, "RREF,"), 5000, [](const QByteArray& d) {
             QList<QPair<qint32, float>> values;
             parseRrefPacket(d, values);

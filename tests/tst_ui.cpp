@@ -8,14 +8,31 @@
 #include "services/JsonDataStore.h"
 #include "ui/AircraftDialog.h"
 #include "ui/AirlineDialog.h"
+#include "ui/AircraftFileDialog.h"
+#include "ui/NoticesDialog.h"
+#include "ui/TripDialog.h"
+#include "ui/QuickFindDialog.h"
+#include "ui/StatisticsDialog.h"
+#include "app/Theme.h"
+#include "printing/Colours.h"
+#include "printing/LoadingGraph.h"
 #include "ui/BriefingTab.h"
+#include "ui/FleetTab.h"
+#include "ui/AtcFlightPlanDialog.h"
+#include "ui/CrewDialog.h"
 #include "ui/DebriefDialog.h"
+#include "ui/SimFlightDialog.h"
+#include "ui/DepartureTimesDialog.h"
+#include "ui/FlightOffersDialog.h"
 #include "ui/LogbookTab.h"
 #include "ui/AirportDialog.h"
 #include "ui/FleetScheduleWidget.h"
 #include "ui/FlightTrackerTab.h"
 #include "ui/FlightWeatherMapWidget.h"
 #include "ui/MainWindow.h"
+#include "ui/OperationsTab.h"
+#include "ui/DefectDialog.h"
+#include "ui/RepeatDialog.h"
 #include "ui/MaintenanceTab.h"
 #include "ui/MissionDialog.h"
 #include "ui/PerformanceTablesDialog.h"
@@ -36,9 +53,12 @@
 #include <QBuffer>
 #include <QGroupBox>
 #include <QClipboard>
+#include <QPlainTextEdit>
 #include <QComboBox>
 #include <QCompleter>
 #include <QLineEdit>
+#include <QListWidget>
+#include <QTableView>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -52,14 +72,21 @@
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QTabWidget>
+#include <QTimer>
 #include <QTableWidget>
 #include <QTemporaryDir>
+#include <QTimeZone>
 #include <QAbstractTextDocumentLayout>
-#include <QPrinter>
+#include <QMimeData>
+#include <QPageRanges>
+#include <QPdfWriter>
 #include <QPushButton>
 #include <QTextBlock>
 #include <QTextBrowser>
+#include <QSet>
+#include <QTextFrame>
 #include <QTextTable>
+#include <cmath>
 #include <QTextDocument>
 #include <QtTest>
 #include <memory>
@@ -90,6 +117,24 @@ private:
         jet.model = "Example Light Jet";
         const auto saved = m_ctl->saveAircraft(jet);
         return saved ? m_ctl->findAircraft(saved->id) : nullptr;
+    }
+
+    // A mission flown on 20 December 2026 from 09:00 to 10:10; without an id when it could not be made.
+    Mission completedFlight() {
+        Mission m = m_ctl->data().missions.first();
+        for (const Mission& other : m_ctl->data().missions) if (other.status == MissionStatus::Released) m = other;
+        m.status = MissionStatus::Released;
+        if (!m_ctl->saveMission(m)) return {};
+        PostFlightRecord rec;
+        rec.offBlockUtc = "2026-12-20T09:00";
+        rec.takeoffUtc = "2026-12-20T09:10";
+        rec.landingUtc = "2026-12-20T10:00";
+        rec.onBlockUtc = "2026-12-20T10:10";
+        rec.fuelOutLbs = 2000;
+        rec.fuelInLbs = 1000;
+        rec.actualPic = "Capt. Test";
+        rec.landings = 1;
+        return m_ctl->recordPostFlight(m.id, rec) ? *m_ctl->findMission(m.id) : Mission{};
     }
 
 private slots:
@@ -189,7 +234,7 @@ private slots:
         model.setKnownPassengers({ann});
         model.addPassenger();
         QVERIFY(model.setData(model.index(0, PassengerTableModel::ColName), "ann berg"));
-        QCOMPARE(model.passengers().first().weightKg, 66);
+        QCOMPARE(model.passengers().first().weightKg, 66.0);
         QCOMPARE(model.passengers().first().notes, QString("Window seat"));
         Passenger filled;
         filled.notes = "Keep this";
@@ -208,6 +253,52 @@ private slots:
         QCOMPARE(matchTypedAirport(labels, "marseille"), 1);
         QCOMPARE(matchTypedAirport(labels, "zzzz"), -1);
         QCOMPARE(matchTypedAirport(labels, " "), -1);
+    }
+
+    void routeIsFoundInTheForm() {
+        QTemporaryDir xplane;
+        const auto write = [&](const QString& name, const QByteArray& bytes) {
+            const QString path = xplane.filePath("Resources/default data/" + name);
+            QFile f(path);
+            return QDir().mkpath(QFileInfo(path).absolutePath()) && f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+        };
+        const Airport* dep = m_ctl->findAirportByIcao("LFPB");
+        const Airport* arr = m_ctl->findAirportByIcao("LSGG");
+        QVERIFY(dep && arr);
+        QVERIFY(write("earth_fix.dat", " 48.3 3.2 AAAAA ENRT LF 1\n 47.2 4.9 BBBBB ENRT LF 1\n"));
+        QVERIFY(write("earth_nav.dat", " 3 46.7 5.6 100 11570 130 1.0 CCC ENRT LF X\n"));
+        QVERIFY(write("earth_awy.dat", "AAAAA LF 11 BBBBB LF 11 N 2 0 600 UM1\nBBBBB LF 11 CCC LF 3 N 2 0 600 UM1\n"));
+        DispatchSettings settings = m_ctl->data().settings;
+        settings.xplaneFolder = xplane.path();
+        QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, settings));
+
+        Mission m = m_ctl->data().missions.first();
+        m.departureAirportId = dep->id;
+        m.arrivalAirportId = arr->id;
+        m.proposedRoute = {};
+        MissionDialog dlg(m, m_ctl.get());
+        QPushButton* find = nullptr;
+        for (auto* b : dlg.findChildren<QPushButton*>()) if (b->text() == "Find a Route") find = b;
+        QLineEdit* text = nullptr;
+        for (auto* e : dlg.findChildren<QLineEdit*>()) if (e->placeholderText().startsWith("Type a route")) text = e;
+        QVERIFY(find && text);
+        find->click();
+        QCOMPARE(text->text(), QString("AAAAA UM1 CCC"));
+        QCOMPARE(dlg.resultMission().proposedRoute.waypoints.size(), 5);
+        QCOMPARE(dlg.resultMission().proposedRoute.origin, QString("Apron Dispatch"));
+        text->setText("aaaaa ccc");
+        QTest::keyClick(text, Qt::Key_Return);
+        QCOMPARE(dlg.resultMission().proposedRoute.routeString, QString("AAAAA DCT CCC"));
+        QVERIFY(dlg.result() != QDialog::Accepted);
+
+        TripRequest trip;
+        trip.airports = {"LFPB", "LSGG", "LFPB"};
+        trip.departureUtc = QDateTime::currentDateTimeUtc();
+        trip.aircraftId = m.aircraftId;
+        trip.withRoutes = true;
+        const QList<Mission> legs = m_ctl->planTrip(trip);
+        QCOMPARE(legs.size(), 2);
+        QCOMPARE(legs[1].proposedRoute.routeString, QString("CCC UM1 AAAAA"));
     }
 
     void departureCanBeTyped() {
@@ -412,6 +503,40 @@ private slots:
         QVERIFY(!shows(" recommended"));
     }
 
+    void anAircraftFileIsEdited() {
+        const QString example = QStringLiteral(APRON_SOURCE_DIR) + "/aircraft-types/example-light-jet.json";
+        AircraftFileDialog dlg(m_ctl.get(), example);
+        QCOMPARE(dlg.problem(), QString());
+        const PerformanceTables before = *readAircraftType(aircraftFileText(*AircraftFileDialog::readFile(example, nullptr)));
+        const PerformanceTables same = *readAircraftType(aircraftFileText(dlg.file()));
+        QCOMPARE(same.takeoff.size(), before.takeoff.size());
+        QCOMPARE(same.takeoff.last().fieldHw30Ft, before.takeoff.last().fieldHw30Ft);
+        QCOMPARE(same.weights.mtowLbs, before.weights.mtowLbs);
+        QCOMPARE(same.climbSchedule, before.climbSchedule);
+        QCOMPARE(same.altitudeForDistance.last().belowNm, 0);
+
+        auto* sections = dlg.findChild<QListWidget*>("sections");
+        auto* cells = dlg.findChild<QTableView*>("cells");
+        QVERIFY(sections && cells);
+        for (int i = 0; i < sections->count(); ++i) if (sections->item(i)->text().startsWith("Holding")) sections->setCurrentRow(i);
+        QAbstractItemModel* holding = cells->model();
+        const int rows = holding->rowCount();
+        QCOMPARE(rows, static_cast<int>(before.holding.size()));
+        cells->setCurrentIndex(holding->index(0, 3));
+        dlg.paste("161\t700"); // over two cells of the first row
+        QCOMPARE(readAircraftType(aircraftFileText(dlg.file()))->holding.first().kias, 161);
+        cells->setCurrentIndex(holding->index(rows - 1, 0));
+        dlg.paste("no\t5000\t9000\t150\t600\nno\t5000\t-\tfast\t600");
+        QCOMPARE(holding->rowCount(), rows + 1);
+        QTRY_VERIFY2(dlg.problem().startsWith("holding, row"), qPrintable(dlg.problem()));
+        QVERIFY(dlg.findChild<QLabel*>("status")->text().startsWith("NOT COMPLETE"));
+
+        // A new one has everything to do
+        AircraftFileDialog empty(m_ctl.get());
+        QVERIFY(empty.problem().contains("name"));
+        QCOMPARE(empty.file().keys(), QStringList({"format", "formatVersion"}));
+    }
+
     // Fields left at 0 follow the aircraft file: the dialog shows its values and saves 0.
     void aircraftDialogShowsTheAircraftFile() {
         const Aircraft* ac = exampleJet();
@@ -443,10 +568,10 @@ private slots:
 
         const Aircraft out = dlg.resultAircraft();
         QCOMPARE(out.wb.mtowLbs, 0);
-        QCOMPARE(out.maxPayloadKg, 0);
+        QCOMPARE(out.maxPayloadKg, 0.0);
         QVERIFY(out.category.isEmpty());
         QCOMPARE(effectiveAircraft(out, m_ctl->performanceTablesFor(&out)).wb.mtowLbs, 12500);
-        QCOMPARE(effectiveAircraft(out, m_ctl->performanceTablesFor(&out)).maxPayloadKg, 590);
+        QCOMPARE(kgToLbs(effectiveAircraft(out, m_ctl->performanceTablesFor(&out)).maxPayloadKg), 1300);
 
         AircraftDialog noFile(*ac);
         bool none = false;
@@ -484,7 +609,7 @@ private slots:
         const Aircraft out = dlg.resultAircraft();
         QVERIFY(out.category.isEmpty());
         QCOMPARE(out.maxPassengers, 0);
-        QCOMPARE(out.maxPayloadKg, 0);
+        QCOMPARE(out.maxPayloadKg, 0.0);
         QCOMPARE(out.wb.mtowLbs, 0);
         QCOMPARE(out.limits.maxCrosswindKts, 0);
         QCOMPARE(out.wb.bowArmIn, 150.0); // arms are the tail's own
@@ -506,6 +631,226 @@ private slots:
         }
     }
 
+    void statisticsShowTheFlights() {
+        const Mission m = completedFlight();
+        const QList<FlownFlight> flights = m_ctl->flownFlights();
+        const auto flown = std::find_if(flights.cbegin(), flights.cend(), [&](const FlownFlight& f) { return f.missionId == m.id; });
+        QVERIFY(flown != flights.cend());
+        QCOMPARE(flown->blockMinutes, 70);
+        QCOMPARE(flown->fuelUsedLbs, 1000);
+        QVERIFY(!flown->landingFpm); // it was not followed in X-Plane
+        StatisticsDialog dlg(m_ctl.get());
+        const auto charts = dlg.findChildren<StatChart*>();
+        QCOMPARE(charts.size(), 4);
+        QCOMPARE(charts[0]->marks().size(), 12);
+        QVERIFY(dlg.findChild<QLabel*>("totals")->text().contains(QString(">%1<").arg(flights.size())));
+        for (StatChart* chart : charts) {
+            chart->resize(400, 220);
+            chart->setReading(0);
+            QVERIFY(!chart->grab().isNull());
+        }
+        QVERIFY(flown->placed);
+        FlightWeatherMapWidget map(nullptr);
+        map.resize(600, 400);
+        map.setFlownRoutes(routesOf(flights));
+        const QPointF end = map.latLonToScreen(flown->arrivalLat, flown->arrivalLon);
+        QVERIFY(map.rect().contains(end.toPoint()));
+        QVERIFY(!map.grab().isNull());
+        // Only the flights of one aircraft that has none
+        Aircraft other = *exampleJet();
+        other.id.clear();
+        other.tailNumber = "N-NONE";
+        QVERIFY(m_ctl->saveAircraft(other));
+        StatisticsDialog again(m_ctl.get());
+        QComboBox* tails = nullptr;
+        for (auto* box : again.findChildren<QComboBox*>()) if (box->findText("N-NONE") > 0) tails = box;
+        QVERIFY(tails);
+        tails->setCurrentText("N-NONE");
+        QVERIFY(again.findChild<QLabel*>("totals")->text().contains(">0<"));
+        for (StatChart* chart : again.findChildren<StatChart*>()) QVERIFY(!chart->grab().isNull());
+    }
+
+    void onlyKnownFilesCanBeDropped() {
+        MainWindow w(m_ctl.get());
+        const auto accepts = [&](const QStringList& paths) {
+            QMimeData data;
+            QList<QUrl> urls;
+            for (const QString& p : paths) urls << QUrl::fromLocalFile(p);
+            data.setUrls(urls);
+            QDragEnterEvent enter(QPoint(50, 50), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+            enter.setAccepted(false);
+            QCoreApplication::sendEvent(&w, &enter);
+            return enter.isAccepted();
+        };
+        QVERIFY(accepts({"/a/plan.LNMPLN"}) && accepts({"/a/jet.json"}));
+        QVERIFY(!accepts({"/a/picture.png"}) && !accepts({"/a/plan.lnmpln", "/a/jet.json"}) && !accepts({}));
+        QVERIFY(!w.openFile("/a/picture.png"));
+    }
+
+    void offersBecomeANewMission() {
+        Aircraft ac = m_ctl->data().aircraft.first();
+        ac.homeBaseIcao = m_ctl->data().airports.first().icao;
+        QVERIFY(m_ctl->saveAircraft(ac));
+        FlightOffersDialog dlg(m_ctl.get());
+        const auto* table = dlg.findChild<QTableWidget*>();
+        QVERIFY(table && table->rowCount() > 0);
+        const auto mission = dlg.chosen();
+        QVERIFY(mission.has_value());
+        QCOMPARE(table->item(0, 0)->text(), mission->title);
+        MissionDialog form(*mission, m_ctl.get());
+        const Mission result = form.resultMission();
+        QVERIFY(result.id.isEmpty() && !result.missionCode.isEmpty());
+        QCOMPARE(result.title, mission->title);
+        QCOMPARE(result.arrivalAirportId, mission->arrivalAirportId);
+        QCOMPARE(result.passengers.size(), mission->passengers.size());
+        QCOMPARE(result.departureDateTimeUtc, mission->departureDateTimeUtc);
+    }
+
+    void tripDialogShowsTheLegs() {
+        TripDialog dlg(m_ctl.get());
+        auto* create = [&]() -> QPushButton* {
+            for (auto* b : dlg.findChildren<QPushButton*>()) if (b->text() == "Create Missions") return b;
+            return nullptr;
+        }();
+        QVERIFY(create && !create->isEnabled());
+        auto* line = dlg.findChild<QLineEdit*>();
+        line->setText("lfpb, LFMN -> lsgg");
+        QCOMPARE(dlg.request().airports, (QStringList{"LFPB", "LFMN", "LSGG"}));
+        QVERIFY(create->isEnabled());
+        auto* legs = dlg.findChild<QTableWidget*>();
+        QCOMPARE(legs->rowCount(), 2);
+        QCOMPARE(legs->item(1, 1)->text(), QString("LFMN"));
+        line->setText("LFPB LFMN LSG");
+        QVERIFY(!create->isEnabled() && legs->rowCount() == 0);
+    }
+
+    void loadingGraphShowsTheLimits() {
+        WeightBalanceSpec spec;
+        spec.bowLbs = 5500;
+        spec.bowArmIn = 250.0;
+        spec.mtowLbs = 8600;
+        spec.mlwLbs = 8000;
+        spec.mzfwLbs = 6700;
+        spec.fuelArmIn = 252.0;
+        spec.stations = {{"Cabin", "Pax", 200.0, 0, 4}};
+        WeightBalanceInput in;
+        in.rampFuelLbs = 2000;
+        in.taxiFuelLbs = 100;
+        in.tripFuelLbs = 1000;
+        QVERIFY(loadingGraph(computeWeightBalance(spec, in), QSize(480, 200), 1.0).isNull()); // no limits entered
+        spec.envelope = {{5000, 244.0, 256.0}, {8600, 247.0, 256.0}};
+        const auto pixelsOf = [](const QImage& image, QRgb colour) {
+            int n = 0;
+            for (int y = 0; y < image.height(); ++y) for (int x = 0; x < image.width(); ++x) n += (image.pixel(x, y) & 0xffffff) == (colour & 0xffffff);
+            return n;
+        };
+        const QImage good = loadingGraph(computeWeightBalance(spec, in), QSize(480, 200), 2.0);
+        QCOMPARE(good.size(), QSize(960, 400));
+        QCOMPARE(pixelsOf(good, 0xa80000), 0);
+        spec.bowArmIn = 230.0; // far too much forward
+        QVERIFY(pixelsOf(loadingGraph(computeWeightBalance(spec, in), QSize(480, 200), 2.0), 0xa80000) > 50);
+        spec.envelope = {{5000, 244.0, 244.0}, {5000, 244.0, 244.0}}; // nothing to draw between
+        loadingGraph(computeWeightBalance(spec, in), QSize(480, 200), 1.0);
+    }
+
+    void theDarkLookIsReadable() {
+        const auto back = qScopeGuard([]() { setCurrentTheme(Theme::Classic); });
+        QCOMPARE(themed("color:#0a246a; background:#ffffff;"), QString("color:#0a246a; background:#ffffff;"));
+        QCOMPARE(ink(QColor("#0a246a")), QColor("#0a246a"));
+        setCurrentTheme(Theme::Dark);
+        // Every colour that the windows write with, on every surface that they write on
+        for (const char* text : {"#000000", "#0a246a", "#900000", "#005c1c", "#8a4b00", "#444444", "#663300", "#800080", "#c00000", "#595959", "#555"}) {
+            for (const char* surface : {"#ffffff", "#d4d0c8", "#f4f6f9", "#ffffcc", "#e4e4e4", "#fff3cd", "#f8d7da", "#ffd6d6", "#e6f4ea", "#bcd3f5"}) {
+                const double c = contrast(ink(QColor(text)), paper(QColor(surface)));
+                QVERIFY2(c >= kReadableContrast, qPrintable(QString("%1 on %2: %3").arg(text, surface).arg(c)));
+            }
+        }
+        for (const char* status : {"#e7e9ee", "#bcd3f5", "#f5e3a1", "#b4e0b4", "#f7c38b", "#c9cfc9"}) QVERIFY(contrast(ink(Qt::black), mark(QColor(status))) >= kReadableContrast);
+        QCOMPARE(ink(QColor("#ffffff")), QColor("#ffffff"));   // white on a dark bar stays
+        QCOMPARE(paper(QColor("#0a246a")), QColor("#0a246a"));
+        QVERIFY(contrast(ink(Qt::black), themePalette().color(QPalette::Window)) > 7.0);
+        const QString css = themed("QFrame { background: #ffffff; border-bottom: 1px solid #404040; } <a href='https://x.org/#123456'>");
+        QVERIFY2(css.startsWith("QFrame { background: #") && !css.contains("#ffffff") && css.contains("1px solid #") && css.endsWith("x.org/#123456'>"), qPrintable(css));
+        MainWindow w(m_ctl.get()); // draws with it
+        w.show();
+        QVERIFY(!w.grab().isNull());
+    }
+
+    void goToFindsMissionsAndCommands() {
+        MainWindow w(m_ctl.get());
+        w.show();
+        const Mission m = m_ctl->data().missions.last();
+        const auto goTo = [&](const QString& query, int down) {
+            QAction* open = nullptr;
+            for (QAction* a : w.findChildren<QAction*>()) if (a->text() == "&Go To...") open = a;
+            QVERIFY(open);
+            QTimer::singleShot(0, this, [query, down]() {
+                auto* dlg = qobject_cast<QuickFindDialog*>(QApplication::activeModalWidget());
+                QVERIFY(dlg);
+                auto* line = dlg->findChild<QLineEdit*>();
+                line->setText(query);
+                for (int i = 0; i < down; ++i) QTest::keyClick(line, Qt::Key_Down);
+                QTest::keyClick(line, Qt::Key_Return);
+            });
+            open->trigger();
+        };
+        auto* tabs = w.findChild<QTabWidget*>();
+        goTo(m.missionCode, 0);
+        QCOMPARE(tabs->currentWidget(), static_cast<QWidget*>(w.findChild<BriefingTab*>()));
+        goTo("fleet registry", 0);
+        QCOMPARE(tabs->currentWidget(), static_cast<QWidget*>(w.findChild<FleetTab*>()));
+
+        QuickFindDialog dlg({{"Airport", "a", "LFPB", ""}, {"Airport", "b", "LFMN", ""}});
+        QTest::keyClick(dlg.findChild<QLineEdit*>(), Qt::Key_Down);
+        QCOMPARE(dlg.chosen()->id, QString("b"));
+        dlg.findChild<QLineEdit*>()->setText("zzz");
+        QVERIFY(!dlg.chosen());
+
+        // A flight typed in one line opens its form
+        const auto& airports = m_ctl->data().airports;
+        QString departure;
+        QTimer::singleShot(300, this, [&]() {
+            auto* form = qobject_cast<MissionDialog*>(QApplication::activeModalWidget());
+            QVERIFY(form);
+            departure = form->resultMission().departureAirportId + form->resultMission().arrivalAirportId + form->resultMission().departureDateTimeUtc;
+            form->reject();
+        });
+        goTo(airports[0].icao + " " + airports[1].icao + " 2030-05-04 1400", 0);
+        QCOMPARE(departure, airports[0].id + airports[1].id + "2030-05-04T14:00");
+    }
+
+    void tripSheetIsForThePassengers() {
+        TripRequest trip;
+        trip.airports = {"LFPB", "LFMN", "EGLF"};
+        trip.departureUtc = QDateTime(QDate(2026, 12, 21), QTime(9, 0), QTimeZone::utc());
+        trip.aircraftId = m_ctl->data().aircraft.first().id;
+        const auto first = m_ctl->createTrip(trip);
+        QVERIFY(first);
+        QList<Mission> legs = m_ctl->laterLegs(*first);
+        QCOMPARE(legs.size(), 1);
+        legs.prepend(*first);
+        Passenger guest;
+        guest.id = "p1";
+        guest.fullName = "Ada Guest";
+        guest.documentRef = "X1234567";
+        for (Mission& m : legs) {
+            m.passengers = {guest};
+            m.operationalNotes = "INTERNAL";
+        }
+        legs.first().cateringNotes = "Fruit";
+        for (const Mission& m : legs) QVERIFY(m_ctl->saveMission(m));
+        BriefingTab tab(m_ctl.get());
+        tab.selectMission(legs.last().id);
+        const auto doc = tab.tripSheet();
+        QVERIFY(doc);
+        const QString text = doc->toPlainText();
+        QVERIFY2(text.contains("Flight 1 of 2   |   Monday 21 December 2026") && text.contains("Flight 2 of 2"), qPrintable(text));
+        QVERIFY2(text.contains("10:00  local time"), qPrintable(text)); // 09:00Z in Paris
+        QVERIFY2(text.contains("1 hour behind"), qPrintable(text));     // London and Nice
+        QVERIFY(text.contains("Ada Guest") && text.contains("Fruit"));
+        QVERIFY(!text.contains("X1234567") && !text.contains("INTERNAL"));
+    }
+
     void airportDialogRoundTripKeepsRunways() {
         QVERIFY(m_ctl->importRunwayDatabase(kRunwaysCsv, false).ok);
         const Airport* lfpb = m_ctl->findAirportByIcao("LFPB");
@@ -516,13 +861,36 @@ private slots:
         QCOMPARE(out.runways.first().heDisplacedThresholdFt, 2953); // hidden field preserved
     }
 
+    void aircraftDialogOffersTheMeasuredBurn() {
+        const Aircraft* ac = exampleJet();
+        QVERIFY(ac);
+        BurnHistory burn;
+        burn.flights = {{"A", 1000, 1080, 8}, {"B", 1000, 1070, 7}, {"C", 1000, 1060, 6}};
+        burn.measuredPct = 7;
+        AircraftDialog dlg(*ac, m_ctl->aircraftFiles().types, nullptr, burn);
+        QCOMPARE(dlg.resultAircraft().burnCorrectionPct, 0);
+        for (QPushButton* b : dlg.findChildren<QPushButton*>()) {
+            if (b->text() == "Use +7 %") b->click();
+        }
+        QCOMPARE(dlg.resultAircraft().burnCorrectionPct, 7);
+    }
+
     void postFlightDialogDefaultsAreValid() {
         const Mission m = m_ctl->data().missions.first();
-        PostFlightDialog dlg(m, 2500, 1500);
+        PostFlightDialog dlg(m, m_ctl->data().airports, 2500, 1500);
         const PostFlightRecord rec = dlg.record();
         QVERIFY(rec.recorded);
         QCOMPARE(rec.fuelOutLbs, 2500);
         QCOMPARE(rec.fuelInLbs, 1000);
+        QVERIFY(rec.landedAirportId.isEmpty());
+        // The planned arrival comes first; another airport is a diversion
+        auto* landedAt = dlg.findChild<QComboBox*>();
+        QVERIFY(landedAt && landedAt->currentText().contains("(planned)"));
+        landedAt->setCurrentIndex(landedAt->findData(m.departureAirportId));
+        Mission back = m;
+        back.postFlight = dlg.record();
+        QVERIFY(isDiverted(back) && endAirportId(back) == m.departureAirportId);
+        QCOMPARE(PostFlightDialog(back, m_ctl->data().airports, 0, 0).record().landedAirportId, m.departureAirportId);
     }
 
     void performanceTablesFollowTheConditions() {
@@ -577,24 +945,56 @@ private slots:
 
         QVERIFY(!doc->resource(QTextDocument::ImageResource, QUrl("runways.png")).isNull());
 
-        // Headings stay with their section, whatever the page size
-        for (int height = 700; height < 1300; height += 45) {
-            const auto paged = createBriefingDocument(m, inputs, metrics, false);
-            paginateBriefing(*paged, QSizeF(718, height));
-            const auto top = [&](const QTextBlock& b) { return paged->documentLayout()->blockBoundingRect(b).top(); };
+        // Headings stay with their section and the cells of a row together, whatever the page size
+        Mission routed = m;
+        routed.proposedRoute.hasRoute = true;
+        for (int i = 0; i < 14; ++i) {
+            RouteWaypoint w;
+            w.ident = QString("WP%1").arg(i, 2, 10, QChar('0'));
+            w.latitude = 48.0 - i * 0.3;
+            w.longitude = 3.0;
+            routed.proposedRoute.waypoints << w;
+        }
+        const MissionMetrics routedMetrics = m_ctl->computeMetrics(routed);
+        QImage printer(1, 1, QImage::Format_RGB32); // 1200 dots an inch, where the rows of a table end at other heights than the pages
+        printer.setDotsPerMeterX(47244);
+        printer.setDotsPerMeterY(47244);
+        QList<QSize> pages;
+        for (int height = 700; height < 1300; height += 50) pages << QSize(718, height);
+        for (int height = 12000; height < 12360; height += 25) pages << QSize(8780, height);
+        for (const QSize& size : pages) {
+            const int height = size.height();
+            const auto paged = createBriefingDocument(routed, m_ctl->inputsFor(routed), routedMetrics, false);
+            if (height > 5000) paged->documentLayout()->setPaintDevice(&printer);
+            paginateBriefing(*paged, size);
+            const auto lineTop = [&](const QTextBlock& b) { return paged->documentLayout()->blockBoundingRect(b).top() + b.layout()->lineAt(0).y(); };
+            const auto page = [&](const QTextBlock& b) { return static_cast<int>(lineTop(b) / height); };
             for (const QTextFrame* f : paged->rootFrame()->childFrames()) {
                 const auto* heading = qobject_cast<const QTextTable*>(f);
+                for (int r = 0; heading && r < heading->rows(); ++r) {
+                    for (int c = 1; c < heading->columns(); ++c) {
+                        if (heading->cellAt(r, c).row() != r || heading->cellAt(r, 0).row() != r) continue;
+                        const QTextBlock b = heading->cellAt(r, c).firstCursorPosition().block();
+                        const QTextBlock first = heading->cellAt(r, 0).firstCursorPosition().block();
+                        const QString where = QString("%1: %2").arg(height).arg(b.text());
+                        QVERIFY2(page(b) == page(first), qPrintable(where));
+                        if (page(b) > 0 && b.text().size() < 12) QVERIFY2(std::abs(lineTop(b) - lineTop(first)) < height / 100.0, qPrintable(where));
+                    }
+                }
                 if (!heading || !heading->format().boolProperty(kSectionHeading)) continue;
                 QTextBlock next = paged->findBlock(heading->lastPosition() + 1);
                 while (next.next().isValid() && next.text().isEmpty()) next = next.next();
-                QCOMPARE(static_cast<int>(top(heading->firstCursorPosition().block()) / height), static_cast<int>(top(next) / height));
+                QCOMPARE(page(heading->firstCursorPosition().block()), page(next));
             }
         }
-        QPrinter printer;
-        printer.setOutputFormat(QPrinter::PdfFormat);
-        printer.setOutputFileName(m_dir->filePath("briefing.pdf"));
-        printBriefing(*doc, m.missionCode, printer);
-        QVERIFY(QFileInfo(m_dir->filePath("briefing.pdf")).size() > 5000);
+        const auto exported = [&](const QString& file, const QString& pages) {
+            QPdfWriter pdf(m_dir->filePath(file));
+            pdf.setPageRanges(QPageRanges::fromString(pages));
+            return printBriefing(*doc, m.missionCode, pdf) ? QFileInfo(m_dir->filePath(file)).size() : 0;
+        };
+        const qint64 all = exported("briefing.pdf", {}), onePage = exported("page.pdf", "2");
+        QVERIFY(onePage > 3000 && all > onePage);
+        QCOMPARE(exported("no-folder/briefing.pdf", {}), 0);
 
         const QString plain = buildPlainTextBriefing(m, inputs, metrics);
         QVERIFY(plain.contains("WX FETCH     : " + stamp));
@@ -629,9 +1029,13 @@ private slots:
             QCOMPARE(dlg.crew()[1].position, QString("Cabin Crew"));
             DispatchSettings s = dlg.settings();
             s.airlineName = "Nova Air";
+            QCOMPARE(s.crewLimits.maxDutyHours, 13);
+            s.crewLimits.maxDutyHours = 0;
             QVERIFY(m_ctl->saveAirline("Capt. A. Pilot", s, dlg.crew()));
         }
         QVERIFY(m_ctl->nextMissionCode().startsWith("NVA-"));
+        QCOMPARE(AirlineDialog(m_ctl->data()).settings().crewLimits.maxDutyHours, 0);
+        QCOMPARE(m_ctl->data().settings.crewLimits.minRestHours, 10);
 
         MissionDialog mission(std::nullopt, m_ctl.get());
         QCOMPARE(mission.resultMission().captainName, QString("Capt. A. Pilot"));
@@ -646,6 +1050,52 @@ private slots:
         QVERIFY(text.contains("Capt. A. Pilot (LIC ATPL-77)"));
         MainWindow w(m_ctl.get());
         QVERIFY(w.windowTitle().startsWith("Nova Air"));
+    }
+
+    void noticesArePastedAndPrinted() {
+        const Mission m = m_ctl->data().missions.first();
+        const Airport dep = *m_ctl->findAirport(m.departureAirportId);
+        NoticesDialog dlg({dep});
+        QCOMPARE(dlg.addPasted("nothing"), 0);
+        const QString etd = parseUtcDateTime(m.departureDateTimeUtc).toString("yyMMdd") + "0000";
+        const QString text = QString("A0001/26 NOTAMN\nA) %1 B) %2 C) PERM\nE) PAPI RWY 25 U/S\n\nA0002/26 NOTAMN\nA) ZZZZ B) %2 C) PERM\nE) AD CLSD\n").arg(dep.icao, etd);
+        QCOMPARE(dlg.addPasted(text), 1);
+        QCOMPARE(dlg.addPasted(text), 0); // there already
+        const auto all = dlg.notices();
+        QCOMPARE(all.value(dep.icao).size(), 1);
+        m_ctl->saveNotices(all);
+        const auto doc = createBriefingDocument(m, m_ctl->inputsFor(m), m_ctl->computeMetrics(m));
+        QVERIFY2(doc->toPlainText().contains("A0001/26: PAPI RWY 25 U/S"), qPrintable(doc->toPlainText().left(3000)));
+        AirportDialog edit(*m_ctl->findAirport(dep.id));
+        QCOMPARE(edit.resultAirport().notices.size(), 1); // editing the airport keeps them
+    }
+
+    void airlineColourIsKeptAndPrinted() {
+        QCOMPARE(readableOn(QColor("#0a246a")), QColor(Qt::white));
+        QCOMPARE(readableOn(QColor("#ffcc00")), QColor(Qt::black));
+        AirlineDialog dlg(m_ctl->data());
+        dlg.setColour("nonsense");
+        QVERIFY(dlg.settings().airlineColour.isEmpty());
+        dlg.setColour("#FFCC00");
+        for (auto* spin : dlg.findChildren<QSpinBox*>()) if (spin->suffix() == " ft") spin->setValue(1500);
+        QVERIFY(m_ctl->saveSettings(dlg.defaultCaptain(), dlg.settings()));
+        const Mission m = m_ctl->data().missions.first();
+        const MissionInputs in = m_ctl->inputsFor(m);
+        QCOMPARE(in.airlineColour, QString("#ffcc00"));
+        QCOMPARE(in.minimums.ceilingFt, 1500);
+        const auto bars = [&](const MissionInputs& with) {
+            QSet<QString> colours;
+            const auto doc = createBriefingDocument(m, with, m_ctl->computeMetrics(m));
+            for (QTextFrame* frame : doc->rootFrame()->childFrames()) {
+                auto* table = qobject_cast<QTextTable*>(frame);
+                if (table && table->format().hasProperty(kSectionHeading)) colours << table->cellAt(0, 0).format().background().color().name();
+            }
+            return colours;
+        };
+        QCOMPARE(bars(in), QSet<QString>{"#ffcc00"});
+        MissionInputs without = in;
+        without.airlineColour.clear();
+        QCOMPARE(bars(without), QSet<QString>{"#e2e2e2"});
     }
 
     void airlineLogoIsKeptAndPrinted() {
@@ -678,6 +1128,33 @@ private slots:
         QVERIFY(buildPlainTextBriefing(m, inputs, metrics).contains("EXTRA        : 321 LB"));
         const QString printed = createBriefingDocument(m, inputs, metrics)->toPlainText();
         QVERIFY(printed.contains("EXTRA FUEL") && printed.contains("321 LB"));
+    }
+
+    // No weight may stay behind in pounds, apart from the total, which has both.
+    void briefingsCanBeInKilograms() {
+        Mission m = m_ctl->data().missions.first();
+        m.postFlight.recorded = true;
+        m.postFlight.fuelOutLbs = 5000;
+        m.postFlight.fuelInLbs = 2000;
+        m.extraFuelLbs = 301;
+        const Aircraft* jet = exampleJet();
+        QVERIFY(jet);
+        m.aircraftId = jet->id;
+        const MissionInputs inputs = m_ctl->inputsFor(m);
+        const MissionMetrics metrics = m_ctl->computeMetrics(m);
+        QVERIFY(metrics.fuel.available && metrics.wb.available);
+        setWeightUnit(WeightUnit::Kilograms);
+        const auto back = qScopeGuard([]() { setWeightUnit(WeightUnit::Pounds); });
+        static const QRegularExpression bothUnits(R"(\(-?\d+ LB\))"), pounds(R"(\bLB\b)");
+        for (QString text : {buildPlainTextBriefing(m, inputs, metrics), createBriefingDocument(m, inputs, metrics)->toPlainText()}) {
+            QVERIFY(text.contains(QString("%1 KG").arg(lbsToKg(metrics.fuel.totalRequiredLbs))));
+            QVERIFY(text.contains(QString::number(lbsToKg(3000)) + " KG")); // used
+            text.remove(bothUnits);
+            const auto left = pounds.match(text);
+            QVERIFY2(!left.hasMatch(), qPrintable(text.mid(std::max<qsizetype>(0, left.capturedStart() - 80), 120)));
+        }
+        MissionDialog dlg(m, m_ctl.get());
+        QVERIFY(dlg.resultMission().extraFuelLbs == 301); // opened and saved: the same pounds
     }
 
     // Fuel used is from block to block, so the plan next to it needs the taxi fuel too.
@@ -808,6 +1285,116 @@ private slots:
         QVERIFY(week.barOf(m.id).isNull());
     }
 
+    void defectsAreReportedAndDeferred() {
+        const Aircraft ac = m_ctl->data().aircraft.first();
+        Defect d;
+        QVERIFY(!m_ctl->saveDefect(ac.id, d)); // nothing written
+        d.text = " Weather radar\n inoperative ";
+        d.missionCode = "VA-1";
+        QVERIFY(m_ctl->saveDefect(ac.id, d));
+        const int onTheGround = m_ctl->computeOpsStats().maintenanceDue;
+        const Defect saved = m_ctl->findAircraft(ac.id)->defects.last();
+        QCOMPARE(saved.text, QString("Weather radar inoperative"));
+        QVERIFY(!saved.id.isEmpty() && !saved.reportedOn.isEmpty());
+
+        MaintenanceTab tab(m_ctl.get());
+        tab.show();
+        const auto tables = tab.findChildren<QTableWidget*>();
+        const auto log = std::find_if(tables.cbegin(), tables.cend(), [](QTableWidget* t) { return t->horizontalHeaderItem(0)->text() == "Reported"; });
+        QVERIFY(log != tables.cend());
+        QTRY_COMPARE((*log)->rowCount(), 1);
+        QCOMPARE((*log)->item(0, 1)->text(), QString("NOT CLEARED"));
+
+        DefectDialog dialog(saved, ac.tailNumber, QDate::currentDate());
+        QVERIFY(dialog.defect().deferredTo.isEmpty());
+        for (QPushButton* b : dialog.findChildren<QPushButton*>()) if (b->text().startsWith("C ")) b->click();
+        const Defect deferred = dialog.defect();
+        QCOMPARE(deferred.id, saved.id);
+        QCOMPARE(deferred.deferredTo, QDate::fromString(saved.reportedOn, Qt::ISODate).addDays(10).toString(Qt::ISODate));
+        QVERIFY(m_ctl->saveDefect(ac.id, deferred));
+        QCOMPARE(m_ctl->findAircraft(ac.id)->defects.size(), 1); // the same one
+        QCOMPARE(m_ctl->computeOpsStats().maintenanceDue, onTheGround - 1);
+        QTRY_COMPARE((*log)->item(0, 1)->text(), QString("DEFERRED"));
+
+        Defect fixed = deferred;
+        fixed.fixedOn = fixed.reportedOn;
+        QVERIFY(m_ctl->saveDefect(ac.id, fixed));
+        QTRY_COMPARE((*log)->rowCount(), 0);
+
+        // Editing the aircraft keeps its log
+        AircraftDialog edit(*m_ctl->findAircraft(ac.id), {});
+        QCOMPARE(edit.resultAircraft().defects.size(), 1);
+    }
+
+    void repeatWindowCountsTheMissions() {
+        Mission m = m_ctl->data().missions.first();
+        m.status = MissionStatus::Scheduled;
+        m.departureDateTimeUtc = "2032-03-01T10:00"; // a Monday
+        QVERIFY(m_ctl->saveMission(m));
+        RepeatDialog dialog(m_ctl.get(), m.id);
+        const RepeatRequest r = dialog.request();
+        QCOMPARE(r.weekdays, QSet<int>{1});
+        QCOMPARE(m_ctl->planRepeats(r).size(), 4); // four weeks from the next day on
+        QPushButton* create = nullptr;
+        for (QPushButton* b : dialog.findChildren<QPushButton*>()) if (b->text().startsWith("Create")) create = b;
+        QVERIFY(create && create->isEnabled());
+        QCOMPARE(create->text(), QString("Create 4 Mission(s)"));
+        for (QCheckBox* box : dialog.findChildren<QCheckBox*>()) box->setChecked(false);
+        QVERIFY(!create->isEnabled());
+    }
+
+    void missionsAreDraggedInTheWeekView() {
+        Mission m = m_ctl->data().missions.first();
+        m.status = MissionStatus::Scheduled;
+        m.captainName = "A. Rowe";
+        m.departureDateTimeUtc = "2031-03-05T10:07";
+        QVERIFY(m_ctl->saveMission(m));
+        Aircraft other = *m_ctl->findAircraft(m.aircraftId);
+        other.id.clear();
+        other.tailNumber = "ZZ-DRAG"; // the last row but one
+        const auto saved = m_ctl->saveAircraft(other);
+        QVERIFY(saved);
+
+        FleetScheduleWidget week(m_ctl.get());
+        week.resize(190 + 7 * 192, 600); // 192 pixels a day: 7.5 minutes each
+        week.setFirstDay(QDate(2031, 3, 3));
+        const QPoint start = week.barOf(m.id).center().toPoint();
+        QSignalSpy moved(&week, &FleetScheduleWidget::missionMoved);
+        const auto drag = [&](const QPoint& to) {
+            QTest::mousePress(&week, Qt::LeftButton, {}, start);
+            QTest::mouseMove(&week, to);
+            week.grab();
+        };
+        drag(start + QPoint(16, 0)); // two hours later, on the quarter hour
+        QTest::mouseRelease(&week, Qt::LeftButton, {}, start + QPoint(16, 0));
+        QCOMPARE(moved.size(), 1);
+        QCOMPARE(moved.last()[1].toString(), m.aircraftId);
+        QCOMPARE(moved.last()[2].toDateTime(), QDateTime(QDate(2031, 3, 5), QTime(12, 0), QTimeZone::utc()));
+
+        const QPoint lastRow(start.x(), week.minimumHeight() - 2 - 34 - 17); // the row above "No aircraft"
+        drag(lastRow);
+        QTest::mouseRelease(&week, Qt::LeftButton, {}, lastRow);
+        QCOMPARE(moved.size(), 2);
+        QCOMPARE(moved.last()[1].toString(), saved->id);
+        QCOMPARE(moved.last()[2].toDateTime(), QDateTime(QDate(2031, 3, 5), QTime(10, 7), QTimeZone::utc()));
+
+        drag(lastRow);
+        QTest::keyClick(&week, Qt::Key_Escape);
+        QTest::mouseRelease(&week, Qt::LeftButton, {}, lastRow);
+        QCOMPARE(moved.size(), 2);
+
+        week.setByPilot(true);
+        QVERIFY(!week.barOf(m.id).isNull());
+        week.grab();
+        // The board saves it
+        OperationsTab board(m_ctl.get());
+        emit board.findChild<FleetScheduleWidget*>()->missionMoved(m.id, saved->id, QDateTime(QDate(2031, 3, 6), QTime(8, 0), QTimeZone::utc()));
+        QCOMPARE(m_ctl->findMission(m.id)->aircraftId, saved->id);
+        QCOMPARE(m_ctl->findMission(m.id)->departureDateTimeUtc, QString("2031-03-06T08:00"));
+        QVERIFY(m_ctl->undo());
+        QCOMPARE(m_ctl->findMission(m.id)->departureDateTimeUtc, QString("2031-03-05T10:07"));
+    }
+
     void webViewDialogStartsSwitchedOff() {
         WeatherWebServer server(m_ctl.get());
         WebViewDialog dlg(m_ctl.get(), &server);
@@ -910,7 +1497,7 @@ private slots:
         m_ctl->setTrackedMissionId(saved->id);
         FlightTrackerTab tab(m_ctl.get());
         tab.show();
-        auto* table = tab.findChild<QTableWidget*>();
+        auto* table = tab.findChild<QTableWidget*>("routeWeather");
         QVERIFY(table && table->rowCount() >= 2);
         table->selectRow(1);
         const QString picked = table->item(1, 0)->text();
@@ -1201,24 +1788,102 @@ private slots:
         QVERIFY(!bad.isValid());
     }
 
-    void debriefShowsACompletedFlight() {
+    void theCrewOverviewListsEveryPilotOnce() {
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        const QList<CrewStatusRow> pilots = m_ctl->crewStatus(now);
+        QVERIFY(!pilots.isEmpty());
+        QSet<QString> names;
+        for (const CrewStatusRow& p : pilots) names << p.name.toLower();
+        QCOMPARE(names.size(), pilots.size());
+        CrewDialog dlg(pilots, m_ctl->data().settings.crewLimits, now);
+        dlg.show();
+        QCOMPARE(dlg.findChild<QTableWidget*>()->rowCount(), static_cast<int>(pilots.size()));
+    }
+
+    void aMissionIsSetUpInXPlane() {
+        QTemporaryDir xp;
+        const QDir root(xp.path());
+        QVERIFY(root.mkpath("Aircraft/A") && root.mkpath("Aircraft/B") && root.mkpath("Resources"));
         Mission m = m_ctl->data().missions.first();
-        for (const Mission& other : m_ctl->data().missions) if (other.status == MissionStatus::Released) m = other;
-        if (m.status != MissionStatus::Released) {
-            m.status = MissionStatus::Released;
-            QVERIFY(m_ctl->saveMission(m));
+        const QString type = m_ctl->findAircraft(m.aircraftId)->icaoType;
+        for (const auto& [path, icao] : {std::pair<QString, QString>{"Aircraft/A/a.acf", "ZZZZ"}, {"Aircraft/B/b.acf", type}}) {
+            QFile f(root.filePath(path));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("P acf/_ICAO " + icao.toUtf8() + "\nP acf/_name " + path.toUtf8() + "\n");
         }
-        PostFlightRecord rec;
-        rec.offBlockUtc = "2026-12-20T09:00";
-        rec.takeoffUtc = "2026-12-20T09:10";
-        rec.landingUtc = "2026-12-20T10:00";
-        rec.onBlockUtc = "2026-12-20T10:10";
-        rec.fuelOutLbs = 2000;
-        rec.fuelInLbs = 1000;
-        rec.actualPic = "Capt. Test";
-        rec.landings = 1;
-        QString err;
-        QVERIFY2(m_ctl->recordPostFlight(m.id, rec, &err), qPrintable(err));
+        DispatchSettings settings = m_ctl->data().settings;
+        const QString before = settings.xplaneFolder;
+        settings.xplaneFolder = xp.path();
+        m_ctl->saveSettings(m_ctl->data().defaultCaptain, settings);
+        Airport from = *m_ctl->findAirport(m.departureAirportId);
+        from.parkingSpots = {ParkingSpot{"K1", from.latitude, from.longitude, 0.0, "tie_down", "", ""}, ParkingSpot{"K2", from.latitude, from.longitude, 0.0, "tie_down", "", ""}};
+        QVERIFY(m_ctl->saveAirport(from));
+        m.departureParking = "K2";
+        QVERIFY(m_ctl->saveMission(m));
+        {
+            SimFlightDialog dlg(m_ctl.get(), m.id, nullptr, 1); // nothing listens there
+            dlg.show();
+            const SimFlight f = dlg.flight();
+            QCOMPARE(f.stand, QString("K2"));
+            QCOMPARE(f.airport, from.icao);
+            QCOMPARE(f.aircraftFile, QString("Aircraft/B/b.acf")); // of the same type
+            QCOMPARE(dlg.findChild<QComboBox*>("aircraft")->count(), 2);
+            for (auto* b : dlg.findChildren<QPushButton*>()) if (b->text() != "Close") QVERIFY(!b->isEnabled());
+        }
+        settings.xplaneFolder = before;
+        m_ctl->saveSettings(m_ctl->data().defaultCaptain, settings);
+    }
+
+    void departureTimesAvoidTheClosedAirport() {
+        Mission m = m_ctl->data().missions.first();
+        Airport arr = *m_ctl->findAirport(m.arrivalAirportId);
+        arr.timeZone = "UTC";
+        const QDateTime eta = m_ctl->computeMetrics(m).etaUtc;
+        // Closes half an hour before the planned arrival and opens four hours later
+        arr.openingHours = eta.addSecs(4 * 3600).toString("HH:mm") + "-" + eta.addSecs(-1800).toString("HH:mm");
+        DepartureTimesDialog dlg(m, m_ctl->findAirport(m.departureAirportId), &arr, [&](const Mission& then) {
+            MissionInputs in = m_ctl->inputsFor(then);
+            in.arr = &arr;
+            return computeMissionMetrics(then, in);
+        });
+        dlg.show();
+        auto* table = dlg.findChild<QTableWidget*>();
+        QVERIFY(table->rowCount() > 24);
+        const QDateTime planned = parseUtcDateTime(m.departureDateTimeUtc);
+        QVERIFY(dlg.chosenTime().isValid() && dlg.chosenTime() < planned && dlg.chosenTime() >= planned.addSecs(-2 * 3600));
+        bool found = false;
+        for (int row = 0; row < table->rowCount(); ++row) {
+            if (table->item(row, 0)->text() != "PLANNED") continue;
+            found = table->item(row, 6)->text().contains("AIRPORT NOT OPEN");
+        }
+        QVERIFY(found);
+        table->selectRow(0);
+        QCOMPARE(dlg.chosenTime().toString("mm"), QString("00"));
+    }
+
+    void theAtcFlightPlanKeepsTheCallsign() {
+        const Mission m = m_ctl->data().missions.first();
+        QVERIFY(!m.aircraftId.isEmpty());
+        {
+            AtcFlightPlanDialog dlg(m_ctl.get(), m.id);
+            dlg.show();
+            auto* callsign = dlg.findChildren<QLineEdit*>().first();
+            QCOMPARE(callsign->text(), QString(m_ctl->findAircraft(m.aircraftId)->tailNumber).remove('-'));
+            callsign->setText("vla12");
+            QVERIFY(dlg.findChild<QPlainTextEdit*>("plan")->toPlainText().startsWith("(FPL-VLA12-I"));
+            for (auto* b : dlg.findChildren<QPushButton*>()) if (b->text() == "Copy") b->click();
+            QCOMPARE(QApplication::clipboard()->text(), dlg.plan().text);
+        }
+        QCOMPARE(m_ctl->findAircraft(m.aircraftId)->atc.callsign, QString("VLA12"));
+        QVERIFY(m_ctl->findAircraft(m.aircraftId)->atc.equipment.isEmpty());
+        AircraftDialog edited(*m_ctl->findAircraft(m.aircraftId), {}, nullptr);
+        QCOMPARE(edited.resultAircraft().atc.callsign, QString("VLA12")); // that window does not lose it
+        QCOMPARE(AtcFlightPlanDialog(m_ctl.get(), m.id).plan().callsign, QString("VLA12"));
+    }
+
+    void debriefShowsACompletedFlight() {
+        const Mission m = completedFlight();
+        QVERIFY(!m.id.isEmpty());
 
         // Not followed in X-Plane: the times and the fuel, and no diagram
         DebriefDialog dlg(m_ctl.get(), m.id);
@@ -1226,6 +1891,10 @@ private slots:
         QVERIFY(dlg.findChild<QLabel*>("headline")->text().contains("BLOCK 1h 10m"));
         QVERIFY(dlg.findChild<QTextBrowser*>("figures")->toPlainText().contains("1000 LB"));
         QVERIFY(!dlg.findChild<DebriefChart*>());
+        QTemporaryDir dir;
+        QVERIFY(dlg.savePdf(dir.filePath("debrief.pdf")));
+        QVERIFY(QFileInfo(dir.filePath("debrief.pdf")).size() > 2000);
+        QVERIFY(!dlg.savePdf(dir.filePath("no-such-folder/debrief.pdf")));
 
         // The live tab offers it in place of the post-flight record that is there already
         m_ctl->setTrackedMissionId(m.id);
@@ -1245,7 +1914,7 @@ private slots:
         QPushButton* button = nullptr;
         for (auto* b : logbook.findChildren<QPushButton*>()) if (b->text() == "Flight Debrief...") button = b;
         QVERIFY(button && !button->isEnabled()); // no flight selected
-        for (auto* t : logbook.findChildren<QTableWidget*>()) if (t->columnCount() == 11) t->selectRow(0);
+        for (auto* t : logbook.findChildren<QTableWidget*>()) if (t->columnCount() == 12) t->selectRow(0);
         QVERIFY(button->isEnabled());
 
         // With a track: the diagram draws, with and without the fuel of older versions

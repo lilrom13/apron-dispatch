@@ -31,7 +31,7 @@ public:
     void setPassengers(const QList<Passenger>& passengers);
     QList<Passenger> passengers() const;
     // Only rows with a name count: unnamed rows are dropped by passengers().
-    int totalBaggageKg() const;
+    double totalBaggageKg() const;
 
     void addPassenger(const Passenger& pax = Passenger{});
     void addRandomPassenger();
@@ -45,7 +45,7 @@ public:
     QVariant headerData(int section, Qt::Orientation orientation, int role = Qt::DisplayRole) const override;
 
 signals:
-    void baggageTotalChanged(int totalKg);
+    void baggageTotalChanged(double totalKg);
     void manifestChanged();
 
 private:

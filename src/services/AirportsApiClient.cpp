@@ -12,6 +12,7 @@
 #include <QUrlQuery>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace apron {
 
@@ -24,6 +25,11 @@ QNetworkRequest makeJsonApiRequest(const QUrl& url) {
     req.setRawHeader("User-Agent", kUserAgent);
     req.setTransferTimeout(15000);
     return req;
+}
+
+// The answer to an older question no longer counts. A timeout is also reported as cancelled, but has to be told.
+void supersede(QPointer<QNetworkReply>& reply) {
+    if (QNetworkReply* old = std::exchange(reply, nullptr)) old->abort();
 }
 
 void parseIncluded(
@@ -122,7 +128,7 @@ Airport AirportsApiClient::parseAirportResource(
 }
 
 void AirportsApiClient::fetchAllCountries(const QString& continentFilter) {
-    if (m_countriesReply) m_countriesReply->abort();
+    supersede(m_countriesReply);
     fetchCountriesPage(continentFilter.trimmed().toUpper(), QString{}, {});
 }
 
@@ -150,7 +156,7 @@ void AirportsApiClient::fetchCountriesPage(
         const auto netErr = reply->error();
         const QString errStr = reply->errorString();
         reply->deleteLater();
-        if (netErr == QNetworkReply::OperationCanceledError) return; // superseded
+        if (m_countriesReply != reply) return; // superseded
 
         if (netErr != QNetworkReply::NoError) {
             emit countriesFailed(extractJsonApiError(body, errStr));
@@ -214,7 +220,7 @@ void AirportsApiClient::searchAirports(const AirportSearchQuery& query) {
     }
     url.setQuery(q);
 
-    if (m_searchReply) m_searchReply->abort();
+    supersede(m_searchReply);
     QNetworkReply* reply = m_nam->get(makeJsonApiRequest(url));
     m_searchReply = reply;
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
@@ -222,7 +228,7 @@ void AirportsApiClient::searchAirports(const AirportSearchQuery& query) {
         const auto netErr = reply->error();
         const QString errStr = reply->errorString();
         reply->deleteLater();
-        if (netErr == QNetworkReply::OperationCanceledError) return; // superseded
+        if (m_searchReply != reply) return; // superseded
 
         if (netErr != QNetworkReply::NoError) {
             emit airportsFailed(extractJsonApiError(body, errStr));
@@ -264,7 +270,7 @@ void AirportsApiClient::lookupAirportByCode(const QString& code) {
     q.addQueryItem("include", "country,region");
     url.setQuery(q);
 
-    if (m_lookupReply) m_lookupReply->abort();
+    supersede(m_lookupReply);
     QNetworkReply* reply = m_nam->get(makeJsonApiRequest(url));
     m_lookupReply = reply;
     connect(reply, &QNetworkReply::finished, this, [this, reply, cleaned]() {
@@ -273,7 +279,7 @@ void AirportsApiClient::lookupAirportByCode(const QString& code) {
         const QString errStr = reply->errorString();
         const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         reply->deleteLater();
-        if (netErr == QNetworkReply::OperationCanceledError) return; // superseded
+        if (m_lookupReply != reply) return; // superseded
 
         if (netErr != QNetworkReply::NoError) {
             if (httpStatus == 404) {

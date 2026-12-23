@@ -1,9 +1,14 @@
 // Unit tests for aircraft files: reading and checking them, takeoff and flight profile from their tables, and the
 // mission figures that depend on them. The figures come from the invented example aircraft that ships with the program.
+#include "domain/Checklist.h"
 #include "domain/AviationCalc.h"
+#include "domain/BurnHistory.h"
+#include "domain/ArrivalBrief.h"
+#include "domain/NavLog.h"
 #include "domain/FuelPlanner.h"
 #include "domain/PerformanceTables.h"
 #include "domain/RunwayPerformance.h"
+#include "services/AircraftFileEditing.h"
 #include "services/AircraftTypeFile.h"
 
 #include <QDir>
@@ -11,6 +16,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QtTest>
 #include <functional>
@@ -80,6 +86,46 @@ private slots:
     }
 
     // ---- The file -------------------------------------------------------------------------------
+    void aircraftFilesAreWrittenAndPastedInto() {
+        const QJsonObject example = QJsonDocument::fromJson(exampleJson()).object();
+        const QByteArray text = aircraftFileText(example);
+        QCOMPARE(QJsonDocument::fromJson(text).object(), example);
+        QVERIFY(text.contains("\n      [\"10\",false,\"dry\",0,0,9000,"));
+
+        const AircraftFileTable* holding = nullptr;
+        for (const AircraftFileTable& t : aircraftFileTables()) {
+            QVERIFY2(example.contains(t.section), qPrintable(t.section)); // the example has every table
+            QVERIFY(titleOfTable(t.section) != t.section && !hintOfTable(t.section).isEmpty());
+            if (t.section == "holding") holding = &t;
+        }
+        QVERIFY(holding);
+        QCOMPARE(holding->columns.size(), 5);
+        QCOMPARE(holding->columns.first().kind, AircraftFileCell::Flag);
+
+        const PastedCells named = readPastedCells("KIAS\taltitudeFt\n160\t5000\r\n\n170\t\n", *holding);
+        QCOMPARE(named.problem, QString());
+        QCOMPARE(named.columns, QStringList({"kias", "altitudeFt"}));
+        QCOMPARE(named.rows, QList<QStringList>({{"160", "5000"}, {"170", ""}}));
+        const PastedCells plain = readPastedCells("no;5000;\"9000\"", *holding);
+        QVERIFY(plain.columns.isEmpty());
+        QCOMPARE(plain.rows, QList<QStringList>({{"no", "5000", "9000"}}));
+        QVERIFY(readPastedCells("kias,speed\n1,2", *holding).problem.contains("speed"));
+        QVERIFY(!readPastedCells(" \n", *holding).problem.isEmpty());
+
+        const auto number = [](const QString& t) { return cellValue(t, AircraftFileCell::Number); };
+        QCOMPARE(number("12,500"), QJsonValue(12500));
+        QCOMPARE(number("12 500"), QJsonValue(12500));
+        QCOMPARE(number("0,85"), QJsonValue(0.85));
+        QCOMPARE(number(QString(QChar(0x2212)) + "15"), QJsonValue(-15));
+        QVERIFY(number("-").isNull() && number("").isNull());
+        QVERIFY(number("fast").isString());
+        QCOMPARE(cellValue("On", AircraftFileCell::Flag), QJsonValue(true));
+        QCOMPARE(cellValue("10", AircraftFileCell::Text), QJsonValue("10"));
+        QCOMPARE(cellText(true), QString("yes"));
+        QCOMPARE(cellText(12500.0), QString("12500"));
+        QCOMPARE(cellText(0.853), QString("0.853"));
+    }
+
     void exampleFileIsComplete() {
         QCOMPARE(m_example.name, QString("Example Light Jet"));
         QCOMPARE(m_example.weights.mtowLbs, 12500);
@@ -649,8 +695,223 @@ private slots:
         QVERIFY(hop.valid);
         QCOMPARE(hop.cruiseNm, 0);
         QCOMPARE(hop.climbNm + hop.descentNm, 50);
+        const PerformanceTables thirsty = withBurnCorrection(m_example, 10);
+        const FlightProfile more = computeFlightProfile(thirsty, 800, 35000, 11000);
+        QVERIFY(std::abs(more.tripFuelLbs - p.tripFuelLbs * 1.1) < p.tripFuelLbs * 0.005);
+        QCOMPARE(more.totalFlightMin, p.totalFlightMin);
+        QVERIFY(thirsty.identity().endsWith(", burn +10 %") && thirsty.identity() != m_example.identity());
         QVERIFY(!computeFlightProfile(m_example, 0, 35000, 11000).valid);
         QVERIFY(!computeFlightProfile(m_example, 800, 35000, 11000, "No such mode").valid);
+    }
+
+    void checklistsAreReadAndFilledIn() {
+        const auto lists = parseChecklists("Battery..ON\n\n## Before takeoff\n Flaps ... {TO FLAPS}\nV1 | {v1}\nTrim\tSET\nDoors closed\n... SIGN\n#Empty\n");
+        QCOMPARE(lists.size(), 2);
+        QCOMPARE(lists[0].title, QString("Checklist"));
+        QCOMPARE(lists[1].title, QString("Before takeoff"));
+        const auto line = [&](int n) { return lists[1].items[n].text + "=" + lists[1].items[n].answer; };
+        QCOMPARE((QStringList{lists[0].items[0].text, lists[0].items[0].answer, line(0), line(1), line(2), line(3), line(4)}),
+                 (QStringList{"Battery", "ON", "Flaps={TO FLAPS}", "V1={v1}", "Trim=SET", "Doors closed=", "SIGN="}));
+        QVERIFY(parseChecklists(" \n\n").isEmpty());
+
+        const Airport dep = airport("LFPB", 48.9694, 2.4414, 218, 9843);
+        const Airport arr = airport("LFMN", 43.6653, 7.2150, 12, 9711);
+        const Aircraft ac = exampleAircraft();
+        Mission m;
+        m.weather.stations = {StationWeather{}};
+        m.weather.stations[0].icao = "LFPB";
+        m.weather.stations[0].qnhHpa = 1013.4;
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        in.ac = &ac;
+        in.tables = &m_example;
+        const MissionMetrics met = computeMissionMetrics(m, in);
+        QVERIFY(met.takeoff && met.takeoff->v1Kias > 0);
+        QCOMPARE(withMissionFigures("{DEP} {dep qnh} {ARR QNH} {ALT} {V1} {FUEL} {NOTHING}", m, in, met),
+                 QString("LFPB 1013 hPa -- -- %1 %2 lb {NOTHING}").arg(met.takeoff->v1Kias).arg(met.fuel.totalRequiredLbs));
+        // Every figure of the standard lists is known
+        QVERIFY(!withMissionFigures(standardChecklists(), m, in, met).contains('{'));
+        QVERIFY(parseChecklists(standardChecklists()).size() >= 7);
+        QVERIFY(withMissionFigures(checklistFigures().join(' '), {}, {}, {}).contains("--")); // an empty mission
+    }
+
+    void navLogAgreesWithThePlan() {
+        const Airport dep = airport("LFPB", 48.9694, 2.4414, 218, 9843);
+        const Airport arr = airport("LFMN", 43.6653, 7.2150, 12, 9711);
+        const Airport alt = airport("LFML", 43.4367, 5.2150, 74, 11483);
+        const Aircraft ac = exampleAircraft();
+        Mission m;
+        m.departureDateTimeUtc = "2026-12-20T09:00";
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        in.alt = &alt;
+        in.ac = &ac;
+        in.tables = &m_example;
+        QVERIFY(buildNavLog(m, in, computeMissionMetrics(m, in)).isEmpty()); // no route
+        m.proposedRoute.hasRoute = true;
+        m.proposedRoute.cruisingAltFt = 35000;
+        m.proposedRoute.waypoints = {RouteWaypoint{"LFPB", "", "AIRPORT", "", 48.9694, 2.4414, 218},
+                                     RouteWaypoint{"NEAR", "", "WAYPOINT", "", 48.80, 2.55, 0},
+                                     RouteWaypoint{"MID", "", "WAYPOINT", "UM975", 46.2, 4.9, 0},
+                                     RouteWaypoint{"LFMN", "", "AIRPORT", "", 43.6653, 7.2150, 12}};
+        for (const bool withTables : {true, false}) {
+            in.tables = withTables ? &m_example : nullptr;
+            const MissionMetrics met = computeMissionMetrics(m, in);
+            const QList<NavLogRow> log = buildNavLog(m, in, met);
+            QCOMPARE(log.size(), 4);
+            QCOMPARE(log.first().fuelLbs, met.fuel.totalRequiredLbs - met.fuel.taxiFuelLbs);
+            QCOMPARE(log.first().minutes, 0);
+            QCOMPARE(log.last().minutes, met.estimatedMinutes);
+            QCOMPARE(log.last().etoUtc, met.etaUtc);
+            QVERIFY(std::abs(log.last().fuelLbs - (log.first().fuelLbs - met.fuel.tripFuelLbs)) <= 1);
+            QVERIFY(std::abs(log.last().minimumFuelLbs - met.fuel.alternateFuelLbs - met.fuel.reserveFuelLbs) <= 1);
+            for (int i = 1; i < log.size(); ++i) {
+                QVERIFY(log[i].minutes > log[i - 1].minutes && log[i].fuelLbs < log[i - 1].fuelLbs);
+                QVERIFY(log[i].fuelLbs >= log[i].minimumFuelLbs);
+            }
+            QCOMPARE(log[2].airway, QString("UM975"));
+            QVERIFY(log[2].trackTrue > 135 && log[2].trackTrue < 155);
+            QCOMPARE(log[2].altitudeFt, 35000);
+            QVERIFY(log[1].altitudeFt > 218 && log[1].altitudeFt < 15000);
+            QCOMPARE(log.last().altitudeFt, 12);
+            QVERIFY(buildPlainTextBriefing(m, in, met).contains(QRegularExpression("MID +14\\d +\\d+ +FL350 +\\d\\d:\\d\\dZ")));
+        }
+        // In flight: as much as planned, and 200 lb less
+        in.tables = &m_example;
+        const MissionMetrics met = computeMissionMetrics(m, in);
+        const NavLogRow mid = buildNavLog(m, in, met)[2];
+        XPlaneAircraftState st;
+        st.valid = true;
+        st.latitude = 46.2;
+        st.longitude = 4.9;
+        st.altitudeMslFt = st.altitudeAglFt = 35000;
+        st.groundSpeedKts = 400;
+        st.onGround = false;
+        st.fuelTotalLbs = mid.fuelLbs;
+        const RouteProgress progress = computeRouteProgress(st, &m, &dep, &arr, &ac);
+        const auto asPlanned = fuelOutlook(met, progress, st);
+        QVERIFY(asPlanned);
+        QVERIFY2(std::abs(asPlanned->againstPlanLbs) <= 5, qPrintable(describeFuelOutlook(*asPlanned)));
+        QCOMPARE(asPlanned->minimumLbs, met.fuel.alternateFuelLbs + met.fuel.reserveFuelLbs);
+        QVERIFY(asPlanned->atLandingLbs >= asPlanned->minimumLbs);
+        st.fuelTotalLbs -= 200;
+        const auto less = fuelOutlook(met, progress, st);
+        QCOMPARE(less->atLandingLbs, asPlanned->atLandingLbs - 200);
+        QVERIFY(describeFuelOutlook(*less).startsWith("-"));
+
+        // The arrival from here: the landing weight follows the fuel, the report of now counts
+        XPlaneAircraftState high = st;
+        high.grossWeightLbs = 7000 + st.fuelTotalLbs;
+        const auto calm = arrivalBrief(m, in, met, progress, high, {});
+        QVERIFY(calm && calm->landing && calm->landing->hasFigures());
+        QCOMPARE(calm->weightLbs, 7000 + less->atLandingLbs);
+        QCOMPARE(calm->landing->inputWeightLbs, calm->weightLbs);
+        QVERIFY(calm->descendInNm);
+        const double needed = progress.distanceRemainingNm - *calm->descendInNm;
+        QVERIFY2(std::abs(needed - met.path.descentNm * 35000.0 / met.path.cruiseFt) < 2.0, qPrintable(QString::number(needed)));
+        QVERIFY2(describeDescent(*calm).startsWith("Descend in "), qPrintable(describeDescent(*calm)));
+        QVERIFY2(describeLanding(*calm).startsWith("LFMN") && describeLanding(*calm).contains(QString("VREF %1").arg(calm->landing->vrefKias)), qPrintable(describeLanding(*calm)));
+        RouteProgress close = progress;
+        close.distanceRemainingNm = 60.0;
+        QVERIFY(describeDescent(*arrivalBrief(m, in, met, close, high, {})).startsWith("Descend now, "));
+        high.verticalSpeedFpm = -2000;
+        QVERIFY(describeDescent(*arrivalBrief(m, in, met, close, high, {})).startsWith("Descent: "));
+        high.altitudeMslFt = 1500;
+        QCOMPARE(describeDescent(*arrivalBrief(m, in, met, close, high, {})), QString());
+        Airport withRunway = arr;
+        Runway runway;
+        runway.leIdent = "09";
+        runway.heIdent = "27";
+        runway.lengthFt = 9000;
+        withRunway.runways = {runway};
+        MissionInputs there = in;
+        there.arr = &withRunway;
+        Mission planned = m;
+        planned.arrivalRunway = "09";
+        StationWeather west;
+        west.icao = "LFMN";
+        west.metarRaw = "LFMN 151200Z 27008KT 9999 RA SCT040 12/08 Q1013";
+        west.windDirDegTrue = 270;
+        west.windSpeedKts = 8;
+        west.tempC = 12;
+        const auto windy = arrivalBrief(planned, there, met, progress, high, west);
+        QCOMPARE(windy->betterRunway, QString("27"));
+        QVERIFY2(describeLanding(*windy).contains("tailwind 8 kt") && describeLanding(*windy).endsWith("wind favours 27"), qPrintable(describeLanding(*windy)));
+        // Wet, with a tailwind
+        QVERIFY2(windy->landing->hasFigures() && windy->landing->planningDistanceFt > calm->landing->planningDistanceFt,
+                 qPrintable(QString("%1 against %2 ft %3").arg(windy->landing->planningDistanceFt).arg(calm->landing->planningDistanceFt).arg(windy->landing->limitReason)));
+
+        st.onGround = true;
+        QVERIFY(!arrivalBrief(m, in, met, progress, st, {}));
+        QVERIFY(!fuelOutlook(met, progress, st));
+
+        // Point by point: flown on time but with 100 lb less, then with NEAR left out
+        const QList<NavLogRow> plan = buildNavLog(m, in, met);
+        const QList<RouteNode> route = buildRouteNodes(&m, &dep, &arr);
+        constexpr qint64 kTakeoff = 1000000;
+        const auto fly = [&](const QList<int>& over, double upToMinutes) {
+            QList<TrackPoint> track;
+            for (int k = 1; k < over.size(); ++k) {
+                const RouteNode &a = route[over[k - 1]], &b = route[over[k]];
+                const NavLogRow &from = plan[over[k - 1]], &to = plan[over[k]];
+                for (double minute = from.minutes; minute < to.minutes + (k + 1 == over.size() ? 2.0 : 0.0); minute += 0.25) {
+                    if (minute > upToMinutes) break;
+                    const double part = std::min(1.0, (minute - from.minutes) / (to.minutes - from.minutes));
+                    TrackPoint p;
+                    p.latitude = a.latitude + (b.latitude - a.latitude) * part;
+                    p.longitude = a.longitude + (b.longitude - a.longitude) * part;
+                    p.groundSpeedKts = part >= 1.0 ? 20.0 : 400.0;
+                    p.epochSec = kTakeoff + std::llround(minute * 60.0);
+                    p.fuelLbs = from.fuelLbs + (to.fuelLbs - from.fuelLbs) * part - 100.0;
+                    track << p;
+                }
+            }
+            return track;
+        };
+        QVERIFY(followNavLog(plan, route, {}, kTakeoff).isEmpty());
+        const QList<FlownPoint> half = followNavLog(plan, route, fly({0, 1, 2, 3}, plan[2].minutes + 5), kTakeoff);
+        QCOMPARE(half.size(), 4);
+        QVERIFY(half[1].passed && half[2].passed && !half[3].passed);
+        for (int i = 0; i < 4; ++i) {
+            QVERIFY(std::abs(half[i].minutes - plan[i].minutes) <= 1);
+            QVERIFY2(std::abs(half[i].fuelLbs - plan[i].fuelLbs + 100) <= 25, qPrintable(QString::number(half[i].fuelLbs)));
+        }
+        const QList<FlownPoint> before = followNavLog(plan, route, fly({0, 1, 2, 3}, plan[2].minutes - 3), kTakeoff);
+        QVERIFY(!before[2].passed);
+        // The same for the window in the cockpit
+        XPlaneAircraftState air = st;
+        air.onGround = false;
+        air.latitude = route[2].latitude + 0.5;
+        air.longitude = route[2].longitude;
+        const RouteProgress near = computeRouteProgress(air, &m, &dep, &arr, &ac);
+        const QStringList lines = cockpitFlightLines(near, plan, before, fuelOutlook(met, near, air), air);
+        QCOMPARE(lines.size(), 2);
+        QVERIFY2(QRegularExpression("^Next MID: \\d+ NM, \\d+ min \\((on time|1 min (late|early))\\)   \\|   Then LFMN$").match(lines[0]).hasMatch(), qPrintable(lines[0]));
+        QVERIFY2(lines[1].startsWith(QString("Fuel %1 lb: ").arg(std::lround(air.fuelTotalLbs))), qPrintable(lines[1]));
+        QVERIFY(cockpitFlightLines(near, plan, before, {}, st).isEmpty()); // on the ground
+        const QList<FlownPoint> all = followNavLog(plan, route, fly({0, 2, 3}, 1e6), kTakeoff);
+        QVERIFY(all[2].passed && all[3].passed);
+        QVERIFY(std::abs(all[3].minutes - plan[3].minutes) <= 1);
+        const DebriefSection section = navLogSection(plan, all);
+        QCOMPARE(section.rows.last().item, QString("LFMN"));
+        QVERIFY(section.rows.last().difference.endsWith(" LB"));
+        // A detour around MID: it was not flown
+        QList<RouteNode> aside = route;
+        aside[2].longitude += 3.0;
+        const QList<FlownPoint> detour = followNavLog(plan, aside, fly({0, 1, 2, 3}, 1e6), kTakeoff);
+        QVERIFY(detour[2].skipped && !detour[2].passed && detour[3].passed);
+
+        // An entered time counts, longer or shorter
+        in.tables = &m_example;
+        for (const int minutes : {60, 200}) {
+            m.estimatedFlightMinutes = minutes;
+            const MissionMetrics met = computeMissionMetrics(m, in);
+            const QList<NavLogRow> log = buildNavLog(m, in, met);
+            QCOMPARE(log.last().minutes, minutes);
+            QVERIFY(std::abs(log.last().fuelLbs - (log.first().fuelLbs - met.fuel.tripFuelLbs)) <= 1);
+        }
     }
 
     // ---- Missions -------------------------------------------------------------------------------
@@ -709,6 +970,24 @@ private slots:
         QCOMPARE(onRoute.fuel.routing.extraNm, 0);
         QCOMPARE(onRoute.fuel.routing.minutes, kProcedureMinutes);
         QVERIFY(onRoute.fuel.totalRequiredLbs > with.fuel.totalRequiredLbs && !routeAlert(onRoute));
+        // The arrival changed after that: the old route gives neither the distance nor the way
+        routed.proposedRoute.departureIdent = "LFPB";
+        routed.proposedRoute.destinationIdent = "LFMN";
+        QVERIFY(routeFitsAirports(routed.proposedRoute, &dep, &arr) && !routeFitsAirports(routed.proposedRoute, &dep, &alt));
+        MissionInputs changed = in;
+        changed.arr = &alt;
+        const MissionMetrics other = computeMissionMetrics(routed, changed);
+        QVERIFY(!other.distanceFromRoute && !routeAlert(other));
+        QCOMPARE(other.distanceNm, calculateDistanceNm(dep, alt));
+        QVERIFY(std::any_of(other.alerts.cbegin(), other.alerts.cend(), [](const MissionAlert& a) {
+            return a.title == "ROUTE IS FOR OTHER AIRPORTS" && a.level == AlertLevel::Danger;
+        }));
+        // An airport that Little Navmap calls something else, at the same place
+        routed.proposedRoute.destinationIdent.clear();
+        routed.proposedRoute.waypoints = {RouteWaypoint{"LFPB", "", "AIRPORT", "", 48.9694, 2.4414, 218},
+                                          RouteWaypoint{"NCE", "", "AIRPORT", "", 43.66, 7.21, 12}};
+        QVERIFY(routeFitsAirports(routed.proposedRoute, &dep, &arr) && !routeFitsAirports(routed.proposedRoute, &arr, &dep));
+        QCOMPARE(buildRouteNodes(&routed, &dep, &alt).last().ident, QString("LFML"));
         // Extra fuel is carried to the landing, and a release signed without it is no longer valid
         Mission extra = m;
         extra.extraFuelLbs = 300;
@@ -744,6 +1023,46 @@ private slots:
         }));
     }
 
+    void fuelCoversALongerTimeAndALocalFlight() {
+        const Airport dep = airport("LFPB", 48.9694, 2.4414, 218, 9843);
+        const Airport arr = airport("LFMN", 43.6653, 7.2150, 12, 9711);
+        const Aircraft ac = exampleAircraft();
+        Mission m;
+        m.id = "msn";
+        m.departureAirportId = dep.id;
+        m.arrivalAirportId = arr.id;
+        m.aircraftId = ac.id;
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        in.ac = &ac;
+        in.tables = &m_example;
+        const MissionMetrics normal = computeMissionMetrics(m, in);
+        m.estimatedFlightMinutes = normal.estimatedMinutes + 30;
+        const MissionMetrics longer = computeMissionMetrics(m, in);
+        QVERIFY(qAbs(longer.fuel.routing.enteredMinutes - 30) <= 1);
+        QVERIFY(longer.fuel.tripFuelLbs >= normal.fuel.tripFuelLbs + longer.flightProfile->cruiseFuelFlowLph * 0.45);
+        QVERIFY(describeRouting(longer.fuel.routing).contains("FOR THE ENTERED TIME"));
+        m.estimatedFlightMinutes = normal.estimatedMinutes - 20; // hope is no reason to take less
+        QCOMPARE(computeMissionMetrics(m, in).fuel.totalRequiredLbs, normal.fuel.totalRequiredLbs);
+
+        // Around the field: nothing to work with, then the entered time
+        in.arr = &dep;
+        m.arrivalAirportId = dep.id;
+        m.estimatedFlightMinutes = std::nullopt;
+        const MissionMetrics unknown = computeMissionMetrics(m, in);
+        QVERIFY(!unknown.fuel.available);
+        QVERIFY(std::any_of(unknown.alerts.cbegin(), unknown.alerts.cend(), [](const MissionAlert& a) { return a.detail.contains("enter the flight time"); }));
+        m.estimatedFlightMinutes = 60;
+        const MissionMetrics local = computeMissionMetrics(m, in);
+        QCOMPARE(local.estimatedMinutes, 60);
+        QVERIFY(local.fuel.available && !local.fuel.isCategoryEstimate && local.wb.available);
+        QVERIFY(local.fuel.tripFuelLbs > local.flightProfile->cruiseFuelFlowLph / 2);
+        in.tables = nullptr;
+        const MissionMetrics estimate = computeMissionMetrics(m, in);
+        QVERIFY(estimate.fuel.available && estimate.fuel.isCategoryEstimate && estimate.fuel.tripFuelLbs > 0);
+    }
+
     // ---- Which value is used: the tail's, else the aircraft file's, else an estimate -------------------
     void tailValueGoesBeforeTheFile() {
         Aircraft ac = exampleAircraft(); // cruise 390, 6 PAX, 900 kg entered for the tail
@@ -752,7 +1071,7 @@ private slots:
         QCOMPARE(r.aircraft.cruiseSpeedKts, 390);
         QCOMPARE(r.sources.cruiseSpeedKts, ValueSource::Tail);
         QCOMPARE(r.aircraft.maxPassengers, 6);
-        QCOMPARE(r.aircraft.maxPayloadKg, 900);
+        QCOMPARE(r.aircraft.maxPayloadKg, 900.0);
         QCOMPARE(r.aircraft.wb.mtowLbs, 12000);
         QCOMPARE(r.sources.mtowLbs, ValueSource::Tail);
         // Each weight on its own: the others come from the file.
@@ -771,7 +1090,7 @@ private slots:
         QCOMPARE(r.aircraft.category, QString("Very Light Jet"));
         QCOMPARE(r.sources.category, ValueSource::File);
         QCOMPARE(r.aircraft.maxPassengers, 4);
-        QCOMPARE(r.aircraft.maxPayloadKg, 590); // 1300 lb
+        QCOMPARE(kgToLbs(r.aircraft.maxPayloadKg), 1300);
         QCOMPARE(r.sources.maxPayloadKg, ValueSource::File);
         QCOMPARE(r.aircraft.cruiseSpeedKts, 340);
         QCOMPARE(r.aircraft.maxRangeNm, 1150);
@@ -788,7 +1107,7 @@ private slots:
         Aircraft ac;
         ac.icaoType = "EXLJ";
         const ResolvedAircraft r = resolveAircraft(ac, &t);
-        QCOMPARE(r.aircraft.maxPayloadKg, 998); // (9800 - 7600) lb
+        QCOMPARE(kgToLbs(r.aircraft.maxPayloadKg), 9800 - 7600);
         QCOMPARE(r.sources.maxPayloadKg, ValueSource::Estimate);
         // Without cruiseKtas: the fastest of the first cruise mode at its highest level, still from the file.
         QVERIFY(r.aircraft.cruiseSpeedKts > 0);

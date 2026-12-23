@@ -11,11 +11,15 @@
 #include "UiHelpers.h"
 #include "app/DispatchController.h"
 #include "app/WeatherWebServer.h"
+#include "app/Theme.h"
 #include "domain/AppInfo.h"
+#include "printing/Colours.h"
 #include "services/XPlaneClient.h"
 
 #include <QAction>
+#include <QActionGroup>
 #include <QApplication>
+#include <QColor>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QFileInfo>
@@ -44,6 +48,7 @@ MainWindow::MainWindow(DispatchController* controller, QWidget* parent)
     const QRect avail = QGuiApplication::primaryScreen()
         ? QGuiApplication::primaryScreen()->availableGeometry()
         : QRect(0, 0, 1600, 960);
+    setAcceptDrops(true);
     resize(std::min(1380, static_cast<int>(avail.width() * 0.94)),
            std::min(860, static_cast<int>(avail.height() * 0.92)));
     setMinimumSize(1024, 640);
@@ -87,15 +92,13 @@ MainWindow::MainWindow(DispatchController* controller, QWidget* parent)
 // Classic navy ops header bar with a black and green LED clock
 QWidget* MainWindow::buildBanner(QWidget* parent) {
     auto* banner = new QFrame(parent);
-    banner->setStyleSheet(
-        "QFrame { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0a246a, stop:0.65 #1c448e, stop:1 #3a6ea5); "
-        "border-bottom: 1px solid #404040; }");
+    m_banner = banner;
     auto* lay = new QHBoxLayout(banner);
     lay->setContentsMargins(8, 2, 8, 2);
     lay->setSpacing(8);
 
     auto* logo = new QLabel(banner);
-    logo->setStyleSheet("background:transparent; border:none;");
+    logo->setStyleSheet(themed("background:transparent; border:none;"));
     logo->setPixmap(QApplication::windowIcon().pixmap(QSize(64, 64)).scaled(
         QSize(30, 30) * devicePixelRatioF(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
     logo->setScaledContents(true);
@@ -103,19 +106,19 @@ QWidget* MainWindow::buildBanner(QWidget* parent) {
     logo->setVisible(!logo->pixmap().isNull());
 
     m_badge = new QLabel(banner);
-    m_badge->setStyleSheet(
+    m_badge->setStyleSheet(themed(
         "background:#ffffff; color:#0a246a; font-family:'Courier New',monospace; "
-        "font-weight:bold; font-size:12px; padding:2px 6px; border:1px solid #000000;");
+        "font-weight:bold; font-size:12px; padding:2px 6px; border:1px solid #000000;"));
     m_airline = new QLabel(banner);
-    m_airline->setStyleSheet("color:#ffffff; font-weight:bold; font-size:14px; background:transparent;");
     m_airline->setTextFormat(Qt::PlainText);
     auto* sub = new QLabel("FLIGHT DISPATCH & MISSION BRIEFING", banner);
-    sub->setStyleSheet("color:#e0ecff; font-size:11px; background:transparent;");
+    m_bannerText = sub;
+    colourBanner({});
 
     m_clockBanner = new QLabel("0000-00-00  00:00:00Z", banner);
-    m_clockBanner->setStyleSheet(
+    m_clockBanner->setStyleSheet(themed(
         "background:#000000; color:#33ff66; font-family:'Courier New',monospace; "
-        "font-weight:bold; font-size:14px; padding:3px 10px; border:1px inset #606060;");
+        "font-weight:bold; font-size:14px; padding:3px 10px; border:1px inset #606060;"));
 
     lay->addWidget(logo);
     lay->addWidget(m_badge);
@@ -124,6 +127,18 @@ QWidget* MainWindow::buildBanner(QWidget* parent) {
     lay->addStretch();
     lay->addWidget(m_clockBanner);
     return banner;
+}
+
+// Navy without a colour of the airline
+void MainWindow::colourBanner(const QString& name) {
+    const QColor colour(name);
+    const QString text = colour.isValid() ? readableOn(colour).name() : "#ffffff";
+    m_banner->setStyleSheet(themed(QString("QFrame { background: %1; border-bottom: 1px solid #404040; }")
+                                .arg(colour.isValid() ? colour.name()
+                                                      : "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0a246a, stop:0.65 #1c448e, stop:1 #3a6ea5)")));
+    m_airline->setStyleSheet(themed(QString("color:%1; font-weight:bold; font-size:14px; background:transparent; border:none;").arg(text)));
+    m_bannerText->setStyleSheet(themed(QString("color:%1; font-size:11px; background:transparent; border:none;").arg(colour.isValid() ? text : "#e0ecff")));
+    m_bannerColour = name;
 }
 
 QWidget* MainWindow::buildTabs(QWidget* parent) {
@@ -158,7 +173,7 @@ void MainWindow::buildStatusBar() {
     const auto makePanel = [this](const QString& text, const char* colours = "color:#000000;") {
         auto* lbl = new QLabel(text, this);
         lbl->setFrameStyle(QFrame::Panel | QFrame::Sunken);
-        lbl->setStyleSheet(QString("font-family:'Courier New',monospace; font-size:11px; padding:2px 7px; %1").arg(colours));
+        lbl->setStyleSheet(themed(QString("font-family:'Courier New',monospace; font-size:11px; padding:2px 7px; %1").arg(colours)));
         return lbl;
     };
     const bool readOnly = m_controller->isReadOnly();
@@ -223,11 +238,20 @@ void MainWindow::connectController() {
 }
 
 void MainWindow::connectTabs() {
+    connect(m_opsTab, &OperationsTab::missionRescheduled, this, &MainWindow::offerToMoveLaterLegs);
+    connect(m_opsTab, &OperationsTab::statusChangeRequested, this, &MainWindow::onStatusChange);
+    connect(m_opsTab, &OperationsTab::postFlightRequested, this, &MainWindow::onPostFlight);
+    connect(m_opsTab, &OperationsTab::debriefRequested, this, &MainWindow::onOpenDebrief);
     for (const MissionActions* actions : {m_opsTab->actions(), m_missionsTab->actions()}) {
         connect(actions, &MissionActions::openBriefingRequested, this, &MainWindow::onOpenBriefing);
         connect(actions, &MissionActions::editMissionRequested, this, &MainWindow::onEditMission);
         connect(actions, &MissionActions::nextLegRequested, this, &MainWindow::onNextLeg);
         connect(actions, &MissionActions::duplicateMissionRequested, this, &MainWindow::onDuplicateMission);
+        connect(actions, &MissionActions::repeatMissionRequested, this, &MainWindow::onRepeatMission);
+        connect(actions, &MissionActions::departureTimesRequested, this, &MainWindow::onCompareDepartures);
+        connect(actions, &MissionActions::fuelStopRequested, this, &MainWindow::onFuelStop);
+        connect(actions, &MissionActions::atcPlanRequested, this, &MainWindow::onAtcPlan);
+        connect(actions, &MissionActions::setUpInSimRequested, this, &MainWindow::onSetUpInSim);
         connect(actions, &MissionActions::openRouteWeatherRequested, this, &MainWindow::onOpenRouteWeather);
         connect(actions, &MissionActions::openPerformanceTablesRequested, this, &MainWindow::onOpenPerformanceTables);
         connect(actions, &MissionActions::deleteMissionRequested, this, &MainWindow::onDeleteMission);
@@ -237,6 +261,9 @@ void MainWindow::connectTabs() {
     connect(m_briefingTab, &BriefingTab::statusChangeRequested, this, &MainWindow::onStatusChange);
     connect(m_briefingTab, &BriefingTab::postFlightRequested, this, &MainWindow::onPostFlight);
     connect(m_briefingTab, &BriefingTab::debriefRequested, this, &MainWindow::onOpenDebrief);
+    connect(m_briefingTab, &BriefingTab::atcPlanRequested, this, &MainWindow::onAtcPlan);
+    connect(m_briefingTab, &BriefingTab::setUpInSimRequested, this, &MainWindow::onSetUpInSim);
+    connect(m_briefingTab, &BriefingTab::noticesRequested, this, &MainWindow::onAirportNotices);
     connect(m_briefingTab, &BriefingTab::openRouteWeatherRequested, this, &MainWindow::onOpenRouteWeather);
     connect(m_briefingTab, &BriefingTab::openPerformanceTablesRequested, this, &MainWindow::onOpenPerformanceTables);
     connect(m_briefingTab, &BriefingTab::statusNotification, this, &MainWindow::setStatusMsg);
@@ -253,6 +280,7 @@ void MainWindow::connectTabs() {
     connect(m_airportsTab, &AirportsTab::importRunwaysFileRequested, this, &MainWindow::onImportRunwaysFile);
     connect(m_airportsTab, &AirportsTab::importXPlaneParkingRequested, this, &MainWindow::onImportXPlaneParking);
     connect(m_airportsTab, &AirportsTab::editAirportRequested, this, &MainWindow::onEditAirport);
+    connect(m_airportsTab, &AirportsTab::noticesRequested, this, [this](const QString& id) { onAirportNotices({id}); });
     connect(m_airportsTab, &AirportsTab::deleteAirportRequested, this, &MainWindow::onDeleteAirport);
 
     connect(m_fleetTab, &FleetTab::addAircraftRequested, this, &MainWindow::onAddAircraft);
@@ -283,6 +311,7 @@ void MainWindow::buildMenus() {
     auto* file = menuBar()->addMenu("&File");
     file->addAction("&Back Up Data...", this, &MainWindow::onExportBackup);
     file->addAction("&Restore Backup...", this, &MainWindow::onImportBackup);
+    file->addAction("Export &Calendar...", this, &MainWindow::onExportCalendar);
     file->addAction("Open &Data Folder", this, &MainWindow::openDataFolder);
     file->addSeparator();
     file->addAction("&Settings...", this, &MainWindow::onSettings);
@@ -302,9 +331,13 @@ void MainWindow::buildMenus() {
     };
     connect(m_controller, &DispatchController::dataChanged, this, updateEdit);
     updateEdit();
+    edit->addSeparator();
+    edit->addAction("&Go To...", QKeySequence("Ctrl+K"), this, &MainWindow::onGoTo);
 
     auto* mission = menuBar()->addMenu("&Mission");
     m_newMission = mission->addAction("&New Mission...", QKeySequence("Ctrl+N"), this, &MainWindow::onNewMission);
+    mission->addAction("&Find a Flight...", QKeySequence("Ctrl+F"), this, &MainWindow::onFindFlight);
+    mission->addAction("New &Trip...", QKeySequence("Ctrl+T"), this, &MainWindow::onNewTrip);
     m_openPlan = mission->addAction("Open Little Navmap &Flight Plan...", QKeySequence("Ctrl+O"), this,
                                     &MainWindow::onNewMissionFromLnmPlan);
     m_openPlan->setToolTip("Start a mission from a .lnmpln file");
@@ -328,10 +361,13 @@ void MainWindow::buildMenus() {
 
     auto* airline = menuBar()->addMenu("Air&line");
     airline->addAction("Airline &Profile and Crew...", this, &MainWindow::onAirlineProfile);
+    airline->addAction("Crew &Overview...", this, &MainWindow::onCrewOverview);
     airline->addSeparator();
     airline->addAction("&Add Aircraft...", this, &MainWindow::onAddAircraft);
     airline->addSeparator();
     airline->addAction("Add Aircraft &File (Performance Tables)...", this, &MainWindow::onImportAircraftFile);
+    airline->addAction("&New Aircraft File...", this, [this]() { editAircraftFile({}); });
+    airline->addAction("&Edit Aircraft File...", this, &MainWindow::onEditAircraftFile);
     airline->addAction("&Open Aircraft Files Folder", this, &MainWindow::onOpenAircraftFilesFolder);
 
     auto* live = menuBar()->addMenu("Li&ve Flight");
@@ -354,6 +390,17 @@ void MainWindow::buildMenus() {
     }
     view->addSeparator();
     auto* textSize = view->addMenu("Text &Size");
+    auto* look = view->addMenu("&Look");
+    auto* looks = new QActionGroup(look);
+    for (const auto& [name, key] : {std::pair("Classic", "classic"), {"Dark", "dark"}}) {
+        auto* action = look->addAction(name, this, [this, key = QString(key)]() {
+            QSettings().setValue("ui/theme", key);
+            setStatusMsg("THE NEW LOOK COMES WITH THE NEXT START OF THE PROGRAM.");
+        });
+        action->setCheckable(true);
+        action->setChecked(QSettings().value("ui/theme", "classic").toString() == key);
+        looks->addAction(action);
+    }
     for (const auto& [name, pt] : {std::pair("Compact", 8.5), {"Standard", 9.5}, {"Large", 10.5}, {"Extra Large", 11.5}}) {
         textSize->addAction(QString("%1 (%2 pt)").arg(name).arg(pt), this, [this, pt = pt]() { applyUiFontSize(pt, true); });
     }
@@ -362,6 +409,8 @@ void MainWindow::buildMenus() {
     help->addAction("Open &Log Folder", this, [this]() {
         QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(m_controller->storageLocation()).absolutePath() + "/logs"));
     })->setToolTip("The log of the program, for problem reports. It stays on this PC.");
+    help->addAction("&User Guide", this, []() { QDesktopServices::openUrl(QUrl("https://github.com/lilrom13/apron-dispatch/blob/main/docs/wiki/Home.md")); });
+    help->addAction("Check for a New &Version...", this, [this]() { onCheckForUpdates(false); });
     help->addSeparator();
     help->addAction(QString("&About %1...").arg(kAppName), this, &MainWindow::onAbout);
 }
@@ -373,7 +422,7 @@ void MainWindow::buildToolBar() {
     tb->setFloatable(false);
 
     auto* newMission = new QPushButton("New Mission", tb);
-    newMission->setStyleSheet("font-weight:bold;");
+    newMission->setStyleSheet(themed("font-weight:bold;"));
     connect(newMission, &QPushButton::clicked, m_newMission, &QAction::trigger);
     auto* openPlan = new QPushButton("Open Flight Plan", tb);
     openPlan->setToolTip(m_openPlan->toolTip());
@@ -385,7 +434,7 @@ void MainWindow::buildToolBar() {
     spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     tb->addWidget(spacer);
     m_stationLabel = new QLabel(tb);
-    m_stationLabel->setStyleSheet("font-family:'Courier New',monospace; font-size:11px; font-weight:bold; color:#222222;");
+    m_stationLabel->setStyleSheet(themed("font-family:'Courier New',monospace; font-size:11px; font-weight:bold; color:#222222;"));
     tb->addWidget(m_stationLabel);
 }
 
@@ -401,6 +450,7 @@ void MainWindow::updateChromeCounts() {
     setWindowTitle(QString("%1 - %2").arg(st.airlineName, kAppName));
     m_badge->setText(st.airlineCode + "-OPS");
     m_airline->setText(st.airlineName.toUpper());
+    if (st.airlineColour != m_bannerColour) colourBanner(st.airlineColour); // a style sheet is slow to set
     m_stationLabel->setText(QString("STATION: %1 | DISPATCHER: %2  ")
                                 .arg(st.stationId.isEmpty() ? "----" : st.stationId,
                                      st.dispatcherName.isEmpty() ? "NOT SET" : st.dispatcherName.toUpper()));

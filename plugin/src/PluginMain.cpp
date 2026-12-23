@@ -19,6 +19,7 @@
 #include "XPLMDisplay.h"
 #include "XPLMGraphics.h"
 #include "XPLMMenus.h"
+#include "XPLMNavigation.h"
 #include "XPLMPlanes.h"
 #include "XPLMPlugin.h"
 #include "XPLMProcessing.h"
@@ -67,6 +68,15 @@ enum class ViewMode {
     AudioSettings  // Alert volume slider, chime/speech toggles, and OS voice selector
 };
 
+// The mission's route on its way into the FMS
+struct PlanLoad {
+    enum class State { None, Asked, Failed, Loaded } state = State::None;
+    std::string missionId;
+    std::string name;
+    std::string message;
+    float sinceSec = 0.0f;
+};
+
 struct MissionRowHit {
     Rect rect;
     std::string id;
@@ -100,6 +110,7 @@ struct PluginContext {
     XPLMDataRef drLocalSec = nullptr;
     XPLMDataRef drLocalDateDays = nullptr;
     XPLMDataRef drUseSystemTime = nullptr;
+    XPLMDataRef drReplay = nullptr;
 
     // Aircraft weight, fuel & CG datarefs
     XPLMDataRef drEmptyKg = nullptr;
@@ -125,6 +136,7 @@ struct PluginContext {
     std::string configuredMissionId;
     std::string setupFeedback;
     bool setupFeedbackOk = true;
+    PlanLoad plan;
     PreflightReadiness lastReadiness;
     MissionTimeline timeline;
 
@@ -150,8 +162,10 @@ struct PluginContext {
     Rect btnSetTime;
     Rect btnEnableWx;
     Rect btnApplyLoad;
+    Rect btnLoadPlan;
     Rect btnStartMission;
     Rect btnEndMission;
+    Rect btnEndHere; // landed at another airport than planned
     Rect btnBack;
     Rect btnScrollUp;
     Rect btnScrollDown;
@@ -174,9 +188,11 @@ struct PluginContext {
     bool showBtnSetTime = false;
     bool showBtnEnableWx = false;
     bool showBtnApplyLoad = false;
+    bool showBtnLoadPlan = false;
     bool showBtnStartMission = false;
     bool startMissionEnabled = false;
     bool showBtnEndMission = false;
+    bool showBtnEndHere = false;
     bool showBtnBack = false;
     bool showBtnScroll = false;
     std::vector<MissionRowHit> missionHits;
@@ -336,6 +352,16 @@ bool isAircraftOnGround(const PluginContext& ctx) {
     if (ctx.drOnGround) return XPLMGetDatai(ctx.drOnGround) != 0;
     if (ctx.drAglMeters) return XPLMGetDataf(ctx.drAglMeters) < 5.0f;
     return true;
+}
+
+// In the unit that the program shows loads in
+std::string loadText(const AircraftConfig& cfg, double kg) {
+    return std::to_string(std::lround(cfg.loadsInPounds ? kg * 2.20462 : kg)) + (cfg.loadsInPounds ? " lb" : " kg");
+}
+
+// The same for fuel and aircraft weights
+std::string weightText(const AircraftConfig& cfg, double kg) {
+    return std::to_string(std::lround(cfg.weightsInKilograms ? kg : kg * 2.20462)) + (cfg.weightsInKilograms ? " kg" : " lb");
 }
 
 double crewKg(const PluginContext& ctx) {
@@ -501,21 +527,19 @@ void applyBriefingToAircraft(PluginContext& ctx) {
     ctx.configuredMissionId = cfg.missionId;
     const float actualPayloadKg = ctx.drFixedPayloadKg ? XPLMGetDataf(ctx.drFixedPayloadKg) : static_cast<float>(cfg.payloadKg + crew);
     const float actualFuelKg = ctx.drFuelTotalKg ? XPLMGetDataf(ctx.drFuelTotalKg) : static_cast<float>(cfg.fuelKg);
-    const int actualFuelLbs = static_cast<int>(std::lround(actualFuelKg * 2.20462));
 
     char buf[160];
     const double emptyKg = ctx.drEmptyKg ? XPLMGetDataf(ctx.drEmptyKg) : 0.0;
     if (crew <= 0.0 && cfg.bowKg > 0.0 && emptyKg > 0.0 && std::abs(cfg.bowKg - emptyKg) > 30.0) {
-        std::snprintf(buf, sizeof(buf), "Load applied without crew: BOW %.0f lb, but X-Plane's empty weight is %.0f lb.",
-                      cfg.bowKg * 2.20462, emptyKg * 2.20462);
+        std::snprintf(buf, sizeof(buf), "Load applied without crew: BOW %s, but X-Plane's empty weight is %s.",
+                      weightText(cfg, cfg.bowKg).c_str(), weightText(cfg, emptyKg).c_str());
         ctx.setupFeedback = buf;
         ctx.setupFeedbackOk = false;
         return;
     }
-    std::snprintf(buf, sizeof(buf), "Load applied: %d kg with %.0f kg crew, %d lb (%d kg) fuel%s.",
-                  static_cast<int>(std::lround(actualPayloadKg)), crew,
-                  actualFuelLbs,
-                  static_cast<int>(std::lround(actualFuelKg)),
+    std::snprintf(buf, sizeof(buf), "Load applied: %s with %s crew, %s fuel%s.",
+                  loadText(cfg, actualPayloadKg).c_str(), loadText(cfg, crew).c_str(),
+                  weightText(cfg, actualFuelKg).c_str(),
                   wroteCg ? ", CG set" : "");
     ctx.setupFeedback = buf;
     ctx.setupFeedbackOk = true;
@@ -578,10 +602,73 @@ void endActiveMission(PluginContext& ctx, bool isAbort = false) {
     ctx.viewMode = ViewMode::Missions;
 }
 
+void askForFlightPlan(PluginContext& ctx) {
+    ctx.setupFeedback.clear();
+    ctx.plan = PlanLoad{};
+    ctx.plan.missionId = ctx.linkState.aircraftConfig.missionId;
+    ctx.plan.sinceSec = XPLMGetElapsedTime();
+    if (!ctx.tcp || !ctx.tcp->isConnected()) {
+        ctx.plan.state = PlanLoad::State::Failed;
+        ctx.plan.message = "Apron Dispatch is not connected.";
+        return;
+    }
+    ctx.plan.state = PlanLoad::State::Asked;
+    ctx.tcp->sendLine(encodeRequestFlightPlan(ctx.plan.missionId));
+}
+
+void loadFlightPlan(PluginContext& ctx, const ApplyResult& res) {
+    if (ctx.plan.state != PlanLoad::State::Asked || res.flightPlanMissionId != ctx.plan.missionId) return;
+    ctx.plan.name = res.flightPlanName;
+    ctx.plan.message = res.flightPlanMessage;
+    if (res.flightPlanText.empty()) {
+        ctx.plan.state = PlanLoad::State::Failed;
+        return;
+    }
+    // In X-Plane since 12.1, which is newer than this SDK
+    using LoadPlan = void (*)(int device, const char* buffer, unsigned int length);
+    const auto load = reinterpret_cast<LoadPlan>(XPLMFindSymbol("XPLMLoadFMSFlightPlan"));
+    if (!load) {
+        ctx.plan.state = PlanLoad::State::Failed;
+        ctx.plan.message = "X-Plane 12.1 needed. Load " + ctx.plan.name + " in the FMS yourself.";
+        return;
+    }
+    for (const int device : {0, 1}) { // the pilot's and the co-pilot's unit
+        load(device, res.flightPlanText.c_str(), static_cast<unsigned int>(res.flightPlanText.size()));
+    }
+    ctx.plan.state = PlanLoad::State::Loaded;
+    ctx.plan.sinceSec = XPLMGetElapsedTime();
+}
+
+struct PlanStatus {
+    PlanLoad::State state = PlanLoad::State::None;
+    std::string text;
+};
+
+PlanStatus planStatus(PluginContext& ctx) {
+    using State = PlanLoad::State;
+    PlanLoad& plan = ctx.plan;
+    if (plan.missionId != ctx.linkState.aircraftConfig.missionId) plan = PlanLoad{};
+    const float waited = XPLMGetElapsedTime() - plan.sinceSec;
+    if (plan.state == State::Asked && waited > 8.0f) {
+        plan.state = State::Failed;
+        plan.message = "No answer. Is Apron Dispatch up to date?";
+    }
+    switch (plan.state) {
+        case State::None: return {State::None, "Flight plan: not loaded"};
+        case State::Asked: return {State::Asked, "Flight plan: loading..."};
+        case State::Failed: return {State::Failed, "[!!] " + plan.message};
+        case State::Loaded: break;
+    }
+    const int points = XPLMCountFMSEntries();
+    if (points >= 2) return {State::Loaded, "[OK] Flight plan: " + plan.name + " in the FMS (" + std::to_string(points) + " points)"};
+    if (waited < 5.0f) return {State::Asked, "Flight plan: loading..."};
+    return {State::Failed, "[!!] The FMS is empty. Load " + plan.name + " there yourself."}; // an aircraft with an FMC of its own
+}
+
 void acknowledgeCurrent(PluginContext& ctx) {
     auto& alerts = ctx.linkState.alerts;
-    if (alerts.empty()) return;
-    if (ctx.linkState.currentIndex >= alerts.size()) ctx.linkState.currentIndex = 0;
+    ctx.linkState.currentIndex = currentAlert(ctx.linkState); // never one that is still held back
+    if (ctx.linkState.currentIndex >= alerts.size()) return;
     CockpitAlert& cur = alerts[ctx.linkState.currentIndex];
     cur.acknowledged = true;
     if (ctx.tcp && ctx.tcp->isConnected()) {
@@ -606,6 +693,13 @@ void handleAlertTriggers(PluginContext& ctx, const ApplyResult& res) {
         } else {
             ctx.timeline = MissionTimeline{};
             ctx.viewMode = ViewMode::MissionSetup;
+        }
+    }
+    if (res.flightPlanReply) {
+        loadFlightPlan(ctx, res);
+        if (!ctx.plan.message.empty()) { // the row has no room for all of it
+            ctx.setupFeedback = ctx.plan.message;
+            ctx.setupFeedbackOk = false;
         }
     }
     if (res.missionCompletedReply) {
@@ -694,9 +788,11 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
     ctx->showBtnSetTime = false;
     ctx->showBtnEnableWx = false;
     ctx->showBtnApplyLoad = false;
+    ctx->showBtnLoadPlan = false;
     ctx->showBtnStartMission = false;
     ctx->startMissionEnabled = false;
     ctx->showBtnEndMission = false;
+    ctx->showBtnEndHere = false;
     ctx->showBtnBack = false;
     ctx->showBtnScroll = false;
     ctx->missionHits.clear();
@@ -706,8 +802,44 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
     const int hideLeft = r - pad - 54;
     int y = t - headerH - 10;
 
+    // The weather watch also runs for a mission that was not started from here: every page shows its alerts.
+    const std::vector<size_t> alertsOnShow = visibleAlerts(ctx->linkState);
+    const auto drawAlert = [&](int top, bool withLine) {
+        const CockpitAlert& a = ctx->linkState.alerts[currentAlert(ctx->linkState)];
+        const bool isWarn = (a.level == "warning");
+        drawRect(l + pad, top, r - pad, top - 20,
+                 isWarn ? 0.68f : 0.72f, isWarn ? 0.12f : 0.46f, isWarn ? 0.12f : 0.06f, 0.95f);
+        const std::string badge = fitText((isWarn ? "WX WARNING: " : "WX CAUTION: ") + a.title, contentW - 12);
+        XPLMDrawString(white, l + pad + 6, top - 14, const_cast<char*>(badge.c_str()), nullptr, xplmFont_Proportional);
+        if (withLine && !a.lines.empty()) {
+            const std::string line = fitText(a.lines[0], contentW);
+            XPLMDrawString(white, l + pad, top - 34, const_cast<char*>(line.c_str()), nullptr, xplmFont_Proportional);
+        }
+    };
+    const auto drawAlertButtons = [&](int bx) { // returns where the next button goes
+        ctx->btnAck = {bx, btnTop, bx + 102, btnBot};
+        ctx->showBtnAck = true;
+        drawButton(ctx->btnAck, "ACKNOWLEDGE", ButtonStyle::Accent);
+        bx += 108;
+        if (alertsOnShow.size() < 2) return bx;
+        const auto pos = std::find(alertsOnShow.begin(), alertsOnShow.end(), currentAlert(ctx->linkState)) - alertsOnShow.begin();
+        ctx->showBtnPager = true;
+        ctx->btnPrev = {bx, btnTop, bx + 22, btnBot};
+        drawButton(ctx->btnPrev, "<");
+        char pageBuf[48];
+        std::snprintf(pageBuf, sizeof(pageBuf), "%d/%zu", static_cast<int>(pos) + 1, alertsOnShow.size());
+        XPLMDrawString(muted, bx + 26, btnBot + 7, pageBuf, nullptr, xplmFont_Proportional);
+        ctx->btnNext = {bx + 54, btnTop, bx + 76, btnBot};
+        drawButton(ctx->btnNext, ">");
+        return bx + 82;
+    };
+
     // ---- PAGE 1 (MAIN): MISSION SELECTION -----------------------------------------------------
     if (ctx->viewMode == ViewMode::Missions) {
+        if (!alertsOnShow.empty()) {
+            drawAlert(y + 4, true);
+            y -= 42;
+        }
         XPLMDrawString(cyan, l + pad, y - 6, const_cast<char*>("SELECT MISSION TO BEGIN"), nullptr, xplmFont_Proportional);
         y -= 20;
 
@@ -765,6 +897,7 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
         ctx->btnAudio = {bx, btnTop, bx + 68, btnBot};
         ctx->showBtnAudio = true;
         drawButton(ctx->btnAudio, "AUDIO");
+        if (!alertsOnShow.empty()) drawAlertButtons(bx + 74);
 
         ctx->btnHide = {hideLeft, btnTop, r - pad, btnBot};
         drawButton(ctx->btnHide, "HIDE");
@@ -898,11 +1031,11 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
             char buf[140];
             const double crew = crewKg(*ctx);
             if (cfg.hasCg && cfg.cgEnvelopePct >= 0.0) {
-                std::snprintf(buf, sizeof(buf), "%s Load: %.0f kg + crew %.0f | Fuel: %d lb | CG: %.0f%%",
-                              rd.loadOk ? "[OK]" : "[!!]", cfg.payloadKg, crew, cfg.fuelLbs, cfg.cgEnvelopePct);
+                std::snprintf(buf, sizeof(buf), "%s Load: %s + crew %s | Fuel: %s | CG: %.0f%%",
+                              rd.loadOk ? "[OK]" : "[!!]", loadText(cfg, cfg.payloadKg).c_str(), loadText(cfg, crew).c_str(), weightText(cfg, cfg.fuelKg).c_str(), cfg.cgEnvelopePct);
             } else {
-                std::snprintf(buf, sizeof(buf), "%s Load: %.0f kg + crew %.0f | Fuel: %d lb",
-                              rd.loadOk ? "[OK]" : "[!!]", cfg.payloadKg, crew, cfg.fuelLbs);
+                std::snprintf(buf, sizeof(buf), "%s Load: %s + crew %s | Fuel: %s",
+                              rd.loadOk ? "[OK]" : "[!!]", loadText(cfg, cfg.payloadKg).c_str(), loadText(cfg, crew).c_str(), weightText(cfg, cfg.fuelKg).c_str());
             }
             const std::string line = fitText(buf, rowTextW);
             XPLMDrawString(rd.loadOk ? green : red, l + pad, y - 5, const_cast<char*>(line.c_str()), nullptr, xplmFont_Proportional);
@@ -911,11 +1044,28 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
             ctx->showBtnApplyLoad = true;
             drawButton(ctx->btnApplyLoad, rd.loadOk ? "RE-APPLY" : "APPLY LOAD",
                        rd.loadOk ? ButtonStyle::Neutral : ButtonStyle::Accent, rd.onGround);
+            y -= 28;
+        }
+
+        // Row 5: The route in the FMS + [ LOAD FLIGHT PLAN ]. Not needed for the start.
+        {
+            const PlanStatus plan = planStatus(*ctx);
+            const bool loaded = plan.state == PlanLoad::State::Loaded;
+            const int planBtnW = 140;
+            const std::string line = fitText(plan.text, contentW - planBtnW - 8);
+            XPLMDrawString(loaded ? green : plan.state == PlanLoad::State::Failed ? amber : white, l + pad, y - 5,
+                           const_cast<char*>(line.c_str()), nullptr, xplmFont_Proportional);
+            ctx->btnLoadPlan = {r - pad - planBtnW, y + 8, r - pad, y - 13};
+            ctx->showBtnLoadPlan = true;
+            drawButton(ctx->btnLoadPlan, loaded ? "LOAD AGAIN" : "LOAD FLIGHT PLAN",
+                       loaded ? ButtonStyle::Neutral : ButtonStyle::Accent, ctx->linkState.connected);
             y -= 26;
         }
 
         // Status / feedback strip
-        if (!ctx->setupFeedback.empty()) {
+        if (!alertsOnShow.empty()) {
+            drawAlert(y + 8, false);
+        } else if (!ctx->setupFeedback.empty()) {
             const std::string fb = fitText(ctx->setupFeedback, contentW);
             XPLMDrawString(ctx->setupFeedbackOk ? green : amber, l + pad, y - 4,
                            const_cast<char*>(fb.c_str()), nullptr, xplmFont_Proportional);
@@ -942,7 +1092,9 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
         drawButton(ctx->btnBack, "MISSIONS");
         bx += 84;
 
-        if (bx + 66 < hideLeft) {
+        if (!alertsOnShow.empty()) {
+            drawAlertButtons(bx);
+        } else if (bx + 66 < hideLeft) {
             ctx->btnAudio = {bx, btnTop, bx + 64, btnBot};
             ctx->showBtnAudio = true;
             drawButton(ctx->btnAudio, "AUDIO");
@@ -1001,7 +1153,7 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
         const size_t vCount = ctx->voice ? ctx->voice->voices().size() : 1;
         const size_t vIdx = ctx->voice ? ctx->voice->selectedIndex() : 0;
         const std::string vName = ctx->voice ? ctx->voice->selectedName() : std::string("X-Plane default");
-        char vHeader[64];
+        char vHeader[80];
         std::snprintf(vHeader, sizeof(vHeader), "Voice (%zu of %zu):", vIdx + 1, std::max<size_t>(1, vCount));
         XPLMDrawString(white, l + pad, y, vHeader, nullptr, xplmFont_Proportional);
         y -= 24;
@@ -1188,11 +1340,6 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
     }
 
     // ---- LOWER CONTEXT PANEL: COMPLETED / WEATHER ALERT / ARRIVAL CHECKLIST / ENROUTE ---------
-    std::vector<size_t> visibleAlerts;
-    for (size_t i = 0; i < ctx->linkState.alerts.size(); ++i) {
-        if (!ctx->linkState.alerts[i].heldBelowAgl) visibleAlerts.push_back(i);
-    }
-
     int bx = l + pad;
     if (done) {
         drawRect(l + pad, y, r - pad, y - 22, 0.10f, 0.46f, 0.20f, 0.96f);
@@ -1219,43 +1366,9 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
         ctx->showBtnEndMission = true;
         drawButton(ctx->btnEndMission, "COMPLETE MISSION", ButtonStyle::Positive);
         bx += 158;
-    } else if (!visibleAlerts.empty()) {
-        size_t pos = 0;
-        for (size_t k = 0; k < visibleAlerts.size(); ++k) {
-            if (visibleAlerts[k] == ctx->linkState.currentIndex) {
-                pos = k;
-                break;
-            }
-        }
-        const CockpitAlert& a = ctx->linkState.alerts[visibleAlerts[pos]];
-        const bool isWarn = (a.level == "warning");
-        drawRect(l + pad, y, r - pad, y - 20,
-                 isWarn ? 0.68f : 0.72f, isWarn ? 0.12f : 0.46f, isWarn ? 0.12f : 0.06f, 0.95f);
-        std::string badge = (isWarn ? "WX WARNING: " : "WX CAUTION: ") + a.title;
-        const std::string fittedBadge = fitText(badge, contentW - 12);
-        XPLMDrawString(white, l + pad + 6, y - 14, const_cast<char*>(fittedBadge.c_str()), nullptr, xplmFont_Proportional);
-
-        if (!a.lines.empty()) {
-            const std::string line0 = fitText(a.lines[0], contentW);
-            XPLMDrawString(white, l + pad, y - 34, const_cast<char*>(line0.c_str()), nullptr, xplmFont_Proportional);
-        }
-
-        ctx->btnAck = {bx, btnTop, bx + 102, btnBot};
-        ctx->showBtnAck = true;
-        drawButton(ctx->btnAck, "ACKNOWLEDGE", ButtonStyle::Accent);
-        bx += 108;
-
-        if (visibleAlerts.size() > 1) {
-            ctx->showBtnPager = true;
-            ctx->btnPrev = {bx, btnTop, bx + 22, btnBot};
-            drawButton(ctx->btnPrev, "<");
-            char pageBuf[20];
-            std::snprintf(pageBuf, sizeof(pageBuf), "%zu/%zu", pos + 1, visibleAlerts.size());
-            XPLMDrawString(muted, bx + 26, btnBot + 7, pageBuf, nullptr, xplmFont_Proportional);
-            ctx->btnNext = {bx + 54, btnTop, bx + 76, btnBot};
-            drawButton(ctx->btnNext, ">");
-            bx += 82;
-        }
+    } else if (!alertsOnShow.empty()) {
+        drawAlert(y, true);
+        bx = drawAlertButtons(bx);
     } else if (tl.landingUtcSec > 0) {
         const ArrivalReadiness arr = currentArrivalReadiness(*ctx);
         char line1[160];
@@ -1281,6 +1394,14 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
                       arr.parkingBrakeSet ? "[OK]" : "[!!]", arr.parkingBrakeSet ? "SET" : "OFF");
         XPLMDrawString((arr.enginesOff && arr.parkingBrakeSet) ? green : white, l + pad, y - 28,
                        line2, &contentW, xplmFont_Proportional);
+        if (arr.stopped && arr.enginesOff && arr.parkingBrakeSet && !arr.airportOk) {
+            const std::string note = fitText("Diverted? END HERE logs the flight at this airport.", contentW);
+            XPLMDrawString(muted, l + pad, y - 46, const_cast<char*>(note.c_str()), nullptr, xplmFont_Proportional);
+            ctx->btnEndHere = {bx, btnTop, bx + 92, btnBot};
+            ctx->showBtnEndHere = true;
+            drawButton(ctx->btnEndHere, "END HERE", ButtonStyle::Accent, ctx->linkState.connected);
+            bx += 98;
+        }
     } else {
         const double altFt = ctx->drElevMeters ? (XPLMGetDatad(ctx->drElevMeters) * 3.280839895) : 0.0;
         const double gsKts = ctx->drGroundSpeed ? std::max(0.0, static_cast<double>(XPLMGetDataf(ctx->drGroundSpeed)) * 1.943844492) : 0.0;
@@ -1294,8 +1415,34 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
                       phaseName, altFt, gsKts);
         XPLMDrawString(white, l + pad, y - 10, liveBuf, &contentW, xplmFont_Proportional);
 
-        const std::string wxLine = fitText(watchStatusMessage(ctx->linkState.watchStatus), contentW);
-        XPLMDrawString(muted, l + pad, y - 28, const_cast<char*>(wxLine.c_str()), nullptr, xplmFont_Proportional);
+        // From Apron Dispatch: the next point and the fuel against the plan
+        int lineY = y - 28;
+        if (tl.stage == TimelineStage::PreTakeoff) { // in the air it would start the route again
+            const PlanStatus plan = planStatus(*ctx);
+            const bool loaded = plan.state == PlanLoad::State::Loaded;
+            const std::string planLine = fitText(plan.text, contentW);
+            XPLMDrawString(loaded ? green : plan.state == PlanLoad::State::Failed ? amber : white, l + pad, lineY,
+                           const_cast<char*>(planLine.c_str()), nullptr, xplmFont_Proportional);
+            lineY -= 18;
+            ctx->btnLoadPlan = {bx, btnTop, bx + 140, btnBot};
+            ctx->showBtnLoadPlan = true;
+            drawButton(ctx->btnLoadPlan, loaded ? "LOAD AGAIN" : "LOAD FLIGHT PLAN",
+                       loaded ? ButtonStyle::Neutral : ButtonStyle::Accent, ctx->linkState.connected);
+            bx += 146;
+        }
+        if (ctx->linkState.connected && ctx->linkState.flightInfoMissionId == cfg.missionId) {
+            for (const std::string& text : ctx->linkState.flightInfo) {
+                if (lineY < btnTop + 8) break;
+                const std::string line = fitText(text, contentW);
+                float* colour = text.rfind("CHECK:", 0) == 0 ? amber : cyan; // not as planned, before the takeoff
+                XPLMDrawString(colour, l + pad, lineY, const_cast<char*>(line.c_str()), nullptr, xplmFont_Proportional);
+                lineY -= 18;
+            }
+        }
+        if (lineY >= btnTop + 8) {
+            const std::string wxLine = fitText(watchStatusMessage(ctx->linkState.watchStatus), contentW);
+            XPLMDrawString(muted, l + pad, lineY, const_cast<char*>(wxLine.c_str()), nullptr, xplmFont_Proportional);
+        }
     }
 
     if (bx + 66 < hideLeft) {
@@ -1389,6 +1536,15 @@ int onMouseClick(XPLMWindowID, int x, int y, XPLMMouseStatus status, void* inRef
         return 1;
     }
 
+    if (ctx->showBtnAck && ctx->btnAck.contains(x, y)) {
+        acknowledgeCurrent(*ctx);
+        return 1;
+    }
+    if (ctx->showBtnPager && (ctx->btnPrev.contains(x, y) || ctx->btnNext.contains(x, y))) {
+        stepAlert(ctx->linkState, ctx->btnNext.contains(x, y) ? 1 : -1);
+        return 1;
+    }
+
     if (ctx->viewMode == ViewMode::Missions) {
         for (const MissionRowHit& hit : ctx->missionHits) {
             if (hit.rect.contains(x, y)) {
@@ -1416,6 +1572,11 @@ int onMouseClick(XPLMWindowID, int x, int y, XPLMMouseStatus status, void* inRef
             ctx->viewMode = ViewMode::AudioSettings;
             return 1;
         }
+        return 1;
+    }
+
+    if (ctx->showBtnLoadPlan && ctx->btnLoadPlan.contains(x, y)) {
+        askForFlightPlan(*ctx);
         return 1;
     }
 
@@ -1449,22 +1610,13 @@ int onMouseClick(XPLMWindowID, int x, int y, XPLMMouseStatus status, void* inRef
     }
 
     // Active Mission Timeline view buttons
+    if (ctx->showBtnEndHere && ctx->btnEndHere.contains(x, y)) {
+        // The timeline stays: the program answers with the completed mission, or says there what is missing
+        if (ctx->tcp && ctx->tcp->isConnected()) ctx->tcp->sendLine(encodeCompleteMission(ctx->timeline.missionId));
+        return 1;
+    }
     if (ctx->showBtnEndMission && ctx->btnEndMission.contains(x, y)) {
         endActiveMission(*ctx);
-        return 1;
-    }
-    if (ctx->showBtnAck && ctx->btnAck.contains(x, y)) {
-        acknowledgeCurrent(*ctx);
-        return 1;
-    }
-    if (ctx->showBtnPager && ctx->btnPrev.contains(x, y) && !ctx->linkState.alerts.empty()) {
-        ctx->linkState.currentIndex = (ctx->linkState.currentIndex == 0)
-            ? ctx->linkState.alerts.size() - 1
-            : ctx->linkState.currentIndex - 1;
-        return 1;
-    }
-    if (ctx->showBtnPager && ctx->btnNext.contains(x, y) && !ctx->linkState.alerts.empty()) {
-        ctx->linkState.currentIndex = (ctx->linkState.currentIndex + 1) % ctx->linkState.alerts.size();
         return 1;
     }
     if (ctx->showBtnAudio && ctx->btnAudio.contains(x, y)) {
@@ -1522,7 +1674,8 @@ float onFlightLoop(float, float, int, void* inRefcon) {
     }
 
     // Update active mission timeline milestones & completion detection at 5 Hz
-    if (ctx->timeline.active && ctx->linkState.aircraftConfig.available) {
+    const bool replay = ctx->drReplay && XPLMGetDatai(ctx->drReplay) != 0; // a flight of before is shown again
+    if (ctx->timeline.active && ctx->linkState.aircraftConfig.available && !replay) {
         const double lat = ctx->drLat ? XPLMGetDatad(ctx->drLat) : 0.0;
         const double lon = ctx->drLon ? XPLMGetDatad(ctx->drLon) : 0.0;
         const double altFt = ctx->drElevMeters ? (XPLMGetDatad(ctx->drElevMeters) * 3.280839895) : 0.0;
@@ -1534,7 +1687,7 @@ float onFlightLoop(float, float, int, void* inRefcon) {
         const bool brakeSet = ctx->drParkingBrake ? (XPLMGetDataf(ctx->drParkingBrake) > 0.25f) : false;
         const bool wasAwaiting = ctx->timeline.awaitingAppCompletion;
         updateMissionTimeline(ctx->timeline, ctx->linkState.aircraftConfig,
-                              simSec, currentSimUtcSec(*ctx),
+                              currentSimUtcSec(*ctx),
                               isAircraftOnGround(*ctx), lat, lon,
                               altFt, aglFt, vsFpm, gsKts,
                               isAnyEngineRunning(*ctx), brakeSet);
@@ -1649,12 +1802,14 @@ PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc) {
     g_ctx->drWxSource = XPLMFindDataRef("sim/weather/region/weather_source");
     g_ctx->drWxChangeMode = XPLMFindDataRef("sim/weather/region/change_mode");
     g_ctx->drParkingBrake = XPLMFindDataRef("sim/cockpit2/controls/wheel_brake_ratio");
+    if (!g_ctx->drParkingBrake) g_ctx->drParkingBrake = XPLMFindDataRef("sim/cockpit2/controls/parking_brake_ratio"); // its name before
     g_ctx->drEngRunning = XPLMFindDataRef("sim/flightmodel/engine/ENGN_running");
     g_ctx->drGroundSpeed = XPLMFindDataRef("sim/flightmodel/position/groundspeed");
     g_ctx->drZuluSec = XPLMFindDataRef("sim/time/zulu_time_sec");
     g_ctx->drLocalSec = XPLMFindDataRef("sim/time/local_time_sec");
     g_ctx->drLocalDateDays = XPLMFindDataRef("sim/time/local_date_days");
     g_ctx->drUseSystemTime = XPLMFindDataRef("sim/time/use_system_time");
+    g_ctx->drReplay = XPLMFindDataRef("sim/time/is_in_replay");
 
     g_ctx->drEmptyKg = XPLMFindDataRef("sim/aircraft/weight/acf_m_empty");
     g_ctx->drStationMaxKg = XPLMFindDataRef("sim/aircraft/weight/acf_m_station_max");

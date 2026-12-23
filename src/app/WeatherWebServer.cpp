@@ -1,7 +1,10 @@
 #include "WeatherWebServer.h"
 #include "DispatchController.h"
 #include "KneeboardData.h"
+#include "domain/ChartLink.h"
 #include "domain/MissionStatus.h"
+#include "domain/NavLog.h"
+#include "domain/WeatherWords.h"
 
 #include <QBuffer>
 #include <QCryptographicHash>
@@ -69,10 +72,21 @@ double rounded(double v, int decimals) {
     return std::round(v * f) / f;
 }
 
+// The tablets ask every second, and a report stays for half an hour
+QString inWords(const QString& raw) {
+    static QHash<QString, QString> known;
+    if (known.size() > 500) known.clear();
+    auto it = known.constFind(raw);
+    if (it == known.constEnd()) it = known.insert(raw, weatherInWords(raw).join('\n'));
+    return *it;
+}
+
 QJsonObject weatherJson(const StationWeather& w) {
     return {{"category", w.flightCategory},
             {"metar", w.metarRaw},
+            {"metarWords", inWords(w.metarRaw)},
             {"taf", w.tafRaw},
+            {"tafWords", inWords(w.tafRaw)},
             {"observed", w.observedUtc},
             {"tempC", optional(w.tempC)},
             {"dewC", optional(w.dewpointC)},
@@ -519,7 +533,15 @@ QByteArray WeatherWebServer::kneeboardBytes() const {
     QJsonObject root;
     if (mission) {
         const MissionInputs in = m_controller->inputsFor(*mission);
-        root = kneeboardJson(*mission, in, m_controller->computeMetrics(*mission), m_controller->data().settings.webServerBriefing);
+        const auto [checklists, whose] = m_controller->checklistsFor(in.ac);
+        root = kneeboardJson(*mission, in, m_controller->computeMetrics(*mission), m_controller->data().settings.webServerBriefing, checklists, whose,
+                             m_controller->liveNavLog(*mission).flown);
+        QJsonArray charts;
+        for (const Airport* a : {in.dep, in.arr, in.alt}) {
+            const QUrl page = a ? chartLink(m_controller->data().settings.chartWebsite, a->icao) : QUrl();
+            if (page.isValid()) charts.append(QJsonArray{a->icao, page.toString(QUrl::FullyEncoded)});
+        }
+        root["charts"] = charts;
         root["code"] = mission->missionCode;
         root["route"] = QString("%1 to %2").arg(in.dep ? in.dep->icao : "?", in.arr ? in.arr->icao : "?");
     }
@@ -541,6 +563,18 @@ QByteArray WeatherWebServer::stateJson(const QString& planOfDevice, const QStrin
     root["planVersion"] = planVersion;
     if (planVersion != planOfDevice) root["plan"] = plan;
 
+    QJsonArray nearest;
+    for (const NearbyAirport& a : m_controller->airportsAroundAircraft()) {
+        QJsonObject o{{"icao", a.field.icao}, {"name", a.name}, {"nm", std::round(a.distanceNm)}, {"course", std::round(a.bearingTrueDeg)},
+                      {"runwayFt", a.field.longestPavedFt}, {"category", a.weather.flightCategory}, {"metar", a.weather.metarRaw}};
+        if (a.minutes > 0) o["minutes"] = a.minutes;
+        if (a.fuelLeftLbs) o["fuelLeft"] = *a.fuelLeftLbs > 0 ? weightText(*a.fuelLeftLbs) : QString();
+        nearest.append(o);
+    }
+    root["nearest"] = nearest;
+
+    if (const auto problems = m_controller->departureProblems()) root["departure"] = QJsonArray::fromStringList(*problems);
+
     if (progress.hasRoute) {
         root["progress"] = QJsonObject{{"phase", toString(progress.phase)},
                                        {"from", progress.fromIdent},
@@ -551,6 +585,16 @@ QByteArray WeatherWebServer::stateJson(const QString& planOfDevice, const QStrin
                                        {"crossTrackNm", rounded(progress.crossTrackErrorNm, 1)},
                                        {"eteMin", progress.eteRemainingMin},
                                        {"eta", progress.etaUtc.isValid() ? progress.etaUtc.toUTC().toString("HH:mm") : QString()}};
+        const MissionMetrics* plan = mission ? m_controller->metricsFor(mission->id) : nullptr;
+        if (const auto fuel = plan ? fuelOutlook(*plan, progress, st) : std::nullopt) {
+            root["fuel"] = describeFuelOutlook(*fuel);
+        }
+        if (const auto arrival = m_controller->arrivalBrief(progress)) {
+            root["arrival"] = QJsonObject{{"descent", describeDescent(*arrival)}, {"landing", describeLanding(*arrival)}};
+        }
+        if (const auto onTime = m_controller->arrivalOutlook(progress)) {
+            root["onTime"] = QJsonObject{{"delay", lateOrEarly(onTime->delayMin)}, {"next", onTime->next}};
+        }
     }
 
     if (st.valid) {
@@ -569,7 +613,8 @@ QByteArray WeatherWebServer::stateJson(const QString& planOfDevice, const QStrin
                                        {"iasKts", std::round(st.iasKts)},
                                        {"vsFpm", std::round(st.verticalSpeedFpm)},
                                        {"onGround", st.onGround},
-                                       {"paused", st.simPaused}};
+                                       {"paused", st.simPaused},
+                                       {"replay", st.simReplay}};
         const auto turbulenceForecast = m_controller->forecastTurbulenceAtAircraft();
         root["weather"] = QJsonObject{{"tempC", rounded(st.ambientTempC, 1)},
                                       {"windDir", std::round(st.windDirTrueDeg)},

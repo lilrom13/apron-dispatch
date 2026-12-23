@@ -16,7 +16,7 @@ Put the `.json` file in this folder, which the program makes at its first start:
 Documents\Apron Dispatch\Aircraft Files
 ```
 
-**Airline → Open Aircraft Files Folder** opens it. Or use **Airline → Add Aircraft File (Performance Tables)...**, which checks the file first and then copies it there.
+**Airline → Open Aircraft Files Folder** opens it. Or use **Airline → Add Aircraft File (Performance Tables)...**, which checks the file first and then copies it there. You can also drop the file on the window of the program.
 
 That is all. Every aircraft in your fleet with one of the file's ICAO types uses it at once. The *Aircraft File* column of the Fleet Registry shows which one.
 
@@ -65,6 +65,18 @@ Leave a field at 0 to follow the file: when the file is corrected, every aircraf
 - **Missions use the first** flap setting, cruise mode and descent mode of the tables, without anti-ice. Other flaps and anti-ice are chosen [in the mission](Fuel-and-Performance.md#takeoff-performance); the other modes are for the Performance Tables window.
 
 ## Making a file
+
+**Airline → New Aircraft File...** opens the editor with an empty file, and **Airline → Edit Aircraft File...** one of your files. A file from another folder, such as the example, is the start of a new one: give it another name and ICAO type.
+
+![Aircraft file editor](../images/dialog-aircraft-file.png)
+
+- The list on the left has the single values and the thirteen tables. The line above a table says what it is for, and a column with a star is needed.
+- **Paste** (`Ctrl+V`) takes rows from a spreadsheet and writes them from the selected cell on. When the first row has the names of the columns, they can be in any order, and the rows replace the table or are added to it.
+- **Copy Table** puts the whole table with its column names on the clipboard, to be changed in a spreadsheet and pasted back.
+- *12,500*, *12 500* and *0,85* are read as numbers, *yes* and *no* as true and false. An empty cell or a dash means that the chart has no figure there.
+- The line at the bottom says what is still missing or wrong, and **Show** goes to the cell. An incomplete file can be saved, to go on later. It is not used until it is in order.
+
+### By hand
 
 Copy `aircraft-types\example-light-jet.json` from the program's folder (with the setup file that is `%LOCALAPPDATA%\Programs\Apron Dispatch`), and replace the numbers. All of its numbers are invented. It is a text file in JSON format; rows can be pasted from a spreadsheet.
 

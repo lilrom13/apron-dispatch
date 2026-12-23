@@ -2,7 +2,7 @@
 Type=Application
 Name=Apron Dispatch
 Comment=Dispatch, briefing and flight following for X-Plane 12
-Exec=ApronDispatch
+Exec=ApronDispatch %f
 Icon=apron-dispatch
 Categories=Game;Simulation;
 Terminal=false

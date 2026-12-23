@@ -1,8 +1,13 @@
 #include "AirportDialog.h"
+#include "app/Theme.h"
+#include "domain/AirportRadio.h"
+#include "domain/Daylight.h"
+#include "domain/OpeningHours.h"
 #include "services/XPlaneAirportParser.h"
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCompleter>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
@@ -16,6 +21,7 @@
 #include <QSpinBox>
 #include <QHeaderView>
 #include <QTableWidget>
+#include <QTimeZone>
 #include <QVBoxLayout>
 
 namespace apron {
@@ -52,7 +58,7 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
 
     m_lookupStatus = new QLabel(this);
     m_lookupStatus->setVisible(false);
-    m_lookupStatus->setStyleSheet("font-family:'Courier New',monospace; font-size:11px; color:#0a246a;");
+    m_lookupStatus->setStyleSheet(themed("font-family:'Courier New',monospace; font-size:11px; color:#0a246a;"));
     idForm->addRow("", m_lookupStatus);
 
     m_name = new QLineEdit(this);
@@ -91,6 +97,22 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     countryRow->addWidget(new QLabel("Cont:", this));
     countryRow->addWidget(m_continent);
     idForm->addRow("Country *:", countryRow);
+
+    m_timeZone = new QLineEdit(this);
+    QStringList zones;
+    for (const QByteArray& id : QTimeZone::availableTimeZoneIds()) zones << QString::fromUtf8(id);
+    auto* completer = new QCompleter(zones, m_timeZone);
+    completer->setCaseSensitivity(Qt::CaseInsensitive);
+    completer->setFilterMode(Qt::MatchContains);
+    m_timeZone->setCompleter(completer);
+    idForm->addRow("Time Zone:", m_timeZone);
+    m_openingHours = new QLineEdit(this);
+    m_openingHours->setObjectName("openingHours");
+    m_openingHours->setPlaceholderText("For example 06:00-23:00");
+    m_openingHours->setToolTip("In local time. A mission that is there at another time gets an alert.\n"
+                               "06:00-23:00\nMon-Fri 07:00-20:00, Sat 09:00-12:00 14:00-18:00\nSR-SS (sunrise to sunset)\nH24");
+    idForm->addRow("Open:", m_openingHours);
+    connect(m_countryCode, &QLineEdit::textChanged, this, &AirportDialog::showGuessedZone);
     root->addWidget(idGroup);
 
     auto* navGroup = new QGroupBox("Navigation && Runway Data", this);
@@ -107,6 +129,7 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     m_lon->setRange(-180.0, 180.0);
     m_lon->setDecimals(6);
     m_lon->setSingleStep(0.01);
+    connect(m_lon, &QDoubleSpinBox::valueChanged, this, &AirportDialog::showGuessedZone);
     navForm->addRow("Longitude (dec) *:", m_lon);
 
     auto* elevRow = new QHBoxLayout();
@@ -138,6 +161,12 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     m_fbo = new QLineEdit(this);
     m_fbo->setPlaceholderText("Signature Aviation / Jet Aviation...");
     fboForm->addRow("Preferred FBO:", m_fbo);
+    m_fuelPrice = new QDoubleSpinBox(this);
+    m_fuelPrice->setRange(0.0, 1000.0);
+    m_fuelPrice->setSingleStep(0.05);
+    m_fuelPrice->setSuffix(" a US gallon");
+    m_fuelPrice->setSpecialValueText("Usual price of the airline");
+    fboForm->addRow("Fuel Price:", m_fuelPrice);
 
     m_notes = new QPlainTextEdit(this);
     m_notes->setMaximumHeight(68);
@@ -160,7 +189,7 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     auto* btnAddRwy = new QPushButton("+ Add Runway", rwyGroup);
     auto* btnDelRwy = new QPushButton("Remove Selected", rwyGroup);
     auto* rwyHint = new QLabel("Left empty, this is filled from OurAirports after saving.", rwyGroup);
-    rwyHint->setStyleSheet("color:#444444;");
+    rwyHint->setStyleSheet(themed("color:#444444;"));
     rwyBtns->addWidget(btnAddRwy);
     rwyBtns->addWidget(btnDelRwy);
     rwyBtns->addWidget(rwyHint, 1);
@@ -192,7 +221,7 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     auto* btnAddPark = new QPushButton("+ Add Stand", parkGroup);
     auto* btnDelPark = new QPushButton("Remove Selected", parkGroup);
     auto* btnImpPark = new QPushButton("Import from X-Plane...", parkGroup);
-    btnImpPark->setStyleSheet("font-weight:bold; color:#0a246a;");
+    btnImpPark->setStyleSheet(themed("font-weight:bold; color:#0a246a;"));
     parkBtns->addWidget(btnAddPark);
     parkBtns->addWidget(btnDelPark);
     parkBtns->addWidget(btnImpPark);
@@ -219,8 +248,11 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
             return;
         }
         QString err;
-        const auto found = loadXPlaneParkingSpots(m_xplaneFolder, {icao}, &err);
-        const QList<ParkingSpot> spots = found.value(icao);
+        const XPlaneAirport found = loadXPlaneAirports(m_xplaneFolder, {icao}, &err).value(icao);
+        const QList<ParkingSpot> spots = found.stands;
+        if (!found.frequencies.isEmpty()) m_frequencies = found.frequencies;
+        if (!found.landingAids.isEmpty()) m_landingAids = found.landingAids;
+        showRadio();
         if (spots.isEmpty()) {
             QMessageBox::warning(this, "X-Plane Parking Import",
                                  err.isEmpty() ? QString("No parking stands found for %1 in X-Plane apt.dat.").arg(icao) : err);
@@ -233,7 +265,14 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     });
     root->addWidget(parkGroup, 1);
 
+    m_radio = new QLabel(this);
+    m_radio->setWordWrap(true);
+    m_radio->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    root->addWidget(m_radio);
     if (initial) {
+        m_frequencies = initial->frequencies;
+        m_landingAids = initial->landingAids;
+        m_notices = initial->notices;
         m_icao->setText(initial->icao);
         m_iata->setText(initial->iata);
         m_name->setText(initial->name);
@@ -255,6 +294,9 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
         }
         m_fbo->setText(initial->fboName);
         m_notes->setPlainText(initial->notes);
+        m_fuelPrice->setValue(initial->fuelPricePerGal);
+        m_timeZone->setText(initial->timeZone);
+        m_openingHours->setText(initial->openingHours);
         m_initialRunways = initial->runways;
         for (const Runway& rw : initial->runways) {
             const int r = m_runways->rowCount();
@@ -272,6 +314,8 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
         m_initialParking = initial->parkingSpots;
         populateParkingTable(initial->parkingSpots);
     }
+    showRadio();
+    showGuessedZone();
 
     connect(m_btnLookup, &QPushButton::clicked, this, &AirportDialog::onLookupIcao);
     connect(m_api, &AirportsApiClient::airportLookupSucceeded, this, &AirportDialog::onLookupSucceeded);
@@ -291,7 +335,7 @@ void AirportDialog::onLookupIcao() {
     }
     m_btnLookup->setEnabled(false);
     m_lookupStatus->setVisible(true);
-    m_lookupStatus->setStyleSheet("font-family:'Courier New',monospace; font-size:11px; color:#0a246a;");
+    m_lookupStatus->setStyleSheet(themed("font-family:'Courier New',monospace; font-size:11px; color:#0a246a;"));
     m_lookupStatus->setText("Querying https://airportsapi.com/api/airports/" + code + " ...");
     m_api->lookupAirportByCode(code);
 }
@@ -316,7 +360,7 @@ void AirportDialog::onLookupSucceeded(const Airport& apt) {
         m_elev->setValue(*apt.elevationFt);
     }
     m_lookupStatus->setVisible(true);
-    m_lookupStatus->setStyleSheet("font-family:'Courier New',monospace; font-size:11px; color:#005c1c;");
+    m_lookupStatus->setStyleSheet(themed("font-family:'Courier New',monospace; font-size:11px; color:#005c1c;"));
     m_lookupStatus->setText(
         QString("LOADED FROM AIRPORTSAPI: %1 - %2 [%3 / %4]")
             .arg(apt.icao, apt.country, apt.countryCode, apt.continent));
@@ -325,7 +369,7 @@ void AirportDialog::onLookupSucceeded(const Airport& apt) {
 void AirportDialog::onLookupFailed(const QString& error) {
     m_btnLookup->setEnabled(true);
     m_lookupStatus->setVisible(true);
-    m_lookupStatus->setStyleSheet("font-family:'Courier New',monospace; font-size:11px; color:#900000;");
+    m_lookupStatus->setStyleSheet(themed("font-family:'Courier New',monospace; font-size:11px; color:#900000;"));
     m_lookupStatus->setText("LOOKUP FAILED: " + error);
 }
 
@@ -425,7 +469,40 @@ void AirportDialog::onAccept() {
         QMessageBox::warning(this, "Validation Error", "Airport name, city, and country are required.");
         return;
     }
+    if (const QString zone = m_timeZone->text().trimmed(); !zone.isEmpty() && !QTimeZone(zone.toUtf8()).isValid()) {
+        QMessageBox::warning(this, "Validation Error", QString("\"%1\" is no time zone. Choose one from the list that opens while you type, for example a city.").arg(zone));
+        return;
+    }
+    if (const QString hours = m_openingHours->text().trimmed(); !hours.isEmpty() && !parseOpeningHours(hours)) {
+        QMessageBox::warning(this, "Validation Error", QString("The opening hours \"%1\" cannot be read. Write them like this:\n\n06:00-23:00\n"
+                                                               "Mon-Fri 07:00-20:00, Sat 09:00-12:00\nSR-SS (sunrise to sunset)\nH24").arg(hours));
+        return;
+    }
+    if (m_lat->value() == 0.0 && m_lon->value() == 0.0) {
+        QMessageBox::warning(this, "Validation Error", "The airport has no position: enter its latitude and longitude, or look it up.");
+        return;
+    }
     accept();
+}
+
+void AirportDialog::showGuessedZone() {
+    Airport a;
+    a.countryCode = m_countryCode->text();
+    a.longitude = m_lon->value();
+    const auto zone = localZone(a);
+    m_timeZone->setPlaceholderText(!zone ? QString("For example Europe/Paris") : QString("%1, from the country%2")
+                                       .arg(QString::fromUtf8(zone->zone.id()), zone->guessed ? " and the longitude: check it" : ""));
+}
+
+void AirportDialog::showRadio() {
+    Airport a;
+    a.frequencies = m_frequencies;
+    QStringList lines;
+    if (const QString line = radioLine(a); !line.isEmpty()) lines << "Radio: " + line;
+    QStringList aids;
+    for (const LandingAid& aid : m_landingAids) aids << QString("%1: %2").arg(aid.runway, landingAidText(aid));
+    if (!aids.isEmpty()) lines << "Landing aids: " + aids.join("; ");
+    m_radio->setText(lines.isEmpty() ? QString("Radio frequencies come with the stands from X-Plane.") : lines.join("\n"));
 }
 
 Airport AirportDialog::resultAirport() const {
@@ -446,8 +523,14 @@ Airport AirportDialog::resultAirport() const {
     if (m_hasRwy->isChecked()) a.longestRunwayFt = m_rwy->value();
     a.fboName = m_fbo->text().trimmed();
     a.notes = m_notes->toPlainText().trimmed();
+    a.fuelPricePerGal = m_fuelPrice->value();
     a.runways = runwaysFromTable();
     a.parkingSpots = parkingFromTable();
+    a.frequencies = m_frequencies;
+    a.landingAids = m_landingAids;
+    a.notices = m_notices;
+    a.timeZone = m_timeZone->text().trimmed();
+    a.openingHours = m_openingHours->text().trimmed();
     return a;
 }
 

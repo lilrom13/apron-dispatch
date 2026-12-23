@@ -27,8 +27,11 @@ public:
 private:
     void play(bool on);
     void step();
+    void saveTrack();
 
     QList<TrackPoint> m_track;
+    QString m_name;        // of the flight, for a file
+    QString m_description;
     FlightWeatherMapWidget* m_map = nullptr;
     AltitudeStrip* m_strip = nullptr;
     QSlider* m_time = nullptr;

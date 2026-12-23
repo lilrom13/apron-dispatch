@@ -1,6 +1,10 @@
 // Part of DispatchController: airports, runways, stands, the fleet, its maintenance and the aircraft files.
 #include "DispatchController.h"
+#include "domain/TechnicalLog.h"
 #include "domain/AviationCalc.h"
+#include "domain/Checklist.h"
+#include "domain/AircraftSpec.h"
+#include "domain/FuelPlanner.h"
 #include "services/RunwayDatabase.h"
 #include "services/XPlaneAirportParser.h"
 
@@ -11,8 +15,10 @@
 #include <QFileSystemWatcher>
 #include <QSaveFile>
 #include <QThread>
+#include <QUuid>
 #include <QTimer>
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace apron {
@@ -41,6 +47,62 @@ void DispatchController::fillRunwaysFromCache(QList<Airport*> airports) const {
     }
 }
 
+const QList<Airfield>& DispatchController::airfields() const {
+    if (const QDateTime changed = QFileInfo(runwayCachePath()).lastModified(); changed.isValid() && changed != m_airfieldsFrom) {
+        if (QFile f(runwayCachePath()); f.open(QIODevice::ReadOnly)) m_airfields = parseAirfields(f.readAll());
+        m_airfieldsFrom = changed;
+    }
+    return m_airfields;
+}
+
+QHash<QString, StationWeather> DispatchController::xplaneReportsFor(const QSet<QString>& icaos) const {
+    const XPlaneAircraftState& st = m_xplane->aircraftState();
+    const bool realWeather = !isXPlaneConnected() || st.weatherSource < 0 || st.weatherSource == 1;
+    if (!realWeather) return {}; // X-Plane's reports are of the real weather
+    return m_xplaneWxReader.reportsFor(data().settings.xplaneFolder, icaos, xplaneWeatherTimeUtc());
+}
+
+QList<NearbyAirport> DispatchController::airportsNear(NearbyRequest request, const Aircraft* aircraft) const {
+    constexpr int kAnyRunwayFt = 3000;
+    if (request.minRunwayFt <= 0) {
+        const auto ac = effectiveAircraft(aircraft, performanceTablesFor(aircraft));
+        request.minRunwayFt = ac && ac->minRunwayFt > 0 ? ac->minRunwayFt : kAnyRunwayFt;
+    }
+    QList<NearbyAirport> out = nearbyAirports(airfields(), data().airports, request);
+    QSet<QString> icaos;
+    for (const NearbyAirport& a : out) icaos.insert(a.field.icao);
+    const auto reports = xplaneReportsFor(icaos);
+    for (NearbyAirport& a : out) a.weather = reports.value(a.field.icao);
+    return out;
+}
+
+QList<NearbyAirport> DispatchController::airportsAroundAircraft() const {
+    if (!isXPlaneConnected()) return {};
+    const XPlaneAircraftState& st = m_xplane->aircraftState();
+    const auto mission = findMission(m_trackedMissionId);
+    const Aircraft* own = mission ? findAircraft(mission->aircraftId) : nullptr;
+    // The window and every tablet ask for it: once for some seconds and about two miles
+    const QString key = QString("%1 %2 %3 %4").arg(std::lround(st.latitude * 30.0)).arg(std::lround(st.longitude * 30.0))
+                            .arg(QDateTime::currentSecsSinceEpoch() / 10).arg(own ? own->id : QString());
+    if (key == m_aroundKey) return m_around;
+    NearbyRequest request;
+    request.latitude = st.latitude;
+    request.longitude = st.longitude;
+    m_around = airportsNear(request, own);
+    if (own) {
+        const PerformanceTables* tables = performanceTablesFor(own);
+        const Aircraft ac = effectiveAircraft(*own, tables);
+        for (NearbyAirport& a : m_around) {
+            const AlternateLeg leg = planAlternateLeg(ac, tables, std::max(1, static_cast<int>(std::lround(a.distanceNm))), categoryFuel(ac.category).burnLph,
+                                                      mission->antiIce);
+            a.minutes = leg.minutes;
+            a.fuelLeftLbs = static_cast<int>(std::lround(st.fuelTotalLbs)) - leg.fuelLbs;
+        }
+    }
+    m_aroundKey = key;
+    return m_around;
+}
+
 std::optional<Airport> DispatchController::saveAirport(Airport airport, QString* errorOut) {
     airport.icao = airport.icao.trimmed().toUpper();
     if (const Airport* clash = findAirportByIcao(airport.icao); clash && clash->id != airport.id) {
@@ -65,6 +127,35 @@ std::optional<Airport> DispatchController::saveAirport(Airport airport, QString*
     return airport;
 }
 
+void DispatchController::saveNotices(const QHash<QString, QList<AirportNotice>>& byIcao) {
+    const ChangeHistory::Together together(m_history, "Airport Notices");
+    QList<Airport> changed;
+    for (auto it = byIcao.cbegin(); it != byIcao.cend(); ++it) {
+        const Airport* a = findAirportByIcao(it.key());
+        if (!a || (a->notices.isEmpty() && it.value().isEmpty())) continue;
+        RecordChange<Airport> change{*a, *a};
+        change.after->notices = it.value();
+        changed << *change.after;
+        m_history.add({"Notices " + a->icao, change});
+    }
+    if (changed.isEmpty()) return;
+    checkStore(m_store->saveAirports(changed));
+    syncModels();
+    QStringList icaos;
+    for (const Airport& a : changed) icaos << a.icao;
+    emit statusMessage("NOTICES SAVED: " + icaos.join(", ") + ".");
+}
+
+int DispatchController::addNotices(const QList<NoticeOf>& notices) {
+    QHash<QString, QList<AirportNotice>> added, all;
+    for (const NoticeOf& n : notices) added[n.icao] << n.notice;
+    for (auto it = added.cbegin(); it != added.cend(); ++it) {
+        if (const Airport* a = findAirportByIcao(it.key())) all[it.key()] = mergeNotices(a->notices, it.value(), QDateTime::currentDateTimeUtc());
+    }
+    saveNotices(all);
+    return static_cast<int>(all.size());
+}
+
 DeleteResult DispatchController::deleteAirport(const QString& airportId) {
     QString label;
     RecordChange<Airport> change;
@@ -78,7 +169,10 @@ DeleteResult DispatchController::deleteAirport(const QString& airportId) {
         return res;
     }
     checkStore(res);
-    if (change.before) m_history.add({"Delete " + change.before->icao, change});
+    if (change.before) {
+        m_history.add({"Delete " + change.before->icao, change});
+        m_withoutStands.remove(change.before->icao.trimmed().toUpper()); // looked up again if it comes back
+    }
     syncModels();
     emit statusMessage("DELETED AIRPORT " + label + ".");
     return {};
@@ -99,6 +193,12 @@ AirportImportResult DispatchController::importAirportsFromApi(const QList<Airpor
             if (existing->longestRunwayFt.has_value()) incoming.longestRunwayFt = existing->longestRunwayFt;
             if (!existing->runways.isEmpty()) incoming.runways = existing->runways;
             if (!existing->parkingSpots.isEmpty()) incoming.parkingSpots = existing->parkingSpots;
+            incoming.frequencies = existing->frequencies;
+            incoming.landingAids = existing->landingAids;
+            incoming.notices = existing->notices;
+            incoming.timeZone = existing->timeZone;
+            incoming.openingHours = existing->openingHours;
+            incoming.fuelPricePerGal = existing->fuelPricePerGal;
             if (!existing->fboName.isEmpty()) incoming.fboName = existing->fboName;
             if (!existing->notes.isEmpty()) incoming.notes = existing->notes;
             if (!existing->city.isEmpty()) incoming.city = existing->city;
@@ -136,8 +236,7 @@ void DispatchController::downloadRunwayDatabase() {
 QList<ParkingSpot> DispatchController::loadXPlaneParkingSpotsForIcao(const QString& icao, QString* errorOut) const {
     const QString code = icao.trimmed().toUpper();
     if (code.isEmpty()) return {};
-    const auto found = loadXPlaneParkingSpots(m_store->data().settings.xplaneFolder, {code}, errorOut);
-    return found.value(code);
+    return loadXPlaneAirports(m_store->data().settings.xplaneFolder, {code}, errorOut).value(code).stands;
 }
 
 ParkingImportResult DispatchController::importXPlaneParkingSpots(const QString& singleAirportId) {
@@ -157,7 +256,7 @@ ParkingImportResult DispatchController::importXPlaneParkingSpots(const QString& 
     }
 
     QString err;
-    const auto found = loadXPlaneParkingSpots(m_store->data().settings.xplaneFolder, icaos, &err);
+    const auto found = loadXPlaneAirports(m_store->data().settings.xplaneFolder, icaos, &err);
     if (!err.isEmpty() && found.isEmpty()) {
         res.error = err;
         return res;
@@ -167,11 +266,13 @@ ParkingImportResult DispatchController::importXPlaneParkingSpots(const QString& 
     for (Airport& a : targets) {
         const QString code = a.icao.trimmed().toUpper();
         const auto it = found.constFind(code);
-        if (it != found.constEnd() && !it.value().isEmpty()) {
-            a.parkingSpots = it.value();
+        if (it != found.constEnd() && !it->stands.isEmpty()) {
+            a.parkingSpots = it->stands;
+            if (!it->frequencies.isEmpty()) a.frequencies = it->frequencies;
+            if (!it->landingAids.isEmpty()) a.landingAids = it->landingAids;
             updated.append(a);
             ++res.airportsUpdated;
-            res.spots += it.value().size();
+            res.spots += it->stands.size();
         } else {
             res.notFound.append(code);
         }
@@ -225,18 +326,18 @@ void DispatchController::fillMissingStands() {
     QSet<QString> icaos;
     for (const Airport& a : m_store->data().airports) {
         const QString code = a.icao.trimmed().toUpper();
-        if (a.parkingSpots.isEmpty() && !code.isEmpty() && !m_withoutStands.contains(code)) icaos.insert(code);
+        if ((a.parkingSpots.isEmpty() || a.frequencies.isEmpty()) && !code.isEmpty() && !m_withoutStands.contains(code)) icaos.insert(code);
     }
     if (icaos.isEmpty()) return;
 
     struct Loaded {
-        QHash<QString, QList<ParkingSpot>> found;
+        QHash<QString, XPlaneAirport> found;
         QString error;
     };
     const auto loaded = std::make_shared<Loaded>();
     const QString folder = m_store->data().settings.xplaneFolder;
     m_standsThread = QThread::create([loaded, folder, icaos]() {
-        loaded->found = loadXPlaneParkingSpots(folder, icaos, &loaded->error);
+        loaded->found = loadXPlaneAirports(folder, icaos, &loaded->error);
     });
     connect(m_standsThread, &QThread::finished, this, [this, loaded, folder, icaos]() {
         m_standsThread->deleteLater();
@@ -247,29 +348,44 @@ void DispatchController::fillMissingStands() {
 }
 
 void DispatchController::applyLoadedStands(const QString& folder, const QSet<QString>& icaos,
-                                           const QHash<QString, QList<ParkingSpot>>& found, const QString& error) {
+                                           const QHash<QString, XPlaneAirport>& found, const QString& error) {
     if (folder != m_store->data().settings.xplaneFolder) return fillMissingStands(); // from the wrong X-Plane
     if (!error.isEmpty()) {
         emit statusMessage("PARKING STANDS NOT ADDED: " + error); // tried again with the next airport
         return;
     }
     for (const QString& code : icaos) {
-        if (!found.contains(code)) m_withoutStands.insert(code);
+        const XPlaneAirport a = found.value(code);
+        if (a.stands.isEmpty() || a.frequencies.isEmpty()) m_withoutStands.insert(code);
     }
     // The directory as it is now: an airport may have been edited or deleted in the meantime
     QList<Airport> changed;
-    int stands = 0;
+    int stands = 0, radios = 0, withStands = 0;
     for (Airport a : m_store->data().airports) {
         const auto it = found.constFind(a.icao.trimmed().toUpper());
-        if (it == found.constEnd() || !a.parkingSpots.isEmpty()) continue;
-        a.parkingSpots = *it;
-        stands += static_cast<int>(it->size());
+        if (it == found.constEnd()) continue;
+        const bool newStands = a.parkingSpots.isEmpty() && !it->stands.isEmpty();
+        const bool newRadio = (a.frequencies.isEmpty() && !it->frequencies.isEmpty()) || (a.landingAids.isEmpty() && !it->landingAids.isEmpty());
+        if (!newStands && !newRadio) continue;
+        if (newStands) {
+            a.parkingSpots = it->stands;
+            stands += static_cast<int>(it->stands.size());
+            ++withStands;
+        }
+        if (newRadio) {
+            a.frequencies = it->frequencies;
+            a.landingAids = it->landingAids;
+            ++radios;
+        }
         changed.append(a);
     }
     if (!changed.isEmpty()) {
         checkStore(m_store->saveAirports(changed));
         syncModels();
-        emit statusMessage(QString("%1 PARKING STANDS ADDED TO %2 AIRPORT(S) FROM X-PLANE.").arg(stands).arg(changed.size()));
+        QStringList added;
+        if (stands > 0) added << QString("%1 PARKING STANDS ADDED TO %2 AIRPORT(S)").arg(stands).arg(withStands);
+        if (radios > 0) added << QString("RADIO FREQUENCIES ADDED TO %1").arg(radios);
+        emit statusMessage(added.join(", ") + " FROM X-PLANE.");
     }
     fillMissingStands();
 }
@@ -422,6 +538,27 @@ std::optional<Aircraft> DispatchController::markMaintenanceDone(
     return std::nullopt;
 }
 
+std::optional<Aircraft> DispatchController::saveDefect(const QString& aircraftId, Defect defect, QString* errorOut) {
+    const Aircraft* found = findAircraft(aircraftId);
+    defect.text = defect.text.simplified();
+    if (!found || defect.text.isEmpty()) {
+        if (errorOut) *errorOut = found ? "Describe the defect." : "Aircraft not found.";
+        return std::nullopt;
+    }
+    Aircraft ac = *found;
+    if (defect.reportedOn.isEmpty()) defect.reportedOn = today().toString(Qt::ISODate);
+    const auto known = std::find_if(ac.defects.begin(), ac.defects.end(), [&](const Defect& d) { return !defect.id.isEmpty() && d.id == defect.id; });
+    if (known != ac.defects.end()) {
+        *known = defect;
+    } else {
+        if (defect.id.isEmpty()) defect.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        ac.defects.append(defect);
+    }
+    const auto saved = saveAircraft(ac, errorOut);
+    if (saved) emit statusMessage(QString("TECHNICAL LOG OF %1: %2.").arg(ac.tailNumber, defectText(defect, today())));
+    return saved;
+}
+
 QList<LogbookEntry> DispatchController::logbook() const {
     return buildLogbook(data());
 }
@@ -429,7 +566,28 @@ QList<LogbookEntry> DispatchController::logbook() const {
 // ---- Aircraft files -----------------------------------------------------------------------------
 
 const PerformanceTables* DispatchController::performanceTablesFor(const Aircraft* aircraft) const {
-    return findPerformanceTables(m_aircraftFiles.types, aircraft);
+    return performanceTablesFor(aircraft, aircraft ? aircraft->burnCorrectionPct : 0);
+}
+
+const PerformanceTables* DispatchController::performanceTablesFor(const Aircraft* aircraft, int burnCorrectionPct) const {
+    const PerformanceTables* file = findPerformanceTables(m_aircraftFiles.types, aircraft);
+    if (!file || burnCorrectionPct == 0) return file;
+    // identity() changes with the content of the file, so a copy made once stays right
+    const auto key = std::pair(file->identity(), burnCorrectionPct);
+    auto it = m_correctedTables.find(key);
+    if (it == m_correctedTables.end()) it = m_correctedTables.emplace(key, withBurnCorrection(*file, burnCorrectionPct)).first;
+    return &it->second;
+}
+
+std::pair<QString, QString> DispatchController::checklistsFor(const Aircraft* aircraft) const {
+    if (aircraft && !aircraft->checklists.trimmed().isEmpty()) return {aircraft->checklists, {}};
+    if (aircraft && !aircraft->icaoType.isEmpty()) {
+        for (const Aircraft& other : data().aircraft) {
+            if (other.icaoType.compare(aircraft->icaoType, Qt::CaseInsensitive) != 0 || other.checklists.trimmed().isEmpty()) continue;
+            return {other.checklists, QString("The checklists of %1, the same type.").arg(other.tailNumber)};
+        }
+    }
+    return {standardChecklists(), "Standard checklists for any aircraft. Write those of yours in the aircraft window, under Checklists."};
 }
 
 void DispatchController::reloadAircraftFiles() {
@@ -519,6 +677,20 @@ QString DispatchController::aircraftFileTarget(const QString& filePath) const {
     return aircraftFilesFolder() + name;
 }
 
+bool DispatchController::saveAircraftFile(const QString& path, const QByteArray& json, QString* errorOut) {
+    const QString folder = QFileInfo(path).path();
+    QString error;
+    QSaveFile out(path);
+    if (!QDir().mkpath(folder)) error = "Could not create the folder " + QDir::toNativeSeparators(folder);
+    else if (!out.open(QIODevice::WriteOnly) || out.write(json) != json.size() || !out.commit()) error = out.errorString();
+    if (!error.isEmpty()) {
+        if (errorOut) *errorOut = error;
+        return false;
+    }
+    reloadAircraftFiles();
+    return true;
+}
+
 std::optional<PerformanceTables> DispatchController::importAircraftFile(const QString& filePath, QString* errorOut) {
     const auto fail = [errorOut](const QString& why) -> std::optional<PerformanceTables> {
         if (errorOut) *errorOut = why;
@@ -532,11 +704,8 @@ std::optional<PerformanceTables> DispatchController::importAircraftFile(const QS
     if (!type) return std::nullopt;
 
     const QFileInfo target(aircraftFileTarget(filePath));
-    if (!QDir().mkpath(target.path())) return fail("Could not create the folder " + QDir::toNativeSeparators(target.path()));
     type->fileName = target.fileName();
-    QSaveFile out(target.filePath());
-    if (!out.open(QIODevice::WriteOnly) || out.write(json) != json.size() || !out.commit()) return fail(out.errorString());
-    reloadAircraftFiles();
+    if (!saveAircraftFile(target.filePath(), json, errorOut)) return std::nullopt;
     emit statusMessage("AIRCRAFT FILE ADDED: " + type->name.toUpper());
     return type;
 }

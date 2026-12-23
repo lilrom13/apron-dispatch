@@ -6,6 +6,7 @@
 #include "services/XPlaneWeatherReader.h"
 
 #include <QPair>
+#include <QPointer>
 #include <QWidget>
 #include <optional>
 
@@ -20,10 +21,13 @@ class QTimer;
 
 namespace apron {
 
+struct Mission;
+
 class DispatchController;
 class FlightWeatherMapWidget;
 class WeatherLayerPicker;
 class RefreshWhenShown;
+class NearbyAirportsDialog;
 
 class FlightTrackerTab : public QWidget {
     Q_OBJECT
@@ -64,10 +68,12 @@ private:
     QTimer* m_wxRefreshTimer = nullptr;
     RefreshWhenShown* m_refresh = nullptr;
     bool m_missionsChanged = false;
+    QPointer<NearbyAirportsDialog> m_nearest;
     std::optional<XPlaneLinkState> m_shownLink;
     XPlaneRouteWeatherReport m_lastWxReport;
     double m_lastWxRefreshLat = 999.0;
     double m_lastWxRefreshLon = 999.0;
+    QList<QDateTime> m_shownForecastTimes;
     QPair<int, qint64> m_lastWxMode{-1, 0}; // weather source, quarter hour of the weather
 
     // Top bar
@@ -75,6 +81,7 @@ private:
     QLabel* m_linkBadge = nullptr;
     QPushButton* m_btnConnect = nullptr;
     QAction* m_actReloadWx = nullptr;
+    QAction* m_actNearest = nullptr;
     QAction* m_actAutoStatus = nullptr;
     QAction* m_actPostFlight = nullptr;
     QAction* m_actSettings = nullptr;
@@ -83,6 +90,14 @@ private:
     // Map toolbar
     QPushButton* m_btnFollow = nullptr;
     WeatherLayerPicker* m_layerPicker = nullptr;
+    QTableWidget* m_navLog = nullptr;
+    qint64 m_navLogAt = 0;
+    QString m_navLogMission;
+    QWidget* buildNavLogPanel(QWidget* parent);
+    void showNavLog(const Mission* mission);
+    QComboBox* m_forecastTime = nullptr; // "Now", then the times X-Plane has files for
+    void fillForecastTimes();
+    void showRadarOnMap();
     QAction* m_actRadar = nullptr;
 
     // Weather Watch banner
@@ -101,8 +116,13 @@ private:
     QLabel* m_valSpeeds = nullptr;
     QLabel* m_valCourse = nullptr;
     QLabel* m_valFuel = nullptr;
+    QLabel* m_valFuelPlan = nullptr;
+    QLabel* m_valReady = nullptr;
+    QLabel* m_valDescent = nullptr;
+    QLabel* m_valLanding = nullptr;
     QLabel* m_valActiveLeg = nullptr;
     QLabel* m_valRemaining = nullptr;
+    QLabel* m_valOnTime = nullptr;
     QLabel* m_valMilestones = nullptr;
 
     // X-Plane weather at aircraft readouts

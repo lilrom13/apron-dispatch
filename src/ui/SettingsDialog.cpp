@@ -1,7 +1,10 @@
 #include "SettingsDialog.h"
+#include "app/Theme.h"
+#include "domain/ChartLink.h"
 #include "services/PluginInstaller.h"
 #include "services/XPlaneWeatherReader.h"
 
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFileDialog>
@@ -21,7 +24,7 @@ namespace apron {
 SettingsDialog::SettingsDialog(const DispatchSettings& settings, QWidget* parent)
     : QDialog(parent), m_initial(settings) {
     setWindowTitle("Dispatch & Simulator Settings");
-    resize(540, 420);
+    resize(560, 450);
 
     auto* root = new QVBoxLayout(this);
 
@@ -44,6 +47,21 @@ SettingsDialog::SettingsDialog(const DispatchSettings& settings, QWidget* parent
                                 "1.67 is the rule for commercial flights with jets, 1.43 for turboprops, 1.00 without a margin.");
     df->addRow("Station ID:", m_station);
     df->addRow("Landing Planning Factor:", m_landingFactor);
+    m_charts = new QLineEdit(settings.chartWebsite, dispBox);
+    m_charts->setPlaceholderText("None");
+    m_charts->setToolTip("The page with the charts of an airport. {icao} stands for its code, for example https://chartfox.org/{icao}\n"
+                         "The briefing and the tablet page link to it.");
+    df->addRow("Chart Website:", m_charts);
+    m_loadUnit = new QComboBox(dispBox);
+    m_loadUnit->addItems({"Kilograms", "Pounds"});
+    m_loadUnit->setCurrentIndex(settings.loadsInPounds ? 1 : 0);
+    m_loadUnit->setToolTip("Passengers, bags, cargo and the payload of the aircraft");
+    df->addRow("Loads in:", m_loadUnit);
+    m_weightUnit = new QComboBox(dispBox);
+    m_weightUnit->addItems({"Pounds", "Kilograms"});
+    m_weightUnit->setCurrentIndex(settings.weightsInKilograms ? 1 : 0);
+    m_weightUnit->setToolTip("The fuel of a flight, its takeoff and landing weight. The Fleet Registry and the aircraft files stay in pounds.");
+    df->addRow("Fuel and Weights in:", m_weightUnit);
     root->addWidget(dispBox);
 
     auto* xpBox = new QGroupBox("X-Plane Live Flight && Weather Link", this);
@@ -86,7 +104,7 @@ SettingsDialog::SettingsDialog(const DispatchSettings& settings, QWidget* parent
         "X-Plane UDP (default port 49000) streams live flight telemetry and weather radar with no plugin required.",
         this);
     note->setWordWrap(true);
-    note->setStyleSheet("color:#444444;");
+    note->setStyleSheet(themed("color:#444444;"));
     root->addWidget(note);
     root->addStretch();
 
@@ -157,6 +175,10 @@ void SettingsDialog::onAccept() {
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
         if (ans != QMessageBox::Yes) return;
     }
+    if (!m_charts->text().trimmed().isEmpty() && !chartLink(m_charts->text(), "LFPB").isValid()) {
+        QMessageBox::warning(this, "Chart Website", "The address has to start with https:// and to contain {icao}, for example https://chartfox.org/{icao}");
+        return;
+    }
     accept();
 }
 
@@ -170,6 +192,9 @@ DispatchSettings SettingsDialog::settings() const {
     s.xplaneHost = host.isEmpty() ? QStringLiteral("127.0.0.1") : host;
     s.xplaneUdpPort = m_xplanePort->value();
     s.xplaneFolder = m_xplaneFolder->text().trimmed();
+    s.chartWebsite = m_charts->text().trimmed();
+    s.loadsInPounds = m_loadUnit->currentIndex() == 1;
+    s.weightsInKilograms = m_weightUnit->currentIndex() == 1;
     return s;
 }
 

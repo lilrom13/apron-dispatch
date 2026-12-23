@@ -1,13 +1,10 @@
 #include "WeightBalance.h"
+#include "Units.h"
 
 #include <algorithm>
 #include <cmath>
 
 namespace apron {
-
-namespace {
-int kgToLbsInt(int kg) { return static_cast<int>(std::lround(kg * 2.20462)); }
-} // namespace
 
 WeightBalanceSpec effectiveWeightSpec(const Aircraft& ac, const PerformanceTables* tables) {
     // Each weight on its own: the tail's, else the aircraft file's. Stations, envelope and arms are the tail's.
@@ -67,7 +64,7 @@ WeightBalanceResult computeWeightBalance(const WeightBalanceSpec& spec, const We
         int stationPos = 0;
         int seatsUsed = 0;
         for (const auto& p : in.passengers) {
-            const int lbs = kgToLbsInt(p.weightKg > 0 ? p.weightKg : kStandardPaxWeightKg);
+            const int lbs = kgToLbs(p.weightKg > 0 ? p.weightKg : kStandardPaxWeightKg);
             r.paxLbs += lbs;
             if (paxStations.isEmpty()) {
                 unplacedLbs += lbs;
@@ -103,8 +100,8 @@ WeightBalanceResult computeWeightBalance(const WeightBalanceSpec& spec, const We
         if (remaining > 0) loads[targets.last()].lbs += remaining;
     };
 
-    r.baggageLbs = kgToLbsInt(std::max(0, in.baggageKg));
-    r.cargoLbs = kgToLbsInt(std::max(0, in.cargoKg));
+    r.baggageLbs = kgToLbs(std::max(0.0, in.baggageKg));
+    r.cargoLbs = kgToLbs(std::max(0.0, in.cargoKg));
     fillCompartments(r.baggageLbs, bagStations, cargoStations);
     fillCompartments(r.cargoLbs, cargoStations, bagStations);
     r.payloadLbs = r.paxLbs + r.baggageLbs + r.cargoLbs;

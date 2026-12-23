@@ -61,22 +61,44 @@ Field readValue(const QJsonValue& v, const Place& where, double min, double max)
     }
 }
 
+template <typename Field>
+constexpr AircraftFileCell cellKind() {
+    if constexpr (std::is_same_v<Field, QString>) return AircraftFileCell::Text;
+    else if constexpr (std::is_same_v<Field, bool>) return AircraftFileCell::Flag;
+    else return AircraftFileCell::Number;
+}
+
 template <typename Row>
 struct Column {
     const char* name;
     Rule rule;
     bool key; // two rows must differ in at least one key column
+    AircraftFileCell kind;
     std::function<void(Row&, const QJsonValue&, const Place& where)> set;
 
     template <typename Field>
     Column(const char* name, Field Row::*field, double min = 0, double max = 0, Rule rule = Required, bool key = false)
-        : name(name), rule(rule), key(key), set([=](Row& row, const QJsonValue& v, const Place& where) {
+        : name(name), rule(rule), key(key), kind(cellKind<Field>()), set([=](Row& row, const QJsonValue& v, const Place& where) {
               if (!v.isNull() || (rule != MayBeNull && rule != OptionalOrNull)) row.*field = readValue<Field>(v, where, min, max);
           }) {}
 };
 
+// The file, or only the wish to know its tables
+struct Source {
+    const QJsonObject& file;
+    QList<AircraftFileTable>* tables = nullptr;
+};
+
 template <typename Row>
-QList<Row> readTable(const QJsonObject& file, const QString& section, const QList<Column<Row>>& known) {
+QList<Row> readTable(const Source& source, const QString& section, const QList<Column<Row>>& known) {
+    if (source.tables) {
+        AircraftFileTable t{section, {}};
+        for (const Column<Row>& c : known) {
+            t.columns << AircraftFileColumn{c.name, c.kind, c.rule == Required || c.rule == MayBeNull, c.rule == MayBeNull || c.rule == OptionalOrNull};
+        }
+        source.tables->append(t);
+    }
+    const QJsonObject& file = source.file;
     if (!file.contains(section)) return {};
     const QJsonObject table = file.value(section).toObject();
     const QJsonArray names = table.value("columns").toArray();
@@ -124,7 +146,7 @@ QList<Row> readTable(const QJsonObject& file, const QString& section, const QLis
 constexpr double kMaxWeight = 1'500'000;
 constexpr double kMaxAltitude = 60'000;
 
-void readTables(const QJsonObject& file, PerformanceTables& t) {
+void readTables(const Source& file, PerformanceTables& t) {
     using T = TakeoffRow;
     t.takeoff = readTable<T>(file, "takeoff", {
         {"flaps", &T::flaps, 0, 0, Required, true},
@@ -212,7 +234,7 @@ void readTables(const QJsonObject& file, PerformanceTables& t) {
     });
 }
 
-void readRunwayTables(const QJsonObject& file, PerformanceTables& t) {
+void readRunwayTables(const Source& file, PerformanceTables& t) {
     using L = LandingRow;
     t.landing = readTable<L>(file, "landing", {
         {"flaps", &L::flaps, 0, 0, Required, true},
@@ -442,8 +464,8 @@ PerformanceTables readFile(const QJsonObject& file) {
         t.maxAirportAltitudeFt = limits.wholeOr(0, "maxAirportAltitudeFt", 1000, 20000);
     }
 
-    readTables(file, t);
-    readRunwayTables(file, t);
+    readTables({file}, t);
+    readRunwayTables({file}, t);
     if (t.hasTakeoff()) t.enrouteClimbKias = Values(file, "takeoff").wholeOr(0, "enrouteClimbKias", 20, 500);
     if (!t.climb.isEmpty()) t.climbSchedule = file.value("climb").toObject().value("schedule").toString().trimmed();
     if (!t.cruise.isEmpty()) t.antiIceFuelFactor = Values(file, "cruise").numberOr(1, "antiIceFuelFactor", 1, 2);
@@ -461,6 +483,18 @@ PerformanceTables readFile(const QJsonObject& file) {
 }
 
 } // namespace
+
+const QList<AircraftFileTable>& aircraftFileTables() {
+    static const QList<AircraftFileTable> all = [] {
+        QList<AircraftFileTable> tables;
+        PerformanceTables none;
+        const QJsonObject empty;
+        readTables({empty, &tables}, none);
+        readRunwayTables({empty, &tables}, none);
+        return tables;
+    }();
+    return all;
+}
 
 std::optional<PerformanceTables> readAircraftType(const QByteArray& json, QString* errorOut) {
     const auto fail = [errorOut](const QString& why) -> std::optional<PerformanceTables> {

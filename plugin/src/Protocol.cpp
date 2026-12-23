@@ -327,6 +327,7 @@ struct FlatMessage {
     std::string reason;
     bool ok = false;
     std::string message;
+    std::string name;
 
     // Missions list fields
     std::string selectedId;
@@ -366,6 +367,8 @@ struct FlatMessage {
     int baggageKg = 0;
     int cargoKg = 0;
     int plannedCruiseAltFt = 0;
+    bool loadsInPounds = false;
+    bool weightsInKilograms = false;
     bool hasCg = false;
     double cgArmIn = 0.0;
     double cgEnvelopePct = -1.0;
@@ -414,6 +417,7 @@ bool parseFlatJsonObject(const std::string& line, FlatMessage& out) {
             else if (key == "nowUtc") out.nowUtc = std::move(val);
             else if (key == "reason") out.reason = std::move(val);
             else if (key == "message") out.message = std::move(val);
+            else if (key == "name") out.name = std::move(val);
             else if (key == "selectedId" || key == "selected_id") out.selectedId = std::move(val);
             else if (key == "missionId" || key == "mission_id") out.missionId = std::move(val);
             else if (key == "missionCode" || key == "mission_code") out.missionCode = std::move(val);
@@ -460,6 +464,8 @@ bool parseFlatJsonObject(const std::string& line, FlatMessage& out) {
             else if (key == "baggageKg") out.baggageKg = std::atoi(tok.c_str());
             else if (key == "cargoKg") out.cargoKg = std::atoi(tok.c_str());
             else if (key == "plannedCruiseAltFt") out.plannedCruiseAltFt = std::atoi(tok.c_str());
+            else if (key == "loadsInPounds") out.loadsInPounds = (tok == "true");
+            else if (key == "weightsInKilograms") out.weightsInKilograms = (tok == "true");
             else if (key == "hasCg") out.hasCg = (tok == "true");
             else if (key == "cgArmIn") out.cgArmIn = parseDouble(tok);
             else if (key == "cgEnvelopePct") out.cgEnvelopePct = parseDouble(tok, -1.0);
@@ -614,6 +620,12 @@ ApplyResult applyServerMessage(PluginLinkState& state, const std::string& line, 
         return res;
     }
 
+    if (msg.type == "flight_info") {
+        state.flightInfoMissionId = std::move(msg.missionId);
+        state.flightInfo = std::move(msg.lines);
+        return res;
+    }
+
     if (msg.type == "missions") {
         state.missions = std::move(msg.items);
         state.selectedMissionId = std::move(msg.selectedId);
@@ -656,6 +668,8 @@ ApplyResult applyServerMessage(PluginLinkState& state, const std::string& line, 
         cfg.baggageKg = msg.baggageKg;
         cfg.cargoKg = msg.cargoKg;
         cfg.plannedCruiseAltFt = msg.plannedCruiseAltFt;
+        cfg.loadsInPounds = msg.loadsInPounds;
+        cfg.weightsInKilograms = msg.weightsInKilograms;
         cfg.hasCg = msg.hasCg;
         cfg.cgArmIn = msg.cgArmIn;
         cfg.cgEnvelopePct = msg.cgEnvelopePct;
@@ -701,6 +715,17 @@ ApplyResult applyServerMessage(PluginLinkState& state, const std::string& line, 
             if (state.aircraftConfig.missionId == msg.id) {
                 state.aircraftConfig.missionStarted = true;
             }
+        }
+        return res;
+    }
+
+    if (msg.type == "flight_plan") {
+        res.flightPlanReply = true;
+        res.flightPlanMissionId = msg.id;
+        res.flightPlanName = msg.name;
+        res.flightPlanMessage = msg.message;
+        if (msg.ok) {
+            for (const std::string& text : msg.lines) res.flightPlanText += text + "\n";
         }
         return res;
     }
@@ -795,6 +820,28 @@ ApplyResult releaseHeldAlerts(PluginLinkState& state) {
     return res;
 }
 
+std::vector<size_t> visibleAlerts(const PluginLinkState& state) {
+    std::vector<size_t> out;
+    for (size_t i = 0; i < state.alerts.size(); ++i) {
+        if (!state.alerts[i].heldBelowAgl) out.push_back(i);
+    }
+    return out;
+}
+
+size_t currentAlert(const PluginLinkState& state) {
+    const std::vector<size_t> visible = visibleAlerts(state);
+    if (visible.empty()) return state.alerts.size();
+    return std::find(visible.begin(), visible.end(), state.currentIndex) != visible.end() ? state.currentIndex : visible.front();
+}
+
+void stepAlert(PluginLinkState& state, int direction) {
+    const std::vector<size_t> visible = visibleAlerts(state);
+    if (visible.empty()) return;
+    const auto n = static_cast<int>(visible.size());
+    const auto pos = static_cast<int>(std::find(visible.begin(), visible.end(), currentAlert(state)) - visible.begin());
+    state.currentIndex = visible[static_cast<size_t>(((pos + direction) % n + n) % n)];
+}
+
 std::string encodeHello(const std::string& pluginVersion, const std::string& xplaneVersion) {
     return "{\"type\":\"hello\",\"protocol\":" + std::to_string(kProtocolVersion) +
            ",\"version\":\"" + jsonEscape(pluginVersion) +
@@ -828,6 +875,10 @@ std::string encodeAbortMission(const std::string& missionId) {
 
 std::string encodeCompleteMission(const std::string& missionId) {
     return "{\"type\":\"complete_mission\",\"id\":\"" + jsonEscape(missionId) + "\"}\n";
+}
+
+std::string encodeRequestFlightPlan(const std::string& missionId) {
+    return "{\"type\":\"request_flight_plan\",\"id\":\"" + jsonEscape(missionId) + "\"}\n";
 }
 
 std::string encodePing() {
@@ -1037,7 +1088,7 @@ void markTimelineCompleted(MissionTimeline& tl, double simElapsedSec, int64_t si
 }
 
 void updateMissionTimeline(MissionTimeline& tl, const AircraftConfig& cfg,
-                           double simElapsedSec, int64_t simUtcSec,
+                           int64_t simUtcSec,
                            bool onGround, double acLat, double acLon,
                            double altMslFt, double aglFt, double vsFpm,
                            double groundSpeedKts, bool anyEngineRunning,

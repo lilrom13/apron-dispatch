@@ -55,6 +55,8 @@ struct AircraftConfig {
     int baggageKg = 0;
     int cargoKg = 0;
     int plannedCruiseAltFt = 0;
+    bool loadsInPounds = false;
+    bool weightsInKilograms = false; // fuel and aircraft weights
     bool hasCg = false;
     double cgArmIn = 0.0;
     double cgEnvelopePct = -1.0; // 0..100 between fwd and aft limits (-1 if unknown)
@@ -173,6 +175,11 @@ struct ApplyResult {
     std::string missionStartedMessage;
     bool missionCompletedReply = false;
     std::string missionCompletedMessage;
+    bool flightPlanReply = false;
+    std::string flightPlanMissionId;
+    std::string flightPlanName;    // of the file in Output/FMS plans
+    std::string flightPlanText;    // in X-Plane's format, empty = none
+    std::string flightPlanMessage; // why there is none, or what is left to do
     int chimeLevel = 0;      // 0 = none, 1 = caution, 2 = warning
     bool speak = false;
     std::string speakText;
@@ -194,6 +201,8 @@ struct PluginLinkState {
     std::string startedMessage;
     std::string completedMissionId;
     std::string completedMessage;
+    std::string flightInfoMissionId;
+    std::vector<std::string> flightInfo; // the next point and the fuel, ready to show
 
     std::vector<CockpitAlert> alerts;
     size_t currentIndex = 0;
@@ -215,6 +224,11 @@ ApplyResult applyServerMessage(PluginLinkState& state, const std::string& line, 
 // Release any caution alerts that were held below 1,000 ft AGL once the aircraft climbs above 1,000 ft AGL.
 ApplyResult releaseHeldAlerts(PluginLinkState& state);
 
+// The alerts that are on show: held ones are not. The index of the current one, or alerts.size() when there is none.
+std::vector<size_t> visibleAlerts(const PluginLinkState& state);
+size_t currentAlert(const PluginLinkState& state);
+void stepAlert(PluginLinkState& state, int direction);
+
 // Encoders for messages sent to Apron Dispatch (newline-terminated JSON).
 std::string encodeHello(const std::string& pluginVersion, const std::string& xplaneVersion);
 std::string encodeAck(const std::string& id, int revision);
@@ -224,6 +238,7 @@ std::string encodeStartMission(const std::string& missionId, bool aircraftConfig
 std::string encodeEndMission(const std::string& missionId);
 std::string encodeAbortMission(const std::string& missionId);
 std::string encodeCompleteMission(const std::string& missionId);
+std::string encodeRequestFlightPlan(const std::string& missionId);
 std::string encodePing();
 
 // Format elapsed seconds as "T+HH:MM:SS".
@@ -253,7 +268,7 @@ ArrivalReadiness evaluateArrivalReadiness(const AircraftConfig& cfg,
 void startMissionTimeline(MissionTimeline& tl, const AircraftConfig& cfg,
                           double simElapsedSec, int64_t simUtcSec);
 void updateMissionTimeline(MissionTimeline& tl, const AircraftConfig& cfg,
-                           double simElapsedSec, int64_t simUtcSec,
+                           int64_t simUtcSec,
                            bool onGround, double acLat, double acLon,
                            double altMslFt, double aglFt, double vsFpm,
                            double groundSpeedKts, bool anyEngineRunning,

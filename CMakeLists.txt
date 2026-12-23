@@ -47,6 +47,26 @@ add_library(apron_domain STATIC
     src/domain/FuelPlanner.cpp
     src/domain/PostFlight.h
     src/domain/PostFlight.cpp
+    src/domain/BurnHistory.cpp
+    src/domain/CalendarFile.cpp
+    src/domain/ChartLink.cpp
+    src/domain/Economy.cpp
+    src/domain/FlightOffers.cpp
+    src/domain/FlightStatistics.cpp
+    src/domain/FmsPlan.cpp
+    src/domain/NearbyAirports.cpp
+    src/domain/OpeningHours.cpp
+    src/domain/AtcFlightPlan.cpp
+    src/domain/DepartureTimes.cpp
+    src/domain/FuelStops.cpp
+    src/domain/SimFlight.cpp
+    src/domain/RandomPassenger.cpp
+    src/domain/NavData.cpp
+    src/domain/ArrivalBrief.cpp
+    src/domain/DepartureCheck.cpp
+    src/domain/Units.cpp
+    src/domain/NavLog.cpp
+    src/domain/Checklist.cpp
     src/domain/FlightTracking.h
     src/domain/FlightTracking.cpp
     src/domain/FlightRecorder.h
@@ -58,6 +78,7 @@ add_library(apron_domain STATIC
     src/domain/WeatherLayers.h
     src/domain/WeatherLayers.cpp
     src/domain/PerformanceTables.h
+    src/domain/NextStep.cpp
     src/domain/PerformanceTables.cpp
     src/domain/RunwayPerformance.h
     src/domain/RunwayPerformance.cpp
@@ -68,17 +89,30 @@ add_library(apron_domain STATIC
     src/domain/SimBriefLink.h
     src/domain/SimBriefLink.cpp
     src/domain/RouteWeather.h
+    src/domain/RouteFinder.cpp
     src/domain/RouteWeather.cpp
     src/domain/SignificantWeather.h
     src/domain/SignificantWeather.cpp
     src/domain/WeatherWatch.h
+    src/domain/Visibility.cpp
     src/domain/WeatherWatch.cpp
     src/domain/WeatherSection.h
     src/domain/WeatherSection.cpp
     src/domain/QrCode.h
     src/domain/QrCode.cpp
     src/domain/AviationCalc.h
+    src/domain/Daylight.h
+    src/domain/Daylight.cpp
+    src/domain/QuickFind.h
+    src/domain/QuickFind.cpp
+    src/domain/AirportNotices.h
+    src/domain/AirportNotices.cpp
+    src/domain/AirportRadio.cpp
+    src/domain/Taf.cpp
+    src/domain/WeatherWords.cpp
+    src/domain/TechnicalLog.cpp
     src/domain/AviationCalc.cpp
+    src/domain/MissionChanges.cpp
     src/domain/MissionMetrics.cpp
     src/domain/TextBriefing.cpp
 )
@@ -97,6 +131,8 @@ add_library(apron_services STATIC
     src/services/SeedData.cpp
     src/services/AircraftTypeFile.h
     src/services/AircraftTypeFile.cpp
+    src/services/AircraftFileEditing.h
+    src/services/AircraftFileEditing.cpp
     src/services/AirportsApiClient.h
     src/services/AirportsApiClient.cpp
     src/services/CrashReport.h
@@ -105,6 +141,10 @@ add_library(apron_services STATIC
     src/services/LogFile.cpp
     src/services/TrackFile.h
     src/services/TrackFile.cpp
+    src/services/RunningCopy.h
+    src/services/RunningCopy.cpp
+    src/services/TrackExport.h
+    src/services/TrackExport.cpp
     src/services/PassengerList.h
     src/services/PassengerList.cpp
     src/services/SimBriefImport.h
@@ -131,8 +171,13 @@ add_library(apron_services STATIC
     src/services/LocalHttpServer.cpp
     src/services/PluginLinkServer.h
     src/services/PluginLinkServer.cpp
+    src/services/SimFlightStarter.h
+    src/services/SimFlightStarter.cpp
     src/services/PluginInstaller.h
+    src/services/NavDataFiles.cpp
+    src/services/FmsPlanWriter.cpp
     src/services/PluginInstaller.cpp
+    src/services/UpdateChecker.cpp
 )
 target_include_directories(apron_services PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(apron_services PUBLIC apron_domain Qt6::Network)
@@ -174,6 +219,8 @@ add_library(apron_app STATIC
     src/app/ChangeHistory.h
     src/app/PassengerTableModel.h
     src/app/PassengerTableModel.cpp
+    src/app/Theme.h
+    src/app/Theme.cpp
     src/app/RouteProfilePainter.h
     src/app/RouteProfilePainter.cpp
     src/app/WorldMapData.h
@@ -198,8 +245,13 @@ target_link_libraries(apron_app PUBLIC apron_domain apron_services Qt6::Gui)
 add_library(apron_printing STATIC
     src/printing/BriefingDocument.h
     src/printing/BriefingDocument.cpp
+    src/printing/Colours.cpp
+    src/printing/LoadingGraph.h
+    src/printing/LoadingGraph.cpp
     src/printing/RunwayDiagram.h
     src/printing/RunwayDiagram.cpp
+    src/printing/TripSheet.h
+    src/printing/TripSheet.cpp
 )
 target_include_directories(apron_printing PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(apron_printing PUBLIC apron_domain Qt6::Gui Qt6::PrintSupport)
@@ -243,6 +295,10 @@ add_library(apron_ui STATIC
     src/ui/UiHelpers.h
     src/ui/AirlineDialog.h
     src/ui/AirlineDialog.cpp
+    src/ui/AircraftFileDialog.h
+    src/ui/AircraftFileDialog.cpp
+    src/ui/TripDialog.cpp
+    src/ui/TripDialog.h
     src/ui/MainWindowActions.cpp
     src/ui/UiHelpers.cpp
     src/ui/RecordTable.h
@@ -256,9 +312,24 @@ add_library(apron_ui STATIC
     src/ui/PostFlightDialog.h
     src/ui/PostFlightDialog.cpp
     src/ui/ReplayDialog.h
+    src/ui/RepeatDialog.cpp
+    src/ui/AtcFlightPlanDialog.h
+    src/ui/AtcFlightPlanDialog.cpp
+    src/ui/CrewDialog.h
+    src/ui/CrewDialog.cpp
+    src/ui/DepartureTimesDialog.h
+    src/ui/DepartureTimesDialog.cpp
+    src/ui/SimFlightDialog.h
+    src/ui/SimFlightDialog.cpp
+    src/ui/FuelStopDialog.h
+    src/ui/FuelStopDialog.cpp
     src/ui/ReplayDialog.cpp
     src/ui/DebriefDialog.h
     src/ui/DebriefDialog.cpp
+    src/ui/StatisticsDialog.h
+    src/ui/FlightOffersDialog.cpp
+    src/ui/NearbyAirportsDialog.cpp
+    src/ui/StatisticsDialog.cpp
     src/ui/FleetScheduleWidget.h
     src/ui/FleetScheduleWidget.cpp
     src/ui/WeatherChartsDialog.h
@@ -266,6 +337,11 @@ add_library(apron_ui STATIC
     src/ui/LogbookTab.h
     src/ui/LogbookTab.cpp
     src/ui/MaintenanceTab.h
+    src/ui/DefectDialog.cpp
+    src/ui/NoticesDialog.h
+    src/ui/NoticesDialog.cpp
+    src/ui/QuickFindDialog.h
+    src/ui/QuickFindDialog.cpp
     src/ui/MaintenanceTab.cpp
 )
 target_include_directories(apron_ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)

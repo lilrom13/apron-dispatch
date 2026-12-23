@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AircraftSpec.h"
 #include "Models.h"
 #include "RunwayPlanning.h"
 
@@ -61,6 +62,7 @@ struct XPlaneAircraftState {
     bool parkingBrakeSet = true;
     bool engineRunning = false;
     bool simPaused = false;
+    bool simReplay = false; // a flight of before is shown again: nothing of it counts
 
     // Live X-Plane weather at the aircraft & surrounding region
     double ambientTempC = 15.0;
@@ -93,6 +95,7 @@ struct XPlaneAircraftState {
     double simZuluSec = -1.0;            // seconds since midnight, -1 unknown
     double simLocalSec = -1.0;
     int simLocalDayOfYear = -1;          // 0 = 1 January
+    SimAircraft simAircraft;
 };
 
 /**
@@ -134,6 +137,10 @@ private:
 // follows it. X-Plane does not report the year; a date up to a day ahead means the
 // day before, as X-Plane does it, and one further ahead last year's weather.
 QDateTime simWeatherTimeUtc(const XPlaneAircraftState& state, const QDateTime& nowUtc);
+
+// What the UTC clock in the cockpit shows, on the day that is nearest to `near`; invalid when it is not known. Flights are
+// often flown at another time of the day than it is outside.
+QDateTime cockpitClockUtc(const XPlaneAircraftState& state, const QDateTime& near);
 
 // One volumetric weather radar / cloud cell streamed by X-Plane's UDP RADR protocol.
 struct XPlaneRadarCell {
@@ -349,10 +356,20 @@ struct MissionEndCheck {
     QString parkedStandName;             // Stand of the arrival airport within 50 m of the aircraft, if any
 
     bool shouldComplete() const {
-        return eligible && onGroundStopped && enginesOff && parkingBrakeSet && arrivalAirportOk;
+        return eligible && onGroundStopped && enginesOff && parkingBrakeSet && (arrivalAirportOk || atAlternate);
+    }
+    // Anywhere else it may be a stop on the way: then only when the pilot asks for it.
+    bool canCompleteHere() const {
+        return eligible && onGroundStopped && enginesOff && parkingBrakeSet && (arrivalAirportOk || diverted());
     }
 
-    // "LSGG stand 69 (briefed 48A)", "LSGG stand 48A", "LSGG" or "destination".
+    // Set when it is not at the arrival but at another airport of the directory
+    QString landedAirportId;
+    QString landedIcao;
+    bool atAlternate = false;
+
+    bool diverted() const { return !landedAirportId.isEmpty(); }
+    // "LSGG stand 69 (briefed 48A)", "LSGG stand 48A", "LSGG", "LFLL stand 5 (diverted from LSGG)" or "destination".
     QString parkedAt() const;
 
     QString statusSummary() const;
@@ -362,7 +379,8 @@ MissionEndCheck evaluateMissionEnd(
     const Mission& mission,
     const Airport* arrivalAirport,
     const LiveFlightMilestones& milestones,
-    const XPlaneAircraftState& state
+    const XPlaneAircraftState& state,
+    const QList<Airport>& directory = {} // where else it can have landed
 );
 
 // Formats X-Plane's lowest significant cloud layer at the aircraft ("BKN 3200-8400 FT", "CLR").

@@ -54,11 +54,20 @@ private:
     QCheckBox* m_hasRwy = nullptr;
     QSpinBox* m_rwy = nullptr;
     QLineEdit* m_fbo = nullptr;
+    QDoubleSpinBox* m_fuelPrice = nullptr;
     QPlainTextEdit* m_notes = nullptr;
+    QLineEdit* m_timeZone = nullptr;
+    QLineEdit* m_openingHours = nullptr;
+    void showGuessedZone();
     QTableWidget* m_runways = nullptr;
     QList<Runway> m_initialRunways; // keeps fields the table does not show
     QTableWidget* m_parking = nullptr;
     QList<ParkingSpot> m_initialParking;
+    QList<RadioFrequency> m_frequencies; // from X-Plane, not edited here
+    QList<LandingAid> m_landingAids;
+    QList<AirportNotice> m_notices; // have a window of their own
+    QLabel* m_radio = nullptr;
+    void showRadio();
     QString m_xplaneFolder;
 
     QList<Runway> runwaysFromTable() const;

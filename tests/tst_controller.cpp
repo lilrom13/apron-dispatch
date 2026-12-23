@@ -18,6 +18,7 @@
 #include <QDir>
 #include <QHash>
 #include <QLocale>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTimeZone>
 #include <QTimer>
@@ -26,6 +27,7 @@
 #include <QUrl>
 #include <QtTest>
 
+#include "GribSample.h"
 #include "SimBriefSample.h"
 #include <memory>
 
@@ -170,6 +172,124 @@ private:
     }
 
 private slots:
+    void cockpitListHasTheNextFlightsFirst() {
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        const auto add = [&](const QString& code, int hours) {
+            Mission m = newMission(code);
+            m.departureDateTimeUtc = now.addSecs(hours * 3600).toString(Qt::ISODate);
+            return m_ctl->saveMission(m)->id;
+        };
+        for (int i = 0; i < 70; ++i) add(QString("VA-FAR-%1").arg(i), 100 + i);
+        const QString next = add("VA-NEXT", 1), over = add("VA-OVER", 2);
+        QVERIFY(m_ctl->transitionMissionStatus(over, MissionStatus::Cancelled));
+        const auto ids = [this] {
+            QStringList out;
+            for (const PluginMissionItem& i : m_ctl->pluginLinkServer()->missionList()) out << i.id;
+            return out;
+        };
+        m_ctl->setTrackedMissionId(next);
+        QVERIFY(ids().size() == 60 && ids().first() == next && !ids().contains(over));
+        m_ctl->setTrackedMissionId(over); // chosen in the app: the cockpit shows it too
+        QCOMPARE(ids().mid(0, 2), QStringList({over, next}));
+        // Whatever the names are, the plugin can read the line
+        QVERIFY(PluginLinkServer::encodeMissions(m_ctl->pluginLinkServer()->missionList(), next).size() < 16 * 1024);
+    }
+
+    void theCockpitGetsTheFlightPlan() {
+        QVERIFY(m_ctl->startPluginLink(0));
+        QTcpSocket cockpit;
+        cockpit.connectToHost(QHostAddress::LocalHost, m_ctl->pluginLinkServer()->port());
+        QVERIFY(cockpit.waitForConnected(2000));
+        QTRY_VERIFY(m_ctl->pluginLinkServer()->isPluginConnected());
+        const auto ask = [&](const QString& id) {
+            QJsonObject answer;
+            cockpit.write("{\"type\":\"request_flight_plan\",\"id\":\"" + id.toLatin1() + "\"}\n");
+            (void)QTest::qWaitFor([&] {
+                while (cockpit.canReadLine()) {
+                    const QJsonObject o = QJsonDocument::fromJson(cockpit.readLine()).object();
+                    if (o["type"] == "flight_plan") answer = o;
+                }
+                return !answer.isEmpty();
+            });
+            return answer;
+        };
+        Mission m = newMission("VA-2612-007");
+        const auto saved = m_ctl->saveMission(m);
+        QVERIFY(saved);
+        QVERIFY(ask(saved->id)["message"].toString().contains("no route"));
+        QVERIFY(!ask("unknown").value("ok").toBool(true));
+
+        const Airport dep = *m_ctl->findAirport(saved->departureAirportId), arr = *m_ctl->findAirport(saved->arrivalAirportId);
+        const auto end = [](const Airport& a) {
+            RouteWaypoint w;
+            w.ident = a.icao;
+            w.type = "AIRPORT";
+            w.latitude = a.latitude;
+            w.longitude = a.longitude;
+            return w;
+        };
+        m = *saved;
+        m.proposedRoute.hasRoute = true;
+        m.proposedRoute.departureIdent = dep.icao;
+        m.proposedRoute.destinationIdent = arr.icao;
+        m.proposedRoute.waypoints = {end(dep), end(arr)};
+        QVERIFY(m_ctl->saveMission(m));
+        const QJsonObject plan = ask(m.id);
+        QVERIFY(plan["ok"].toBool());
+        QCOMPARE(plan["name"].toString(), QString("VA2612007"));
+        QCOMPARE(plan["lines"].toArray().at(1).toString(), QString("1100 Version"));
+        QVERIFY(plan["lines"].toArray().contains("ADES " + arr.icao));
+
+        // A route that was made for another destination does not go into the FMS
+        m.proposedRoute.destinationIdent = "ZZZZ";
+        m.proposedRoute.waypoints.last().ident = "ZZZZ";
+        m.proposedRoute.waypoints.last().latitude += 5.0;
+        QVERIFY(m_ctl->saveMission(m));
+        const QJsonObject other = ask(m.id);
+        QVERIFY(!other["ok"].toBool() && other["message"].toString().contains("other airports"));
+    }
+
+    void aReplayDoesNotTouchTheRecordedFlight() {
+        const auto saved = m_ctl->saveMission(newMission("VA-REPLAY"));
+        QVERIFY(saved);
+        const Airport dep = *m_ctl->findAirport(saved->departureAirportId);
+        FakeSimulator sim;
+        const auto put = [&sim](double lat, double lon, bool onGround, float feet) {
+            sim.values["sim/flightmodel/position/latitude"] = static_cast<float>(lat);
+            sim.values["sim/flightmodel/position/longitude"] = static_cast<float>(lon);
+            sim.values["sim/flightmodel/failures/onground_any"] = onGround ? 1.0f : 0.0f;
+            sim.values["sim/flightmodel/position/elevation"] = feet / 3.28f;
+            sim.values["sim/flightmodel/position/y_agl"] = onGround ? 0.0f : feet / 3.28f;
+            sim.values["sim/flightmodel/position/groundspeed"] = 80.0f;
+        };
+        sim.values["sim/time/is_in_replay"] = 0.0f;
+        put(dep.latitude + 0.05, dep.longitude, false, 3000.0f);
+        DispatchSettings s = m_ctl->data().settings;
+        s.xplaneHost = "127.0.0.1";
+        s.xplaneUdpPort = sim.port();
+        QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, s));
+        m_ctl->setTrackedMissionId(saved->id);
+        m_ctl->connectXPlane();
+        QTRY_VERIFY(m_ctl->flightMilestones().airborneSeen && !m_ctl->flightTrack().isEmpty());
+        const qsizetype points = m_ctl->flightTrack().size();
+
+        sim.values["sim/time/is_in_replay"] = 1.0f;
+        QTRY_VERIFY(m_ctl->xplaneClient()->aircraftState().simReplay);
+        put(dep.latitude + 1.0, dep.longitude + 1.0, true, 0.0f);
+        QTRY_VERIFY(m_ctl->xplaneClient()->aircraftState().onGround && m_ctl->xplaneClient()->aircraftState().latitude > dep.latitude + 0.9);
+        QTest::qWait(500);
+        QVERIFY(m_ctl->flightMilestones().airborneSeen && m_ctl->flightMilestones().landingUtc.isEmpty());
+        QCOMPARE(m_ctl->flightTrack().size(), points);
+
+        put(dep.latitude + 0.05, dep.longitude, false, 3000.0f);
+        QTRY_VERIFY(!m_ctl->xplaneClient()->aircraftState().onGround);
+        sim.values["sim/time/is_in_replay"] = 0.0f;
+        QTRY_VERIFY(!m_ctl->xplaneClient()->aircraftState().simReplay);
+        QTest::qWait(500);
+        QVERIFY(m_ctl->flightMilestones().airborneSeen && m_ctl->flightMilestones().landings == 0);
+        m_ctl->disconnectXPlane();
+    }
+
     void weatherComesFromXPlaneWhileConnected() {
         // The simulator's clock is five hours behind, and its real weather follows it
         const QDateTime simTime = QDateTime::currentDateTimeUtc().addSecs(-5 * 3600);
@@ -497,6 +617,23 @@ private slots:
         const auto board = [&]() { return webGet(server, "/api/kneeboard?code=" + code).body; };
         QVERIFY(QJsonDocument::fromJson(board()).object()["cards"].toArray().size() >= 2);
         QVERIFY(!board().contains("Capt. Test") && !board().contains("sheet"));
+        // Checklists: the standard ones, those of the same type, its own
+        const auto checklists = [&]() { return QJsonDocument::fromJson(board()).object(); };
+        const auto firstTitle = [&]() { return checklists()["checklists"].toArray().first().toObject()["title"].toString(); };
+        QCOMPARE(firstTitle(), QString("Before start"));
+        QVERIFY(!board().contains("{FUEL}"));
+        Aircraft own = *m_ctl->findAircraft(saved->aircraftId), twin = own;
+        own.icaoType = twin.icaoType = "TWIN";
+        twin.id.clear();
+        twin.tailNumber = "F-TWIN";
+        twin.checklists = "# Of the twin\nBattery ... ON";
+        QVERIFY(m_ctl->saveAircraft(own) && m_ctl->saveAircraft(twin));
+        QCOMPARE(firstTitle(), QString("Of the twin"));
+        QVERIFY(checklists()["checklistNote"].toString().contains("F-TWIN"));
+        own.checklists = "# Mine\nBattery ... ON";
+        QVERIFY(m_ctl->saveAircraft(own));
+        QCOMPARE(firstTitle(), QString("Mine"));
+        QVERIFY(!checklists().contains("checklistNote"));
         DispatchSettings settings = m_ctl->data().settings;
         settings.webServerBriefing = true;
         QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, settings));
@@ -779,6 +916,29 @@ private slots:
         for (const auto& m : messages) QVERIFY(!m.first().toString().startsWith("DOWNLOADING"));
     }
 
+    void airportsNearComeFromTheListAndTheDirectory() {
+        const Airport paris = *m_ctl->findAirportByIcao("LFPB");
+        NearbyRequest request;
+        request.latitude = paris.latitude;
+        request.longitude = paris.longitude;
+        const auto codes = [&]() {
+            QStringList out;
+            for (const NearbyAirport& a : m_ctl->airportsNear(request, nullptr)) out << a.field.icao;
+            return out;
+        };
+        QCOMPARE(codes().value(0), QString("LFPB")); // of the directory, without a list
+        QVERIFY(!codes().contains("LFAT"));
+        QFile cache(m_ctl->runwayCachePath());
+        QVERIFY(cache.open(QIODevice::WriteOnly));
+        const QByteArray header = kRunwaysCsv.left(kRunwaysCsv.indexOf('\n') + 1);
+        cache.write(header + "9,9,\"LFAT\",6070,130,\"ASP\",1,0,\"13\",50.52,1.61,36,133,,\"31\",50.51,1.63,36,313,\n");
+        cache.close();
+        QVERIFY(codes().contains("LFAT"));
+        request.minRunwayFt = 7000;
+        QVERIFY(!codes().contains("LFAT"));
+        QVERIFY(m_ctl->airportsAroundAircraft().isEmpty()); // X-Plane is not connected
+    }
+
     void automaticRunwaysRetryAfterFailure() {
         QSignalSpy dialogs(m_ctl.get(), &DispatchController::runwayDownloadFinished);
         QSignalSpy messages(m_ctl.get(), &DispatchController::statusMessage);
@@ -799,7 +959,7 @@ private slots:
             QFile f(scenery + "/apt.dat");
             return f.open(QIODevice::WriteOnly) && f.write("I\n1200 Version\n\n" + airports + "99\n") > 0;
         };
-        QVERIFY(writeStands("1 218 0 0 LFPB Le Bourget\n1300 48.94 2.43 114 tie_down jets Alpha 1\n1300 48.95 2.44 206 gate jets Alpha 2\n"
+        QVERIFY(writeStands("1 218 0 0 LFPB Le Bourget\n1050 120000 ATIS\n1300 48.94 2.43 114 tie_down jets Alpha 1\n1300 48.95 2.44 206 gate jets Alpha 2\n"
                             "1 538 0 0 LFPN Toussus\n1300 48.75 2.11 70 tie_down props Grass 1\n"
                             "1 600 0 0 LFPK Coulommiers\n1300 48.83 3.01 90 tie_down props Ramp K\n"));
         const auto stands = [&](const QString& icao) {
@@ -832,7 +992,8 @@ private slots:
         QTRY_COMPARE(stands("LFPB"), 2);
         QTRY_COMPARE(stands("LFPN"), 1);
         QCOMPARE(m_ctl->findAirportByIcao("LFPK")->parkingSpots.first().name, QString("MY HANGAR"));
-        QVERIFY(said("2 PARKING STANDS ADDED TO 1 AIRPORT(S)"));
+        QVERIFY(said("2 PARKING STANDS ADDED TO 1 AIRPORT(S), RADIO FREQUENCIES ADDED TO 1"));
+        QCOMPARE(m_ctl->findAirportByIcao("LFPB")->frequencies.size(), 1);
 
         // Deleted and brought back, or added by a lookup
         QVERIFY(m_ctl->deleteAirport(m_ctl->findAirportByIcao("LFPN")->id).ok);
@@ -850,6 +1011,52 @@ private slots:
         // Closing the program does not wait for a search, nor crash on one
         QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, s));
         m_ctl.reset();
+    }
+
+    void planningUsesTheForecastOfTheFlight() {
+        const QString wx = m_dir->filePath("xp") + "/Output/real weather";
+        QVERIFY(QDir().mkpath(wx));
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        const QDateTime hour(now.date(), QTime(now.time().hour(), 0), QTimeZone::utc());
+        const auto writeForecast = [&](const QDateTime& valid) {
+            const QString name = wx + "/GRIB-" + valid.toString("yyyy-MM-dd-HH.mm") + "-ZULU-";
+            const auto dated = [&](QByteArray message) { // the sample is for a fixed day
+                message[28] = static_cast<char>(valid.date().year() >> 8);
+                message[29] = static_cast<char>(valid.date().year() & 0xFF);
+                message[30] = static_cast<char>(valid.date().month());
+                message[31] = static_cast<char>(valid.date().day());
+                message[32] = static_cast<char>(valid.time().hour());
+                return message;
+            };
+            const QList<qint64> v(12, 0);
+            const auto write = [](const QString& path, const QByteArray& bytes) {
+                QFile f(path);
+                return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+            };
+            return write(name + "ccov.grib", dated(gribMessage(6, 3, 0, v)) + dated(gribMessage(6, 4, 0, v)) + dated(gribMessage(6, 5, 0, v))) &&
+                   write(name + "prcp.grib", dated(gribMessage(1, 7, 0, v)));
+        };
+        const QDateTime later = hour.addSecs(12 * 3600);
+        QVERIFY(writeForecast(hour) && writeForecast(later));
+        DispatchSettings s = m_ctl->data().settings;
+        s.xplaneFolder = m_dir->filePath("xp");
+        QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, s));
+        QCOMPARE(m_ctl->xplaneForecastTimes(), (QList<QDateTime>{hour, later}));
+        QVERIFY(m_ctl->xplaneForecast());
+        QCOMPARE(m_ctl->xplaneForecast()->validUtc, hour);
+        QCOMPARE(m_ctl->xplaneForecast(nullptr, later)->validUtc, later);
+
+        Mission m = newMission("VA-FCST");
+        m.arrivalAirportId = m.departureAirportId; // short: the middle of the flight is near its departure
+        const auto usedFor = [&](const QDateTime& departure) {
+            m.departureDateTimeUtc = departure.toString("yyyy-MM-ddTHH:mm");
+            const WeatherForecastPtr f = m_ctl->xplaneForecast(nullptr, m_ctl->forecastTimeFor(m));
+            return f ? f->validUtc : QDateTime();
+        };
+        QCOMPARE(usedFor(later.addSecs(-1800)), later);
+        QCOMPARE(usedFor(hour.addSecs(7200)), hour);
+        QCOMPARE(usedFor(later.addDays(3)), hour);  // no file for then
+        QCOMPARE(usedFor(hour.addDays(-3)), hour);  // in the past: flown now, if at all
     }
 
     void metricsCacheFollowsChanges() {
@@ -1272,6 +1479,280 @@ private slots:
         QVERIFY(rec.remarks.contains("an estimate"));
     }
 
+    void flownFlightsTellTheRealFuelBurn() {
+        // Three flights, each with 20 % more trip fuel than its plan
+        QStringList ids;
+        const auto alertsOf = [&](const Mission& m) {
+            QStringList titles;
+            for (const MissionAlert& a : m_ctl->metricsFor(m.id)->alerts) titles << a.title;
+            return titles;
+        };
+        for (int i = 0; i < 3; ++i) {
+            const auto m = releasedMission(QString("VA-BURN-%1").arg(i));
+            QVERIFY(m);
+            QVERIFY(!alertsOf(*m).contains("BURNS MORE FUEL THAN PLANNED"));
+            const FuelPlan plan = m_ctl->metricsFor(m->id)->fuel;
+            QVERIFY(plan.tripFuelLbs > 100);
+            PostFlightRecord r;
+            r.recorded = true;
+            const QString day = QString("2026-12-1%1T").arg(i);
+            r.offBlockUtc = day + "09:00";
+            r.takeoffUtc = day + "09:10";
+            r.landingUtc = day + "10:50";
+            r.onBlockUtc = day + "11:00";
+            r.actualPic = "P. Ilot";
+            r.fuelOutLbs = plan.totalRequiredLbs + plan.tripFuelLbs;
+            r.fuelInLbs = r.fuelOutLbs - plan.taxiFuelLbs - qRound(plan.tripFuelLbs * 1.2);
+            r.landings = 1;
+            QString err;
+            QVERIFY2(m_ctl->recordPostFlight(m->id, r, &err), qPrintable(err));
+            ids << m->id;
+        }
+        const QString tail = m_ctl->findMission(ids.first())->aircraftId;
+        const BurnHistory burn = m_ctl->burnHistoryOf(tail);
+        QCOMPARE(burn.flights.size(), 3);
+        QCOMPARE(burn.measuredPct, 20);
+        QCOMPARE(describeBurn(burn), QString("The last 3 flights burned 20 % more than the plan says without a correction."));
+
+        const auto next = releasedMission("VA-BURN-9");
+        QVERIFY(next && alertsOf(*next).contains("BURNS MORE FUEL THAN PLANNED"));
+        const FuelPlan before = m_ctl->metricsFor(next->id)->fuel, flown = m_ctl->metricsFor(ids.first())->fuel;
+        Aircraft ac = *m_ctl->findAircraft(tail);
+        ac.burnCorrectionPct = burn.measuredPct;
+        QVERIFY(m_ctl->saveAircraft(ac));
+        const FuelPlan after = m_ctl->metricsFor(next->id)->fuel;
+        QVERIFY2(std::abs(after.tripFuelLbs - before.tripFuelLbs * 1.2) <= before.tripFuelLbs * 0.01, qPrintable(QString::number(after.tripFuelLbs)));
+        QVERIFY(after.reserveFuelLbs > before.reserveFuelLbs && after.sourceLabel.endsWith(" +20 %"));
+        QCOMPARE(after.taxiFuelLbs, before.taxiFuelLbs);
+        QVERIFY(!alertsOf(*next).contains("BURNS MORE FUEL THAN PLANNED"));
+        // The flown flights keep their plan, and say the same as before
+        QCOMPARE(m_ctl->metricsFor(ids.first())->fuel.tripFuelLbs, flown.tripFuelLbs);
+        QCOMPARE(m_ctl->burnHistoryOf(tail).measuredPct, 20);
+    }
+
+    void offersSuitTheFleet() {
+        OfferRequest wanted;
+        wanted.nowUtc = QDateTime(QDate(2027, 3, 1), QTime(8, 7), QTimeZone::utc());
+        wanted.seed = 7;
+        QString why;
+        // Every aircraft is based at the first airport of the directory
+        const Airport base = m_ctl->data().airports.first();
+        const QList<Aircraft> fleet = m_ctl->data().aircraft;
+        for (Aircraft ac : fleet) {
+            ac.homeBaseIcao = base.icao;
+            ac.charterPricePerHour = 2000;
+            QVERIFY(m_ctl->saveAircraft(ac));
+        }
+        const QList<FlightOffer> offers = m_ctl->flightOffers(wanted, &why);
+        QVERIFY2(!offers.isEmpty(), qPrintable(why));
+        QHash<QString, QString> from;
+        for (const FlightOffer& o : offers) {
+            const Mission& m = o.mission;
+            QVERIFY(m.id.isEmpty() && !m.title.isEmpty());
+            QVERIFY(m.departureAirportId != m.arrivalAirportId);
+            QVERIFY(m.departureDateTimeUtc >= "2027-03-01T09:00" && m.departureDateTimeUtc.right(2).toInt() % 15 == 0);
+            QVERIFY(!o.money && m.agreedPrice == 0);
+            for (const MissionAlert& a : o.metrics.alerts) QVERIFY2(a.level != AlertLevel::Danger, qPrintable(a.title));
+            if (from.contains(m.aircraftId)) QCOMPARE(m.departureAirportId, from[m.aircraftId]);
+            from[m.aircraftId] = m.departureAirportId;
+        }
+        QCOMPARE(m_ctl->flightOffers(wanted).first().mission.title, offers.first().mission.title); // the same seed
+        wanted.maxMinutes = 60;
+        for (const FlightOffer& o : m_ctl->flightOffers(wanted)) QVERIFY(o.metrics.estimatedMinutes <= 60);
+        wanted.maxMinutes = 0;
+
+        DispatchSettings settings = m_ctl->data().settings;
+        settings.economy.enabled = true;
+        QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, settings));
+        for (const FlightOffer& o : m_ctl->flightOffers(wanted)) {
+            QVERIFY(o.money.has_value());
+            QCOMPARE(o.money->income, o.mission.agreedPrice);
+        }
+
+        Aircraft lost = fleet.first();
+        lost.id.clear();
+        lost.tailNumber = "N0HOME";
+        lost.homeBaseIcao = "ZZZZ";
+        const auto saved = m_ctl->saveAircraft(lost);
+        QVERIFY(saved);
+        wanted.aircraftId = saved->id;
+        QVERIFY(m_ctl->flightOffers(wanted, &why).isEmpty() && why.contains("N0HOME"));
+    }
+
+    void aFuelStopMakesTwoLegs() {
+        Airport from, middle, to;
+        from.icao = "EQAA"; middle.icao = "EQBB"; to.icao = "EQCC";
+        int lon = 0;
+        for (Airport* a : {&from, &middle, &to}) {
+            a->name = a->icao;
+            a->longitude = lon++ * 10.0;
+            a->longestRunwayFt = 9000;
+            QVERIFY(m_ctl->saveAirport(*a));
+        }
+        Mission m;
+        m.missionCode = "FAR-1";
+        m.departureAirportId = m_ctl->findAirportByIcao("EQAA")->id;
+        m.arrivalAirportId = m_ctl->findAirportByIcao("EQCC")->id;
+        m.aircraftId = m_ctl->data().aircraft.first().id;
+        m.departureDateTimeUtc = "2027-04-01T08:00";
+        QString error;
+        const auto saved = m_ctl->saveMission(m, &error);
+        QVERIFY2(saved, qPrintable(error));
+        const QList<FuelStop> stops = m_ctl->fuelStops(*saved, 40);
+        QCOMPARE(stops.size(), 1);
+        QCOMPARE(stops.first().place.field.icao, QString("EQBB"));
+        QCOMPARE(stops.first().first.distanceNm, stops.first().second.distanceNm);
+        QCOMPARE(stops.first().totalMinutes, stops.first().first.estimatedMinutes + 40 + stops.first().second.estimatedMinutes);
+
+        const qsizetype before = m_ctl->data().missions.size();
+        const auto second = m_ctl->addFuelStop(saved->id, stops.first(), 40, &error);
+        QVERIFY2(second, qPrintable(error));
+        QCOMPARE(m_ctl->data().missions.size(), before + 1);
+        const Mission first = *m_ctl->findMission(saved->id);
+        QCOMPARE(first.arrivalAirportId, m_ctl->findAirportByIcao("EQBB")->id);
+        QCOMPARE(second->departureAirportId, first.arrivalAirportId);
+        QCOMPARE(second->arrivalAirportId, m.arrivalAirportId);
+        QCOMPARE(tripKey(*second), first.id);
+        const qint64 ground = m_ctl->metricsFor(first.id)->etaUtc.secsTo(parseUtcDateTime(second->departureDateTimeUtc)) / 60;
+        QVERIFY2(ground >= 40 && ground < 45, qPrintable(QString::number(ground)));
+        QVERIFY(m_ctl->fuelStops(Mission{}, 40).isEmpty());
+        m_ctl->undo(); // one step
+        QCOMPARE(m_ctl->data().missions.size(), before);
+        QCOMPARE(m_ctl->findMission(saved->id)->arrivalAirportId, m.arrivalAirportId);
+    }
+
+    void tripLegsStayTogether() {
+        const QList<Airport> airports = m_ctl->data().airports;
+        const QString a = airports[0].icao, b = airports[1].icao;
+        TripRequest wanted;
+        wanted.airports = {a};
+        wanted.departureUtc = QDateTime(QDate(2027, 3, 1), QTime(8, 0), QTimeZone::utc());
+        QString error;
+        QVERIFY(m_ctl->planTrip(wanted, &error).isEmpty());
+        wanted.airports = {a, "ZZZZ", b, "ZZZZ"};
+        QVERIFY(m_ctl->planTrip(wanted, &error).isEmpty());
+        QCOMPARE(error, QString("Not in the airport directory: ZZZZ."));
+        wanted.airports = {a, a};
+        QVERIFY(m_ctl->planTrip(wanted, &error).isEmpty() && error.contains("twice"));
+
+        const qsizetype before = m_ctl->data().missions.size();
+        wanted.airports = {a, b, a.toLower(), b};
+        wanted.turnaroundMin = 60;
+        wanted.aircraftId = m_ctl->data().aircraft.first().id;
+        wanted.title = "Roadshow";
+        QCOMPARE(m_ctl->planTrip(wanted).size(), 3);
+        QCOMPARE(m_ctl->data().missions.size(), before); // only planned
+        const auto first = m_ctl->createTrip(wanted, &error);
+        QVERIFY2(first, qPrintable(error));
+        QCOMPARE(m_ctl->data().missions.size(), before + 3);
+        const QList<TripLeg> trip = m_ctl->inputsFor(*first).trip;
+        QCOMPARE(trip.size(), 3);
+        QCOMPARE(trip[0].missionId, first->id);
+        QCOMPARE(tripPlace(trip, trip[1].missionId), QString("LEG 2 OF 3"));
+        QVERIFY(tripPlace(trip, "other").isEmpty());
+        QVERIFY(tripSummary(trip).startsWith("3 legs, ") && tripSummary(trip).contains("2027-03-01 08:00Z to "));
+        for (int i = 1; i < 3; ++i) {
+            QCOMPARE(trip[i].departureIcao, trip[i - 1].arrivalIcao);
+            const qint64 ground = trip[i - 1].to.secsTo(trip[i].from) / 60;
+            QVERIFY2(ground >= 60 && ground < 65, qPrintable(QString::number(ground)));
+        }
+        const Mission second = *m_ctl->findMission(trip[1].missionId);
+        QCOMPARE(second.title, QString("Roadshow"));
+        const QString text = buildPlainTextBriefing(second, m_ctl->inputsFor(second), m_ctl->computeMetrics(second));
+        QVERIFY(text.contains("TRIP         : LEG 2 OF 3"));
+
+        // The first leg is moved, the others follow
+        Mission moved = *first;
+        moved.departureDateTimeUtc = "2027-03-01T08:45";
+        QVERIFY(m_ctl->saveMission(moved));
+        QCOMPARE(m_ctl->laterLegs(*first).size(), 2);
+        QCOMPARE(m_ctl->laterLegs(second).size(), 1);
+        QCOMPARE(m_ctl->moveMissions(m_ctl->laterLegs(*first), 45), 2);
+        const QList<TripLeg> later = m_ctl->inputsFor(moved).trip;
+        for (int i = 0; i < 3; ++i) QCOMPARE(trip[i].from.secsTo(later[i].from), 45 * 60);
+
+        // Another leg joins, a copy does not, a cancelled one leaves
+        Mission next = *m_ctl->buildNextLeg(trip[2].missionId);
+        next.missionCode = m_ctl->nextMissionCode();
+        next.arrivalAirportId = m_ctl->findAirportByIcao(a)->id;
+        QVERIFY(m_ctl->saveMission(next));
+        QCOMPARE(m_ctl->inputsFor(second).trip.size(), 4);
+        const auto copy = m_ctl->duplicateMission(second.id);
+        QVERIFY(copy && m_ctl->inputsFor(*copy).trip.isEmpty());
+        QVERIFY(m_ctl->transitionMissionStatus(second.id, MissionStatus::Cancelled));
+        QCOMPARE(m_ctl->inputsFor(moved).trip.size(), 3);
+        // Without the first one the rest is still a trip
+        QVERIFY(m_ctl->deleteMission(first->id));
+        QCOMPARE(m_ctl->inputsFor(*m_ctl->findMission(trip[2].missionId)).trip.size(), 2);
+        const MissionTableModel* model = m_ctl->missionModel();
+        QStringList titles;
+        for (int row = 0; row < model->rowCount(); ++row) titles << model->index(row, MissionTableModel::ColTitle).data().toString();
+        QVERIFY(titles.contains("Leg 1/2  Roadshow"));
+    }
+
+    void diversionIsRecordedWhereItLanded() {
+        auto m = releasedMission("VA-DIV-1");
+        QVERIFY(m);
+        Airport other; // nobody plans to go there
+        other.icao = "LFLL";
+        other.name = "Lyon";
+        other.latitude = 45.7256;
+        other.longitude = 5.0811;
+        QVERIFY(m_ctl->saveAirport(other));
+        other = *m_ctl->findAirportByIcao("LFLL");
+        FakeSimulator sim;
+        QVERIFY(takeOff(sim, *m));
+        sim.values["sim/flightmodel/position/latitude"] = static_cast<float>(other.latitude);
+        sim.values["sim/flightmodel/position/longitude"] = static_cast<float>(other.longitude);
+        QTRY_VERIFY(!m_ctl->flightTrack().isEmpty() && std::abs(m_ctl->flightTrack().last().latitude - other.latitude) < 0.01);
+        QTRY_VERIFY(m_ctl->flightMilestones().airborneSeen);
+        parkAt(sim, other);
+        QTRY_VERIFY(m_ctl->currentMissionEndCheck().canCompleteHere());
+        QTest::qWait(300);
+        const MissionEndCheck check = m_ctl->currentMissionEndCheck();
+        QVERIFY(check.diverted() && !check.shouldComplete() && check.landedIcao == "LFLL");
+        QVERIFY(check.statusSummary().contains("At LFLL, not at"));
+        QVERIFY(m_ctl->findMission(m->id)->status == MissionStatus::InFlight); // it may only be a stop on the way
+
+        emit m_ctl->pluginLinkServer()->missionCompleteRequested(m->id);
+        const Mission done = *m_ctl->findMission(m->id);
+        QVERIFY(done.status == MissionStatus::Completed && isDiverted(done));
+        QCOMPARE(endAirportId(done), other.id);
+        QVERIFY(done.postFlight.remarks.contains("LFLL (diverted from "));
+        QCOMPARE(m_ctl->logbook().first().arrivalIcao, QString("LFLL"));
+        QVERIFY(!m_ctl->logbook().first().plannedArrivalIcao.isEmpty());
+        QCOMPARE(m_ctl->buildNextLeg(m->id)->departureAirportId, other.id);
+        QCOMPARE(m_ctl->inputsFor(done).landedIcao, QString("LFLL"));
+        QVERIFY(!m_ctl->deleteAirport(other.id).ok); // a flight ended there
+        const Debrief d = m_ctl->debriefOf(m->id);
+        QVERIFY(d.headline.contains("-> LFLL") && d.headline.contains("DIVERTED FROM") && !d.arrivalDelayMin);
+    }
+
+    void landingAtTheAlternateCompletesTheMission() {
+        auto m = releasedMission("VA-DIV-2");
+        QVERIFY(m);
+        const Airport alt = *std::find_if(m_ctl->data().airports.cbegin(), m_ctl->data().airports.cend(), [&](const Airport& a) {
+            return a.id != m->departureAirportId && a.id != m->arrivalAirportId;
+        });
+        m->alternateAirportId = alt.id;
+        MissionEndCheck check;
+        LiveFlightMilestones ms;
+        ms.airborneSeen = true;
+        ms.landingUtc = "2026-12-20T10:00";
+        XPlaneAircraftState st;
+        st.valid = true;
+        st.onGround = true;
+        st.parkingBrakeSet = true;
+        st.latitude = alt.latitude;
+        st.longitude = alt.longitude;
+        check = evaluateMissionEnd(*m, m_ctl->findAirport(m->arrivalAirportId), ms, st, m_ctl->data().airports);
+        QVERIFY(check.atAlternate && check.shouldComplete());
+        QCOMPARE(check.landedAirportId, alt.id);
+        st.latitude = 10.0; // nowhere
+        check = evaluateMissionEnd(*m, m_ctl->findAirport(m->arrivalAirportId), ms, st, m_ctl->data().airports);
+        QVERIFY(!check.diverted() && !check.canCompleteHere());
+    }
+
     void undoneAutomaticCompletionStaysUndone() {
         const auto m = releasedMission("VA-AUTO-1");
         QVERIFY(m);
@@ -1454,6 +1935,157 @@ private slots:
         QVERIFY(!m_ctl->findMission(id)); // the deletion was the last change
         QVERIFY(m_ctl->undo());
         QVERIFY(m_ctl->findMission(id));
+    }
+
+    void noticesAreKeptWithTheAirport() {
+        const Airport first = m_ctl->data().airports.first();
+        const int before = static_cast<int>(m_ctl->data().airports.size());
+        AirportNotice n;
+        n.number = "A1/31";
+        n.text = "AD CLSD";
+        n.closes = kClosesAirport;
+        n.untilUtc = "2099-01-01T00:00";
+        QCOMPARE(m_ctl->addNotices({{first.icao, n}, {"ZZZZ", n}}), 1); // one airport is not in the directory
+        QCOMPARE(m_ctl->findAirport(first.id)->notices.size(), 1);
+        QCOMPARE(m_ctl->addNotices({{first.icao, n}}), 1); // known already
+        QCOMPARE(m_ctl->findAirport(first.id)->notices.size(), 1);
+        QCOMPARE(m_ctl->data().airports.size(), before);
+
+        // Saved, and a flight there has the alert
+        AppData read;
+        QVERIFY(JsonDataStore::deserialize(JsonDataStore::serialize(m_ctl->data()), read, nullptr));
+        const auto same = std::find_if(read.airports.cbegin(), read.airports.cend(), [&](const Airport& a) { return a.id == first.id; });
+        QVERIFY(same != read.airports.cend() && same->notices.size() == 1 && same->notices.first().closes == kClosesAirport);
+        Mission m = newMission("VA-NTC-1");
+        m.departureAirportId = first.id;
+        const MissionMetrics met = m_ctl->computeMetrics(m);
+        QVERIFY(std::any_of(met.alerts.cbegin(), met.alerts.cend(), [](const MissionAlert& a) { return a.title.startsWith("DEPARTURE AIRPORT CLOSED"); }));
+        m_ctl->saveNotices({{first.icao, {}}});
+        QVERIFY(m_ctl->findAirport(first.id)->notices.isEmpty());
+        m_ctl->undo();
+        QCOMPARE(m_ctl->findAirport(first.id)->notices.size(), 1);
+    }
+
+    void plannedFlightsGoToACalendar() {
+        Mission m = newMission("VA-CAL-1");
+        m.departureDateTimeUtc = "2031-05-04T22:30";
+        m.captainName = "Zo\u00eb Quite-Long-Name, of the \u00cele-de-France; and a second line to fold";
+        const auto saved = m_ctl->saveMission(m);
+        QVERIFY(saved);
+        m.missionCode = "VA-CAL-2";
+        m.departureDateTimeUtc = "2031-05-01T08:00";
+        QVERIFY(m_ctl->saveMission(m));
+        m.missionCode = "VA-CAL-3";
+        m.departureDateTimeUtc = "2031-05-06T08:00";
+        const auto dropped = m_ctl->saveMission(m);
+        QVERIFY(dropped && m_ctl->transitionMissionStatus(dropped->id, MissionStatus::Cancelled));
+        int count = 0;
+        const QByteArray file = m_ctl->calendarOfPlannedFlights(QDateTime(QDate(2031, 5, 2), QTime(0, 0), QTimeZone::utc()), &count);
+        QCOMPARE(count, 1); // one is over, one cancelled
+        for (const QByteArray& one : file.split('\n')) QVERIFY2(one.size() <= 76 && (one.isEmpty() || one.endsWith('\r')), one.constData());
+        const QString text = QString::fromUtf8(QByteArray(file).replace("\r\n ", ""));
+        QVERIFY(text.startsWith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n") && text.endsWith("END:VCALENDAR\r\n"));
+        QVERIFY(text.contains("UID:" + saved->id + "@apron-dispatch\r\n"));
+        QVERIFY(text.contains("DTSTART:20310504T223000Z\r\nDTEND:2031050"));
+        QVERIFY(text.contains("SUMMARY:VA-CAL-1 "));
+        QVERIFY2(text.contains("Crew: Zo\u00eb Quite-Long-Name\\, of the \u00cele-de-France\\; and a second line to fold\\nPassengers"), qPrintable(text));
+    }
+
+    void missionsRememberTheirChanges() {
+        setDispatcher("D. Spatcher");
+        const auto added = m_ctl->saveMission(newMission("VA-HIS-1"));
+        QVERIFY(added);
+        QCOMPARE(added->history.size(), 1);
+        QCOMPARE(added->history.first().what, QString("Added"));
+        QCOMPARE(added->history.first().by, QString("D. Spatcher"));
+        QVERIFY(m_ctl->transitionMissionStatus(added->id, MissionStatus::Briefed));
+        Mission m = *m_ctl->findMission(added->id);
+        m.departureDateTimeUtc = "2026-12-20T10:30";
+        m.operationalNotes = "Only a note";
+        const auto edited = m_ctl->saveMission(m);
+        QVERIFY(edited);
+        QCOMPARE(edited->history.size(), 3);
+        QCOMPARE(edited->history[1].what, QString("Status Scheduled -> Briefed"));
+        QVERIFY(edited->history[2].what.startsWith("Status Briefed -> Scheduled; Departure ")); // why it has to be signed again
+        QVERIFY(edited->history[2].what.contains(" 09:00Z -> ") && edited->history[2].what.contains("10:30"));
+
+        m = *edited;
+        m.operationalNotes = "Another one";
+        QCOMPARE(m_ctl->saveMission(m)->history.size(), 3); // not worth an entry
+        QCOMPARE(m_ctl->duplicateMission(added->id)->history.size(), 1); // its own
+        for (int i = 0; i < 80; ++i) {
+            m = *m_ctl->findMission(added->id);
+            m.extraFuelLbs = 100 + i;
+            QVERIFY(m_ctl->saveMission(m));
+        }
+        const auto history = m_ctl->findMission(added->id)->history;
+        QCOMPARE(history.size(), 60);
+        QCOMPARE(history.first().what, QString("Added"));
+        QCOMPARE(history.last().what, QString("Extra fuel 178 lb -> 179 lb"));
+    }
+
+    void flightsAreRepeated() {
+        Mission m = newMission("VA-RPT-1");
+        m.departureDateTimeUtc = "2031-03-03T09:00"; // a Monday
+        Passenger p;
+        p.fullName = "A. Rowe";
+        m.passengers = {p};
+        const auto first = m_ctl->saveMission(m);
+        QVERIFY(first);
+        const int before = static_cast<int>(m_ctl->data().missions.size());
+        RepeatRequest r;
+        r.missionId = first->id;
+        r.weekdays = {1, 3};
+        r.from = QDate(2031, 3, 3); // its own day is planned already
+        r.to = QDate(2031, 3, 16);
+        QCOMPARE(m_ctl->planRepeats(r).size(), 3); // Wednesday, Monday, Wednesday
+        QCOMPARE(m_ctl->createRepeats(r), 3);
+        QCOMPARE(m_ctl->planRepeats(r).size(), 0); // nothing twice
+        QStringList times;
+        for (const Mission& x : m_ctl->data().missions) {
+            if (!x.departureDateTimeUtc.startsWith("2031-03") || x.id == first->id) continue;
+            times << x.departureDateTimeUtc;
+            QVERIFY(x.status == MissionStatus::Scheduled);
+            QVERIFY(x.passengers.isEmpty() == !r.withPassengers);
+        }
+        times.sort();
+        QCOMPARE(times, (QStringList{"2031-03-05T09:00", "2031-03-10T09:00", "2031-03-12T09:00"}));
+
+        // One step back and forth
+        QCOMPARE(m_ctl->undoText(), QString("Repeat VA-RPT-1"));
+        QVERIFY(m_ctl->undo());
+        QCOMPARE(m_ctl->data().missions.size(), before);
+        QVERIFY(m_ctl->redo());
+        QCOMPARE(m_ctl->data().missions.size(), before + 3);
+        QVERIFY(m_ctl->undo());
+        QVERIFY(m_ctl->undo()); // the mission itself
+        QCOMPARE(m_ctl->data().missions.size(), before - 1);
+
+        // A trip stays together, also over midnight
+        TripRequest trip;
+        for (int i : {0, 1, 0}) trip.airports << m_ctl->data().airports.at(i).icao;
+        trip.departureUtc = QDateTime(QDate(2031, 3, 4), QTime(22, 0), QTimeZone::utc());
+        trip.aircraftId = m_ctl->data().aircraft.first().id;
+        trip.captain = "Capt. Test";
+        QString error;
+        const auto leg = m_ctl->createTrip(trip, &error);
+        QVERIFY2(leg, qPrintable(error));
+        r.missionId = leg->id;
+        r.wholeTrip = true;
+        r.weekdays = {2};
+        r.from = QDate(2031, 3, 11);
+        r.to = QDate(2031, 3, 18);
+        const auto days = m_ctl->planRepeats(r);
+        QCOMPARE(days.size(), 2);
+        QCOMPARE(days.first().size(), 2);
+        QCOMPARE(days.first().first().departureDateTimeUtc, QString("2031-03-11T22:00"));
+        QCOMPARE(m_ctl->createRepeats(r), 4);
+        QHash<QString, int> trips;
+        for (const Mission& x : m_ctl->data().missions) if (x.departureDateTimeUtc >= "2031-03-11") ++trips[tripKey(x)];
+        QCOMPARE(trips.size(), 2);
+        for (int legs : std::as_const(trips)) QCOMPARE(legs, 2);
+        QVERIFY(m_ctl->undo() && m_ctl->undo()); // the repeats, then the trip
+        QVERIFY(!m_ctl->findMission(leg->id));
     }
 
     void refusedMissionLeavesNoAirportBehind() {

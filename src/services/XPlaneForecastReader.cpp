@@ -237,6 +237,16 @@ ForecastEntry XPlaneForecastReader::loadEntry(const QString& rainPath, const QSt
     return entry;
 }
 
+QList<QDateTime> XPlaneForecastReader::times(const QString& xplaneFolder, const QDateTime& nowUtc) {
+    constexpr qint64 kDaySec = 24 * 3600;
+    QList<QDateTime> out;
+    for (const ForecastCandidate& c : scanCandidates(xplaneFolder, nowUtc, kDaySec)) {
+        if (!out.contains(c.validUtc)) out.append(c.validUtc);
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
 WeatherForecastPtr XPlaneForecastReader::load(const QString& xplaneFolder, const QDateTime& nowUtc) {
     QList<ForecastCandidate> candidates = scanCandidates(xplaneFolder, nowUtc, kMaxAgeSec);
     std::sort(candidates.begin(), candidates.end(),

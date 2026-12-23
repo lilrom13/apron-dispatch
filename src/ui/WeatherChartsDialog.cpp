@@ -17,6 +17,7 @@
 #include <QPrintDialog>
 #include <QPrinter>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QStandardPaths>
 #include <QTabWidget>
 #include <QToolTip>
@@ -321,11 +322,11 @@ void WeatherChartsDialog::refresh() {
 
     // 3. Wind & Temperature (UAD) tab
     const int defaultLevel = m_cruiseAltitudeFt > 0 ? nearestAltitudeLevel(m_cruiseAltitudeFt) : weatherLayerInfo(WeatherLayer::Wind).defaultLevel;
-    m_levelCombo->blockSignals(true);
-    const int comboIdx = m_levelCombo->findData(defaultLevel);
-    if (comboIdx >= 0) m_levelCombo->setCurrentIndex(comboIdx);
-    m_levelCombo->blockSignals(false);
-    m_selectedWindLevel = defaultLevel;
+    if (defaultLevel != m_cruiseWindLevel) { // new weather leaves the level that was chosen
+        const QSignalBlocker blocker(m_levelCombo);
+        m_cruiseWindLevel = m_selectedWindLevel = defaultLevel;
+        m_levelCombo->setCurrentIndex(m_levelCombo->findData(defaultLevel));
+    }
     refreshWindTemp();
 
     // 4. Vertical Profile tab
@@ -348,8 +349,8 @@ void WeatherChartsDialog::refresh() {
 }
 
 void WeatherChartsDialog::refreshWindTemp() {
-    m_windField = m_controller->xplaneWeatherField(WeatherLayer::Wind, m_selectedWindLevel);
-    m_tempField = m_controller->xplaneWeatherField(WeatherLayer::Temperature, m_selectedWindLevel);
+    m_windField = m_controller->xplaneWeatherField(WeatherLayer::Wind, m_selectedWindLevel, m_chartView.validUtc);
+    m_tempField = m_controller->xplaneWeatherField(WeatherLayer::Temperature, m_selectedWindLevel, m_chartView.validUtc);
     const int altFt = altitudeForWindLevel(m_selectedWindLevel);
     m_windWidget->showChart(m_windField, m_tempField, altFt, m_chartView);
 
@@ -387,7 +388,6 @@ void WeatherChartsDialog::triggerExportPdf() {
 }
 
 bool WeatherChartsDialog::exportPdf(const QString& path) const {
-
     // Not a QPrinter: that asks Windows about its printers first, which can take most of a minute
     QPdfWriter writer(path);
     writer.setTitle(m_missionCode + " weather charts");
@@ -435,8 +435,8 @@ bool WeatherChartsDialog::drawChartPack(QPagedPaintDevice& printer) const {
     // Pages 3..5: Multi-level UAD Wind & Temp charts around cruise level
     for (int lvl : uadLevels) {
         printer.newPage();
-        const WeatherFieldPtr w = m_controller->xplaneWeatherField(WeatherLayer::Wind, lvl);
-        const WeatherFieldPtr t = m_controller->xplaneWeatherField(WeatherLayer::Temperature, lvl);
+        const WeatherFieldPtr w = m_controller->xplaneWeatherField(WeatherLayer::Wind, lvl, m_chartView.validUtc);
+        const WeatherFieldPtr t = m_controller->xplaneWeatherField(WeatherLayer::Temperature, lvl, m_chartView.validUtc);
         paintWindTempChart(p, chartRect, w.data(), t.data(), altitudeForWindLevel(lvl), m_chartView);
         drawPageFooter(page++);
     }

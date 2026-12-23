@@ -10,7 +10,6 @@ namespace apron {
 
 namespace {
 constexpr double kNmToKm = 1.852;
-constexpr double kKgToLbs = 2.20462;
 
 } // namespace
 
@@ -20,6 +19,21 @@ int calculateDistanceNm(const Airport& dep, const Airport& arr) {
     return static_cast<int>(std::lround(geo::greatCircleNm(dep.latitude, dep.longitude, arr.latitude, arr.longitude)));
 }
 
+bool routeFitsAirports(const ProposedRoute& route, const Airport* dep, const Airport* arr) {
+    if (!route.hasRoute) return false;
+    const auto fits = [&](const Airport* airport, const QString& ident, bool atTheStart) {
+        constexpr double kSameAirportNm = 5.0;
+        if (!airport || ident.compare(airport->icao, Qt::CaseInsensitive) == 0) return true;
+        if (!route.waypoints.isEmpty()) {
+            const RouteWaypoint& end = atTheStart ? route.waypoints.first() : route.waypoints.last();
+            if (end.ident.compare(airport->icao, Qt::CaseInsensitive) == 0) return true;
+            return geo::greatCircleNm(end.latitude, end.longitude, airport->latitude, airport->longitude) <= kSameAirportNm;
+        }
+        return ident.isEmpty();
+    };
+    return fits(dep, route.departureIdent, true) && fits(arr, route.destinationIdent, false);
+}
+
 int calculateInitialBearing(const Airport& dep, const Airport& arr) {
     const double brg = geo::initialBearingDeg(dep.latitude, dep.longitude, arr.latitude, arr.longitude);
     return static_cast<int>(std::lround(brg)) % 360;
@@ -27,14 +41,6 @@ int calculateInitialBearing(const Airport& dep, const Airport& arr) {
 
 int nmToKm(int nm) {
     return static_cast<int>(std::lround(nm * kNmToKm));
-}
-
-int kgToLbs(int kg) {
-    return static_cast<int>(std::lround(kg * kKgToLbs));
-}
-
-int lbsToKg(int lbs) {
-    return static_cast<int>(std::lround(lbs / kKgToLbs));
 }
 
 int estimateFlightMinutes(int distanceNm, int cruiseSpeedKts) {
@@ -304,6 +310,24 @@ QString dispatchFingerprint(const Mission& m) {
 }
 
 // ---- Plain-text briefing -----------------------------------------------------------------------
+
+QString tripPlace(const QList<TripLeg>& trip, const QString& missionId) {
+    for (int i = 0; i < trip.size(); ++i) {
+        if (trip[i].missionId == missionId) return QString("LEG %1 OF %2").arg(i + 1).arg(trip.size());
+    }
+    return {};
+}
+
+QString tripSummary(const QList<TripLeg>& trip) {
+    if (trip.isEmpty()) return {};
+    qint64 seconds = 0;
+    for (const TripLeg& leg : trip) seconds += leg.from.secsTo(leg.to);
+    const QDateTime end = trip.last().to;
+    const bool sameDay = trip.first().from.date() == end.date();
+    return QString("%1 legs, %2 of flight, %3Z to %4Z")
+        .arg(trip.size()).arg(formatDuration(static_cast<int>(seconds / 60)), trip.first().from.toString("yyyy-MM-dd HH:mm"),
+                              end.toString(sameDay ? "HH:mm" : "yyyy-MM-dd HH:mm"));
+}
 
 QString crewNameWithLicence(const QString& name, const QString& licence, const QString& ifUnnamed) {
     if (name.isEmpty()) return ifUnnamed;

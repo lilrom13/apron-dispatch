@@ -1,11 +1,29 @@
 // Unit tests for the domain layer: lifecycle, runways & wind, weight & balance,
 // post-flight records, logbook and maintenance.
+#include "domain/AirportNotices.h"
+#include "domain/Daylight.h"
+#include "domain/FuelStops.h"
+#include "domain/NearbyAirports.h"
+#include "domain/QuickFind.h"
+#include "domain/AtcFlightPlan.h"
+#include "domain/SimFlight.h"
+#include "domain/DepartureTimes.h"
+#include "domain/OpeningHours.h"
+#include "domain/Taf.h"
+#include "domain/WeatherWords.h"
+#include "domain/TechnicalLog.h"
+#include "domain/ChartLink.h"
+#include "domain/DepartureCheck.h"
+#include "domain/Economy.h"
+#include "domain/FlightStatistics.h"
+#include "domain/Visibility.h"
 #include "domain/AviationCalc.h"
 #include "domain/Debrief.h"
 #include "domain/FlightRecorder.h"
 #include "domain/FlightTracking.h"
 #include "domain/Geo.h"
 #include "domain/MissionStatus.h"
+#include "domain/NextStep.h"
 #include "domain/PostFlight.h"
 #include "domain/QrCode.h"
 #include "domain/RouteWeather.h"
@@ -208,6 +226,21 @@ private slots:
         const StationWeather w = wind("LFPB", 260, 15);
         const RunwaySelection s = selectRunway(lfpb(), "", "", &w);
         QCOMPARE(s.end->ident, QString("25"));
+    }
+
+    void runwaySelectionPrefersPavement() {
+        for (const char* paved : {"ASP", "ASPH-G", "CON", "PEM", "Asphalt", "", "XYZ"}) QVERIFY2(isPavedRunway(paved), paved);
+        for (const char* soft : {"GRS", "Grass", "TURF", "GRVL", "Gravel", "DIRT", "UNPAVED GRAVEL"}) QVERIFY2(!isPavedRunway(soft), soft);
+        Airport a = makeAirport("XTST", 0, 0);
+        a.runways = {makeRunway("09", "27", 5000, 90, 270), makeRunway("18", "36", 6500, 180, 360)};
+        a.runways[0].surface = "ASP";
+        a.runways[1].surface = "GRS";
+        const StationWeather north = wind("XTST", 360, 15);
+        QVERIFY(QStringList({"09", "27"}).contains(selectRunway(a, "", "", &north).end->ident));
+        QVERIFY(QStringList({"09", "27"}).contains(selectRunway(a, "", "", nullptr).end->ident));
+        QCOMPARE(selectRunway(a, "36", "", &north).end->ident, QString("36")); // chosen by hand
+        a.runways.removeFirst();
+        QCOMPARE(selectRunway(a, "", "", &north).end->ident, QString("36")); // there is nothing else
     }
 
     void runwaySelectionPriority() {
@@ -455,6 +488,22 @@ private slots:
         const QList<LogbookEntry> log = buildLogbook(data);
         QCOMPARE(log.size(), 2); // PIC + SIC of the completed flight only
         QCOMPARE(log[0].departureIcao, QString("LFPB"));
+        // Two flights of a day: the later one comes first, whatever its code is
+        Mission evening = done;
+        evening.id = "m-evening";
+        evening.missionCode = "VA-ADDED";
+        evening.postFlight = flightRecord("2026-12-10T18:00", "2026-12-10T18:10", "2026-12-10T19:10", "2026-12-10T19:15");
+        AppData twice = data;
+        twice.missions << evening;
+        QCOMPARE(buildLogbook(twice).first().missionCode, QString("VA-ADDED"));
+        for (const LogbookEntry& e : buildLogbook(twice)) {
+            if (e.missionCode != "VA-ADDED") continue;
+            QCOMPARE(e.nightMinutes, 75);
+            QCOMPARE(e.nightLandings, e.role == "PIC" ? 1 : 0);
+        }
+        QVERIFY(log[0].nightMinutes == 0 && log[0].nightLandings == 0);
+        QCOMPARE(pilotTotals(buildLogbook(twice)).first().nightMinutes, 75);
+
         const QList<PilotTotals> totals = pilotTotals(log);
         QCOMPARE(totals.size(), 2);
         for (const auto& t : totals) {
@@ -620,8 +669,8 @@ private slots:
         QCOMPARE(alerts("VFR", "LIFR"), QStringList({"LIFR AT ALT (LFML)"}));
         QCOMPARE(alerts("IFR", "IFR"), QStringList({"IMC AT ARR AND ALT (LFMN, LFML)"}));
         QCOMPARE(alerts("LIFR", "LIFR"), QStringList({"LIFR AT ARR (LFMN)", "LIFR AT ALT (LFML)"}));
-        in.alt = &arr; // the same airport twice is said once
-        QCOMPARE(alerts("LIFR", "VFR"), QStringList({"LIFR AT ARR (LFMN)"}));
+        in.alt = &arr; // the destination is no alternate
+        QCOMPARE(alerts("LIFR", "VFR"), QStringList({"LIFR AT ARR (LFMN)", "IMC AT ARR WITHOUT ALTERNATE (LFMN)"}));
     }
 
     void maintenanceFallingDueOnTheFlightIsAnAlert() {
@@ -660,6 +709,49 @@ private slots:
         m.status = MissionStatus::Completed;
         st.dueDate = QDate(2026, 12, 1);
         QVERIFY(alertFor(st).isEmpty());
+    }
+
+    void defectsKeepTheAircraftOnTheGround() {
+        const Airport dep = makeAirport("LFPB", 48.97, 2.44, 218), arr = makeAirport("LFMN", 43.67, 7.21, 12);
+        Aircraft ac;
+        ac.id = "ac";
+        ac.tailNumber = "F-TEST";
+        ac.cruiseSpeedKts = 400;
+        Defect d;
+        d.id = "1";
+        d.reportedOn = "2026-12-18";
+        d.text = "Weather radar inoperative";
+        Mission m;
+        m.departureDateTimeUtc = "2026-12-20T23:30"; // lands on the 21st
+        m.status = MissionStatus::Scheduled;
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        in.ac = &ac;
+        const auto alertFor = [&](const Defect& defect) {
+            ac.defects = {defect};
+            for (const MissionAlert& a : computeMissionMetrics(m, in).alerts) {
+                if (a.title.contains("DEFECT")) return QString("%1 %2").arg(static_cast<int>(a.level)).arg(a.title);
+            }
+            return QString();
+        };
+        const auto level = [](AlertLevel l) { return QString::number(static_cast<int>(l)) + " "; };
+        QCOMPARE(alertFor(d), level(AlertLevel::Danger) + "DEFECT NOT CLEARED (F-TEST)");
+        d.deferredTo = "2026-12-20";
+        QCOMPARE(alertFor(d), level(AlertLevel::Danger) + "DEFECT PAST ITS DATE (F-TEST)");
+        d.deferredTo = "2026-12-21";
+        QCOMPARE(alertFor(d), level(AlertLevel::Info) + "DEFERRED DEFECT (F-TEST)");
+        d.restriction = "Not into storms";
+        QCOMPARE(alertFor(d), level(AlertLevel::Warning) + "DEFERRED DEFECT (F-TEST)");
+        d.maxFlightLevel = 50;
+        QCOMPARE(alertFor(d), level(AlertLevel::Danger) + "CRUISE ABOVE THE LIMIT OF A DEFECT (F-TEST)");
+        QCOMPARE(defectText(d, QDate(2026, 12, 20)), QString("Weather radar inoperative | DEFERRED TO 2026-12-21 | NOT ABOVE FL050 | Not into storms"));
+        const QString briefing = buildPlainTextBriefing(m, in, computeMissionMetrics(m, in));
+        QVERIFY(briefing.contains("TECH LOG     : Weather radar"));
+        d.fixedOn = "2026-12-19";
+        QCOMPARE(alertFor(d), QString());
+        QVERIFY(unfixedDefects(ac).isEmpty());
+        QVERIFY(!buildPlainTextBriefing(m, in, computeMissionMetrics(m, in)).contains("TECH LOG"));
     }
 
     void maintenanceDueStates() {
@@ -741,6 +833,22 @@ private slots:
         QVERIFY((prog.phase) == (FlightPhase::Cruise));
         QVERIFY(prog.aloftWind.isTailwind());
         QVERIFY(formatAircraftCloudSummary(st).contains("BKN"));
+
+        // Just after takeoff the rest is not flown at the speed of the climb
+        st.latitude = 49.0;
+        st.longitude = 2.6;
+        st.altitudeMslFt = 4000;
+        st.groundSpeedKts = 180;
+        st.verticalSpeedFpm = 2500;
+        const RouteProgress climb = computeRouteProgress(st, &m, &dep, &arr, &ac);
+        const int atCruiseSpeed = qRound(climb.distanceRemainingNm / ac.cruiseSpeedKts * 60.0);
+        QCOMPARE(climb.eteRemainingMin, atCruiseSpeed);
+        // On the approach the speed of now counts
+        st.latitude = 51.40;
+        st.longitude = 12.0;
+        st.verticalSpeedFpm = -700;
+        const RouteProgress approach = computeRouteProgress(st, &m, &dep, &arr, &ac);
+        QCOMPARE(approach.eteRemainingMin, qRound(approach.distanceRemainingNm / 180.0 * 60.0));
     }
 
     void turbulenceIsMeasuredFromTheLoadFactor() {
@@ -1217,6 +1325,337 @@ private slots:
         QVERIFY(!moved.cruiseWind && !has(moved, "STORMS ON THE ROUTE"));
     }
 
+    // ---- TAF ----------------------------------------------------------------------------------------
+    void alternatesInBadWeatherComeLast() {
+        QList<NearbyAirport> list;
+        for (const char* category : {"LIFR", "", "IFR", "VFR", "MVFR"}) {
+            NearbyAirport a;
+            a.field.icao = QString("A%1").arg(list.size());
+            a.weather.flightCategory = category;
+            list << a;
+        }
+        badWeatherLast(list);
+        QStringList order;
+        for (const NearbyAirport& a : list) order << a.field.icao;
+        QCOMPARE(order, QStringList({"A1", "A3", "A4", "A2", "A0"}));
+    }
+
+    void quickFindRanksTheTitleFirst() {
+        const QList<FindItem> items{{"Mission", "m1", "VA-2612-005", "LFPB Paris to LFMN Nice, Scheduled"},
+                                    {"Airport", "a1", "LFMN / NCE", QString::fromUtf8("Nice C\xc3\xb4te d'Azur Airport, Nice, France")},
+                                    {"Command", "c1", "Nicer Things", "Menu View"},
+                                    {"Airport", "a2", "LFPB / LBG", "Paris Le Bourget"}};
+        const auto ids = [&](const QString& query) {
+            QStringList out;
+            for (const FindItem& i : quickFind(items, query)) out << i.id;
+            return out;
+        };
+        QCOMPARE(ids(""), QStringList({"m1", "a1", "c1", "a2"}));
+        QCOMPARE(ids("lfmn"), QStringList({"a1", "m1"}));
+        QCOMPARE(ids("nice"), QStringList({"c1", "m1", "a1"}));
+        QCOMPARE(ids("  Cote nice "), QStringList({"a1"}));
+        QCOMPARE(ids("airport paris"), QStringList({"a2"}));
+        QVERIFY(ids("nowhere").isEmpty());
+        QCOMPARE(quickFind(items, "", 2).size(), 2);
+    }
+
+    void sunAndLocalTimes() {
+        const auto utc = [](int year, int month, int day, int hour, int minute) { return QDateTime(QDate(year, month, day), QTime(hour, minute), QTimeZone::utc()); };
+        const auto near = [](const QDateTime& a, const QDateTime& b) { return a.isValid() && std::abs(a.secsTo(b)) <= 180; };
+        // Against almanacs: Paris and London, and Sydney, where the day begins in the evening of UTC
+        const SunTimes paris = sunTimes(48.857, 2.352, utc(2026, 6, 21, 12, 0));
+        QVERIFY2(near(paris.riseUtc, utc(2026, 6, 21, 3, 47)) && near(paris.setUtc, utc(2026, 6, 21, 19, 58)), qPrintable(paris.riseUtc.toString(Qt::ISODate) + paris.setUtc.toString(Qt::ISODate)));
+        const SunTimes london = sunTimes(51.507, -0.128, utc(2026, 12, 21, 1, 0));
+        QVERIFY2(near(london.riseUtc, utc(2026, 12, 21, 8, 4)) && near(london.setUtc, utc(2026, 12, 21, 15, 54)), qPrintable(london.riseUtc.toString(Qt::ISODate) + london.setUtc.toString(Qt::ISODate)));
+        const SunTimes sydney = sunTimes(-33.868, 151.209, utc(2026, 12, 21, 2, 0));
+        QVERIFY2(near(sydney.riseUtc, utc(2026, 12, 20, 18, 41)) && near(sydney.setUtc, utc(2026, 12, 21, 9, 5)), qPrintable(sydney.riseUtc.toString(Qt::ISODate) + sydney.setUtc.toString(Qt::ISODate)));
+        QVERIFY(!sunTimes(69.65, 18.96, utc(2026, 12, 21, 12, 0)).riseUtc.isValid() && !sunTimes(69.65, 18.96, utc(2026, 12, 21, 12, 0)).upAllDay);
+        QVERIFY(sunTimes(69.65, 18.96, utc(2026, 6, 21, 12, 0)).upAllDay);
+        QVERIFY(!isNight(51.507, -0.128, utc(2026, 12, 21, 16, 15)) && isNight(51.507, -0.128, utc(2026, 12, 21, 16, 45))); // the twilight is no night
+        QVERIFY(!isNight(0, 0, {}) && !sunTimes(0, 0, {}).riseUtc.isValid());
+
+        Airport from = makeAirport("LFPB", 48.97, 2.44), to = makeAirport("EGLF", 51.27, -0.77);
+        const int into = nightMinutes(from, to, utc(2026, 12, 21, 16, 0), utc(2026, 12, 21, 17, 0));
+        QVERIFY2(into > 15 && into < 50, qPrintable(QString::number(into)));
+        QCOMPARE(nightMinutes(from, to, utc(2026, 12, 21, 23, 0), utc(2026, 12, 21, 23, 47)), 47);
+        QCOMPARE(nightMinutes(from, to, utc(2026, 12, 21, 11, 0), utc(2026, 12, 21, 10, 0)), 0);
+
+        from.countryCode = "FR";
+        QVERIFY(localZone(from) && localZone(from)->zone.standardTimeOffset(utc(2026, 1, 1, 0, 0)) == 3600);
+        const LocalTimes winter = localTimes(from, utc(2026, 12, 21, 20, 40));
+        QVERIFY2(winter.night && winter.time.endsWith("21:40 (UTC+1)"), qPrintable(localTimesText(winter)));
+        QVERIFY(localTimes(from, utc(2026, 6, 21, 10, 0)).time.endsWith("12:00 (UTC+2)")); // summer time
+        from.timeZone = "Asia/Kolkata";
+        QCOMPARE(localTimes(from, utc(2026, 6, 21, 10, 0)).time, QString("15:30 (UTC+5:30)"));
+        Airport kjfk = makeAirport("KJFK", 40.64, -73.78);
+        QVERIFY(!localZone(kjfk) && localTimes(kjfk, utc(2026, 6, 21, 10, 0)).sun.endsWith("Z"));
+        kjfk.countryCode = "US";
+        QVERIFY(localTimes(kjfk, utc(2026, 1, 21, 15, 0)).time.startsWith("ABOUT 10:00"));
+
+        // No lights at night
+        Runway dark;
+        dark.leIdent = "07";
+        dark.heIdent = "25";
+        dark.lengthFt = 9800;
+        to.runways = {dark};
+        Mission m;
+        m.departureDateTimeUtc = "2026-12-21T20:00";
+        const Aircraft jet = lightJet();
+        MissionInputs in;
+        in.dep = &from;
+        in.arr = &to;
+        in.ac = &jet;
+        const auto warned = [&] {
+            const MissionMetrics met = computeMissionMetrics(m, in);
+            return std::any_of(met.alerts.cbegin(), met.alerts.cend(), [](const MissionAlert& a) { return a.title == "NIGHT, AND NO RUNWAY LIGHTS (ARR EGLF)"; });
+        };
+        QVERIFY(warned());
+        m.departureDateTimeUtc = "2026-12-21T10:00";
+        QVERIFY(!warned());
+        m.departureDateTimeUtc = "2026-12-21T20:00";
+        to.runways.first().lighted = true;
+        QVERIFY(!warned());
+    }
+
+    void notamsAreRead() {
+        const QString pasted = "(A1234/26 NOTAMN\nQ) LFFF/QMRLC/IV/NBO/A/000/999/4858N00226E005\nA) LFPB B) 2612200600 C) 2612251800\n"
+                               "E) RWY 07/25 CLSD DUE TO WIP)\n\n"
+                               "A1235/26 NOTAMR A1200/26\nA) LFPB LFPG B) 2612010000 C) PERM\nE) TWY B CLSD BTN RWY 07/25 AND APRON 2.\nSECOND LINE\nCREATED: 01 Dec 2026\n"
+                               "A1236/26 NOTAMC A1100/26\nA) LFPB B) 2612010000\nE) RWY 03/21 REOPENED\n"
+                               "B0007/26 NOTAMN\nA) LSGG B) 2612200000 C) 2612312359 EST D) DLY 2200-0500\nE) AD CLSD\n"
+                               "!LAX 12/045 LAX RWY 07L/25R CLSD 2612010600-2612252359\n";
+        const QList<NoticeOf> all = parseNotams(pasted);
+        QCOMPARE(all.size(), 5);
+        QCOMPARE(all[0].icao, QString("LFPB"));
+        QCOMPARE(all[0].notice.number, QString("A1234/26"));
+        QCOMPARE(all[0].notice.fromUtc, QString("2026-12-20T06:00"));
+        QCOMPARE(all[0].notice.untilUtc, QString("2026-12-25T18:00"));
+        QCOMPARE(all[0].notice.closes, QString("07/25"));
+        QCOMPARE(all[0].notice.text, QString("RWY 07/25 CLSD DUE TO WIP"));
+        QVERIFY(all[1].icao == "LFPB" && all[2].icao == "LFPG");
+        QCOMPARE(all[2].notice.number, QString("A1235/26"));
+        QVERIFY(all[2].notice.untilUtc.isEmpty() && all[2].notice.closes.isEmpty());
+        QCOMPARE(all[2].notice.text, QString("TWY B CLSD BTN RWY 07/25 AND APRON 2. SECOND LINE"));
+        QCOMPARE(all[3].notice.text, QString("(DLY 2200-0500) AD CLSD"));
+        QVERIFY(all[3].notice.closes.isEmpty()); // only at night: the pilot judges
+        QVERIFY(all[4].icao == "KLAX" && all[4].notice.closes == "07L/25R" && all[4].notice.untilUtc == "2026-12-25T23:59");
+        QVERIFY(parseNotams("A) B) C) E)").isEmpty() && parseNotams({}).isEmpty());
+
+        const struct { const char* text; const char* closes; } closures[] = {
+            {"RWY 07L/25R AND 07R/25L CLSD", "07L/25R, 07R/25L"}, {"AD CLSD DUE SNOW", "AIRPORT"}, {"Runway 09 closed.", "09"},
+            {"ILS RWY 25 U/S. RWY 07/25 CLSD.", "07/25"}, {"RWY 07/25 CLSD TO ACFT WINGSPAN MORE THAN 36M", ""}, {"RWY 07/25 CLSD BTN 2200 AND 0500", ""},
+            {"TWY A CROSSING RWY 07/25 CLSD", ""}, {"RWY 07/25 CLSD EXC TAXIING", ""}, {"AD CLSD FOR VFR", ""}, {"RWY 07/25 RCLL U/S", ""}};
+        for (const auto& c : closures) QCOMPARE(closedBy(c.text), QString(c.closes));
+
+        QCOMPARE(noticeTime("2026-12-25T18:00:00Z"), QString("2026-12-25T18:00"));
+        QCOMPARE(noticeTime("2026-12-25 18:00"), QString("2026-12-25T18:00"));
+        QCOMPARE(noticeTime("202612251800"), QString("2026-12-25T18:00"));
+        QCOMPARE(noticeTime(QString::number(QDateTime(QDate(2027, 1, 1), QTime(6, 0), QTimeZone::utc()).toSecsSinceEpoch())), QString("2027-01-01T06:00"));
+        QVERIFY(noticeTime("PERM").isEmpty() && noticeTime("soon").isEmpty());
+    }
+
+    void noticesCloseRunwaysInThePlan() {
+        Airport a;
+        a.id = "a";
+        a.icao = "LFPB";
+        Runway one;
+        one.leIdent = "07";
+        one.heIdent = "25";
+        one.lengthFt = 9800;
+        Runway two = one;
+        two.leIdent = "03";
+        two.heIdent = "21";
+        two.lengthFt = 8700;
+        a.runways = {one, two};
+        AirportNotice works;
+        works.number = "A1/26";
+        works.text = "RWY 07/25 CLSD";
+        works.fromUtc = "2026-12-20T06:00";
+        works.untilUtc = "2026-12-25T18:00";
+        works.closes = "07/25";
+        AirportNotice lights;
+        lights.text = "PAPI U/S";
+        a.notices = {lights, works};
+        const auto at = [](int day, int hour) { return QDateTime(QDate(2026, 12, day), QTime(hour, 0), QTimeZone::utc()); };
+        QCOMPARE(noticesAt(a, at(22, 0)).size(), 2);
+        QCOMPARE(noticesAt(a, at(22, 0)).first().number, QString("A1/26")); // what closes something is first
+        QCOMPARE(noticesAt(a, at(20, 4)).size(), 1);
+        QCOMPARE(noticesAt(a, at(20, 5)).size(), 2); // the hour before
+        QCOMPARE(noticesAt(a, at(25, 20)).size(), 1);
+        QCOMPARE(runwayEnds(airportAt(a, at(22, 0))).size(), 2);
+        QVERIFY(!isClosedAt(a, at(22, 0)));
+
+        Airport b = a;
+        b.id = "b";
+        b.icao = "LFLL";
+        b.latitude = 45.7;
+        b.longitude = 5.1;
+        a.latitude = 48.97;
+        a.longitude = 2.44;
+        b.notices = {};
+        Mission m;
+        m.departureDateTimeUtc = "2026-12-22T08:00";
+        m.departureRunway = "25";
+        MissionInputs in;
+        in.dep = &a;
+        in.arr = &b;
+        applyNotices(in, m);
+        QVERIFY(in.dep != &a && in.arr == &b);
+        const MissionMetrics met = computeMissionMetrics(m, in);
+        QVERIFY(met.depRunway.end && met.depRunway.end->ident != "25" && met.depRunway.end->ident != "07");
+        QVERIFY(std::any_of(met.alerts.cbegin(), met.alerts.cend(), [](const MissionAlert& x) { return x.title == "RUNWAY CLOSED AT DEPARTURE (LFPB)"; }));
+        QVERIFY(buildPlainTextBriefing(m, in, met).contains("NOTICES LFPB : CLOSED: A1/26, until 25 DEC 18:00Z: RWY 07/25 CLSD"));
+
+        // The last runway too: the airport is closed, and the plan keeps its figures
+        a.notices[0].closes = "03/21";
+        QVERIFY(isClosedAt(a, at(22, 0)));
+        MissionInputs closed;
+        closed.dep = &a;
+        closed.arr = &b;
+        applyNotices(closed, m);
+        const MissionMetrics none = computeMissionMetrics(m, closed);
+        QVERIFY(none.depRunway.end && none.depRunway.end->ident == "25");
+        QVERIFY(std::any_of(none.alerts.cbegin(), none.alerts.cend(), [](const MissionAlert& x) { return x.title == "DEPARTURE AIRPORT CLOSED (LFPB)" && x.level == AlertLevel::Danger; }));
+        m.status = MissionStatus::Completed;
+        MissionInputs flown;
+        flown.dep = &a;
+        applyNotices(flown, m);
+        QVERIFY(flown.dep == &a);
+
+        AirportNotice renewed = works;
+        renewed.untilUtc = "2026-12-30T18:00";
+        const QList<AirportNotice> merged = mergeNotices({works, lights}, {renewed, lights}, at(26, 0));
+        QCOMPARE(merged.size(), 2);
+        QCOMPARE(merged.first().untilUtc, QString("2026-12-30T18:00"));
+        QCOMPARE(mergeNotices({works}, {}, at(26, 0)).size(), 0); // over
+    }
+
+    void tafIsReadForAMoment() {
+        const QDateTime ref = at("2026-12-31T17:20");
+        const Taf eu = parseTaf("TAF AMD LFMN 311700Z 3118/0124 24012KT 9999 SCT030 BKN045 TX12/0114Z TEMPO 3120/3124 3000 -SHRA BKN012 "
+                                "PROB30 TEMPO 0102/0106 VRB20G35KT 1200 +TSRA BKN005CB BECMG 0108/0110 31018G28KT CAVOK=", ref);
+        QVERIFY(eu.isValid());
+        QCOMPARE(eu.icao, QString("LFMN"));
+        QCOMPARE(eu.from, at("2026-12-31T18:00"));
+        QCOMPARE(eu.to, at("2027-01-02T00:00")); // over the new year, and hour 24
+        QCOMPARE(eu.groups.size(), 4);
+        const auto evening = tafAt(eu, at("2026-12-31T18:30"));
+        QVERIFY(evening && !evening->worseIsPossible());
+        QCOMPARE(evening->expected.category(), QString("VFR"));
+        QCOMPARE(evening->expected.ceilingFt, std::optional<int>(4500));
+        QVERIFY(!evening->alternateNeeded());
+        const auto showers = tafAt(eu, at("2026-12-31T19:30")); // within an hour of the TEMPO
+        QCOMPARE(showers->possibleKind, QString("TEMPO"));
+        QCOMPARE(showers->possible.category(), QString("IFR"));
+        QCOMPARE(showers->possible.windDirDegTrue, std::optional<int>(240)); // what it does not mention stays
+        QCOMPARE(showers->planningCategory(), QString("IFR"));
+        QVERIFY(showers->alternateNeeded());
+        const auto storm = tafAt(eu, at("2027-01-01T04:00"));
+        QCOMPARE(storm->possibleKind, QString("PROB30"));
+        QVERIFY(storm->possible.thunderstorm && storm->possible.windVariable);
+        QCOMPARE(storm->possible.category(), QString("LIFR"));
+        QCOMPARE(storm->planningCategory(), QString("VFR")); // not likely enough
+        QVERIFY(!storm->alternateNeeded());
+        QCOMPARE(tafAt(eu, at("2027-01-01T09:00"))->expected.ceilingFt, std::optional<int>(4500)); // still changing: the worse one
+        QCOMPARE(tafAt(eu, at("2027-01-01T09:00"))->expected.gustKts, std::optional<int>(28)); // and the stronger wind
+        const auto later = tafAt(eu, at("2027-01-01T15:00"));
+        QCOMPARE(later->expected.gustKts, std::optional<int>(28));
+        QVERIFY(!later->expected.ceilingFt);
+        QCOMPARE(tafOutlookText(*later), QString("VFR, 310/18G28KT, CAVOK"));
+        QVERIFY(!tafAt(eu, at("2027-01-02T01:00")) && !tafAt(eu, at("2026-12-31T17:00")));
+
+        const Taf us = parseTaf("KBOS 151130Z 1512/1618 05015G25KT P6SM OVC025 WS020/08045KT FM151800 08010KT 1 1/2SM -RA BR OVC008 "
+                                "FM160030 VRB03KT 1/4SM FG VV002", at("2026-12-15T12:00"));
+        QCOMPARE(us.groups.size(), 3);
+        QCOMPARE(tafAt(us, at("2026-12-15T17:59"))->expected.category(), QString("MVFR"));
+        const auto rain = tafAt(us, at("2026-12-15T18:00"));
+        QCOMPARE(rain->expected.visibilitySm, std::optional<double>(1.5));
+        QCOMPARE(rain->expected.category(), QString("IFR"));
+        QCOMPARE(tafOutlookText(*rain), QString("IFR, 080/10KT, 1 1/2SM, CEILING 800 FT, -RA BR"));
+        QCOMPARE(tafAt(us, at("2026-12-16T01:00"))->expected.category(), QString("LIFR"));
+
+        const Taf metric = parseTaf("TAF UUEE 151100Z 1512/1612 18005G12MPS 4000 BR OVC004", at("2026-12-15T12:00"));
+        QCOMPARE(metric.groups.first().conditions.windKts, std::optional<int>(10));
+        QCOMPARE(metric.groups.first().conditions.gustKts, std::optional<int>(23));
+        for (const char* bad : {"", "TAF LFPB 151100Z NIL", "TAF LFPB 151100Z 1512/1612 CNL", "TAF LFPB 1512/1612 9999 TEMPO", "TAF LFPB 3545/3646 9999", "hello"}) {
+            QVERIFY2(!parseTaf(bad, ref).isValid(), bad);
+        }
+    }
+
+    void planningUsesTheForecastAtArrival() {
+        Airport dep = makeAirport("LFPB", 48.97, 2.44), arr = makeAirport("LFMN", 43.66, 7.21), alt = makeAirport("LFML", 43.44, 5.21);
+        Aircraft ac;
+        ac.id = "ac";
+        ac.tailNumber = "F-TEST";
+        ac.cruiseSpeedKts = 400;
+        ac.limits.maxCrosswindKts = 25;
+        Mission m;
+        m.departureAirportId = dep.id;
+        m.arrivalAirportId = arr.id;
+        m.status = MissionStatus::Scheduled;
+        m.departureDateTimeUtc = "2026-12-15T18:00";
+        m.estimatedFlightMinutes = 90;
+        m.weather.fetchedAtUtc = "2026-12-15T12:05Z";
+        StationWeather now;
+        now.icao = "LFMN";
+        now.observedUtc = "2026-12-15T12:00Z";
+        now.flightCategory = "VFR";
+        now.tafRaw = "TAF LFMN 151100Z 1512/1618 24008KT 9999 SCT030 FM151900 05030KT 0800 +TSRA BKN003CB";
+        m.weather.stations = {now};
+        arr.runways = {Runway{}};
+        Runway& rwy = arr.runways.first();
+        rwy.leIdent = "13";
+        rwy.heIdent = "31";
+        rwy.leHeadingTrue = 135;
+        rwy.heHeadingTrue = 315;
+        rwy.lengthFt = 9000;
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        in.ac = &ac;
+        const auto titlesOf = [&]() { return titles(computeMissionMetrics(m, in).alerts); };
+        QStringList found = titlesOf();
+        QVERIFY2(found.contains("FORECAST LIFR AT ARR (LFMN)"), qPrintable(found.join(", ")));
+        QVERIFY(found.contains("FORECAST IMC AT ARR WITHOUT ALTERNATE (LFMN)"));
+        QVERIFY(found.contains("THUNDERSTORMS FORECAST AT ARR (LFMN)"));
+        QVERIFY2(!found.filter("FORECAST CROSSWIND AT ARR").isEmpty(), qPrintable(found.join(", ")));
+        QVERIFY(buildPlainTextBriefing(m, in, computeMissionMetrics(m, in)).contains("LFMN FORECAST: AT ETA 19:30Z  LIFR, 050/30KT, 0800 M, CEILING 300 FT, +TSRA"));
+
+        // The limits of the airline
+        in.minimums = {800, 1.0, 25};
+        const auto minimums = [&]() { return found = titlesOf().filter("WEATHER MINIMUMS"); };
+        QCOMPARE(minimums(), QStringList({"BELOW THE AIRLINE'S WEATHER MINIMUMS (ARR LFMN)"}));
+        QStringList details;
+        for (const MissionAlert& a : computeMissionMetrics(m, in).alerts) if (a.title == found.first()) details << a.detail;
+        QCOMPARE(details, QStringList({"In the TAF: the ceiling is 300 ft, the airline wants 800 ft; the visibility is 0.5 SM, the airline wants 1 SM; "
+                                       "the wind reaches 30 kt, the airline flies up to 25 kt."}));
+        in.minimums = {300, 0.0, 30};
+        QVERIFY(minimums().isEmpty());
+        in.minimums = {};
+
+        // Before the change it is fine
+        m.departureDateTimeUtc = "2026-12-15T15:00";
+        QVERIFY(titlesOf().filter("FORECAST").isEmpty());
+        // The report of now is bad, but the forecast for the arrival is good
+        m.weather.stations.first().flightCategory = "LIFR";
+        QVERIFY(titlesOf().filter("LIFR AT ARR").isEmpty());
+        m.departureDateTimeUtc = "2026-12-15T11:30"; // arrives within the hour of the report
+        QVERIFY(titlesOf().contains("LIFR AT ARR (LFMN)"));
+        // Low clouds that need an alternate, and one that has them too
+        m.departureDateTimeUtc = "2026-12-15T15:00";
+        m.weather.stations.first().tafRaw = "TAF LFMN 151100Z 1512/1618 24008KT 6000 BKN015";
+        QVERIFY(titlesOf().contains("ALTERNATE NEEDED (LFMN)"));
+        StationWeather other = now;
+        other.icao = "LFML";
+        other.tafRaw = "TAF LFML 151100Z 1512/1618 24008KT 0500 FG VV001";
+        m.weather.stations << other;
+        m.alternateAirportId = alt.id;
+        in.alt = &alt;
+        found = titlesOf();
+        QVERIFY(!found.contains("ALTERNATE NEEDED (LFMN)"));
+        QVERIFY2(found.contains("FORECAST LIFR AT ALT (LFML)"), qPrintable(found.join(", ")));
+    }
+
     // ---- Schedule and crew --------------------------------------------------------------------------
     static Mission flight(const QString& code, const QString& from, const QString& to, const QString& departure, const QString& aircraft,
                           const QString& captain, MissionStatus status = MissionStatus::Scheduled) {
@@ -1256,8 +1695,588 @@ private slots:
         QCOMPARE(titles(s.alertsFor(flight("X", a, b, "2026-12-20T10:00", "jet", "Bob"), at("2026-12-20T11:00"))),
                  QStringList({"AIRCRAFT NOT AT DEPARTURE"})); // it is at LFBB after M1
         QVERIFY(s.alertsFor(flight("X", a, b, "2026-12-20T10:00", "jet", "Bob"), at("2026-12-20T11:00")).first().detail.contains("at LFBB, not at LFAA"));
-        QVERIFY(s.alertsFor(flight("X", b, a, "2026-12-20T09:30", "jet", "Ann"), at("2026-12-20T12:00")).isEmpty()); // one after the other
+        QCOMPARE(titles(s.alertsFor(flight("X", b, a, "2026-12-20T09:30", "jet", "Ann"), at("2026-12-20T12:00"))),
+                 QStringList({"SHORT TURNAROUND"})); // one right after the other
+        QVERIFY(s.alertsFor(flight("X", b, a, "2026-12-20T10:00", "jet", "Ann"), at("2026-12-20T12:00")).isEmpty());
         QVERIFY(s.alertsFor(flight("X", b, a, "2026-12-20T09:00", "jet", "Ann", MissionStatus::Completed), at("2026-12-20T10:00")).isEmpty());
+    }
+
+    void nextStepLeadsToTheLogbook() {
+        Airport dep = makeAirport("LFPB", 48.97, 2.44), arr = makeAirport("LFMN", 43.66, 7.21);
+        Aircraft ac;
+        ac.id = "ac";
+        ac.cruiseSpeedKts = 400;
+        Mission m;
+        m.status = MissionStatus::Draft;
+        MissionInputs in;
+        const QDateTime now = at("2026-12-15T12:00");
+        const auto step = [&]() { return nextStepOf(m, in, computeMissionMetrics(m, in), now); };
+        QCOMPARE(step().text, QString("Choose the airports."));
+        in.dep = &dep;
+        in.arr = &arr;
+        QCOMPARE(step().text, QString("Choose an aircraft."));
+        in.ac = &ac;
+        QCOMPARE(step().text, QString("Choose the departure time."));
+        m.departureDateTimeUtc = "2026-12-18T12:00";
+        QCOMPARE(step().text, QString("Name the captain."));
+        m.captainName = "Ann";
+        QVERIFY2(step().text.startsWith("Attach a route"), qPrintable(step().text));
+        m.proposedRoute.hasRoute = true;
+        QCOMPARE(step().action, NextStep::ChangeStatus);
+        QVERIFY(step().status == MissionStatus::Scheduled);
+        m.status = MissionStatus::Scheduled;
+        QCOMPARE(step().action, NextStep::Nothing); // the weather would be too early
+        QVERIFY(step().text.contains("2026-12-17 12:00Z"));
+
+        m.departureDateTimeUtc = "2026-12-15T14:00";
+        QCOMPARE(step().action, NextStep::FetchWeather);
+        StationWeather wx;
+        wx.icao = "LFPB";
+        m.weather.stations = {wx};
+        m.weather.fetchedAtUtc = "2026-12-15T11:50Z";
+        QVERIFY(step().status == MissionStatus::Briefed);
+        m.status = MissionStatus::Briefed;
+        QVERIFY(step().status == MissionStatus::Released);
+        m.weather.fetchedAtUtc = "2026-12-15T08:00Z";
+        QCOMPARE(step().action, NextStep::FetchWeather);
+        m.weather.fetchedAtUtc = "2026-12-15T11:50Z";
+        m.status = MissionStatus::Released;
+        QVERIFY(step().status == MissionStatus::InFlight);
+        m.status = MissionStatus::InFlight;
+        QCOMPARE(step().action, NextStep::PostFlight);
+        m.status = MissionStatus::Completed;
+        QCOMPARE(step().action, NextStep::Debrief);
+        m.status = MissionStatus::Scheduled;
+        m.departureDateTimeUtc = "2026-12-14T14:00";
+        QVERIFY(step().text.startsWith("The departure time has passed"));
+    }
+
+    void turnaroundsNeedTime() {
+        AppData d;
+        d.airports = {makeAirport("LFAA", 48, 2), makeAirport("LFBB", 48, 5)};
+        const QString a = d.airports[0].id, b = d.airports[1].id;
+        d.missions = {flight("M1", a, b, "2026-12-20T08:00", "jet", "Ann")};
+        const QHash<QString, QDateTime> arrivals{{"M1", at("2026-12-20T09:30")}};
+        const Mission next = flight("M2", b, a, "2026-12-20T10:00", "jet", "Ann");
+        const auto alerts = [&]() { return Schedule(d, arrivals).alertsFor(next, at("2026-12-20T11:30")); };
+        QVERIFY(alerts().isEmpty());
+        d.settings.minTurnaroundMin = 45;
+        QCOMPARE(titles(alerts()), QStringList({"SHORT TURNAROUND"}));
+        QVERIFY(alerts().first().detail.contains("30 minutes on the ground, the airline plans 45"));
+        d.settings.minTurnaroundMin = 0;
+        QVERIFY(alerts().isEmpty());
+
+        // It landed 40 minutes late: the next one cannot leave on time
+        d.settings.minTurnaroundMin = 30;
+        d.missions.first().status = MissionStatus::Completed;
+        d.missions.first().postFlight = flightRecord("2026-12-20T08:40", "2026-12-20T08:50", "2026-12-20T10:00", "2026-12-20T10:10");
+        QCOMPARE(titles(alerts()), QStringList({"SHORT TURNAROUND"}));
+        QVERIFY2(alerts().first().detail.contains("Move it by 40 minutes"), qPrintable(alerts().first().detail));
+        // Flown in the evening instead: that says nothing about the plan
+        d.missions.first().postFlight = flightRecord("2026-12-20T18:40", "2026-12-20T18:50", "2026-12-20T20:00", "2026-12-20T20:10");
+        QVERIFY(alerts().isEmpty());
+    }
+
+    void aFlightCanBeTypedInOneLine() {
+        Airport p, g, n;
+        p.id = "p"; p.icao = "LFPB"; p.iata = "LBG";
+        g.id = "g"; g.icao = "LSGG"; g.iata = "GVA";
+        n.id = "n"; n.icao = "LFMN";
+        Aircraft jet;
+        jet.id = "jet";
+        jet.tailNumber = "F-HVLD";
+        const QDateTime now = parseUtcDateTime("2026-12-23T10:20");
+        const auto read = [&](const QString& text) {
+            const auto f = readTypedFlight(text, {p, g, n}, {jet}, now);
+            return f ? f->departureAirportId + f->arrivalAirportId + f->aircraftId + " " + f->departureUtc.toString("dd.MM.yy HH:mm") : QString();
+        };
+        QCOMPARE(read("LFPB LSGG"), QString("pg 23.12.26 12:00"));
+        QCOMPARE(read("lbg gva 14:05"), QString("pg 23.12.26 14:05"));
+        QCOMPARE(read("LFPB to LSGG 0830z"), QString("pg 24.12.26 08:30")); // that time has passed today
+        QCOMPARE(read("LFPB LSGG today 0830"), QString("pg 23.12.26 08:30")); // but this was said
+        QCOMPARE(read("fhvld LFMN LFPB tomorrow 930"), QString("npjet 24.12.26 09:30"));
+        QCOMPARE(read("LFPB LFMN 5/1 0900"), QString("pn 05.01.27 09:00"));
+        QCOMPARE(read("LFPB LFMN 2026-12-31"), QString("pn 31.12.26 12:00"));
+        for (const QString& other : {QString(), QString("LFPB"), QString("LFPB nice"), QString("LFPB LSGG LFMN"), QString("LFPB LSGG 2561"), QString("LFPB LSGG 31/2"), QString("LFPB LSGG print")}) {
+            QVERIFY2(read(other).isEmpty(), qPrintable(other));
+        }
+        const auto late = readTypedFlight("LFPB LSGG", {p, g}, {}, parseUtcDateTime("2026-12-31T23:10"));
+        QCOMPARE(late->departureUtc, parseUtcDateTime("2027-01-01T01:00"));
+    }
+
+    void theDepartureIsCheckedAgainstThePlan() {
+        Airport dep;
+        dep.icao = "LFPB";
+        dep.latitude = 48.97;
+        dep.longitude = 2.44;
+        MissionMetrics plan;
+        plan.fuel.available = true;
+        plan.fuel.taxiFuelLbs = 100;
+        plan.fuel.tripFuelLbs = 900;
+        plan.fuel.totalRequiredLbs = 1800;
+        plan.wb.available = true;
+        plan.wb.zeroFuel.weightLbs = 6200;
+        plan.wb.takeoff.limitLbs = 8645;
+        plan.wb.landing.limitLbs = 8000;
+        XPlaneAircraftState st;
+        st.latitude = dep.latitude;
+        st.longitude = dep.longitude;
+        const auto check = [&](double fuel, double zeroFuel) {
+            st.fuelTotalLbs = fuel;
+            st.grossWeightLbs = fuel + zeroFuel;
+            return departureProblems(plan, &dep, nullptr, st).value_or(QStringList("nothing"));
+        };
+        QCOMPARE(check(1800, 6200), QStringList("nothing")); // X-Plane is not connected
+        st.valid = true;
+        QVERIFY(check(1800, 6200).isEmpty());
+        QVERIFY(check(1790, 6230).isEmpty()); // not to the pound
+        QCOMPARE(check(72, 6200), QStringList("Fuel 72 lb: 1728 lb less than planned."));
+        QCOMPARE(check(1800, 5800), QStringList("Loaded 400 lb less than planned (without fuel)."));
+        QCOMPARE(check(2800, 6200), QStringList("255 lb over the max takeoff weight."));
+        plan.wb.landing.limitLbs = 7500;
+        QCOMPARE(check(2400, 6200), QStringList("100 lb over the max landing weight on arrival."));
+        st.engineRunning = true;
+        QVERIFY(check(1705, 6200).isEmpty()); // the taxi fuel is on its way out
+        st.latitude += 1.0;
+        QCOMPARE(check(1705, 6200), QStringList("The aircraft is 60 NM away from LFPB."));
+        st.onGround = false;
+        QCOMPARE(check(1705, 6200), QStringList("nothing"));
+    }
+
+    void theAircraftInTheSimulatorIsCompared() {
+        Aircraft ac;
+        ac.icaoType = "c510";
+        ac.wb.bowLbs = 5600;
+        ac.wb.mtowLbs = 8645;
+        QVERIFY(differencesFromSim(ac, {}).isEmpty()); // X-Plane says nothing
+        QVERIFY(differencesFromSim(ac, {"C510", 5400, 8645}).isEmpty());
+        QVERIFY(differencesFromSim(ac, {"", 5400, 8700}).isEmpty());
+        QCOMPARE(differencesFromSim(ac, {"C172", 1600, 2550}), QStringList("X-Plane has a C172 loaded, planned is a C510."));
+        QVERIFY(differencesFromSim(ac, {"C510", 5600, 8645}).value(0).contains("no room for a crew"));
+        QVERIFY(differencesFromSim(ac, {"C510", 4000, 8645}).value(0).contains("1600 lb over empty"));
+        QCOMPARE(differencesFromSim(ac, {"C510", 5700, 9600}).size(), 2);
+        ac.wb = {};
+        QVERIFY(differencesFromSim(ac, {"C510", 5400, 8645}).isEmpty()); // nothing to compare with
+    }
+
+    void reportsAreReadInPlainWords() {
+        const auto one = [](const QString& raw) { return weatherInWords(raw).value(0); };
+        QStringList lines = weatherInWords("METAR LFPB 151930Z AUTO 24012G22KT 210V270 3000 R27/0600V1200U -RADZ BR BKN008 OVC020CB 09/M02 Q1013 "
+                                           "TEMPO FM2030 1500 +TSRAGR RMK 0500 FG");
+        QCOMPARE(lines.size(), 2);
+        QCOMPARE(lines[0], QString("Wind from the southwest (240°), 12 knots with gusts of 22; its direction between 210° and 270°; visibility 3,000 metres; "
+                                   "on runway 27 a visual range of 600 to 1,200 metres; light rain and drizzle; mist; broken clouds at 800 feet; "
+                                   "overcast at 2,000 feet (thunderclouds); 9 °C, dew point -2 °C; QNH 1013 hPa."));
+        QCOMPARE(lines[1], QString("At times from 20:30Z: Visibility 1,500 metres; heavy thunderstorm with rain and hail."));
+        QCOMPARE(one("KJFK 151951Z 00000KT 1 1/2SM VCSH VV002 A2992"),
+                 QString("Calm wind; visibility 1 1/2 miles; showers nearby; sky not visible, vertical visibility 200 feet; altimeter 29.92 inches."));
+        QVERIFY(one("EGLL 151920Z 09004KT CAVOK 21/11 Q1022 NOSIG=").endsWith("QNH 1022 hPa; no important change in the next two hours."));
+
+        lines = weatherInWords("TAF LFMN 211100Z 2112/2218 36010KT 9999 SCT030 BECMG 2118/2120 32015KT PROB30 TEMPO 2202/2206 0400 FZFG FM231200 VRB02KT P6SM SKC");
+        QCOMPARE(lines.size(), 4);
+        QCOMPARE(lines[0], QString("Forecast from 12:00Z on the 21st to 18:00Z on the 22nd: Wind from the north (360°), 10 knots; visibility 10 km or more; "
+                                   "scattered clouds at 3,000 feet."));
+        QCOMPARE(lines[1], QString("Changing, 18:00Z to 20:00Z on the 21st: Wind from the northwest (320°), 15 knots."));
+        QCOMPARE(lines[2], QString("30 % chance, at times, 02:00Z to 06:00Z on the 22nd: Visibility 400 metres; freezing fog."));
+        QCOMPARE(lines[3], QString("From 12:00Z on the 23rd: Variable wind, 2 knots; visibility more than 6 miles; no clouds."));
+        QVERIFY(weatherInWords("").isEmpty());
+        QVERIFY(weatherInWords("nothing of this is a report ///// //// Q////").isEmpty());
+    }
+
+    void aPilotIsKnownAtAGlance() {
+        AppData data;
+        data.airports << makeAirport("LFPB", 48.97, 2.44) << makeAirport("LFMN", 43.67, 7.21);
+        CrewMember ann;
+        ann.name = "Ann Pilot";
+        ann.licenceExpiry = "2026-12-10";
+        ann.medicalExpiry = "2027-01-04";
+        data.crew << ann;
+        const auto flight = [&](const QString& code, const QString& from, const QString& to, MissionStatus status, int landings) {
+            Mission m;
+            m.id = code;
+            m.missionCode = code;
+            m.captainName = "ann pilot";
+            m.firstOfficerName = "Bob";
+            m.departureAirportId = "apt-lfpb";
+            m.arrivalAirportId = "apt-lfmn";
+            m.departureDateTimeUtc = from;
+            m.status = status;
+            if (status == MissionStatus::Completed) {
+                m.postFlight.recorded = true;
+                m.postFlight.offBlockUtc = from;
+                m.postFlight.takeoffUtc = from;
+                m.postFlight.landingUtc = to;
+                m.postFlight.onBlockUtc = to;
+                m.postFlight.landings = landings;
+            }
+            data.missions << m;
+            return std::pair(code, parseUtcDateTime(to));
+        };
+        QHash<QString, QDateTime> arrivals;
+        for (const auto& [id, to] : {flight("OLD", "2026-10-01T08:00", "2026-10-01T10:00", MissionStatus::Completed, 1),
+                                     flight("TWO", "2026-12-01T08:00", "2026-12-01T11:00", MissionStatus::Completed, 1),
+                                     flight("ONE", "2026-12-14T08:00", "2026-12-14T09:30", MissionStatus::Completed, 1),
+                                     flight("LEFT", "2026-12-02T08:00", "2026-12-02T09:30", MissionStatus::Scheduled, 0), // never flown
+                                     flight("NEXT", "2026-12-16T08:00", "2026-12-16T09:30", MissionStatus::Scheduled, 0),
+                                     flight("IDEA", "2026-12-15T12:00", "2026-12-15T13:30", MissionStatus::Draft, 0)}) arrivals.insert(id, to);
+        const QDateTime now(QDate(2026, 12, 14), QTime(12, 0), QTimeZone::utc());
+        const Schedule schedule(data, arrivals);
+        PilotStatus s = schedule.pilotStatus("Ann Pilot", now);
+        QCOMPARE(s.lastCode + s.lastIcao, QString("ONELFMN"));
+        QCOMPARE(s.nextCode, QString("NEXT"));
+        QVERIFY(!s.inFlight);
+        QCOMPARE(s.restedFrom, QDateTime(QDate(2026, 12, 14), QTime(21, 0), QTimeZone::utc())); // half an hour, ten hours, one hour
+        QCOMPARE(s.minutes7Days, 90);
+        QCOMPARE(s.minutes28Days, 270);
+        QCOMPARE(s.landings, 3);
+        QCOMPARE(s.currentUntil, QDate(2026, 12, 30)); // 90 days after the first of October
+        QVERIFY(s.grounded);
+        QCOMPARE(s.attention, QStringList({"the licence has expired", "the medical expires in 21 day(s)"}));
+        s = schedule.pilotStatus("Bob", now); // a first officer: the landings count for the captain
+        QCOMPARE(s.minutes7Days, 90);
+        QVERIFY(s.attention.isEmpty());
+        QCOMPARE(schedule.pilotStatus("Ann Pilot", now.addDays(20)).landings, 2);
+        QVERIFY(schedule.pilotStatus("Ann Pilot", now.addDays(20)).attention.contains("fewer than 3 landings in 90 days"));
+        QVERIFY(!schedule.pilotStatus("Nobody", now).lastEnd.isValid());
+    }
+
+    void aFlightForXPlaneSaysPlaceAndTime() {
+        SimFlight f;
+        f.aircraftFile = "Aircraft/C510/C510.acf";
+        f.airport = "LFPB";
+        f.stand = "K1";
+        f.runway = "25"; // the stand wins
+        Airport paris = makeAirport("LFPB", 48.97, 2.44);
+        paris.timeZone = "Europe/Paris";
+        const QDateTime when(QDate(2026, 12, 15), QTime(7, 30), QTimeZone::utc());
+        f.localTime = airportClock(paris, when);
+        QCOMPARE(simFlightJson(f), QByteArray("{\"aircraft\":{\"path\":\"Aircraft/C510/C510.acf\"},\"local_time\":{\"day_of_year\":348,\"time_in_24_hours\":8.5},"
+                                              "\"ramp_start\":{\"airport_id\":\"LFPB\",\"ramp\":\"K1\"}}"));
+        f.stand.clear();
+        f.localTime.reset();
+        QCOMPARE(simFlightJson(f), QByteArray("{\"aircraft\":{\"path\":\"Aircraft/C510/C510.acf\"},\"runway_start\":{\"airport_id\":\"LFPB\",\"runway\":\"25\"},"
+                                              "\"use_system_time\":true}"));
+        Airport unknown = makeAirport("XXXX", 10.0, -76.0); // no zone: five hours behind
+        QCOMPARE(airportClock(unknown, when).time(), QTime(2, 30));
+    }
+
+    void departureTimesAreCompared() {
+        const QDateTime planned(QDate(2026, 12, 15), QTime(20, 7), QTimeZone::utc());
+        QList<QDateTime> times = departureTimesAround(planned, 2, 2, 60);
+        QStringList clock;
+        for (const QDateTime& t : times) clock << t.toString("HH:mm");
+        QCOMPARE(clock, QStringList({"18:00", "19:00", "20:00", "20:07", "21:00", "22:00"}));
+        QCOMPARE(departureTimesAround(planned.addSecs(-7 * 60), 0, 1, 30).size(), 3); // the planned time only once
+        QCOMPARE(departureTimesAround(planned, 0, 0, 60).last(), planned);
+        QVERIFY(departureTimesAround({}, 2, 2, 60).isEmpty());
+
+        Mission m;
+        m.departureDateTimeUtc = "2026-12-15T20:07";
+        const Airport dep = makeAirport("LFPB", 48.97, 2.44);
+        const DepartureComparison r = compareDepartures(m, &dep, nullptr, times, [](const Mission& then) {
+            MissionMetrics met;
+            const QDateTime etd = parseUtcDateTime(then.departureDateTimeUtc);
+            met.etaUtc = etd.addSecs(3600);
+            met.alerts << MissionAlert{AlertLevel::Danger, "TOO HEAVY", ""} << MissionAlert{AlertLevel::Info, "NOTE", ""};
+            if (etd.time() < QTime(19, 0)) met.alerts << MissionAlert{AlertLevel::Warning, "CREW BUSY", ""};
+            if (etd.time() > QTime(20, 0)) met.alerts << MissionAlert{AlertLevel::Danger, "CLOSED", ""};
+            return met;
+        });
+        QCOMPARE(r.always, QStringList("TOO HEAVY"));
+        QCOMPARE(r.best, 2); // 20:00 is as good as 19:00 and nearer
+        QVERIFY(r.choices[3].planned && r.choices[3].dangers == 1 && r.choices[3].warnings == 0);
+        QCOMPARE(r.choices[0].warnings, 1);
+        QCOMPARE(r.choices[0].etaUtc, times[0].addSecs(3600));
+        QVERIFY(r.choices[2].alerts.isEmpty() && r.choices[2].departure.night);
+    }
+
+    void openingHoursAreReadInLocalTime() {
+        for (const char* wrong : {"", "always", "6-23", "Mon", "Mon-Fri", "25:00-26:00", "08:00-12:00, Sat", "SR-SR", "Foo 08:00-10:00"}) QVERIFY2(!parseOpeningHours(wrong), wrong);
+        for (const char* good : {"H24", "0600-2300", "6:00 - 23:00", "sr-ss", "Mon-Fri 07:00-20:00; Sat 09:00-12:00 14:00-18:00", "SR-22:00", "Mon H24"}) QVERIFY2(parseOpeningHours(good), good);
+
+        Airport a = makeAirport("LFPO", 48.72, 2.38);
+        a.timeZone = "Europe/Paris"; // UTC+1 in December
+        const auto utc = [](int day, int h, int min) { return QDateTime(QDate(2026, 12, day), QTime(h, min), QTimeZone::utc()); };
+        QVERIFY(!openState(a, utc(15, 3, 0)).known);
+        a.openingHours = "06:00-23:30";
+        OpenState s = openState(a, utc(15, 3, 0)); // a Tuesday, 04:00
+        QVERIFY(s.known && !s.open);
+        QCOMPARE(s.nextOpen, utc(15, 5, 0));
+        QCOMPARE(s.lastClose, utc(14, 22, 30));
+        QCOMPARE(openTimeText(a, s.nextOpen), QString("TUE 06:00 LOCAL (05:00Z)"));
+        s = openState(a, utc(15, 22, 29));
+        QVERIFY(s.open);
+        QCOMPARE(s.closes, utc(15, 22, 30));
+        QVERIFY(!openState(a, utc(15, 22, 30)).open);
+
+        a.openingHours = "Mon-Fri 08:00-12:00 14:00-18:00, Sat 09:00-12:00";
+        QVERIFY(!openState(a, utc(15, 12, 0)).open);  // the lunch break
+        QVERIFY(openState(a, utc(15, 13, 0)).open);
+        s = openState(a, utc(19, 12, 0));             // Saturday afternoon
+        QVERIFY(!s.open);
+        QCOMPARE(s.nextOpen, utc(21, 7, 0));
+        a.openingHours = "Fri-Sat 20:00-02:00";       // over midnight, counted to the day it starts on
+        QVERIFY(openState(a, utc(20, 0, 30)).open);
+        QVERIFY(!openState(a, utc(18, 0, 30)).open);
+        a.openingHours = "Mon-Wed H24";               // three days are one time
+        QCOMPARE(openState(a, utc(15, 3, 0)).closes, utc(16, 23, 0));
+        a.openingHours = "H24";
+        QVERIFY(openState(a, utc(15, 3, 0)).open && !openState(a, utc(15, 3, 0)).closes.isValid());
+        a.openingHours = "SR-SS";
+        QVERIFY(!openState(a, utc(15, 7, 0)).open);
+        QVERIFY(openState(a, utc(15, 12, 0)).open);
+        QVERIFY(!openState(a, utc(15, 17, 0)).open);
+        a.latitude = 80.0;                            // no sun at all in December
+        QVERIFY(!openState(a, utc(15, 12, 0)).open);
+        QVERIFY(!openState(a, utc(15, 12, 0)).nextOpen.isValid());
+    }
+
+    void aMissionOutsideTheOpeningHoursGetsAnAlert() {
+        Airport dep = makeAirport("LFPB", 48.97, 2.44), arr = makeAirport("LFPO", 48.72, 2.38);
+        arr.timeZone = "Europe/Paris";
+        arr.openingHours = "06:00-23:30";
+        Mission m;
+        m.status = MissionStatus::Scheduled;
+        m.departureDateTimeUtc = "2026-12-15T22:40";
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        const auto alert = [&](const QString& start) {
+            const MissionMetrics met = computeMissionMetrics(m, in);
+            for (const MissionAlert& a : met.alerts) if (a.title.startsWith(start)) return a.title + "|" + a.detail;
+            return QString();
+        };
+        const QString closed = alert("AIRPORT NOT OPEN");
+        QVERIFY(closed.startsWith("AIRPORT NOT OPEN AT THAT TIME (ARR LFPO)|LFPO is open 06:00-23:30 (local time)."));
+        QVERIFY2(closed.contains("It opens on WED 06:00 LOCAL (05:00Z). Leave at 16 Dec 04:"), qPrintable(closed));
+        m.departureDateTimeUtc = "2026-12-15T12:00";
+        QVERIFY(alert("AIRPORT NOT OPEN").isEmpty() && alert("LFPO CLOSES").isEmpty());
+        const MissionMetrics met = computeMissionMetrics(m, in);
+        m.departureDateTimeUtc = QDateTime(QDate(2026, 12, 15), QTime(22, 20), QTimeZone::utc()).addSecs(-met.estimatedMinutes * 60).toString("yyyy-MM-ddTHH:mm");
+        QVERIFY(alert("LFPO CLOSES 10 MIN AFTER THE ARRIVAL").contains("a delay does not fit"));
+        m.departureDateTimeUtc = "2026-12-15T22:40";
+        m.status = MissionStatus::Completed;
+        QVERIFY(alert("AIRPORT NOT OPEN").isEmpty());
+    }
+
+    void theAtcFlightPlanHasTheIcaoForm() {
+        Airport dep = makeAirport("LFPB", 48.97, 2.44), arr = makeAirport("LFMN", 43.67, 7.21), alt = makeAirport("LFML", 43.44, 5.22);
+        Aircraft ac;
+        ac.tailNumber = "F-HVLD";
+        ac.icaoType = "C510";
+        Mission m;
+        m.departureDateTimeUtc = "2026-12-15T08:05";
+        m.captainName = "Ann";
+        m.proposedRoute.hasRoute = true;
+        m.proposedRoute.departureIdent = "LFPB";
+        m.proposedRoute.destinationIdent = "LFMN";
+        m.proposedRoute.routeString = "LFPB/25 NOVAN UM133 ABUDA DCT 47N005E LFMN";
+        MissionInputs in;
+        in.dep = &dep;
+        in.arr = &arr;
+        in.alt = &alt;
+        in.ac = &ac;
+        in.airlineName = "Aéro-Taxi";
+        MissionMetrics met;
+        met.estimatedMinutes = 83;
+        met.cruiseAltitudeFt = 35000;
+        met.paxCount = 3;
+        met.fuel.available = true;
+        met.fuel.mtowLbs = 8645;
+        met.fuel.taxiFuelLbs = 100;
+        met.fuel.totalRequiredLbs = 1900;
+        met.flightProfile = FlightProfile{};
+        met.flightProfile->valid = true;
+        met.flightProfile->cruiseKtas = 335;
+        AtcFlightPlan plan = atcFlightPlan(m, in, met, {}, "New (pilot)");
+        QCOMPARE(plan.text, QString("(FPL-FHVLD-IN\n-C510/L-SDFGRWY/S\n-LFPB0805\n-N0335F350 NOVAN UM133 ABUDA DCT 47N005E\n-LFMN0123 LFML\n"
+                                    "-PBN/B2D2O2S1 DOF/261215 REG/FHVLD OPR/AERO TAXI RMK/NEW PILOT)"));
+        QVERIFY(plan.problems.isEmpty());
+        QCOMPARE(plan.persons, 4);
+        QVERIFY(plan.enduranceMin > 60);
+        const QUrl url = vatsimPrefileUrl(plan);
+        QCOMPARE(url.host(), QString("my.vatsim.net"));
+        QVERIFY(url.toEncoded().contains("raw=%28FPL-FHVLD-IN%20-C510%2FL-SDFGRWY%2FS%20"));
+        QVERIFY(url.toEncoded().contains("&fuel_time=0"));
+
+        // As the pilot files it, and with an airport and a type that have no code
+        ac.atc = {"vla 12", "SGY/C", ""};
+        ac.icaoType.clear();
+        ac.model = "Home-Built";
+        arr.icao = "LF0651";
+        arr.name = "Pré";
+        m.proposedRoute = {};
+        met.fuel.mtowLbs = 40000;
+        met.cruiseAltitudeFt = 9000;
+        m.flightType = "Owner Flight";
+        plan = atcFlightPlan(m, in, met);
+        QCOMPARE(plan.text, QString("(FPL-VLA12-IG\n-ZZZZ/M-SGY/C\n-LFPB0805\n-N0335A090 DCT\n-ZZZZ0123 LFML\n"
+                                    "-DEST/LF0651 PRE DOF/261215 REG/FHVLD TYP/HOME BUILT)"));
+        QCOMPARE(plan.problems.size(), 2); // no type, no route
+
+        plan = atcFlightPlan(Mission{}, MissionInputs{}, MissionMetrics{});
+        QVERIFY(plan.text.startsWith("(FPL-") && plan.problems.size() >= 5);
+    }
+
+    void aFuelStopIsOnTheWay() {
+        // Along the equator: 1200 NM, a degree is 60 NM
+        const auto field = [](const QString& icao, double lat, double lon, int runway) { return Airfield{icao, lat, lon, runway, 0}; };
+        const QList<Airfield> world{field("DEPA", 0, 0, 9000), field("ARRV", 0, 20, 9000), field("NEAR", 0, 2, 9000), field("HALF", 1, 10, 9000),
+                                    field("SHRT", 0, 10, 2500), field("AWAY", 8, 10, 9000), field("THRD", 0, 7, 9000)};
+        Airport own;
+        own.id = "own";
+        own.icao = "OWNE";
+        own.latitude = 0.5;
+        own.longitude = 13.0;
+        own.longestRunwayFt = 8000;
+        FuelStopRequest r;
+        r.from = world[0];
+        r.to = world[1];
+        r.minRunwayFt = 4000;
+        const auto codes = [&] {
+            QStringList out;
+            for (const FuelStopPlace& p : fuelStopPlaces(world, {own}, r)) out << p.field.icao;
+            return out;
+        };
+        QCOMPARE(codes(), QStringList({"HALF", "OWNE", "THRD"})); // not too near, too short or out of the way
+        r.longestLegNm = 700;
+        QCOMPARE(codes(), QStringList({"HALF"}));
+        const FuelStopPlace half = fuelStopPlaces(world, {}, r).first();
+        QVERIFY(half.detourNm > 1.0 && half.detourNm < 10.0);
+        QVERIFY(std::abs(half.firstNm - half.secondNm) < 1.0);
+
+        Mission m;
+        m.id = "m1";
+        m.departureAirportId = "a";
+        m.arrivalAirportId = "b";
+        m.alternateAirportId = "c";
+        m.arrivalFbo = "Jet Center";
+        m.passengers << Passenger{};
+        m.passengers.first().id = "p1";
+        m.proposedRoute.hasRoute = true;
+        m.agreedPrice = 10001;
+        const SplitMission s = splitAt(m, "stop", 0.25);
+        QCOMPARE(s.first.id, QString("m1"));
+        QCOMPARE(s.first.arrivalAirportId, QString("stop"));
+        QVERIFY(s.first.alternateAirportId.isEmpty() && s.first.arrivalFbo.isEmpty() && !s.first.proposedRoute.hasRoute);
+        QVERIFY(s.second.id.isEmpty() && s.second.tripId == "m1");
+        QCOMPARE(s.second.departureAirportId, QString("stop"));
+        QCOMPARE(s.second.arrivalAirportId, QString("b"));
+        QCOMPARE(s.second.alternateAirportId, QString("c"));
+        QCOMPARE(s.second.arrivalFbo, QString("Jet Center"));
+        QCOMPARE(s.second.passengers.size(), 1);
+        QVERIFY(s.second.passengers.first().id.isEmpty());
+        QCOMPARE(s.first.agreedPrice + s.second.agreedPrice, 10001);
+        QVERIFY(s.first.agreedPrice < s.second.agreedPrice);
+    }
+
+    void passengersRateTheFlight() {
+        Mission m;
+        m.passengers << Passenger{};
+        FlightLog log;
+        QVERIFY(!ratePassengers(m, log, 0, false)); // no landing was seen
+        log.touchdown.contacts = 1;
+        log.touchdown.rateFpm = 80;
+        const auto points = [&](std::optional<int> late, bool diverted) { return ratePassengers(m, log, late, diverted)->points; };
+        QCOMPARE(points(0, false), 100);
+        QCOMPARE(points({}, false), 95);
+        QCOMPARE(points(10, false), 95);
+        QVERIFY(points(20, false) > points(60, false));
+        QVERIFY(points(600, false) >= 50);
+        QCOMPARE(points(0, true), 55);
+        log.maxBumpG = 1.2;
+        QCOMPARE(points(0, false), 80);
+        log.touchdown.rateFpm = 900;
+        log.touchdown.contacts = 9;
+        QCOMPARE(points(600, true), 0); // never below
+
+        QList<FlownFlight> flights(2);
+        flights[0].passengerPoints = flights[1].passengerPoints = 60;
+        QVERIFY(!reputationOf(flights));
+        flights << FlownFlight{} << flights[0];
+        QCOMPARE(reputationOf(flights).value_or(0), 60);
+        QCOMPARE(totalsOf(flights).passengerPoints.value_or(0), 60);
+        for (int i = 0; i < 20; ++i) {
+            FlownFlight good;
+            good.passengerPoints = 100;
+            flights << good;
+        }
+        QCOMPARE(reputationOf(flights).value_or(0), 100); // the old ones are forgotten
+        QCOMPARE(pricePercentFor(80), 100);
+        QCOMPARE(pricePercentFor(100), 110);
+        QCOMPARE(pricePercentFor(0), 75);
+    }
+
+    void theFuelInTheTanksIsKnownFromTheFlightBefore() {
+        const auto flight = [](const QString& id, const QString& etd, int fuelIn) {
+            Mission m;
+            m.id = m.missionCode = id;
+            m.aircraftId = "ac";
+            m.departureDateTimeUtc = etd;
+            m.status = fuelIn > 0 ? MissionStatus::Completed : MissionStatus::Scheduled;
+            m.postFlight.recorded = fuelIn > 0;
+            m.postFlight.fuelInLbs = fuelIn;
+            return m;
+        };
+        const Mission next = flight("C", "2026-12-20T10:00", 0);
+        QList<Mission> all{flight("A", "2026-12-18T10:00", 600), next, flight("B", "2026-12-19T10:00", 847)};
+        QCOMPARE(fuelInTanksBefore(all, next).lbs, 847);
+        QCOMPARE(fuelInTanksBefore(all, next).from, QString("B"));
+        QCOMPARE(fuelInTanksBefore(all, all[0]).lbs, 0); // flown
+        all << flight("D", "2026-12-20T06:00", 0);       // still to fly in between
+        QCOMPARE(fuelInTanksBefore(all, next).lbs, 0);
+        all.last().status = MissionStatus::Cancelled;
+        QCOMPARE(fuelInTanksBefore(all, next).lbs, 847);
+
+        FuelPlan plan;
+        plan.available = true;
+        plan.totalRequiredLbs = 1800;
+        plan.totalRequiredGal = 269;
+        QCOMPARE(describeUplift(plan), QString());
+        plan.inTanks = {847, "B"};
+        QCOMPARE(describeUplift(plan), QString("953 LB (~142 GAL) more, 847 LB are left from B"));
+        plan.inTanks.lbs = 2000;
+        QCOMPARE(describeUplift(plan), QString("NONE, 2000 LB are left from B, 200 more than needed"));
+    }
+
+    void terminalsAreKnownFromEarlierMissions() {
+        Mission a = flight("M1", "x", "y", "2026-12-20T08:00", "jet", "Ann"), b = a, c = flight("M3", "y", "x", "2026-12-20T08:00", "jet", "Ann");
+        a.departureFbo = "Jet  Aviation ";
+        a.arrivalFbo = "Other";
+        b.departureFbo = "Signature";
+        c.arrivalFbo = "signature";
+        QCOMPARE(knownTerminals({a, b, c}, "x"), QStringList({"signature", "Jet Aviation"}));
+        QVERIFY(knownTerminals({a, b, c}, "").isEmpty() && knownTerminals({a}, "z").isEmpty());
+    }
+
+    void aLateArrivalShowsOnTheNextFlight() {
+        AppData d;
+        d.airports = {makeAirport("LFAA", 48, 2), makeAirport("LFBB", 48, 5)};
+        const QString a = d.airports[0].id, b = d.airports[1].id;
+        const Mission now = flight("M1", a, b, "2026-12-20T08:00", "jet", "Ann", MissionStatus::InFlight);
+        d.missions = {now, flight("M3", a, b, "2026-12-20T18:00", "jet", "Ann"), flight("M2", b, a, "2026-12-20T10:15", "jet", "Ann")};
+        d.settings.minTurnaroundMin = 30;
+        const QHash<QString, QDateTime> arrivals{{"M1", at("2026-12-20T09:30")}, {"M2", at("2026-12-20T11:30")}, {"M3", at("2026-12-20T19:30")}};
+        const Schedule schedule(d, arrivals);
+        auto o = schedule.arrivalOutlook(now, at("2026-12-20T09:25"));
+        QVERIFY(o && o->delayMin == -5 && !o->nextIsLate);
+        QCOMPARE(o->next, QString("M2 leaves at 10:15Z: 0h 50m on the ground"));
+        o = schedule.arrivalOutlook(now, at("2026-12-20T09:55"));
+        QVERIFY(o && o->delayMin == 25 && o->nextIsLate);
+        QCOMPARE(o->next, QString("M2 leaves at 10:15Z: 0h 20m on the ground, the airline plans 30 min"));
+        o = schedule.arrivalOutlook(now, at("2026-12-20T10:35"));
+        QCOMPARE(o->next, QString("M2 leaves at 10:15Z: 0h 20m before this one lands"));
+        QVERIFY(!schedule.arrivalOutlook(now, at("2026-12-20T14:00"))); // flown at another time
+        QVERIFY(!schedule.nextOf(d.missions[1]));
+
+        // The clock of the cockpit, on the nearest day
+        XPlaneAircraftState st;
+        QVERIFY(!cockpitClockUtc(st, at("2026-12-20T09:30")).isValid());
+        st.simZuluSec = 23 * 3600 + 50 * 60;
+        QCOMPARE(cockpitClockUtc(st, at("2026-12-20T00:10")), at("2026-12-19T23:50"));
+        QCOMPARE(cockpitClockUtc(st, at("2026-12-20T23:10")), at("2026-12-20T23:50"));
+        st.simZuluSec = 600;
+        QCOMPARE(cockpitClockUtc(st, at("2026-12-20T23:50")), at("2026-12-21T00:10"));
     }
 
     void crewPapersAndLandingsAreChecked() {
@@ -1276,6 +2295,18 @@ private slots:
         QCOMPARE(titles(Schedule(d, {}).alertsFor(next, {})), QStringList({"LICENCE EXPIRES SOON", "MEDICAL EXPIRED"}));
         next.passengers.append(Passenger{});
         QVERIFY(titles(Schedule(d, {}).alertsFor(next, {})).contains("LANDING CURRENCY"));
+        // A landing in the dark, after landings by day only
+        AppData night = d;
+        night.airports = {makeAirport("LFAA", 48, 2), makeAirport("LFBB", 48, 5)};
+        for (Mission* m : {&night.missions.first(), &next}) {
+            m->departureAirportId = night.airports[0].id;
+            m->arrivalAirportId = night.airports[1].id;
+        }
+        const auto atNight = [&](const char* arrival) { return titles(Schedule(night, {}).alertsFor(next, at(arrival))).contains("NIGHT CURRENCY"); };
+        QVERIFY(!atNight("2026-12-20T11:00") && atNight("2026-12-20T21:00"));
+        night.missions.first().postFlight.landingUtc = "2026-12-01T21:00";
+        night.missions.first().postFlight.onBlockUtc = "2026-12-01T21:10";
+        QVERIFY(!atNight("2026-12-20T21:00"));
         d.missions.first().postFlight.landings = 3;
         QVERIFY(!titles(Schedule(d, {}).alertsFor(next, {})).contains("LANDING CURRENCY"));
         d.missions.first().postFlight.actualPic.clear(); // the planned captain flew, as in the logbook
@@ -1294,6 +2325,53 @@ private slots:
         QCOMPARE(titles(Schedule(d, {}).alertsFor(next, {})), QStringList({"LICENCE EXPIRES SOON", "MEDICAL EXPIRES SOON"}));
         next.captainName = "Bob"; // not in the list and no flights: nothing is known
         QVERIFY(Schedule(d, {}).alertsFor(next, {}).isEmpty());
+    }
+
+    void dutyAndFlightHoursAreLimited() {
+        AppData d;
+        QHash<QString, QDateTime> arrivals;
+        const auto add = [&](const QString& id, const QString& from, const QString& to, MissionStatus status = MissionStatus::Scheduled) {
+            d.missions << flight(id, "a", "b", from, id, "Ann", status);
+            arrivals[id] = at(to);
+        };
+        const auto check = [&](const QString& from, const QString& to, const QString& pilot = "Ann") {
+            return titles(Schedule(d, arrivals).alertsFor(flight("N", "a", "b", from, "jet", pilot), at(to)));
+        };
+        const QStringList tooLong{"CREW DUTY TOO LONG"};
+        add("M1", "2026-12-20T07:00", "2026-12-20T09:00");
+        QVERIFY(check("2026-12-20T17:00", "2026-12-20T18:30").isEmpty());        // 06:00 to 19:00, 13 h
+        QCOMPARE(check("2026-12-20T17:00", "2026-12-20T18:31"), tooLong);
+        QCOMPARE(check("2026-12-20T17:00", "2026-12-20T18:31", " ann "), tooLong);
+        QVERIFY(check("2026-12-20T17:00", "2026-12-20T18:31", "Bob").isEmpty());
+        QCOMPARE(check("2026-12-20T20:29", "2026-12-20T21:00"), tooLong);        // a minute less than 10 h of rest
+        QVERIFY(check("2026-12-20T20:30", "2026-12-20T21:00").isEmpty());
+        QCOMPARE(check("2026-12-22T06:00", "2026-12-22T17:31"), tooLong);        // one long flight
+        Mission both = flight("N", "a", "b", "2026-12-22T06:00", "jet", "Bob");
+        both.firstOfficerName = "Carl";
+        const auto alerts = Schedule(d, arrivals).alertsFor(both, at("2026-12-22T17:31"));
+        QCOMPARE(titles(alerts), tooLong); // one alert for the two of them
+        QVERIFY(alerts.first().detail.startsWith("Bob and Carl are on duty from 2026-12-22 05:00Z"));
+        add("M2", "2026-12-20T18:00", "2026-12-20T19:00", MissionStatus::Draft); // does not count
+        QVERIFY(check("2026-12-21T04:00", "2026-12-21T05:00").isEmpty());
+        d.missions.last().status = MissionStatus::Scheduled;
+        QCOMPARE(check("2026-12-21T04:00", "2026-12-21T05:00"), tooLong);        // from the 20th on, over three flights
+        QVERIFY(Schedule(d, arrivals).alertsFor(flight("N", "a", "b", "2026-12-21T04:00", "jet", "Ann"), at("2026-12-21T05:00")).first().detail.contains("over 3 flights"));
+        // Recorded: as flown, by who flew it
+        d.missions.last().postFlight = flightRecord("2026-12-20T10:00", "2026-12-20T10:10", "2026-12-20T10:50", "2026-12-20T11:00");
+        d.missions.last().postFlight.actualPic = "Ann";
+        QVERIFY(check("2026-12-21T04:00", "2026-12-21T05:00").isEmpty());
+        d.missions.last().postFlight = flightRecord("2026-12-20T18:00", "2026-12-20T18:10", "2026-12-20T18:50", "2026-12-20T19:00");
+        d.missions.last().postFlight.actualPic = "Carl";
+        QVERIFY(check("2026-12-21T04:00", "2026-12-21T05:00").isEmpty());
+        QCOMPARE(check("2026-12-21T04:00", "2026-12-21T18:00", "Carl"), tooLong);
+
+        d.missions.clear();
+        for (int day = 1; day <= 11; ++day) add(QString("L%1").arg(day), QString("2026-12-%1T06:00").arg(day, 2, 10, QChar('0')), QString("2026-12-%1T15:00").arg(day, 2, 10, QChar('0')));
+        QVERIFY(check("2026-12-12T06:00", "2026-12-12T07:00").isEmpty()); // 100 h
+        QCOMPARE(check("2026-12-12T06:00", "2026-12-12T07:01"), QStringList{"CREW FLIGHT HOURS"});
+        QVERIFY(check("2026-12-29T15:00", "2026-12-29T17:00").isEmpty()); // the first is more than 28 days ago
+        d.settings.crewLimits = {0, 0, 0};
+        QVERIFY(check("2026-12-11T16:00", "2026-12-12T20:00").isEmpty());
     }
 
     void releaseNeedsFreshWeatherAndRunways() {
@@ -1315,6 +2393,163 @@ private slots:
         QVERIFY(releaseConcerns(m, in, computeMissionMetrics(m, in), now).first().startsWith("The weather is old"));
         m.weather.fetchedAtUtc = "2026-12-20T06:50Z";
         QCOMPARE(releaseConcerns(m, in, computeMissionMetrics(m, in), now).first(), QString("There is no weather report for LFBB."));
+    }
+
+    void statisticsAddUp() {
+        const auto flown = [](const QString& day, int minutes, std::optional<int> late, std::optional<int> fpm, std::optional<int> fuel) {
+            FlownFlight f;
+            f.departureIcao = "LFAA";
+            f.arrivalIcao = day.endsWith('1') ? "LFBB" : "LFCC";
+            f.offBlockUtc = QDateTime(QDate::fromString(day, Qt::ISODate), QTime(23, 30), QTimeZone::utc());
+            f.blockMinutes = minutes;
+            f.distanceNm = 100;
+            f.fuelUsedLbs = 500;
+            f.arrivalDelayMin = late;
+            f.landingFpm = fpm;
+            f.fuelDifferencePct = fuel;
+            return f;
+        };
+        const QList<FlownFlight> flights{flown("2026-01-31", 60, 15, 100, 4), flown("2026-12-01", 90, 16, 400, {}), flown("2026-12-31", 30, -20, 200, -3), flown("2025-12-31", 10, {}, {}, {})};
+        const FlightTotals t = totalsOf(flights);
+        QCOMPARE(t.flights, 4);
+        QCOMPARE(t.blockMinutes, 190);
+        QCOMPARE(t.distanceNm, 400);
+        QCOMPARE(t.fuelUsedLbs, 2000);
+        QCOMPARE(t.airports, 2);
+        QCOMPARE(t.onTimePct, std::optional<int>(67));
+        QCOMPARE(t.usualLandingFpm, std::optional<int>(200));
+        QCOMPARE(t.usualFuelPct, std::optional<int>(1)); // 0.5
+        QVERIFY(!totalsOf({}).onTimePct && !totalsOf({}).usualLandingFpm);
+
+        const QList<MonthHours> months = hoursByMonth(flights, 12, QDate(2026, 12, 31));
+        QCOMPARE(months.size(), 12);
+        QCOMPARE(months.first().month, QDate(2026, 1, 1));
+        QCOMPARE(months.first().minutes, 60);
+        QCOMPARE(months.last().minutes, 120);
+        QCOMPARE(months.last().flights, 2);
+        QCOMPARE(months[5].flights, 0);
+    }
+
+    void flownRoutesCountBothDirections() {
+        FlownFlight out;
+        out.placed = true;
+        out.departureIcao = "LSGG";
+        out.arrivalIcao = "LFPB";
+        out.departureLat = 46.2;
+        out.arrivalLat = 48.9;
+        FlownFlight back = out;
+        std::swap(back.departureIcao, back.arrivalIcao);
+        std::swap(back.departureLat, back.arrivalLat);
+        FlownFlight local = out;
+        local.arrivalIcao = "LSGG";
+        FlownFlight unknown = out;
+        unknown.placed = false;
+        const QList<FlownRoute> routes = routesOf({out, local, back, unknown});
+        QCOMPARE(routes.size(), 2);
+        QCOMPARE(routes[0].icaoA, QString("LFPB"));
+        QCOMPARE(routes[0].latA, 48.9);
+        QCOMPARE(routes[0].flights, 2);
+        QCOMPARE(routes[1].icaoB, QString("LSGG"));
+        QCOMPARE(routes[1].flights, 1);
+    }
+
+    void chartLinksAreWebPages() {
+        QCOMPARE(chartLink("https://chartfox.org/{icao}", "lfpb").toString(), QString("https://chartfox.org/LFPB"));
+        QCOMPARE(chartLink(" https://example.com/?a={ICAO}&x=1 ", "KJFK").toString(), QString("https://example.com/?a=KJFK&x=1"));
+        QVERIFY(!chartLink("", "LFPB").isValid());
+        QVERIFY(!chartLink("https://chartfox.org/", "LFPB").isValid());
+        QVERIFY(!chartLink("file:///home/{icao}", "LFPB").isValid());
+        QVERIFY(!chartLink("javascript:alert({icao})", "LFPB").isValid());
+        QVERIFY(!chartLink("https://chartfox.org/{icao}", "../a").isValid() && !chartLink("https://chartfox.org/{icao}", "").isValid());
+    }
+
+    void visibilityIsReadAsWritten() {
+        const auto miles = [](const char* text) { return visibilitySm(text).value_or(-1.0); };
+        QCOMPARE(miles("CAVOK"), 10.0);
+        QCOMPARE(miles("10+"), 10.0);
+        QCOMPARE(miles("6+"), 6.0);
+        QCOMPARE(miles("3"), 3.0);
+        QCOMPARE(miles("1 1/2 SM"), 1.5);
+        QCOMPARE(miles("1 1/2"), 1.5);
+        QCOMPARE(miles("1/4"), 0.25);
+        QCOMPARE(miles("M1/4SM"), 0.25);
+        QCOMPARE(miles("2.5SM"), 2.5);
+        QVERIFY(std::abs(miles("0800") - 0.497) < 0.001 && std::abs(miles("4000 M") - 2.485) < 0.001);
+        QCOMPARE(miles("9999"), 6.2);
+        QVERIFY(!visibilitySm("").has_value() && !visibilitySm("////").has_value());
+    }
+
+    void moneyOfAFlight() {
+        EconomySettings set;
+        set.enabled = true;
+        set.fuelPricePerGal = 5.0;
+        set.crewCostPerHour = 100;
+        set.airportFee = 300;
+        Airport here, there;
+        here.id = "a";
+        there.id = "b";
+        Aircraft jet;
+        jet.charterPricePerHour = 3000;
+        jet.costPerHour = 600;
+        MissionInputs in;
+        in.dep = &here;
+        in.arr = &there;
+        in.ac = &jet;
+        MissionMetrics met;
+        met.estimatedMinutes = 120;
+        met.fuel.available = true;
+        met.fuel.taxiFuelLbs = 100;
+        met.fuel.tripFuelLbs = 1240; // 200 gallons with the taxi
+        met.fuel.marginLbs = 3000;
+        Mission m;
+        m.flightType = "Charter";
+
+        const auto plan = plannedMoney(set, m, in, met);
+        QVERIFY(plan.has_value());
+        QCOMPARE(plan->income, 6000);
+        QCOMPARE(plan->fuel, 1000);
+        QCOMPARE(plan->aircraft, 1200);
+        QCOMPARE(plan->crew, 200);
+        QCOMPARE(plan->fees, 300);
+        QCOMPARE(plan->result(), 3300);
+        QCOMPARE(describeMoney(*plan, "EUR"), QString("+3,300 EUR: 6,000 EUR less fuel 1,000, aircraft 1,200, crew 200 and fees 300"));
+        m.flightType = "Ferry / Positioning";
+        QCOMPARE(plannedMoney(set, m, in, met)->income, 0);
+        m.agreedPrice = 750;
+        QCOMPARE(plannedMoney(set, m, in, met)->income, 750);
+        QVERIFY(!flownMoney(set, m, in, met));
+
+        // The price stays as planned, the costs follow the flight
+        m.agreedPrice = 0;
+        m.flightType = "Charter";
+        m.postFlight.recorded = true;
+        m.postFlight.offBlockUtc = "2026-12-20T10:00";
+        m.postFlight.onBlockUtc = "2026-12-20T13:00";
+        m.postFlight.fuelOutLbs = 4000;
+        m.postFlight.fuelInLbs = 1990;
+        m.postFlight.landings = 2;
+        const auto flown = flownMoney(set, m, in, met);
+        QVERIFY(flown.has_value());
+        QCOMPARE(flown->income, 6000);
+        QCOMPARE(flown->fuel, 1500);
+        QCOMPARE(flown->aircraft, 1800);
+        QCOMPARE(flown->fees, 600);
+
+        // Tankering: only towards dearer fuel, within the tanks and the weights
+        met.wb.available = true;
+        QVERIFY(!tankeringOffer(set, in, met));
+        there.fuelPricePerGal = 8.0;
+        auto offer = tankeringOffer(set, in, met);
+        QVERIFY(offer.has_value());
+        QCOMPARE(offer->extraLbs, 3000);
+        QCOMPARE(offer->saving, 1057); // 447.8 gal, 8 % of it burned on the way
+        met.wb.landing = {"LANDING", 9000, 9500};
+        offer = tankeringOffer(set, in, met);
+        QCOMPARE(offer->extraLbs, 500); // 543 lb at the takeoff are 500 lb at the landing
+        there.fuelPricePerGal = 5.2; // less than what it costs to carry it
+        QVERIFY(!tankeringOffer(set, in, met));
+        set.enabled = false;
+        QVERIFY(!plannedMoney(set, m, in, met));
     }
 
     void nextLegStartsWhereTheAircraftIs() {
@@ -1725,6 +2960,14 @@ private slots:
         QCOMPARE(d.phases[2].fuelLbs.value_or(0), 400);
         QCOMPARE(d.phases[3].toSec, rec.log().landing.epochSec);
         QVERIFY(debriefText(d).contains("CRUISE"));
+        // 23 minutes late, firm, one bounce: only with people on board
+        QVERIFY(!d.passengers);
+        Mission withGuests = m;
+        withGuests.passengers << Passenger{};
+        const Debrief rated = buildDebrief(withGuests, plan, &dep, &arr, rec.flownTrack(), rec.log());
+        QCOMPARE(rated.passengers.value_or(PassengerRating{}).points, 90 - 9 - 15 - 5);
+        QCOMPARE(rated.sections.last().title, QString("PASSENGERS"));
+        QCOMPARE(rated.sections.last().rows.first().flown, QString("3.1 OF 5"));
 
         // Corrected by hand: the PC's times count, which are far from the ETD
         Mission corrected = m;
@@ -1895,6 +3138,11 @@ private slots:
         QCOMPARE(q.queryItemValue("manualzfw"), QString("60"));
         QVERIFY(!q.hasQueryItem("cargo"));
         QCOMPARE(q.queryItemValue("units"), QString("KGS"));
+        setLoadUnit(LoadUnit::Pounds);
+        const QUrlQuery inPounds(simBriefDispatchUrl(r, &error));
+        setLoadUnit(LoadUnit::Kilograms);
+        QCOMPARE(inPounds.queryItemValue("units"), QString("LBS"));
+        QCOMPARE(inPounds.queryItemValue("manualzfw"), QString("132.277"));
         QCOMPARE(q.queryItemValue("cpt", QUrl::FullyDecoded), QString("J. Pilot"));
     }
 

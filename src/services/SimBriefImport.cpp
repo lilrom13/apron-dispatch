@@ -23,8 +23,6 @@ const QString kSimBriefUrl = "https://www.simbrief.com/api/xml.fetcher.php";
 
 namespace {
 
-constexpr double kLbPerKg = 2.20462262;
-
 // Empty fields arrive as {} or [], everything else as text.
 QString text(const QJsonObject& o, const char* key) {
     const QJsonValue v = o.value(QLatin1String(key));
@@ -95,6 +93,33 @@ void readNavlog(const QJsonObject& root, ProposedRoute& route) {
     }
 }
 
+// The NOTAMs of an airport: the whole one in its usual form when it is there, else its text with the times beside it.
+void readNotices(const QJsonObject& airport, QList<NoticeOf>& out) {
+    static const QRegularExpression kTags("<[^>]{0,200}>");
+    const QString icao = text(airport, "icao_code").toUpper();
+    for (const QJsonValue& v : listOf(airport.value("notam"))) {
+        const QJsonObject o = v.toObject();
+        const auto plain = [&](const char* key) { return text(o, key).replace("<br>", "\n").remove(kTags); };
+        QString what = plain("notam_text");
+        const QString raw = plain("notam_raw");
+        if (const QList<NoticeOf> whole = parseNotams(raw); whole.size() == 1) {
+            out << NoticeOf{icao, whole.first().notice};
+            if (out.last().notice.number.isEmpty()) out.last().notice.number = text(o, "notam_id").toUpper();
+            continue;
+        }
+        if (what.isEmpty()) what = raw;
+        what = what.simplified().left(1000);
+        if (what.isEmpty()) continue;
+        AirportNotice n;
+        n.number = text(o, "notam_id").toUpper();
+        n.text = what;
+        n.fromUtc = noticeTime(text(o, "date_effective"));
+        n.untilUtc = noticeTime(text(o, "date_expire"));
+        n.closes = closedBy(what);
+        out << NoticeOf{icao, n};
+    }
+}
+
 } // namespace
 
 QString SimBriefPlan::summary() const {
@@ -131,8 +156,11 @@ std::optional<SimBriefPlan> parseSimBriefPlan(const QByteArray& json, QString* e
     const QJsonArray alternates = listOf(root.value("alternate"));
     if (!alternates.isEmpty()) out.plan.alternateAirport = airport(alternates.first().toObject());
 
+    for (const QJsonObject& end : {origin, destination, alternates.isEmpty() ? QJsonObject() : alternates.first().toObject()}) readNotices(end, out.notices);
+
     ProposedRoute& r = out.plan.route;
     r.hasRoute = true;
+    r.origin = "SimBrief";
     r.cruisingAltFt = whole(general, "initial_altitude");
     r.departureIdent = out.plan.departureAirport->ident;
     r.departureRunway = text(origin, "plan_rwy").toUpper();
@@ -162,7 +190,7 @@ std::optional<SimBriefPlan> parseSimBriefPlan(const QByteArray& json, QString* e
         out.departureTimeUtc = QDateTime::fromSecsSinceEpoch(at, QTimeZone::utc()).toString("yyyy-MM-ddTHH:mm");
     }
     out.enrouteMinutes = whole(times, "est_time_enroute", 1.0 / 60.0);
-    const double toLbs = text(root.value("params").toObject(), "units").startsWith("kg", Qt::CaseInsensitive) ? kLbPerKg : 1.0;
+    const double toLbs = text(root.value("params").toObject(), "units").startsWith("kg", Qt::CaseInsensitive) ? kLbsPerKg : 1.0;
     out.tripFuelLbs = whole(fuel, "enroute_burn", toLbs);
     out.blockFuelLbs = whole(fuel, "plan_ramp", toLbs);
     out.zeroFuelLbs = whole(weights, "est_zfw", toLbs);

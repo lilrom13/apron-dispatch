@@ -6,8 +6,15 @@
 #include "services/LocalHttpServer.h"
 #include "services/LogFile.h"
 #include "services/OsmTileProvider.h"
+#include "domain/AirportRadio.h"
+#include "domain/RouteFinder.h"
+#include "services/FmsPlanWriter.h"
+#include "services/PluginInstaller.h"
 #include "services/RunwayDatabase.h"
+#include "services/SimFlightStarter.h"
+#include "services/TrackExport.h"
 #include "services/TrackFile.h"
+#include "services/UpdateChecker.h"
 #include "services/WeatherService.h"
 #include "services/XPlaneAirportParser.h"
 #include "services/XPlaneClient.h"
@@ -16,6 +23,8 @@
 #include "services/XPlaneWeatherReader.h"
 
 #include <QNetworkDatagram>
+#include <QNetworkReply>
+#include <QTcpServer>
 #include <QTcpSocket>
 #include <QUdpSocket>
 #include <QtEndian>
@@ -31,12 +40,15 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
+#include <QThread>
+#include <QXmlStreamReader>
+#include <QTimeZone>
 #include <QtTest>
 
 #include "SimBriefSample.h"
 #include "services/PassengerList.h"
+#include "services/RunningCopy.h"
 #include "services/SimBriefImport.h"
-#include "services/TrackFile.h"
 
 using namespace apron;
 
@@ -377,6 +389,7 @@ private slots:
         ac.wb.envelope = {CgLimitPoint{6000, 280.0, 300.0}};
         ac.limits.maxCrosswindKts = 18;
         ac.baseAirframeHours = 1234.5;
+        ac.burnCorrectionPct = -4;
         MaintenanceItem mx;
         mx.id = "mx-1";
         mx.name = "Phase 1";
@@ -401,7 +414,7 @@ private slots:
         m.weather.route = {"2026-12-15T21:00Z", "A-B", {{35000, -19, -56}, {39000, 12, {}}},
                            {{RouteHazard::kStorm, 10, 40, 3000, 38000, 35.0, true}}};
         m.postFlight = PostFlightRecord{true, "2026-12-15T10:00", "", "", "2026-12-15T11:00", 2000, 1000, 2,
-                                        "PIC", "SIC", "ok"};
+                                        "PIC", "SIC", "ok", "elsewhere"};
 
         AppData back;
         QString err;
@@ -423,13 +436,14 @@ private slots:
         QCOMPARE(ab.wb.envelope.first().aftArmIn, 300.0);
         QCOMPARE(ab.limits.maxCrosswindKts, 18);
         QCOMPARE(ab.baseAirframeHours, 1234.5);
+        QCOMPARE(ab.burnCorrectionPct, -4);
         QCOMPARE(ab.maintenance.first().lastDoneDate, QString("2026-01-02"));
         const Mission& mb = back.missions.first();
         QCOMPARE(mb.departureRunway, QString("25"));
         QCOMPARE(mb.takeoffFlaps, QString("15"));
         QCOMPARE(mb.landingFlaps, QString("FULL"));
         QVERIFY(mb.antiIce);
-        QCOMPARE(mb.passengers.first().weightKg, 61);
+        QCOMPARE(mb.passengers.first().weightKg, 61.0);
         QCOMPARE(mb.weather.stations.first().windGustKts, std::optional<int>(25));
         QCOMPARE(mb.weather.source, data.missions.first().weather.source);
         QCOMPARE(mb.weather.route.routeKey, QString("A-B"));
@@ -441,6 +455,7 @@ private slots:
         QVERIFY(mb.weather.route.hazards.first().severe);
         QCOMPARE(mb.postFlight.landings, 2);
         QCOMPARE(mb.postFlight.remarks, QString("ok"));
+        QCOMPARE(mb.postFlight.landedAirportId, QString("elsewhere"));
         QVERIFY((mb.status) == (data.missions.first().status));
     }
 
@@ -537,6 +552,69 @@ private slots:
         QCOMPARE(info->port, quint16(49010));
         QCOMPARE(info->xplaneVersion, 121400);
         QCOMPARE(info->computerName, QString("SIM-PC"));
+    }
+
+    void aSecondStartHandsItsFileOver() {
+        QTemporaryDir dir;
+        const QString data = dir.filePath("data.json");
+        QVERIFY(!RunningCopy(data).handOver("x.lnmpln")); // nobody runs
+        RunningCopy first(data);
+        QVERIFY(first.listen());
+        QStringList opened;
+        connect(&first, &RunningCopy::opened, this, [&](const QString& file) { opened << file; });
+        const auto second = [&](const QString& path, const QString& file) { // the other program, so not in this thread
+            bool done = false;
+            QThread* thread = QThread::create([&]() { done = RunningCopy(path).handOver(file); });
+            thread->start();
+            while (!thread->isFinished()) QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+            thread->wait();
+            delete thread;
+            return done;
+        };
+        const QString file = QString::fromUtf8("/home/\xc3\xa9t\xc3\xa9/my plan.lnmpln");
+        QVERIFY(second(data, file));
+        QVERIFY(second(data, ""));
+        QTRY_COMPARE(opened, QStringList({file, ""}));
+        QVERIFY(!second(dir.filePath("other.json"), file)); // with data of its own it is a program of its own
+    }
+
+    void xplaneTellsWhichAircraftIsLoaded() {
+        QUdpSocket sim;
+        QVERIFY(sim.bind(QHostAddress::LocalHost, 0));
+        XPlaneClient client;
+        client.connectToSim("127.0.0.1", sim.localPort());
+        QTRY_VERIFY(sim.hasPendingDatagrams());
+        QHash<QByteArray, qint32> ids; // what the program asks for, with its own number
+        QNetworkDatagram request;
+        const auto read = [&]() {
+            while (sim.hasPendingDatagrams()) {
+                request = sim.receiveDatagram();
+                const QByteArray d = request.data();
+                if (d.startsWith("RREF")) ids.insert(QByteArray(d.constData() + 13), qFromLittleEndian<qint32>(d.constData() + 9));
+            }
+            return ids.contains("sim/aircraft/view/acf_ICAO[3]") && ids.contains("sim/flightmodel/position/longitude");
+        };
+        QTRY_VERIFY(read());
+        QByteArray pkt("RREF,", 5);
+        const auto add = [&](const QByteArray& path, float value) {
+            char raw[8];
+            quint32 bits = 0;
+            std::memcpy(&bits, &value, 4);
+            qToLittleEndian<qint32>(ids.value(path), raw);
+            qToLittleEndian<quint32>(bits, raw + 4);
+            pkt.append(raw, 8);
+        };
+        add("sim/flightmodel/position/latitude", 48.9f);
+        add("sim/flightmodel/position/longitude", 2.4f);
+        add("sim/aircraft/weight/acf_m_empty", 2450.0f);
+        add("sim/aircraft/weight/acf_m_max", 3921.0f);
+        const QByteArray type = "C510";
+        for (int i = 0; i < 4; ++i) add("sim/aircraft/view/acf_ICAO[" + QByteArray::number(i) + "]", type[i]);
+        sim.writeDatagram(pkt, request.senderAddress(), static_cast<quint16>(request.senderPort()));
+        QTRY_COMPARE(client.aircraftState().simAircraft.type, QString("C510"));
+        QCOMPARE(client.aircraftState().simAircraft.emptyLbs, 5401);
+        QCOMPARE(client.aircraftState().simAircraft.maxLbs, 8644);
+        client.disconnectFromSim();
     }
 
     void xplaneRadarKeepsEveryCellOfTheScan() {
@@ -983,6 +1061,56 @@ private slots:
         QCOMPARE(p->summary(), QString("SIMBRIEF TST42: ETE 1h 34m, TRIP 1102 LB, BLOCK 2205 LB, ZFW 6614 LB")); // kg in the plan
     }
 
+    // The names of the fields are those of plans seen in the past
+    void tracksGoToOtherPrograms() {
+        TrackPoint a, b;
+        a.latitude = 48.969402;
+        a.longitude = 2.441;
+        a.altitudeMslFt = 1000;
+        a.epochSec = 1797670800; // 2026-12-19 09:00 UTC
+        b.latitude = 43.66;
+        b.longitude = -7.215;
+        b.altitudeMslFt = 35000;
+        b.epochSec = a.epochSec + 3600;
+        const QByteArray gpx = trackAsGpx({a, b}, "VA <1>");
+        QVERIFY2(gpx.contains("<trkpt lat=\"48.969402\" lon=\"2.441000\">") && gpx.contains("<ele>304.8</ele>"), gpx.constData());
+        QVERIFY2(gpx.contains("<time>2026-12-19T09:00:00Z</time>") && gpx.contains("VA &lt;1&gt;"), gpx.constData());
+        const QByteArray kml = trackAsKml({a, b}, "VA-1", "LFPB to LFMN");
+        QVERIFY2(kml.contains("<coordinates>2.441000,48.969402,304.8 -7.215000,43.660000,10668.0</coordinates>"), kml.constData());
+        for (const QByteArray& data : {gpx, kml, trackAsKml({}, "x", "")}) {
+            QXmlStreamReader xml(data);
+            while (!xml.atEnd()) xml.readNext();
+            QVERIFY2(!xml.hasError(), qPrintable(xml.errorString()));
+        }
+        QTemporaryDir dir;
+        const QString path = dir.filePath("t.KML");
+        QVERIFY(exportTrack(path, {a, b}, "VA-1", "x"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly) && file.readAll().contains("<kml"));
+        QString error;
+        QVERIFY(!exportTrack(dir.filePath("no/such/t.gpx"), {a, b}, "VA-1", "x", &error) && !error.isEmpty());
+    }
+
+    void simBriefPlansBringTheirNotams() {
+        const auto withNotam = [](const char* notam) { // with ' for ", easier to read
+            return QByteArray(simBriefSample()).replace("{\"icao_code\":\"LFMN\"",
+                                                        QByteArray("{'icao_code':'LFMN','notam':").append(notam).replace('\'', '"'));
+        };
+        const auto one = parseSimBriefPlan(withNotam("{'notam_id':'A1/26','date_effective':'2026-12-20T06:00:00Z','date_expire':'2026-12-25T18:00:00Z',"
+                                                     "'notam_text':'RWY 04L/22R CLSD<br>DUE WIP','notam_raw':{}}"));
+        QVERIFY(one);
+        QCOMPARE(one->notices.size(), 1);
+        const AirportNotice n = one->notices.first().notice;
+        QVERIFY(one->notices.first().icao == "LFMN" && n.number == "A1/26" && n.closes == "04L/22R" && n.untilUtc == "2026-12-25T18:00");
+        QCOMPARE(n.text, QString("RWY 04L/22R CLSD DUE WIP"));
+        const auto raw = parseSimBriefPlan(withNotam("[{'notam_id':'A2/26','notam_text':'x','notam_raw':'A0002/26 NOTAMN\\nA) LFMN B) 2612200600 C) PERM\\nE) AD CLSD'},"
+                                                     "{'notam_id':'A3/26'},7]"));
+        QVERIFY(raw && raw->notices.size() == 1);
+        QCOMPARE(raw->notices.first().notice.number, QString("A0002/26"));
+        QCOMPARE(raw->notices.first().notice.closes, kClosesAirport);
+        QVERIFY(parseSimBriefPlan(withNotam("{}"))->notices.isEmpty());
+    }
+
     void simBriefOddAnswers() {
         QString err;
         QVERIFY(!parseSimBriefPlan("<html>", &err) && !err.isEmpty());
@@ -997,6 +1125,99 @@ private slots:
         QCOMPARE(p->plan.route.cruisingAltFt, 36000);
         QCOMPARE(p->plan.route.waypoints.size(), 6);
         QVERIFY(p->plan.route.routeDistanceNm > 540 && p->plan.route.routeDistanceNm < 620); // along the fixes
+    }
+
+    void aFlightIsStartedInXPlane() {
+        // Answers like X-Plane 12.4: what it can do, and the start of a flight
+        QByteArray answer = "{\"api\":{\"versions\":[\"v1\",\"v2\",\"v3\"]},\"x-plane\":{\"version\":\"12.4.0\"}}", status = "200 OK", asked;
+        QTcpServer sim;
+        connect(&sim, &QTcpServer::newConnection, &sim, [&]() {
+            QTcpSocket* s = sim.nextPendingConnection();
+            connect(s, &QTcpSocket::readyRead, s, [&, s]() {
+                asked += s->readAll();
+                if (asked.startsWith("POST") && !asked.endsWith("}")) return; // the body follows
+                s->write("HTTP/1.1 " + status + "\r\nContent-Type: application/json\r\nContent-Length: " + QByteArray::number(answer.size()) + "\r\nConnection: close\r\n\r\n" + answer);
+                s->disconnectFromHost();
+            });
+        });
+        QVERIFY(sim.listen(QHostAddress::LocalHost));
+        SimFlightStarter starter(nullptr, sim.serverPort());
+        QSignalSpy ready(&starter, &SimFlightStarter::ready), old(&starter, &SimFlightStarter::tooOld), none(&starter, &SimFlightStarter::notRunning),
+            started(&starter, &SimFlightStarter::started), failed(&starter, &SimFlightStarter::failed);
+        starter.look();
+        QTRY_COMPARE(ready.size(), 1);
+        QCOMPARE(ready[0][0].toString(), QString("12.4.0"));
+        QVERIFY(asked.startsWith("GET /api/capabilities "));
+        answer = "{\"api\":{\"versions\":[\"v1\",\"v2\"]},\"x-plane\":{\"version\":\"12.1.4\"}}";
+        starter.look();
+        QTRY_COMPARE(old.size(), 1);
+        status = "404 Not Found";
+        answer = "";
+        starter.look();
+        QTRY_COMPARE(old.size(), 2);
+
+        status = "200 OK";
+        asked.clear();
+        starter.start("{\"use_system_time\":true}");
+        QTRY_COMPARE(started.size(), 1);
+        QVERIFY(asked.startsWith("POST /api/v3/flight ") && asked.endsWith("{\"data\":{\"use_system_time\":true}}"));
+        status = "400 Bad Request";
+        answer = "{\"error_code\":\"x\",\"error_message\":\"No such ramp\"}";
+        asked.clear();
+        starter.start("{}");
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(failed[0][0].toString(), QString("X-Plane says: No such ramp"));
+        sim.close();
+        starter.look();
+        QTRY_COMPARE_WITH_TIMEOUT(none.size(), 1, 6000);
+    }
+
+    void theAircraftOfXPlaneAreFound() {
+        QTemporaryDir xp;
+        const QDir root(xp.path());
+        const auto write = [&](const QString& path, const QByteArray& text) {
+            root.mkpath(QFileInfo(root.filePath(path)).path());
+            QFile f(root.filePath(path));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(text);
+        };
+        QVERIFY(findXPlaneAircraft(xp.path()).isEmpty() && findXPlaneAircraft({}).isEmpty());
+        write("Aircraft/Extra/C510/C510.acf", "A\r\n1200 Version\r\nACF\r\n\r\nPROPERTIES_BEGIN\r\nP acf/_ICAO C510\r\nP acf/_name Citation Mustang\r\n");
+        write("Aircraft/Glider/ask.acf", "I\n1200 Version\nACF\n");
+        write("Aircraft/Glider/ask.txt", "P acf/_ICAO C510\n");
+        const QList<XPlaneAircraftFile> found = findXPlaneAircraft(xp.path());
+        QCOMPARE(found.size(), 2);
+        QCOMPARE(found[0].name, QString("ask"));
+        QCOMPARE(found[1].name, QString("Citation Mustang"));
+        QCOMPARE(found[1].icaoType, QString("C510"));
+        QCOMPARE(found[1].path, QString("Aircraft/Extra/C510/C510.acf"));
+
+        QString error;
+        QVERIFY(SimFlightStarter::programIn(xp.path()).isEmpty());
+        QVERIFY(!SimFlightStarter::startProgram(xp.path(), "{}", &error));
+        QVERIFY(error.contains("not found"));
+    }
+
+    void runwayDownloadTellsOfFailures() {
+        int asked = 0;
+        QList<LocalHttpServer::Reply> open;
+        LocalHttpServer server([&](const HttpRequest&, const LocalHttpServer::Reply& reply) {
+            ++asked;
+            open << reply; // no answer yet
+        });
+        QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+        RunwayDataClient client;
+        client.setSource(QUrl(QString("http://127.0.0.1:%1/runways.csv").arg(server.port())));
+        QSignalSpy failed(&client, &RunwayDataClient::failed), downloaded(&client, &RunwayDataClient::downloaded);
+        client.download();
+        QTRY_COMPARE(asked, 1);
+        client.download(); // the first one is no failure, only replaced
+        QTRY_COMPARE(asked, 2);
+        QCOMPARE(failed.size(), 0);
+        // What a transfer timeout does
+        for (QNetworkReply* r : client.findChildren<QNetworkReply*>()) r->abort();
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(downloaded.size(), 0);
     }
 
     void simBriefClientAsksForThePilot() {
@@ -1021,6 +1242,65 @@ private slots:
         QVERIFY(asked.last().startsWith("username=some pilot") && asked.last().endsWith("&json=1"));
     }
 
+    void fuelAndWeightsCanBeInKilograms() {
+        QCOMPARE(weightText(1200), QString("1200 lb"));
+        QCOMPARE(weightInBothUnits(1200), QString("1200 lb (544 kg)"));
+        setWeightUnit(WeightUnit::Kilograms);
+        const auto back = qScopeGuard([]() { setWeightUnit(WeightUnit::Pounds); });
+        QCOMPARE(weightText(1200), QString("544 kg"));
+        QCOMPARE(weightInBothUnits(1200), QString("544 kg (1200 lb)"));
+        QCOMPARE(signedWeight(100), QString("+45 kg"));
+        QCOMPARE(signedWeight(-100), QString("-45 kg"));
+        QCOMPARE(flowText(600), QString("272 kg/h"));
+        QCOMPARE(volumeText(100), QString("379 l"));
+        for (int kg = 0; kg <= 5000; ++kg) QCOMPARE(shownWeight(enteredWeight(kg)), kg); // every kilogram comes back
+        QCOMPARE(enteredWeight(544, 1200), 1200); // not touched
+
+        AppData data, read;
+        data.settings.weightsInKilograms = true;
+        QVERIFY(JsonDataStore::deserialize(JsonDataStore::serialize(data), read));
+        QVERIFY(read.settings.weightsInKilograms);
+    }
+
+    void loadsCanBeInPounds() {
+        QCOMPARE(loadText(84), QString("84 kg"));
+        QCOMPARE(loadInBothUnits(84), QString("84 kg (185 lb)"));
+        setLoadUnit(LoadUnit::Pounds);
+        const auto back = qScopeGuard([]() { setLoadUnit(LoadUnit::Kilograms); });
+        QCOMPARE(loadText(84), QString("185 lb"));
+        QCOMPARE(loadInBothUnits(84), QString("185 lb (84 kg)"));
+        for (int lbs = 0; lbs <= 2000; ++lbs) QCOMPARE(shownLoad(enteredLoad(lbs)), lbs); // every pound comes back
+        QCOMPARE(enteredLoad(185, 84.0), 84.0); // not touched
+        QCOMPARE(shownLoad(3 * enteredLoad(187)), 3 * 187);
+
+        // Saved and read again, to the pound; whole kilograms stay whole numbers in the file
+        QTemporaryDir dir;
+        AppData data;
+        data.settings.loadsInPounds = true;
+        Mission m;
+        m.id = "m";
+        Passenger p;
+        p.fullName = "Ann Berg";
+        p.weightKg = enteredLoad(187);
+        m.passengers << p;
+        data.missions << m;
+        const QJsonObject json = JsonDataStore::serialize(data);
+        const QJsonObject saved = json["missions"].toArray()[0].toObject()["passengers"].toArray()[0].toObject();
+        QCOMPARE(saved["baggageKg"].toInt(-1), 8);
+        AppData read;
+        QVERIFY(JsonDataStore::deserialize(json, read));
+        QVERIFY(read.settings.loadsInPounds);
+        QCOMPARE(shownLoad(read.missions.first().passengers.first().weightKg), 187);
+
+        // A list in pounds, in kilograms by its heading, and mixed
+        QCOMPARE(kgToLbs(parsePassengerCsv("Ann,Guest,,20,187\n").value(0).weightKg), 187);
+        QCOMPARE(parsePassengerCsv("Name,Weight (kg)\nAnn,61\n").value(0).weightKg, 61.0);
+        QCOMPARE(parsePassengerCsv("Name,Weight\nAnn,61 kg\n").value(0).weightKg, 61.0);
+        setLoadUnit(LoadUnit::Kilograms);
+        QCOMPARE(kgToLbs(parsePassengerCsv("Name,Weight (lbs)\nAnn,150\n").value(0).weightKg), 150);
+        QCOMPARE(kgToLbs(parsePassengerCsv("Name,Weight\nAnn,150 lb\n").value(0).weightKg), 150);
+    }
+
     void passengerListsAreRead() {
         QString err;
         // As a German or French spreadsheet saves it, in the Windows character set
@@ -1028,11 +1308,11 @@ private slots:
         QVERIFY2(p.size() == 2, qPrintable(err));
         QCOMPARE(p[0].fullName, QString::fromUtf8("Eva M\xc3\xbcller"));
         QCOMPARE(p[0].notes, QString("Window; left"));
-        QCOMPARE(p[0].baggageKg, 12);
-        QCOMPARE(p[0].weightKg, 61);
+        QCOMPARE(p[0].baggageKg, 12.0);
+        QCOMPARE(p[0].weightKg, 61.0);
         QCOMPARE(p[0].role, QString("Guest"));
         QCOMPARE(p[1].fullName, QString("Roux"));
-        QCOMPARE(p[1].weightKg, kStandardPaxWeightKg); // 999 kg is no weight
+        QCOMPARE(p[1].weightKg, double(kStandardPaxWeightKg)); // 999 kg is no weight
         p = parsePassengerCsv("\xef\xbb\xbf" "Ann Berg,vip,P123,0,70,\"Says \"\"hi\"\"\"\nBob Holm\n", &err); // without column names
         QCOMPARE(p.size(), 2);
         QCOMPARE(p[0].fullName, QString("Ann Berg"));
@@ -1059,7 +1339,7 @@ private slots:
         newer.passengers = {ann, Passenger{}};
         const auto known = knownPassengers({newer, older});
         QCOMPARE(known.size(), 1);
-        QCOMPARE(known.first().weightKg, 66);
+        QCOMPARE(known.first().weightKg, 66.0);
         QVERIFY(known.first().id.isEmpty());
     }
 
@@ -1123,9 +1403,9 @@ private slots:
         buf.setData(sampleApt);
         QVERIFY(buf.open(QIODevice::ReadOnly));
 
-        const auto parsed = parseAptDatParkingSpots(buf, {"LFPB"});
+        const auto parsed = parseAptDat(buf, {"LFPB"});
         QCOMPARE(parsed.size(), 1);
-        const QList<ParkingSpot> spots = parsed.value("LFPB");
+        const QList<ParkingSpot> spots = parsed.value("LFPB").stands;
         QCOMPARE(spots.size(), 2);
         QCOMPARE(spots[0].name, QString("D Falcon 1"));
         QCOMPARE(spots[0].sizeCode, QString("C"));
@@ -1139,6 +1419,284 @@ private slots:
         QVERIFY(apt.findParkingSpot("d falcon 1") != nullptr);
         QCOMPARE(apt.findParkingSpot("d falcon 1")->name, QString("D Falcon 1"));
         QVERIFY(apt.findParkingSpot("nonexistent") == nullptr);
+    }
+
+    void radioComesFromXPlane() {
+        QBuffer buf;
+        buf.setData("I\n1200 Generated\n1 1411 0 0 LSGG Geneva\n1050 126500 ATIS\n1053 121905 GND\n1054 118705 TOWER\n1054 118705 TOWER 2\n1055 9 APP\n"
+                    "1300 46.238 6.109 45.0 gate jets Gate 10\n1 500 0 0 LFLP Annecy\n54 11820 TWR\n5 nonsense\n"
+                    "1 600 0 0 LFXX None\n1052 121800 DEL\n");
+        QVERIFY(buf.open(QIODevice::ReadOnly));
+        const auto parsed = parseAptDat(buf, {"LSGG", "LFLP"});
+        QCOMPARE(parsed.size(), 2);
+        Airport a;
+        a.icao = "LSGG";
+        a.frequencies = parsed["LSGG"].frequencies;
+        QCOMPARE(radioLine(a), QString("ATIS 126.500 | GND 121.905 | TWR 118.705"));
+        QCOMPARE(parsed["LSGG"].stands.size(), 1);
+        QCOMPARE(parsed["LFLP"].frequencies.first().khz, 118200);
+
+        const QByteArray nav = "I\n1200 Version\n\n"
+            " 4  46.231000000    6.090000000   1365   10990    18   80463.900 INE  LSGG LS 04 ILS-cat-III\n"
+            " 6  46.231000000    6.090000000   1365   10990    18  300045.000 INE  LSGG LS 04 GS\n"
+            " 5  46.300000000    6.200000000   1365   11115    18   45.000 XYZ  LSGG LS 22L LOC\n"
+            " 4  40.000000000    6.200000000   1365   11115    18   45.000 ELSE KJFK K6 22L ILS-cat-I\n"
+            " 4  40.0\n";
+        a.landingAids = parseLandingAids(nav, {"LSGG"}).value("LSGG");
+        QCOMPARE(a.landingAids.size(), 2);
+        QVERIFY(landingAidOf(a, "4") && !landingAidOf(a, "22R") && !landingAidOf(a, ""));
+        QCOMPARE(landingAidText(*landingAidOf(a, "04")), QString("ILS CAT III 109.900, INE, 223\u00B0"));
+        QCOMPARE(a.landingAids[1].courseMag, 45);
+
+        // Saved with the airport, and on the briefing
+        AppData data;
+        data.airports = {a};
+        QString error;
+        AppData read;
+        QVERIFY2(JsonDataStore::deserialize(JsonDataStore::serialize(data), read, &error), qPrintable(error));
+        QCOMPARE(radioLine(read.airports.first()), radioLine(a));
+        QCOMPARE(read.airports.first().landingAids.first().ident, QString("INE"));
+        MissionInputs in;
+        in.arr = &a;
+        MissionMetrics met;
+        RunwayEnd end;
+        end.ident = "04";
+        met.arrRunway.end = end;
+        const auto radio = radioOf(in, met);
+        QCOMPARE(radio.size(), 1);
+        QVERIFY(radio.first().landingAid.startsWith("ILS CAT III"));
+    }
+
+    void newerReleaseIsFound() {
+        QVERIFY(isNewerVersion("0.3.0", "0.2.9") && isNewerVersion("0.10.0", "0.9.0") && isNewerVersion("v0.3.0", "0.3.0-beta.4"));
+        QVERIFY(isNewerVersion("0.3.0-beta.10", "0.3.0-beta.9") && isNewerVersion("0.3.0-rc.1", "0.3.0-beta.9"));
+        for (const auto& [a, b] : {std::pair("0.3.0", "0.3.0"), {"0.3.0-beta.1", "0.3.0"}, {"0.3.0-beta.1", "0.3.0-beta.1"}, {"nightly", "0.1.0"}, {"0.1.0", ""}}) {
+            QVERIFY2(!isNewerVersion(a, b), a);
+        }
+        const auto release = [](const QString& tag, bool beta, const QString& host = "github.com") {
+            return QJsonObject{{"tag_name", tag}, {"prerelease", beta}, {"name", "Apron Dispatch " + tag}, {"html_url", "https://" + host + "/x/" + tag}};
+        };
+        const auto json = [](const QJsonArray& all) { return QJsonDocument(all).toJson(); };
+        const QByteArray betas = json({release("v0.2.0-beta.3", true), release("v0.3.0-beta.1", true), release("v0.1.0-beta.4", true)});
+        QCOMPARE(newerRelease(betas, "0.2.0-beta.3")->version, QString("0.3.0-beta.1"));
+        QCOMPARE(newerRelease(betas, "0.2.0-beta.3")->page, QUrl("https://github.com/x/v0.3.0-beta.1"));
+        QVERIFY(!newerRelease(betas, "0.3.0-beta.1") && !newerRelease(betas, "0.3.0"));
+        // A beta is not for somebody with a final version
+        const QByteArray both = json({release("v0.4.0-beta.1", true), release("v0.3.0", false)});
+        QVERIFY(!newerRelease(both, "0.3.0"));
+        QCOMPARE(newerRelease(both, "0.3.0-beta.2")->version, QString("0.4.0-beta.1"));
+        QVERIFY(!newerRelease(json({release("v9.0.0", false, "example.com")}), "0.3.0")); // only GitHub's own page is opened
+        QString error;
+        QVERIFY(!newerRelease(R"({"message":"rate limit"})", "0.3.0", &error) && !error.isEmpty());
+    }
+
+    void nearestAirportsComeFromTheRunwayList() {
+        const QByteArray csv =
+            "\"id\",\"airport_ref\",\"airport_ident\",\"length_ft\",\"width_ft\",\"surface\",\"lighted\",\"closed\",\"le_ident\",\"le_latitude_deg\",\"le_longitude_deg\",\"le_elevation_ft\",\"le_heading_degT\",\"le_displaced_threshold_ft\",\"he_ident\",\"he_latitude_deg\",\"he_longitude_deg\",\"he_elevation_ft\",\"he_heading_degT\",\"he_displaced_threshold_ft\"\n"
+            "1,1,\"LFAA\",5000,150,\"ASPH, grooved\",1,0,\"09\",45.0,5.0,100,90,,\"27\",45.0,5.02,110,270,\n"
+            "2,1,\"LFAA\",8000,150,\"CON\",1,0,\"18\",45.02,5.0,120,180,,\"36\",45.0,5.0,,360,\n"
+            "3,2,\"LFBB\",9000,150,\"ASP\",1,1,\"18\",45.5,5.0,,,,\"36\",45.4,5.0,,,\n"
+            "4,3,\"LFCC\",7000,150,\"GRS\",1,0,\"18\",45.5,5.0,,,,\"36\",45.4,5.0,,,\n"
+            "5,4,\"LF12\",7000,150,\"ASP\",1,0,\"18\",45.5,5.0,,,,\"36\",45.4,5.0,,,\n"
+            "6,5,\"LFDD\",7000,150,\"ASP\",1,0,\"18\",,,,,,\"36\",,,,,\n"
+            "7,6,\"LFEE\",4000,150,\"ASP\",1,0,\"18\",46.0,5.0,,,,\"36\",,,,,\r\n"
+            "8,7,\"LFFF\",6000,150,\"ASP\",1,0,\"18\",44.0,5.0,,,,\"36\",44.0,5.0,,,";
+        const QList<Airfield> world = parseAirfields(csv);
+        QCOMPARE(world.size(), 3); // LFAA, LFEE, LFFF
+        const auto a = std::find_if(world.cbegin(), world.cend(), [](const Airfield& f) { return f.icao == "LFAA"; });
+        QVERIFY(a != world.cend());
+        QCOMPARE(a->longestPavedFt, 8000);
+        QCOMPARE(a->latitude, 45.01);
+        QCOMPARE(a->elevationFt, std::optional<int>(120));
+        QVERIFY(parseAirfields("no such file").isEmpty() && parseAirfields({}).isEmpty());
+
+        Airport own; // an own runway counts, not the one of the list
+        own.id = "e";
+        own.icao = "LFEE";
+        own.name = "Eastfield";
+        own.latitude = 46.0;
+        own.longitude = 5.0;
+        own.longestRunwayFt = 5500;
+        NearbyRequest request;
+        request.latitude = 45.01;
+        request.longitude = 5.0;
+        request.minRunwayFt = 5000;
+        QList<NearbyAirport> near = nearbyAirports(world, {own}, request);
+        QCOMPARE(near.size(), 3);
+        QCOMPARE(near[0].field.icao, QString("LFAA"));
+        QCOMPARE(near[1].field.icao, QString("LFEE"));
+        QCOMPARE(near[1].name, QString("Eastfield"));
+        QCOMPARE(std::lround(near[1].distanceNm), 59L);
+        QCOMPARE(std::lround(near[2].bearingTrueDeg), 180L);
+        QVERIFY(near[2].airportId.isEmpty());
+        request.fromNm = 10.0;
+        request.without = {"LFEE"};
+        near = nearbyAirports(world, {own}, request);
+        QCOMPARE(near.size(), 1);
+        request.minRunwayFt = 6500;
+        QVERIFY(nearbyAirports(world, {own}, request).isEmpty());
+    }
+
+    void routesComeFromTheNavigationData() {
+        // From LFMN north to LSGG: airway UM1 by day (MID1, MID2), a lower and shorter one for FL100 to 190 only (LOW1)
+        const QByteArray fixes = "I\n1101 Version - data cycle 2112, build 20211202\n\n"
+            " 44.200000000    7.200000000  OUTA  ENRT LF 4464713\n 44.800000000    7.400000000  MIDA  ENRT LF 4464713\n"
+            " 45.300000000    7.300000000  MIDB  ENRT LI 4464713\n 45.800000000    6.700000000  ENDA  ENRT LS 4464713\n"
+            " 44.900000000    6.800000000  LOWA  ENRT LF 4464713\n 10.000000000  100.000000000  MIDA  ENRT VT 4464713\n"
+            " 46.100000000    6.300000000  TERM  LSGG LS 4464713\n99\n";
+        const QByteArray beacons = "I\n1200 Version - data cycle 2112\n\n"
+            " 3  45.900000000    6.500000000   3000   11570   130    1.000 VRA   ENRT LS SOMEWHERE VOR/DME\n"
+            " 4  43.600000000    7.200000000     10   11035    18   40.000 NI    LFMN LF 04L ILS-cat-I\n99\n";
+        const QByteArray airways = "I\n1100 Version - data cycle 2112\n\n"
+            "OUTA LF 11 MIDA LF 11 N 2 195 460 UM1-UN5\nMIDA LF 11 MIDB LI 11 N 2 195 460 UM1\n MIDB LI 11 ENDA LS 11 F 2 195 460 UM1\n"
+            "OUTA LF 11 LOWA LF 11 N 1 100 190 A3\nLOWA LF 11 ENDA LS 11 N 1 100 190 A3\nENDA LS 11 VRA LS 3 N 2 195 460 UZ9\n99\n";
+        const NavData nav(fixes, beacons, airways);
+        QCOMPARE(nav.size(), 7); // without the one of LSGG alone and the ILS
+        QCOMPARE(nav.named("MIDA").size(), 2);
+
+        RouteRequest r;
+        r.departure.icao = "LFMN";
+        r.departure.latitude = 43.6584;
+        r.departure.longitude = 7.2159;
+        r.arrival.icao = "LSGG";
+        r.arrival.latitude = 46.2381;
+        r.arrival.longitude = 6.1089;
+        r.departureRunway = "04L";
+        r.cruiseFt = 35000;
+        const QByteArray sids = "SID:010,5,OUTA1A,RW04B, , , , ,;\nSID:020,5,OUTA1A,RW04B,MN101,LF,P,C,E;\nSID:030,5,OUTA1A,RW04B,OUTA,LF,E,A,E;\n"
+                                "SID:010,5,OUTA1B,RW22L,OUTA,LF,E,A,E;\nSID:010,1,BIG2,RW04L,MN200,LF,P,C,E;\nSID:010,2,BIG2,ALL,LOWA,LF,E,A,E;\n"
+                                "SID:010,3,BIG2,MIDA,LOWA,LF,E,A,E;\nSID:020,3,BIG2,MIDA,MIDA,LF,E,A,E;\nAPPCH:010,A,I04L,OUTA,OUTA,LF,E,A,E;\n";
+        const QByteArray stars = "STAR:010,5,ENDA2R,RW22,ENDA,LS,E,A,E;\nSTAR:020,5,ENDA2R,RW22,TERM,LS,P,C,E;\n";
+        const auto names = [](const QList<ProcedureEnd>& all) {
+            QStringList out;
+            for (const ProcedureEnd& p : all) out << p.procedure + "." + p.ident;
+            out.sort();
+            return out;
+        };
+        QCOMPARE(names(departuresOf(sids, "04L")), (QStringList{"BIG2.LOWA", "BIG2.MIDA", "OUTA1A.OUTA"}));
+        QCOMPARE(names(departuresOf(sids, "22L")), QStringList{"OUTA1B.OUTA"});
+        QCOMPARE(names(arrivalsOf(stars, "22")), QStringList{"ENDA2R.ENDA"});
+        QVERIFY(arrivalsOf(stars, "04").isEmpty());
+
+        r.departures = {{"OUTA1A", "OUTA", "LF"}};
+        r.arrivals = arrivalsOf(stars, "22");
+        const auto high = findRoute(nav, r);
+        QVERIFY(high.has_value());
+        QCOMPARE(high->routeString, QString("OUTA1A OUTA UM1 ENDA ENDA2R"));
+        QCOMPARE(high->waypoints.size(), 6);
+        QCOMPARE(high->waypoints[3].ident, QString("MIDB"));
+        QCOMPARE(high->waypoints[3].airway, QString("UM1"));
+        QVERIFY(high->routeDistanceNm > 165 && high->routeDistanceNm < 185);
+        r.cruiseFt = 15000;
+        QCOMPARE(findRoute(nav, r)->routeString, QString("OUTA1A OUTA A3 ENDA ENDA2R"));
+        // Back: MIDB to ENDA goes one way only
+        RouteRequest back = r;
+        std::swap(back.departure, back.arrival);
+        back.departures.clear();
+        back.arrivals.clear();
+        back.cruiseFt = 35000;
+        const auto south = findRoute(nav, back);
+        QVERIFY(south.has_value() && !south->routeString.contains("ENDA UM1"));
+        QVERIFY(!findRoute(NavData(), r));
+
+        // Typed by hand
+        const auto typed = [&](const QString& text) { return readRoute(nav, r, text); };
+        const TypedRoute whole = typed("lfmn/04L outa1a OUTA/N0420F350 UM1 ENDA DCT vra ENDA2R LSGG");
+        QVERIFY2(whole.route.hasRoute, qPrintable(whole.error));
+        QVERIFY2(whole.route.sid == "OUTA1A" && whole.route.star == "ENDA2R", qPrintable(whole.route.routeString));
+        QCOMPARE(whole.route.routeString, QString("OUTA1A OUTA UM1 ENDA DCT VRA ENDA2R"));
+        QCOMPARE(typed(whole.route.routeString).route.routeString, whole.route.routeString);
+        const TypedRoute positions = typed("4430N00715E MIDA");
+        QCOMPARE(positions.route.waypoints.size(), 4);
+        QCOMPARE(positions.route.waypoints[1].latitude, 44.5);
+        QVERIFY(positions.route.waypoints[2].latitude > 40.0); // the MIDA nearby
+        QVERIFY(typed("OUTA NOWHERE").error.contains("NOWHERE"));
+        QVERIFY(typed("ENDA UM1 OUTA").error.contains("does not lead"));
+        QVERIFY(typed("OUTA UM1").error.contains("airway"));
+        QCOMPARE(typed("DCT").route.waypoints.size(), 2);
+    }
+
+    void routeGoesToXPlane() {
+        QTemporaryDir xplane;
+        const auto write = [&](const QString& name, const QByteArray& bytes) {
+            const QString path = xplane.filePath(name);
+            QDir().mkpath(QFileInfo(path).absolutePath());
+            QFile f(path);
+            return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+        };
+        Mission m;
+        m.missionCode = "VA-2612-005";
+        QString error;
+        QVERIFY(!writeFmsPlan(m, xplane.path(), &error) && error.contains("no route"));
+        QVERIFY(!buildFmsPlan(m, xplane.path(), &error));
+
+        const auto point = [](const QString& ident, const QString& type, double lat, double lon) {
+            RouteWaypoint w;
+            w.ident = ident;
+            w.type = type;
+            w.latitude = lat;
+            w.longitude = lon;
+            return w;
+        };
+        ProposedRoute& r = m.proposedRoute;
+        r.hasRoute = true;
+        r.sourceFilePath = "/plans/a.lnmpln";
+        r.departureIdent = "LFMN";
+        r.departureRunway = "04L";
+        r.destinationIdent = "EINN";
+        r.sid = "NOVA1A";
+        r.star = "OLD2B";
+        r.waypoints = {point("LFMN", "AIRPORT", 43.6584, 7.2159), point("NOVAL", "WAYPOINT", 44.5, 6.25), point("DIN", "VORDME", 48.5, -2.0),
+                       point("MY POINT", "USER", 49.5, -5.125), point("EINN", "AIRPORT", 52.702, -8.9248)};
+        r.waypoints[2].airway = "UM616";
+        QVERIFY(write("Resources/default data/earth_nav.dat", "I\n1200 Version - data cycle 2112, build 20211202, metadata NavXP1200.\n"));
+        QVERIFY(write("Resources/default data/CIFP/LFMN.dat", "SID:010,5,OTHER1,RW04L,NOVAL;\nSID:010,5,NOVA1A,RW04L,NOVAL;\n"));
+        QVERIFY(write("Resources/default data/CIFP/EINN.dat", "STAR:010,2,NEW1A,ALL,DIN;\nSID:010,5,OLD2B,RW06,DIN;\n"));
+        const auto file = writeFmsPlan(m, xplane.path(), &error);
+        QVERIFY2(file.has_value(), qPrintable(error));
+        QCOMPARE(file->name, QString("VA2612005"));
+        QCOMPARE(file->leftOutProcedures, QStringList{"OLD2B"});
+        const auto built = buildFmsPlan(m, xplane.path(), &error); // for the cockpit plugin: the same, without a file
+        QVERIFY(built && built->path.isEmpty() && built->text == file->text && built->text.contains("SID NOVA1A"));
+        QFile out(xplane.filePath("Output/FMS plans/VA2612005.fms"));
+        QVERIFY(out.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromLatin1(out.readAll()), QString("I\n1100 Version\nCYCLE 2112\nADEP LFMN\nDEPRWY RW04L\nSID NOVA1A\nADES EINN\nNUMENR 5\n"
+            "1 LFMN ADEP 0.000000 43.658400 7.215900\n11 NOVAL DRCT 0.000000 44.500000 6.250000\n3 DIN DRCT 0.000000 48.500000 -2.000000\n"
+            "28 +49.500_-005.125 DRCT 0.000000 49.500000 -5.125000\n1 EINN ADES 0.000000 52.702000 -8.924800\n"));
+
+        // The user's own navigation data counts first
+        QVERIFY(write("Custom Data/earth_nav.dat", "I\n1200 Version - data cycle 2612, build 20261201\n"));
+        out.close(); // Windows does not replace a file that is open
+        QVERIFY(writeFmsPlan(m, xplane.path(), &error).has_value());
+        QVERIFY(out.open(QIODevice::ReadOnly) && out.readAll().contains("CYCLE 2612"));
+    }
+
+    void pluginIsInstalledForThisSystem() {
+        QTemporaryDir from, xplane;
+#if defined(Q_OS_WIN)
+        const QString file = "win_x64/ApronDispatch.xpl";
+#elif defined(Q_OS_MACOS)
+        const QString file = "mac_x64/ApronDispatch.xpl";
+#else
+        const QString file = "lin_x64/ApronDispatch.xpl";
+#endif
+        const auto write = [](const QString& path, const QByteArray& bytes) {
+            QDir().mkpath(QFileInfo(path).absolutePath());
+            QFile f(path);
+            return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+        };
+        QString error;
+        QVERIFY(!installXPlanePluginFrom({}, xplane.path(), &error) && error.contains(file));
+        QVERIFY(write(from.filePath(file), "first") && write(from.filePath("version.txt"), "0.6.5\n"));
+        QVERIFY(installedXPlanePluginVersion(xplane.path()).isEmpty());
+        QVERIFY2(installXPlanePluginFrom(from.path(), xplane.path(), &error), qPrintable(error));
+        QCOMPARE(installedXPlanePluginVersion(xplane.path()), QString("0.6.5"));
+        QVERIFY(write(from.filePath(file), "second") && write(from.filePath("version.txt"), "0.6.6\n"));
+        QVERIFY(installXPlanePluginFrom(from.path(), xplane.path(), &error));
+        QCOMPARE(installedXPlanePluginVersion(xplane.path()), QString("0.6.6"));
+        QFile installed(xplane.filePath("Resources/plugins/ApronDispatch/" + file));
+        QVERIFY(installed.open(QIODevice::ReadOnly));
+        QCOMPARE(installed.readAll(), QByteArray("second"));
     }
 };
 

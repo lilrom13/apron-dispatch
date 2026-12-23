@@ -50,6 +50,7 @@ inline QStringList loadStationKindList() {
 }
 
 constexpr int kStandardPaxWeightKg = 84;
+constexpr int kCarryOnKg = 8;
 
 struct CountryInfo {
     QString id;
@@ -86,6 +87,27 @@ struct ParkingSpot {
     QString sizeCode;             // ICAO wingspan code A..F (from apt.dat row 1301)
 };
 
+struct RadioFrequency {
+    QString kind; // ATIS, UNICOM, DEL, GND, TWR, APP or DEP
+    int khz = 0;
+};
+
+struct LandingAid {
+    QString runway; // "25"
+    QString ident;
+    QString category; // "ILS CAT III" or "LOC"
+    int khz = 0;
+    int courseMag = 0;
+};
+
+struct AirportNotice { // a NOTAM, see AirportNotices.h
+    QString number;  // "A1234/26"
+    QString text;
+    QString fromUtc; // yyyy-MM-ddTHH:mm, empty = already in effect
+    QString untilUtc; // empty = until further notice
+    QString closes;  // "09/27", "AIRPORT", empty = nothing
+};
+
 struct Airport {
     QString id;
     QString icao;
@@ -107,6 +129,11 @@ struct Airport {
     QString updatedAt;
     QList<Runway> runways;
     QList<ParkingSpot> parkingSpots;
+    double fuelPricePerGal = 0.0; // 0 = the usual price of the airline
+    QList<RadioFrequency> frequencies; // these two from X-Plane
+    QList<LandingAid> landingAids;
+    QList<AirportNotice> notices;
+    QString timeZone; // "Europe/Paris", empty = from the country, see Daylight.h
 
     const ParkingSpot* findParkingSpot(const QString& spotName) const {
         const QString want = spotName.trimmed();
@@ -116,6 +143,7 @@ struct Airport {
         }
         return nullptr;
     }
+    QString openingHours; // local time, "06:00-23:00", see OpeningHours.h; empty = not known
 };
 
 // A loading position (seat row, baggage compartment, cargo hold) with its arm.
@@ -166,6 +194,25 @@ struct MaintenanceItem {
     QString notes;
 };
 
+struct Defect { // of an aircraft, see TechnicalLog.h
+    QString id;
+    QString reportedOn;  // yyyy-MM-dd, as the other dates
+    QString missionCode; // of the flight it was found on
+    QString text;
+    QString deferredTo; // may be flown with until the end of this day; empty = keeps the aircraft on the ground
+    int maxFlightLevel = 0; // 0 = no limit
+    QString restriction;
+    QString fixedOn; // empty = not yet
+    QString work;
+};
+
+// How this aircraft files its flight plans; empty = the usual, see AtcFlightPlan.h
+struct AtcSettings {
+    QString callsign;
+    QString equipment; // "SDFGRWY/S"
+    QString pbn;       // "B2D2O2S1"
+};
+
 struct Aircraft {
     QString id;
     QString tailNumber;
@@ -175,7 +222,7 @@ struct Aircraft {
     // (domain/AircraftSpec.h). The same for the weights of wb and for limits.
     QString category;
     int maxPassengers = 0;
-    int maxPayloadKg = 0;
+    double maxPayloadKg = 0;
     int cruiseSpeedKts = 0;
     int maxRangeNm = 0;
     int minRunwayFt = 0;
@@ -188,6 +235,13 @@ struct Aircraft {
     double baseAirframeHours = 0.0; // hours/cycles before tracking in this app
     int baseCycles = 0;
     QList<MaintenanceItem> maintenance;
+    int burnCorrectionPct = 0; // this tail burns so much more (or less) than its aircraft file or its category says
+    int charterPricePerHour = 0; // what a customer pays, for a block hour as planned
+    int costPerHour = 0;         // maintenance, insurance, lease: without fuel and crew
+    QString checklists; // text for parseChecklists(); empty = those of another tail of its type, else the standard ones
+    QList<Defect> defects;
+    AtcSettings atc;
+    QString xplaneFile; // the aircraft to fly it with in X-Plane, see SimFlight.h
 };
 
 struct Passenger {
@@ -196,16 +250,16 @@ struct Passenger {
     QString role = "VIP";
     QString documentRef;
     bool hasCarryOn = true;
-    int baggageKg = 8;
+    double baggageKg = kCarryOnKg;
     QString notes;
-    int weightKg = kStandardPaxWeightKg;
+    double weightKg = kStandardPaxWeightKg;
 };
 
 struct PayloadInfo {
     bool hasPayload = false;
     QString description;
-    int weightKg = 0;
-    int baggageWeightKg = 0;
+    double weightKg = 0;
+    double baggageWeightKg = 0;
     QString specialHandling;
 };
 
@@ -235,6 +289,7 @@ struct ProposedRoute {
     QString routeString;
     int routeDistanceNm = 0;
     QList<RouteWaypoint> waypoints;
+    QString origin; // "SimBrief", "Apron Dispatch"; empty = Little Navmap
 };
 
 // Observed / forecast weather for one aerodrome (METAR & TAF, from X-Plane or aviationweather.gov).
@@ -325,6 +380,14 @@ struct PostFlightRecord {
     QString actualPic;
     QString actualSic;
     QString remarks;
+    QString landedAirportId; // empty = the planned arrival, else a diversion or a return
+    int burnCorrectionPct = 0; // the aircraft's when it was flown: its plan stays the plan it was flown with
+};
+
+struct MissionChange { // one line of the history of a mission
+    QString atUtc; // yyyy-MM-ddTHH:mm
+    QString by;
+    QString what;
 };
 
 struct Mission {
@@ -373,7 +436,13 @@ struct Mission {
     QString signedAircraftFile; // identity() of the aircraft file at sign-off, "none" without one; empty = not known
     WeatherBriefing weather;
     PostFlightRecord postFlight;
+    int agreedPrice = 0; // for the whole flight; 0 = by the hour
+    QString tripId; // of the mission that the trip began with; empty for that one and for a mission without a trip
+    QList<MissionChange> history;
 };
+
+// The same for all legs of a trip
+inline QString tripKey(const Mission& m) { return m.tripId.isEmpty() ? m.id : m.tripId; }
 
 // Someone flying or working for the airline. Missions keep the name only, so they stay as flown.
 struct CrewMember {
@@ -388,6 +457,29 @@ struct CrewMember {
 };
 
 inline QStringList crewPositions() { return {"Captain", "First Officer", "Cabin Crew"}; }
+
+// What a pilot may do, 0 = no limit. As usual for charter flights with two pilots.
+struct CrewLimits {
+    int maxDutyHours = 13;          // from an hour before the first flight to half an hour after the last
+    int minRestHours = 10;          // between two duties
+    int maxFlightHours28Days = 100;
+};
+
+// The weather the airline flies in, stricter than the law or the chart if it wants to. 0 = not checked.
+struct WeatherMinimums {
+    int ceilingFt = 0;
+    double visibilitySm = 0.0;
+    int maxWindKts = 0; // gusts included
+};
+
+// Prices and costs, in whole units of the currency but for the fuel. Off until the user wants it.
+struct EconomySettings {
+    bool enabled = false;
+    QString currency = "EUR";
+    double fuelPricePerGal = 5.5; // a US gallon
+    int crewCostPerHour = 150;    // all pilots together, a block hour
+    int airportFee = 400;         // landing and handling, for each landing
+};
 
 struct DispatchSettings {
     // The airline, on every screen and printed briefing
@@ -409,6 +501,14 @@ struct DispatchSettings {
     QString webServerCode; // created on the first start
     bool webServerAutoStart = false;
     bool webServerBriefing = false; // the whole briefing, with the names of crew and passengers
+    CrewLimits crewLimits;
+    EconomySettings economy;
+    QString chartWebsite = "https://chartfox.org/{icao}"; // empty = none
+    QString airlineColour; // "#0a246a", of the headings of the briefing and the name in the window; empty = none
+    int minTurnaroundMin = 30; // of an aircraft between two flights, 0 = not checked
+    WeatherMinimums minimums;
+    bool loadsInPounds = false; // passengers, bags and cargo; else in kilograms
+    bool weightsInKilograms = false; // fuel and aircraft weights; else in pounds
 };
 
 struct AppData {

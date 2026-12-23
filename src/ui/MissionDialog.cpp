@@ -1,4 +1,5 @@
 #include "MissionDialog.h"
+#include "DepartureTimesDialog.h"
 #include "FlightWeatherMapWidget.h"
 #include "PassengerItemDelegate.h"
 #include "PerformanceTablesDialog.h"
@@ -7,7 +8,12 @@
 #include "WeatherLayerPicker.h"
 #include "app/DispatchController.h"
 #include "app/PassengerTableModel.h"
+#include "app/Theme.h"
 #include "services/PassengerList.h"
+#include "printing/LoadingGraph.h"
+#include "domain/AirportNotices.h"
+#include "domain/Daylight.h"
+#include "domain/Economy.h"
 #include "domain/LittleNavmapLink.h"
 #include "domain/RunwayPlanning.h"
 #include "domain/SimBriefLink.h"
@@ -32,6 +38,7 @@
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -147,13 +154,13 @@ MissionDialog::MissionDialog(
     m_summaryBanner = new QLabel(this);
     m_summaryBanner->setFrameStyle(QFrame::Panel | QFrame::Sunken);
     m_summaryBanner->setWordWrap(true);
-    m_summaryBanner->setStyleSheet("background:#0a246a; color:#ffffff; font-family:'Courier New',monospace; font-weight:bold; padding:4px 8px;");
+    m_summaryBanner->setStyleSheet(themed("background:#0a246a; color:#ffffff; font-family:'Courier New',monospace; font-weight:bold; padding:4px 8px;"));
     outer->addWidget(m_summaryBanner);
 
     m_alertBanner = new QLabel(this);
     m_alertBanner->setWordWrap(true);
     m_alertBanner->setVisible(false);
-    m_alertBanner->setStyleSheet("background:#ffffcc; color:#663300; border:1px solid #997a00; padding:4px 6px;");
+    m_alertBanner->setStyleSheet(themed("background:#ffffcc; color:#663300; border:1px solid #997a00; padding:4px 6px;"));
     outer->addWidget(m_alertBanner);
 
     // Page 1: what is flown, for whom and with what. Page 2: the weather and the route, next to a map.
@@ -196,7 +203,8 @@ MissionDialog::MissionDialog(
     if (initial) refillSurfaceCombos(nullptr, initial->departureSurface, initial->arrivalSurface);
     refillFlapCombos(nullptr, initial ? initial->takeoffFlaps : QString(), initial ? initial->landingFlaps : QString());
     m_antiIce->setChecked(initial && initial->antiIce);
-    m_extraFuel->setValue(initial ? initial->extraFuelLbs : 0);
+    m_extraFuelBefore = initial ? initial->extraFuelLbs : 0;
+    m_extraFuel->setValue(shownWeight(m_extraFuelBefore));
     connectInputs(); // only now: filling in the fields must not count as editing
     updateRouteBanner();
     updateLiveSummary();
@@ -265,7 +273,24 @@ QWidget* MissionDialog::buildIdentificationGroup(QWidget* parent) {
     m_title = new QLineEdit(routeGroup);
     m_title->setPlaceholderText("Client / Trip Reference (optional)");
     rg->addWidget(new QLabel("Title / Ref:", routeGroup), 1, 0);
-    rg->addWidget(m_title, 1, 1, 1, 5);
+    m_price = new QSpinBox(routeGroup);
+    m_price->setRange(0, 100000000);
+    m_price->setSingleStep(100);
+    m_price->setGroupSeparatorShown(true);
+    m_price->setSpecialValueText("By the hour");
+    m_price->setSuffix(" " + m_controller->data().settings.economy.currency);
+    m_price->setToolTip("The price agreed for this flight. Otherwise the charter price of the aircraft counts for the planned hours.");
+    auto* priceLabel = new QLabel("Price:", routeGroup);
+    if (m_controller->data().settings.economy.enabled) {
+        rg->addWidget(m_title, 1, 1, 1, 3);
+        rg->addWidget(priceLabel, 1, 4);
+        rg->addWidget(m_price, 1, 5);
+    } else {
+        rg->addWidget(m_title, 1, 1, 1, 5);
+        priceLabel->hide();
+        m_price->hide();
+    }
+    connect(m_price, &QSpinBox::valueChanged, this, &MissionDialog::updateLiveSummary);
 
     m_depAirport = new QComboBox(routeGroup);
     m_arrAirport = new QComboBox(routeGroup);
@@ -328,7 +353,15 @@ QWidget* MissionDialog::buildIdentificationGroup(QWidget* parent) {
     rg->addLayout(routeRow, 2, 1, 1, 5);
 
     rg->addWidget(new QLabel("Alternate (Opt):", routeGroup), 3, 0);
-    rg->addWidget(m_altAirport, 3, 1, 1, 5);
+    m_btnAlternates = new QPushButton("Suggest...", routeGroup);
+    m_btnAlternates->setToolTip("Airports around the destination with a runway that is long enough for the aircraft");
+    m_btnAlternates->setAutoDefault(false);
+    connect(m_btnAlternates, &QPushButton::clicked, this, &MissionDialog::suggestAlternates);
+    auto* alternateRow = new QHBoxLayout();
+    alternateRow->setSpacing(6);
+    alternateRow->addWidget(m_altAirport, 1);
+    alternateRow->addWidget(m_btnAlternates);
+    rg->addLayout(alternateRow, 3, 1, 1, 5);
 
     m_etd = new QDateTimeEdit(routeGroup);
     m_etd->setDisplayFormat("yyyy-MM-dd HH:mm");
@@ -354,11 +387,21 @@ QWidget* MissionDialog::buildIdentificationGroup(QWidget* parent) {
     m_eteOverride->setSuffix(" min");
 
     rg->addWidget(new QLabel("ETD (UTC):", routeGroup), 4, 0);
-    rg->addWidget(m_etd, 4, 1);
+    auto* etdRow = new QHBoxLayout();
+    etdRow->setSpacing(6);
+    etdRow->addWidget(m_etd, 1);
+    auto* compareTimes = new QPushButton("Compare...", routeGroup);
+    compareTimes->setToolTip("The alerts for other times of departure: weather, opening hours, night, crew and aircraft");
+    connect(compareTimes, &QPushButton::clicked, this, &MissionDialog::compareTimes);
+    etdRow->addWidget(compareTimes);
+    rg->addLayout(etdRow, 4, 1);
     rg->addWidget(new QLabel("Aircraft:", routeGroup), 4, 2);
     rg->addWidget(m_aircraftCombo, 4, 3);
     rg->addWidget(new QLabel("ETE Override:", routeGroup), 4, 4);
     rg->addWidget(m_eteOverride, 4, 5);
+    m_localTimes = new QLabel(routeGroup);
+    m_localTimes->setStyleSheet(themed("font-family:'Courier New',monospace; font-size:12px;"));
+    rg->addWidget(m_localTimes, 5, 0, 1, 6);
     return routeGroup;
 }
 
@@ -372,7 +415,7 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     const auto infoLabel = [group]() {
         auto* l = new QLabel(group);
         l->setTextFormat(Qt::PlainText);
-        l->setStyleSheet(kInfoStyle);
+        l->setStyleSheet(themed(kInfoStyle));
         l->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum); // a long line must not widen the form
         l->setWordWrap(true);
         return l;
@@ -380,7 +423,7 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     int row = 0;
     for (const auto& [column, title] : {std::pair(1, "Departure"), std::pair(2, "Arrival")}) {
         auto* l = new QLabel(title, group);
-        l->setStyleSheet("font-weight:bold; color:#0a246a;");
+        l->setStyleSheet(themed("font-weight:bold; color:#0a246a;"));
         grid->addWidget(l, row, column);
     }
     const auto addPair = [&](const QString& name, QComboBox*& departure, QComboBox*& arrival, const QString& toolTip) {
@@ -437,7 +480,28 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     extrasRow->addWidget(m_btnLoadParking);
     addWide({}, extrasRow);
 
-    // The route is made in Little Navmap or SimBrief and brought back here
+    m_routeText = new QLineEdit(group);
+    m_routeText->setPlaceholderText("Type a route, for example NOVAN UM133 ABUDA");
+    m_routeText->setToolTip("Points and airways of X-Plane's navigation data, positions such as 47N005E, and the names of a departure\n"
+                            "and an arrival. Between two points without an airway it goes direct.");
+    m_routeText->installEventFilter(this); // Enter takes the route and does not press a button of the window
+    auto* btnUse = new QPushButton("Use", group);
+    connect(btnUse, &QPushButton::clicked, this, [this]() { takeOwnRoute(m_routeText->text().trimmed()); });
+    auto* btnFind = new QPushButton("Find a Route", group);
+    btnFind->setStyleSheet(themed("font-weight:bold; color:#0a246a;"));
+    btnFind->setToolTip("The shortest way along the airways at the cruise level, with a departure and an arrival for the runways above,\n"
+                        "from X-Plane's navigation data. No other program and no account needed.");
+    connect(btnFind, &QPushButton::clicked, this, [this]() { takeOwnRoute({}); });
+    m_routeText->setEnabled(m_controller);
+    btnUse->setEnabled(m_controller);
+    btnFind->setEnabled(m_controller);
+    auto* ownRow = new QHBoxLayout();
+    ownRow->addWidget(btnFind);
+    ownRow->addWidget(m_routeText, 1);
+    ownRow->addWidget(btnUse);
+    addWide("Planning:", ownRow);
+
+    // Or it is made in Little Navmap or SimBrief and brought back here
     auto* btnLnm = new QPushButton("Plan in Little Navmap", group);
     btnLnm->setToolTip("Opens Little Navmap with the airports, the runways above and the route. Calculate the route\n"
                        "there, save it, then bring it here with Open LNM Flight Plan.");
@@ -448,7 +512,7 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     btnGetSimBrief->setToolTip("Takes your latest SimBrief plan into this form: route, level, runways, alternate,\n"
                                "departure time and SimBrief's figures. Refused when it is for other airports.");
     m_btnLoadLnm = new QPushButton("Open LNM Flight Plan (.lnmpln)...", group);
-    for (auto* b : {m_btnLoadLnm, btnGetSimBrief}) b->setStyleSheet("font-weight:bold; color:#0a246a;");
+    for (auto* b : {m_btnLoadLnm, btnGetSimBrief}) b->setStyleSheet(themed("font-weight:bold; color:#0a246a;"));
     connect(btnLnm, &QPushButton::clicked, this, &MissionDialog::onPlanInLittleNavmap);
     connect(btnSimBrief, &QPushButton::clicked, this, &MissionDialog::onPlanInSimBrief);
     connect(btnGetSimBrief, &QPushButton::clicked, this, &MissionDialog::onGetSimBriefPlan);
@@ -459,7 +523,7 @@ QWidget* MissionDialog::buildRoutingGroup(QWidget* parent) {
     planButtons->addWidget(m_btnLoadLnm, 0, 1);
     planButtons->addWidget(btnSimBrief, 1, 0);
     planButtons->addWidget(btnGetSimBrief, 1, 1);
-    addWide("Planning:", planButtons);
+    addWide({}, planButtons);
     m_planState = infoLabel();
     m_planState->setVisible(false);
     addWide({}, m_planState);
@@ -551,6 +615,7 @@ void MissionDialog::updateMap(const Mission& preview, const MissionInputs& input
     QString note;
     const WeatherForecastPtr forecast = m_controller->xplaneForecastFor(preview, met.estimatedMinutes, &note);
     m_map->setForecast(forecast, note);
+    m_layerPicker->setTime(forecast ? forecast->validUtc : QDateTime());
     m_layerPicker->showOnMap();
 }
 
@@ -626,14 +691,14 @@ QWidget* MissionDialog::buildLoadGroup(QWidget* parent) {
     m_payloadDesc = new QLineEdit(plGroup);
     m_payloadDesc->setPlaceholderText("e.g. 4x Sealed Pelican Crates");
     m_payloadWeight = new QSpinBox(plGroup);
-    m_payloadWeight->setRange(0, 50000);
-    m_payloadWeight->setSuffix(" kg");
+    m_payloadWeight->setRange(0, shownLoad(50000));
+    m_payloadWeight->setSuffix(" " + loadUnitName());
 
     m_specialHandling = new QLineEdit(plGroup);
     m_specialHandling->setPlaceholderText("Fragile, climate-controlled, security handoff...");
     m_baggageWeight = new QSpinBox(plGroup);
-    m_baggageWeight->setRange(0, 10000);
-    m_baggageWeight->setSuffix(" kg");
+    m_baggageWeight->setRange(0, shownLoad(10000));
+    m_baggageWeight->setSuffix(" " + loadUnitName());
     m_baggageWeight->setEnabled(false);
 
     plGrid->addWidget(new QLabel("Cargo Description:", plGroup), 1, 0);
@@ -649,7 +714,7 @@ QWidget* MissionDialog::buildLoadGroup(QWidget* parent) {
     m_loadLine = new QLabel(plGroup);
     m_loadLine->setTextFormat(Qt::PlainText);
     m_loadLine->setWordWrap(true);
-    m_loadLine->setStyleSheet(kInfoStyle);
+    m_loadLine->setStyleSheet(themed(kInfoStyle));
     plGrid->addWidget(m_loadLine, 3, 0, 1, 4);
 
     setPayloadEnabled(false);
@@ -661,20 +726,23 @@ QWidget* MissionDialog::buildFuelGroup(QWidget* parent) {
     auto* group = new QGroupBox("7. Fuel && Weights", parent);
     auto* lay = new QVBoxLayout(group);
     lay->setSpacing(4);
-    for (QLabel** l : {&m_fuelBasis, &m_fuelTotal, &m_fuelParts, &m_towLine, &m_wbLine}) {
+    m_loadingGraph = new QLabel(group);
+    for (QLabel** l : {&m_fuelBasis, &m_fuelTotal, &m_fuelParts, &m_uplift, &m_towLine, &m_wbLine, &m_moneyLine}) {
         *l = new QLabel(group);
         (*l)->setTextFormat(Qt::PlainText);
-        (*l)->setStyleSheet(kInfoStyle);
+        (*l)->setStyleSheet(themed(kInfoStyle));
         (*l)->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
         (*l)->setWordWrap(true);
         lay->addWidget(*l);
     }
+    lay->addWidget(m_loadingGraph, 0, Qt::AlignLeft); // only for an aircraft with arms and limits
+    m_loadingGraph->hide();
     auto* extraRow = new QHBoxLayout();
     extraRow->addWidget(new QLabel("Extra Fuel:", group));
     m_extraFuel = new QSpinBox(group);
     m_extraFuel->setRange(0, 50000);
     m_extraFuel->setSingleStep(50);
-    m_extraFuel->setSuffix(" lb");
+    m_extraFuel->setSuffix(" " + weightUnitName());
     m_extraFuel->setToolTip("On top of the plan, for example for expected holding, a circuit or weather to fly around");
     extraRow->addWidget(m_extraFuel);
     extraRow->addStretch(1);
@@ -776,7 +844,7 @@ QWidget* MissionDialog::buildWeatherGroup(QWidget* parent) {
     const auto infoLabel = [wxGroup](bool wrap = true) {
         auto* l = new QLabel(wxGroup);
         l->setTextFormat(Qt::PlainText);
-        l->setStyleSheet(kInfoStyle);
+        l->setStyleSheet(themed(kInfoStyle));
         // Long lines must not widen the form: they wrap, or are cut and shown whole in the tooltip.
         l->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
         l->setMinimumWidth(0);
@@ -826,17 +894,23 @@ void MissionDialog::updateWeatherSection(const Mission& preview, const MissionIn
         return chosen && rp.end ? rp.end->ident : QString();
     };
     QStringList stations;
-    const struct { const char* role; const Airport* apt; bool landing; QString planned; } rows[] = {
-        {"DEP", inputs.dep, false, plannedIdent(met.depRunway)},
-        {"ARR", inputs.arr, true, plannedIdent(met.arrRunway)},
-        {"ALT", inputs.alt, true, QString()},
+    QString reports; // in plain words
+    const struct { const char* role; const char* when; const Airport* apt; bool landing; QString planned; } rows[] = {
+        {"DEP", "AT ETD", inputs.dep, false, plannedIdent(met.depRunway)},
+        {"ARR", "AT ETA", inputs.arr, true, plannedIdent(met.arrRunway)},
+        {"ALT", "IF DIVERTED", inputs.alt, true, QString()},
     };
     for (const auto& r : rows) {
         if (!r.apt) continue;
         const StationWeather* st = wx.find(r.apt->icao);
         stations << stationWeatherLine(r.role, *r.apt, st, recommendedRunwayText(*r.apt, st, r.landing, minRwy, r.planned));
+        if (st) reports += reportToolTip(*st);
+        for (const QString& line : met.forecastLines(r.apt->icao)) {
+            if (line.startsWith(r.when)) stations << "      " + line;
+        }
     }
     show(m_wxStations, stations.isEmpty() ? QStringList{"Choose the departure and the arrival."} : stations);
+    m_wxStations->setToolTip(reports);
 
     QStringList hazards;
     const bool otherRoute = wx.route.isValid() && wx.route.routeKey != routeKeyOf(preview);
@@ -873,6 +947,7 @@ void MissionDialog::showMission(const Mission& m) {
     m_type->setCurrentText(m.flightType);
     selectData(m_status, static_cast<int>(m.status));
     m_title->setText(m.title);
+    m_price->setValue(m.agreedPrice);
     selectData(m_depAirport, m.departureAirportId);
     selectData(m_arrAirport, m.arrivalAirportId);
     selectData(m_altAirport, m.alternateAirportId);
@@ -887,14 +962,14 @@ void MissionDialog::showMission(const Mission& m) {
     m_hasPayload->setChecked(m.payload.hasPayload);
     setPayloadEnabled(m.payload.hasPayload);
     m_payloadDesc->setText(m.payload.description);
-    m_payloadWeight->setValue(m.payload.weightKg);
+    m_payloadWeight->setValue(shownLoad(m.payload.weightKg));
 
-    const int paxBagSum = m_paxModel->totalBaggageKg();
+    const double paxBagSum = m_paxModel->totalBaggageKg();
     const bool matchesSum = (m.passengers.isEmpty() && m.payload.baggageWeightKg == 0) ||
-                            (m.payload.baggageWeightKg == paxBagSum);
+                            (std::abs(m.payload.baggageWeightKg - paxBagSum) < 0.01);
     m_autoSumBaggage->setChecked(matchesSum);
     m_baggageWeight->setEnabled(!matchesSum);
-    m_baggageWeight->setValue(m.payload.baggageWeightKg);
+    m_baggageWeight->setValue(shownLoad(m.payload.baggageWeightKg));
     m_specialHandling->setText(m.payload.specialHandling);
     if (!m.captainName.isEmpty()) m_captain->setEditText(m.captainName);
     m_firstOfficer->setEditText(m.firstOfficerName);
@@ -905,7 +980,21 @@ void MissionDialog::showMission(const Mission& m) {
     m_opsNotes->setPlainText(m.operationalNotes);
 }
 
+// Offers the terminals of earlier missions while typing; a field left empty means the airport's own one
+void MissionDialog::suggestTerminals(QLineEdit* field, const Airport* airport) {
+    QStringList known = airport && m_controller ? knownTerminals(m_controller->data().missions, airport->id) : QStringList();
+    const QString own = airport ? airport->fboName.trimmed() : QString();
+    if (!own.isEmpty() && !known.contains(own, Qt::CaseInsensitive)) known.prepend(own);
+    field->setPlaceholderText(own.isEmpty() ? QString() : own + ", if left empty");
+    auto* completer = new QCompleter(known, field);
+    completer->setCaseSensitivity(Qt::CaseInsensitive);
+    completer->setFilterMode(Qt::MatchContains);
+    field->setCompleter(completer);
+}
+
 void MissionDialog::connectInputs() {
+    suggestTerminals(m_depFbo, findAirport(m_depAirport->currentData().toString()));
+    suggestTerminals(m_arrFbo, findAirport(m_arrAirport->currentData().toString()));
     connect(m_hasPayload, &QCheckBox::toggled, this, [this](bool on) {
         setPayloadEnabled(on);
         updateLiveSummary();
@@ -919,14 +1008,19 @@ void MissionDialog::connectInputs() {
         const Airport* apt = findAirport(m_depAirport->currentData().toString());
         refillRunwayCombo(m_depRunway, apt, {}); // it was of another airport
         refillParkingCombo(m_depParking, apt, {});
+        suggestTerminals(m_depFbo, apt);
+        updateRouteBanner(); // a route is only for its own airports
         updateLiveSummary();
     });
     connect(m_arrAirport, &QComboBox::currentIndexChanged, this, [this]() {
         const Airport* apt = findAirport(m_arrAirport->currentData().toString());
         refillRunwayCombo(m_arrRunway, apt, {});
         refillParkingCombo(m_arrParking, apt, {});
+        suggestTerminals(m_arrFbo, apt);
+        updateRouteBanner(); // a route is only for its own airports
         updateLiveSummary();
     });
+    connect(m_etd, &QDateTimeEdit::dateTimeChanged, this, &MissionDialog::updateLiveSummary); // forecast, other flights of the aircraft
     connect(m_depRunway, &QComboBox::currentIndexChanged, this, &MissionDialog::updateLiveSummary);
     connect(m_arrRunway, &QComboBox::currentIndexChanged, this, &MissionDialog::updateLiveSummary);
     connect(m_depSurface, &QComboBox::currentIndexChanged, this, &MissionDialog::updateLiveSummary);
@@ -951,7 +1045,7 @@ void MissionDialog::connectInputs() {
     connect(m_payloadWeight, &QSpinBox::valueChanged, this, &MissionDialog::updateLiveSummary);
     connect(m_baggageWeight, &QSpinBox::valueChanged, this, &MissionDialog::updateLiveSummary);
 
-    connect(m_paxModel, &PassengerTableModel::baggageTotalChanged, this, [this](int) {
+    connect(m_paxModel, &PassengerTableModel::baggageTotalChanged, this, [this](double) {
         syncBaggageFromPassengers();
         updateLiveSummary();
     });
@@ -963,7 +1057,7 @@ void MissionDialog::connectInputs() {
 QLayout* MissionDialog::buildFooter() {
     auto* footerRow = new QHBoxLayout();
     m_btnTables = new QPushButton("Performance Tables...", this);
-    m_btnTables->setStyleSheet("font-weight:bold; color:#0a246a;");
+    m_btnTables->setStyleSheet(themed("font-weight:bold; color:#0a246a;"));
     m_btnTables->setVisible(false);
     connect(m_btnTables, &QPushButton::clicked, this, [this]() {
         const Mission preview = resultMission();
@@ -976,7 +1070,7 @@ QLayout* MissionDialog::buildFooter() {
     m_btnBack = new QPushButton("< Back to Flight Details", this);
     connect(m_btnBack, &QPushButton::clicked, this, [this]() { showPage(kDetailsPage); });
     m_btnNext = new QPushButton("Go to Flight Planning >", this);
-    m_btnNext->setStyleSheet("font-weight:bold; color:#0a246a;");
+    m_btnNext->setStyleSheet(themed("font-weight:bold; color:#0a246a;"));
     m_btnNext->setToolTip("The weather, the runways and the route, with a map of the flight");
     connect(m_btnNext, &QPushButton::clicked, this, &MissionDialog::onGoToPlanning);
 
@@ -1021,7 +1115,10 @@ int MissionDialog::ensureAirportInCombos(const RouteWaypoint& wp) {
     }
 
     // Not in the directory: keep it pending; it is saved only if the mission is saved with it.
-    Airport created = DispatchController::airportFromLnmWaypoint(wp);
+    return addPendingAirport(DispatchController::airportFromLnmWaypoint(wp));
+}
+
+int MissionDialog::addPendingAirport(Airport created) {
     created.id = QString(kPendingAirportPrefix) + created.icao;
     m_pendingAirports.append(created);
     m_airports.append(created);
@@ -1031,6 +1128,55 @@ int MissionDialog::ensureAirportInCombos(const RouteWaypoint& wp) {
     m_arrAirport->addItem(label, created.id);
     m_altAirport->addItem(label, created.id);
     return m_depAirport->findData(created.id);
+}
+
+void MissionDialog::suggestAlternates() {
+    const Mission preview = resultMission();
+    const Airport *dep = findAirport(preview.departureAirportId), *arr = findAirport(preview.arrivalAirportId);
+    QMenu menu(this);
+    menu.setToolTipsVisible(true);
+    if (!arr) {
+        menu.addAction("Choose the arrival first")->setEnabled(false);
+        menu.exec(m_btnAlternates->mapToGlobal(QPoint(0, m_btnAlternates->height())));
+        return;
+    }
+    NearbyRequest request;
+    request.latitude = arr->latitude;
+    request.longitude = arr->longitude;
+    request.fromNm = 15.0;
+    request.toNm = 250.0;
+    request.count = 12;
+    request.without = {arr->icao.toUpper()};
+    if (dep) request.without << dep->icao.toUpper();
+    const Aircraft* own = findAircraft(preview.aircraftId);
+    QList<NearbyAirport> around = m_controller->airportsNear(request, own);
+    badWeatherLast(around);
+    const PerformanceTables* tables = own ? m_controller->performanceTablesFor(own) : nullptr;
+    for (const NearbyAirport& a : around) {
+        QString text = QString("%1  %2 NM, runway %3 ft").arg(a.field.icao).arg(std::lround(a.distanceNm)).arg(a.field.longestPavedFt);
+        if (own) {
+            const Aircraft ac = effectiveAircraft(*own, tables);
+            const int nm = std::max(1, static_cast<int>(std::lround(a.distanceNm)));
+            text += QString(", %1").arg(weightText(planAlternateLeg(ac, tables, nm, categoryFuel(ac.category).burnLph, preview.antiIce).fuelLbs));
+        }
+        if (!a.weather.metarRaw.isEmpty()) text += QString(", %1 %2").arg(a.weather.flightCategory, formatWind(a.weather));
+        text += a.name.isEmpty() ? QString("  (new in the directory)") : "  " + a.name;
+        QAction* action = menu.addAction(text);
+        action->setToolTip(reportToolTip(a.weather));
+        connect(action, &QAction::triggered, this, [this, a]() {
+            QString id = a.airportId;
+            if (const Airport* known = findAirportByIcao(a.field.icao)) id = known->id;
+            if (id.isEmpty()) {
+                const Airport created = airportFromField(a.field, "as an alternate");
+                addPendingAirport(created);
+                id = QString(kPendingAirportPrefix) + created.icao;
+            }
+            m_altAirport->setCurrentIndex(m_altAirport->findData(id));
+        });
+    }
+    if (around.isEmpty()) menu.addAction("None within 250 NM with a runway that is long enough")->setEnabled(false);
+    if (!m_controller->hasRunwayCache()) menu.addAction("Only from your directory: the runway list is not downloaded yet")->setEnabled(false);
+    menu.exec(m_btnAlternates->mapToGlobal(QPoint(0, m_btnAlternates->height())));
 }
 
 // The surfaces the aircraft file knows. A surface that was chosen stays, also when the aircraft has no such figures.
@@ -1173,6 +1319,17 @@ void MissionDialog::onLoadXPlaneParkingForMission() {
     }
 }
 
+void MissionDialog::compareTimes() {
+    const Mission preview = resultMission();
+    const MissionInputs inputs = previewInputs(preview);
+    DepartureTimesDialog dlg(preview, inputs.dep, inputs.arr, [this](const Mission& m) {
+        MissionMetrics met = computeMissionMetrics(m, previewInputs(m));
+        if (m_controller) met.alerts += m_controller->scheduleAlerts(m, met.etaUtc);
+        return met;
+    }, this);
+    if (dlg.exec() == QDialog::Accepted && dlg.chosenTime().isValid()) m_etd->setDateTime(dlg.chosenTime());
+}
+
 MissionInputs MissionDialog::previewInputs(const Mission& m) const {
     MissionInputs in;
     in.dep = findAirport(m.departureAirportId);
@@ -1183,8 +1340,14 @@ MissionInputs MissionDialog::previewInputs(const Mission& m) const {
         in.maintenance = m_controller->maintenanceFor(in.ac->id);
         in.usedBefore = m_controller->usedBefore(m);
         in.tables = m_controller->performanceTablesFor(in.ac);
+        in.burnCorrectionPct = in.ac->burnCorrectionPct;
         in.landingFactor = m_controller->data().settings.landingFactor;
     }
+    if (m_controller) {
+        in.minimums = m_controller->data().settings.minimums;
+        in.inTanks = fuelInTanksBefore(m_controller->data().missions, m);
+    }
+    applyNotices(in, m);
     return in;
 }
 
@@ -1224,6 +1387,37 @@ void MissionDialog::onLoadLnmPlan() {
 
     updateRouteBanner();
     updateLiveSummary();
+}
+
+void MissionDialog::takeOwnRoute(const QString& typed) {
+    const Mission preview = resultMission();
+    const MissionInputs inputs = previewInputs(preview);
+    if (!m_controller || !inputs.dep || !inputs.arr || inputs.dep->id == inputs.arr->id) {
+        QMessageBox::information(this, "Route", "Choose two different airports first.");
+        return;
+    }
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor); // the navigation data is read the first time
+    QString error;
+    const auto route = m_controller->routeFor(preview, *inputs.dep, *inputs.arr, computeMissionMetrics(preview, inputs), typed, &error);
+    QGuiApplication::restoreOverrideCursor();
+    if (!route) {
+        QMessageBox::warning(this, "Route", error);
+        return;
+    }
+    m_proposedRoute = *route;
+    updateRouteBanner();
+    updateLiveSummary();
+}
+
+bool MissionDialog::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == m_routeText && event->type() == QEvent::KeyPress) {
+        const int key = static_cast<QKeyEvent*>(event)->key();
+        if (key == Qt::Key_Return || key == Qt::Key_Enter) {
+            if (!m_routeText->text().trimmed().isEmpty()) takeOwnRoute(m_routeText->text().trimmed());
+            return true;
+        }
+    }
+    return QDialog::eventFilter(watched, event);
 }
 
 void MissionDialog::onClearLnmPlan() {
@@ -1364,6 +1558,11 @@ void MissionDialog::applySimBriefPlan(const SimBriefPlan& plan) {
         return;
     }
     m_proposedRoute = plan.plan.route;
+    if (m_controller && m_controller->addNotices(plan.notices) > 0) {
+        for (Airport& a : m_airports) {
+            if (const Airport* now = m_controller->findAirport(a.id)) a.notices = now->notices;
+        }
+    }
     if (plan.plan.alternateAirport) {
         const int depIdx = ensureAirportInCombos(*plan.plan.alternateAirport);
         if (depIdx >= 0) {
@@ -1387,10 +1586,11 @@ void MissionDialog::applySimBriefPlan(const SimBriefPlan& plan) {
 
 void MissionDialog::updateRouteBanner() {
     if (!m_routeSummary || !m_btnClearLnm) return;
+    m_routeText->setText(m_proposedRoute.hasRoute ? m_proposedRoute.routeString : QString());
     if (!m_proposedRoute.hasRoute) {
         m_btnClearLnm->setEnabled(false);
-        m_routeSummary->setText("No Little Navmap route attached (using great-circle direct).");
-        m_routeSummary->setStyleSheet("background:#ffffff; color:#000000; font-family:'Courier New',monospace; font-size:12px; padding:2px 6px;");
+        m_routeSummary->setText("No route attached (straight line between the airports).");
+        m_routeSummary->setStyleSheet(themed("background:#ffffff; color:#000000; font-family:'Courier New',monospace; font-size:12px; padding:2px 6px;"));
         return;
     }
     m_btnClearLnm->setEnabled(true);
@@ -1407,7 +1607,11 @@ void MissionDialog::updateRouteBanner() {
     m_routeSummary->setToolTip(
         (m_proposedRoute.sourceFilePath.isEmpty() ? "" : m_proposedRoute.sourceFilePath + "\n") +
         m_proposedRoute.routeString);
-    m_routeSummary->setStyleSheet("background:#eef5ff; color:#0a246a; font-family:'Courier New',monospace; font-size:12px; font-weight:bold; padding:2px 6px;");
+    const bool fits = routeFitsAirports(m_proposedRoute, findAirport(m_depAirport->currentData().toString()),
+                                        findAirport(m_arrAirport->currentData().toString()));
+    if (!fits) m_routeSummary->setText("FOR OTHER AIRPORTS, NOT USED: " + summary);
+    m_routeSummary->setStyleSheet(themed(QString("background:%1; color:%2; font-family:'Courier New',monospace; font-size:12px; font-weight:bold; padding:2px 6px;")
+                                      .arg(fits ? "#eef5ff" : "#ffe4e4", fits ? "#0a246a" : "#900000")));
 }
 
 void MissionDialog::addPassengerRow() {
@@ -1453,7 +1657,7 @@ void MissionDialog::removeSelectedPassengerRow() {
 void MissionDialog::syncBaggageFromPassengers() {
     if (!m_autoSumBaggage || !m_autoSumBaggage->isChecked() || !m_baggageWeight || !m_paxModel) return;
     m_baggageWeight->blockSignals(true);
-    m_baggageWeight->setValue(m_paxModel->totalBaggageKg());
+    m_baggageWeight->setValue(shownLoad(m_paxModel->totalBaggageKg()));
     m_baggageWeight->blockSignals(false);
 }
 
@@ -1505,7 +1709,7 @@ void MissionDialog::randomizeDispatchDetails() {
         if (apt && !apt->fboName.isEmpty() && rng->bounded(100) < 65) {
             return QString("%1 (Stand %2)").arg(apt->fboName).arg(stand);
         }
-        const QString brand = kFboBrands[rng->bounded(kFboBrands.size())];
+        const QString& brand = kFboBrands[rng->bounded(kFboBrands.size())];
         const QString code = apt ? apt->icao : "GA";
         return QString("%1 %2 (Apron %3)").arg(brand, code).arg(stand);
     };
@@ -1538,38 +1742,39 @@ const Aircraft* MissionDialog::findAircraft(const QString& id) const {
 
 void MissionDialog::showFuel(const MissionMetrics& met, const Airport* alt) {
     const FuelPlan& f = met.fuel;
-    for (QLabel* l : {m_fuelBasis, m_fuelParts, m_towLine}) l->setVisible(f.available);
+    for (QLabel* l : {m_fuelBasis, m_fuelParts, m_uplift, m_towLine}) l->setVisible(f.available);
     const QString plain = kInfoStyle, red = plain + " color:#900000;", bold = " font-weight:bold;";
     if (!f.available) {
         m_fuelTotal->setText("Choose the airports and an aircraft to work out the fuel.");
-        m_fuelTotal->setStyleSheet(plain);
+        m_fuelTotal->setStyleSheet(themed(plain));
         return;
     }
     const QString routing = describeRouting(f.routing);
     m_fuelBasis->setText((met.distanceFromRoute
                               ? QString("DISTANCE: %1 NM of the route").arg(met.distanceNm)
-                              : QString("NO ROUTE YET: %1 NM in a straight line. Attach the route above for its real distance").arg(met.distanceNm)) +
+                              : QString("NO ROUTE YET: %1 NM in a straight line. Find a route above for the real distance").arg(met.distanceNm)) +
                          (routing.isEmpty() ? QString(".") : ". ADDED: " + routing + "."));
-    m_fuelBasis->setStyleSheet(met.distanceFromRoute ? plain : red);
+    m_fuelBasis->setStyleSheet(themed(met.distanceFromRoute ? plain : red));
 
-    m_fuelTotal->setText(QString("FUEL TO LOAD: %1 LB  (%2 KG, ~%3 GAL)%4").arg(f.totalRequiredLbs).arg(f.totalRequiredKg).arg(f.totalRequiredGal)
-                             .arg(f.isCategoryEstimate ? "  ESTIMATE FOR THE CATEGORY" : ""));
-    m_fuelTotal->setStyleSheet((f.marginLbs < 0 || f.isCategoryEstimate ? red : plain) + bold);
+    m_fuelTotal->setText(QString("FUEL TO LOAD: %1, ~%2%3").arg(weightInBothUnits(f.totalRequiredLbs).toUpper()).arg(volumeText(f.totalRequiredGal).toUpper()).arg(f.isCategoryEstimate ? "  ESTIMATE FOR THE CATEGORY" : ""));
+    m_fuelTotal->setStyleSheet(themed((f.marginLbs < 0 || f.isCategoryEstimate ? red : plain) + bold));
     m_fuelTotal->setToolTip(f.isCategoryEstimate ? "The aircraft has no aircraft file with climb, cruise and descent tables." : QString());
-    QStringList parts{QString("TAXI %1").arg(f.taxiFuelLbs), QString("TRIP %1").arg(f.tripFuelLbs),
-                      QString("CONTINGENCY %1").arg(f.contingencyFuelLbs)};
-    if (alt) parts << QString("ALTERNATE %1 %2 (%3 NM)").arg(alt->icao).arg(f.alternateFuelLbs).arg(met.alternateDistanceNm);
-    parts << QString("RESERVE %1").arg(f.reserveFuelLbs);
-    if (f.extraFuelLbs > 0) parts << QString("EXTRA %1").arg(f.extraFuelLbs);
-    m_fuelParts->setText(parts.join(" + ") + QString("  |  TANKS %1, %2 LB %3").arg(f.usableFuelLbs).arg(std::abs(f.marginLbs))
-                                                 .arg(f.marginLbs < 0 ? "TOO SMALL" : "FREE"));
-    m_fuelParts->setStyleSheet(f.marginLbs < 0 ? red : plain);
+    QStringList parts{QString("TAXI %1").arg(shownWeight(f.taxiFuelLbs)), QString("TRIP %1").arg(shownWeight(f.tripFuelLbs)),
+                      QString("CONTINGENCY %1").arg(shownWeight(f.contingencyFuelLbs))};
+    if (alt) parts << QString("ALTERNATE %1 %2 (%3 NM)").arg(alt->icao).arg(shownWeight(f.alternateFuelLbs)).arg(met.alternateDistanceNm);
+    parts << QString("RESERVE %1").arg(shownWeight(f.reserveFuelLbs));
+    if (f.extraFuelLbs > 0) parts << QString("EXTRA %1").arg(shownWeight(f.extraFuelLbs));
+    m_fuelParts->setText(parts.join(" + ") + QString("  |  TANKS %1, %2 %3").arg(shownWeight(f.usableFuelLbs)).arg(weightText(std::abs(f.marginLbs)).toUpper()).arg(f.marginLbs < 0 ? "TOO SMALL" : "FREE"));
+    m_fuelParts->setStyleSheet(themed(f.marginLbs < 0 ? red : plain));
+
+    const QString uplift = describeUplift(f);
+    m_uplift->setVisible(!uplift.isEmpty());
+    m_uplift->setText("REFUEL: " + uplift.toUpper() + ".");
 
     m_towLine->setVisible(f.estimatedTowLbs > 0);
     const int margin = f.mtowLbs - f.estimatedTowLbs;
-    m_towLine->setText(QString("TAKEOFF WEIGHT: %1 LB (%2 KG)  |  MTOW %3, MARGIN %4 LB")
-                           .arg(f.estimatedTowLbs).arg(lbsToKg(f.estimatedTowLbs)).arg(f.mtowLbs).arg(margin));
-    m_towLine->setStyleSheet(f.mtowLbs > 0 && margin < 0 ? red + bold : plain);
+    m_towLine->setText(QString("TAKEOFF WEIGHT: %1  |  MTOW %2, MARGIN %3").arg(weightInBothUnits(f.estimatedTowLbs).toUpper()).arg(shownWeight(f.mtowLbs)).arg(weightText(margin).toUpper()));
+    m_towLine->setStyleSheet(themed(f.mtowLbs > 0 && margin < 0 ? red + bold : plain));
 }
 
 void MissionDialog::updateLiveSummary() {
@@ -1599,14 +1804,19 @@ void MissionDialog::updateLiveSummary() {
                           : QString("LDG NO FIGURE"));
         }
         if (!met.takeoffLimits.isEmpty()) {
-            parts << QString("MAX TOW %1 LB (%2)").arg(met.takeoffLimits.first().lbs).arg(met.takeoffLimits.first().reason);
+            parts << QString("MAX TOW %1 (%2)").arg(weightText(met.takeoffLimits.first().lbs).toUpper()).arg(met.takeoffLimits.first().reason);
         }
         return parts.join("  |  ");
     };
     m_performanceInfo->setText(performanceText());
     const bool noFit = (met.takeoff && met.takeoff->valid && (met.takeoff->exceedsLimit || met.takeoff->runwayMarginFt < 0)) ||
                        (met.landing && met.landing->valid && (!met.landing->hasFigures() || met.landing->tooLong()));
-    m_performanceInfo->setStyleSheet(QString("font-family:'Courier New',monospace; font-size:12px; color:%1;").arg(noFit ? "#900000" : "#000000"));
+    m_performanceInfo->setStyleSheet(themed(QString("font-family:'Courier New',monospace; font-size:12px; color:%1;").arg(noFit ? "#900000" : "#000000")));
+
+    QStringList local;
+    if (dep) local << dep->icao + " " + localTimesText(localTimes(*dep, parseUtcDateTime(preview.departureDateTimeUtc)));
+    if (arr && met.etaUtc.isValid()) local << arr->icao + " " + localTimesText(localTimes(*arr, met.etaUtc));
+    m_localTimes->setText("LOCAL: " + local.join("  |  "));
 
     if (m_runwayInfo) {
         m_runwayInfo->setText(QString("DEP %1 %2  |  ARR %3 %4")
@@ -1615,33 +1825,43 @@ void MissionDialog::updateLiveSummary() {
     }
 
     m_summaryBanner->setText(
-        QString("ROUTE: %1 -> %2%3  |  %4 NM  |  ETE: %5  |  PAX: %6  |  LOAD: %7 KG  |  REQ FUEL: %8")
+        QString("ROUTE: %1 -> %2%3  |  %4 NM  |  ETE: %5  |  PAX: %6  |  LOAD: %7  |  REQ FUEL: %8")
             .arg(dep ? dep->icao : "----",
                  arr ? arr->icao : "----",
                  alt ? QString(" (ALT %1 +%2 NM)").arg(alt->icao).arg(met.alternateDistanceNm) : "")
             .arg(met.distanceNm)
             .arg(formatDuration(met.estimatedMinutes))
             .arg(met.paxCount)
-            .arg(met.totalLoadKg)
+            .arg(loadText(met.totalLoadKg).toUpper())
             .arg(!met.fuel.available ? QString("TBD")
                  : !met.distanceFromRoute && m_pages->currentIndex() == kDetailsPage ? QString("IN STEP 2, WITH THE ROUTE")
-                 : QString("%1 LB (%2 KG)").arg(met.fuel.totalRequiredLbs).arg(met.fuel.totalRequiredKg)));
+                 : weightInBothUnits(met.fuel.totalRequiredLbs).toUpper()));
 
-    m_loadLine->setText(QString("LOAD: %1 PAX (%2 kg) + Baggage (%3 kg) + Cargo (%4 kg) = %5 kg (%6 lb)%7. The fuel follows in step 2, with the route.")
-                            .arg(met.paxCount).arg(met.estimatedPaxWeightKg).arg(met.baggageWeightKg).arg(met.cargoWeightKg)
-                            .arg(met.totalLoadKg).arg(kgToLbs(met.totalLoadKg))
-                            .arg(ac ? QString(" / Max %1 kg").arg(ac->maxPayloadKg) : ""));
+    m_loadLine->setText(QString("LOAD: %1 PAX (%2) + Baggage (%3) + Cargo (%4) = %5%6. The fuel follows in step 2, with the route.")
+                            .arg(met.paxCount).arg(loadText(met.estimatedPaxWeightKg), loadText(met.baggageWeightKg), loadText(met.cargoWeightKg))
+                            .arg(loadInBothUnits(met.totalLoadKg))
+                            .arg(ac ? " / Max " + loadText(ac->maxPayloadKg) : ""));
     showFuel(met, alt);
+    if (m_moneyLine) {
+        const EconomySettings& economy = m_controller->data().settings.economy;
+        const auto money = plannedMoney(economy, preview, inputs, met);
+        QString text = money ? "MONEY: " + describeMoney(*money, economy.currency) + "." : QString();
+        if (const auto offer = tankeringOffer(economy, inputs, met)) {
+            text += QString(" Fuel costs less at %1 than at %2: up to %3 more on board save about %4.").arg(dep->icao, arr->icao).arg(weightText(offer->extraLbs)).arg(moneyText(offer->saving, economy.currency));
+        }
+        m_moneyLine->setText(text);
+        m_moneyLine->setVisible(!text.isEmpty());
+    }
 
     if (m_wbLine) {
         if (!met.wb.available) {
             m_wbLine->setText(ac ? "W&B: no basic empty weight / MTOW for this aircraft (Fleet > Edit > Weight & Balance)."
                                  : "W&B: select an aircraft.");
-            m_wbLine->setStyleSheet("color:#444444;");
+            m_wbLine->setStyleSheet(themed("color:#444444;"));
         } else {
             auto cond = [](const WbCondition& c, const QString& tag) {
-                QString t = QString("%1 %2").arg(tag).arg(c.weightLbs);
-                if (c.limitLbs > 0) t += QString("/%1").arg(c.limitLbs);
+                QString t = QString("%1 %2").arg(tag).arg(shownWeight(c.weightLbs));
+                if (c.limitLbs > 0) t += QString("/%1").arg(shownWeight(c.limitLbs));
                 if (c.overWeight()) t += " OVER";
                 if (c.cgArmIn) t += QString(" CG %1%2").arg(*c.cgArmIn, 0, 'f', 1).arg(c.cgOutOfLimits() ? " OUT" : "");
                 return t;
@@ -1649,12 +1869,18 @@ void MissionDialog::updateLiveSummary() {
             const bool bad = met.wb.zeroFuel.overWeight() || met.wb.ramp.overWeight() || met.wb.takeoff.overWeight() ||
                              met.wb.landing.overWeight() || met.wb.zeroFuel.cgOutOfLimits() ||
                              met.wb.takeoff.cgOutOfLimits() || met.wb.landing.cgOutOfLimits();
-            m_wbLine->setText(QString("W&B (LB): %1  |  %2  |  %3  |  %4%5")
+            m_wbLine->setText(QString("W&B (%6): %1  |  %2  |  %3  |  %4%5")
                                   .arg(cond(met.wb.zeroFuel, "ZFW"), cond(met.wb.ramp, "RAMP"),
                                        cond(met.wb.takeoff, "TOW"), cond(met.wb.landing, "LDW"),
-                                       met.wb.cgComputed ? QString() : QString("  |  CG not computed")));
-            m_wbLine->setStyleSheet(bad ? "color:#900000; font-weight:bold;" : "color:#005c1c;");
+                                       met.wb.cgComputed ? QString() : QString("  |  CG not computed"), weightUnitName().toUpper()));
+            m_wbLine->setStyleSheet(themed(bad ? "color:#900000; font-weight:bold;" : "color:#005c1c;"));
         }
+        const double sharp = devicePixelRatioF();
+        const QImage graph = met.wb.available && met.wb.cgComputed ? loadingGraph(met.wb, QSize(480, 180), sharp) : QImage();
+        QPixmap picture = QPixmap::fromImage(graph);
+        picture.setDevicePixelRatio(sharp);
+        m_loadingGraph->setPixmap(picture);
+        m_loadingGraph->setVisible(!graph.isNull());
     }
 
     QStringList warns;
@@ -1672,10 +1898,10 @@ void MissionDialog::updateLiveSummary() {
     } else {
         m_alertBanner->setVisible(true);
         m_alertBanner->setText(warns.join("\n"));
-        m_alertBanner->setStyleSheet(
+        m_alertBanner->setStyleSheet(themed(
             hasDanger
                 ? "background:#ffe4e4; color:#900000; border:1px solid #a80000; padding:4px 6px;"
-                : "background:#ffffcc; color:#5a4500; border:1px solid #997a00; padding:4px 6px;");
+                : "background:#ffffcc; color:#5a4500; border:1px solid #997a00; padding:4px 6px;"));
     }
 }
 
@@ -1705,7 +1931,9 @@ void MissionDialog::onAccept() {
     QStringList missing;
     if (m_aircraftCombo->currentData().toString().isEmpty()) missing << "no aircraft is assigned";
     if (!m_initial || m_initial->weather.stations.isEmpty()) missing << "the weather is not fetched";
-    if (!m_proposedRoute.hasRoute) missing << "there is no route from Little Navmap or SimBrief: the fuel is only for the straight line and 10 % more";
+    if (!m_proposedRoute.hasRoute) missing << "there is no route: the fuel is only for the straight line and 10 % more";
+    else if (!routeFitsAirports(m_proposedRoute, findAirport(m_depAirport->currentData().toString()), findAirport(m_arrAirport->currentData().toString())))
+        missing << "the route is for other airports: the fuel is only for the straight line and 10 % more";
     if (!missing.isEmpty() &&
         QMessageBox::question(this, "Generate Mission",
                               "The mission is not fully planned:\n- " + missing.join("\n- ") + "\n\nGenerate it anyway?") != QMessageBox::Yes) {
@@ -1722,6 +1950,7 @@ Mission MissionDialog::resultMission() const {
     m.id = m_existingId;
     m.missionCode = m_code->text().trimmed().toUpper();
     m.title = m_title->text().trimmed();
+    m.agreedPrice = m_price->value();
     m.status = static_cast<MissionStatus>(m_status->currentData().toInt());
     m.flightType = m_type->currentText();
     m.departureAirportId = m_depAirport->currentData().toString();
@@ -1751,14 +1980,15 @@ Mission MissionDialog::resultMission() const {
     m.takeoffFlaps = m_takeoffFlaps->currentData().toString();
     m.landingFlaps = m_landingFlaps->currentData().toString();
     m.antiIce = m_antiIce->isChecked();
-    m.extraFuelLbs = m_extraFuel->value();
+    m.extraFuelLbs = enteredWeight(m_extraFuel->value(), m_extraFuelBefore);
 
     m.passengers = m_paxModel ? m_paxModel->passengers() : QList<Passenger>{};
     m.passengerNotes = m_paxNotes->text().trimmed();
     m.payload.hasPayload = m_hasPayload->isChecked();
     m.payload.description = m.payload.hasPayload ? m_payloadDesc->text().trimmed() : QString{};
-    m.payload.weightKg = m.payload.hasPayload ? m_payloadWeight->value() : 0;
-    m.payload.baggageWeightKg = m_baggageWeight->value();
+    m.payload.weightKg = m.payload.hasPayload ? enteredLoad(m_payloadWeight->value(), m.payload.weightKg) : 0;
+    m.payload.baggageWeightKg = m_autoSumBaggage->isChecked() ? m_paxModel->totalBaggageKg()
+                                                             : enteredLoad(m_baggageWeight->value(), m.payload.baggageWeightKg);
     m.payload.specialHandling = m.payload.hasPayload ? m_specialHandling->text().trimmed() : QString{};
 
     m.captainName = m_captain->currentText().trimmed();

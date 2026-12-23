@@ -1,4 +1,5 @@
 #include "RunwayPerformance.h"
+#include "Units.h"
 
 #include <algorithm>
 #include <cmath>
@@ -231,7 +232,7 @@ TakeoffChart::Figures TakeoffChart::at(int weightLbs) const {
     };
     // Reading the edge of the chart instead would give a field length that is too short.
     QStringList beyond = m_beyond;
-    if (weightLbs > maxWeightLbs()) beyond << QString("weight %1 lb > %2 lb").arg(weightLbs).arg(maxWeightLbs());
+    if (weightLbs > maxWeightLbs()) beyond << QString("weight %1 > %2").arg(weightText(weightLbs)).arg(weightText(maxWeightLbs()));
     if (!beyond.isEmpty()) return noFigure("Outside the takeoff chart: " + beyond.join(", "), true);
 
     const auto [lo, hi] = aroundWeight(m_rows, weightLbs);
@@ -373,7 +374,7 @@ LandingResult computeLanding(const PerformanceTables& tables, int weightLbs, int
         wind = 0;
     }
     if (wind < -kTableTailwindKts) beyond << QString("tailwind %1 kt > %2 kt").arg(-wind).arg(kTableTailwindKts);
-    if (weightLbs > maxWeight) beyond << QString("weight %1 lb > %2 lb").arg(weightLbs).arg(maxWeight);
+    if (weightLbs > maxWeight) beyond << QString("weight %1 > %2").arg(weightText(weightLbs)).arg(weightText(maxWeight));
     if (!beyond.isEmpty()) return noFigure("Outside the landing chart: " + beyond.join(", "));
 
     const auto [lo, hi] = aroundWeight(rows, weightLbs);

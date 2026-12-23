@@ -44,6 +44,9 @@ public:
     Mission resultMission() const;
     QList<Airport> resultPendingAirports() const { return m_pendingAirports; }
 
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 signals:
     void defaultCaptainSaved(const QString& captainPic);
 
@@ -69,7 +72,10 @@ private:
     const Airport* findAirport(const QString& id) const;
     const Airport* findAirportByIcao(const QString& icao) const;
     int ensureAirportInCombos(const RouteWaypoint& wp);
+    int addPendingAirport(Airport created);
+    void suggestAlternates();
     void updateRouteBanner();
+    void takeOwnRoute(const QString& typed); // empty = find one
     // Saves the form as it is and keeps it open (weather belongs to a saved mission). False when it cannot.
     bool saveInPlace();
     void applySimBriefPlan(const SimBriefPlan& plan);
@@ -98,6 +104,7 @@ private:
     bool isNew() const;
     const Aircraft* findAircraft(const QString& id) const;
     MissionInputs previewInputs(const Mission& m) const;
+    void compareTimes();
     void refillSurfaceCombos(const PerformanceTables* tables, const QString& departure, const QString& arrival);
     void refillFlapCombos(const PerformanceTables* tables, const QString& takeoff, const QString& landing);
     void refillRunwayCombo(QComboBox* combo, const Airport* apt, const QString& keepIdent);
@@ -130,6 +137,7 @@ private:
     QComboBox* m_depAirport = nullptr;
     QComboBox* m_arrAirport = nullptr;
     QComboBox* m_altAirport = nullptr;
+    QPushButton* m_btnAlternates = nullptr;
     QComboBox* m_depRunway = nullptr;
     QComboBox* m_arrRunway = nullptr;
     QComboBox* m_depParking = nullptr;
@@ -153,7 +161,9 @@ private:
     QLabel* m_wxHazards = nullptr;
     QLabel* m_wxLevel = nullptr;
     QLabel* m_routeSummary = nullptr;
+    QLineEdit* m_routeText = nullptr;
     QDateTimeEdit* m_etd = nullptr;
+    QLabel* m_localTimes = nullptr;
     QComboBox* m_aircraftCombo = nullptr;
     QSpinBox* m_eteOverride = nullptr;
 
@@ -171,13 +181,19 @@ private:
     QLabel* m_fuelBasis = nullptr;
     QLabel* m_fuelTotal = nullptr;
     QLabel* m_fuelParts = nullptr;
+    QSpinBox* m_price = nullptr;    // these two only when the airline counts its money
+    QLabel* m_moneyLine = nullptr;
+    QLabel* m_uplift = nullptr;
     QLabel* m_towLine = nullptr;
     QSpinBox* m_extraFuel = nullptr;
+    int m_extraFuelBefore = 0; // in pounds, as the form opened
     QLabel* m_wbLine = nullptr;
+    QLabel* m_loadingGraph = nullptr;
 
     QComboBox* m_captain = nullptr;
     QComboBox* m_firstOfficer = nullptr;
     QLineEdit* m_depFbo = nullptr;
+    void suggestTerminals(QLineEdit* field, const Airport* airport);
     QLineEdit* m_arrFbo = nullptr;
     QLineEdit* m_catering = nullptr;
     QLineEdit* m_groundTrans = nullptr;

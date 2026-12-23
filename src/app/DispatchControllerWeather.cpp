@@ -187,9 +187,9 @@ QDateTime DispatchController::xplaneWeatherTimeUtc() const {
     return isXPlaneConnected() ? simWeatherTimeUtc(m_xplane->aircraftState(), now) : now;
 }
 
-WeatherFieldPtr DispatchController::xplaneWeatherField(WeatherLayer layer, int level) const {
-    return m_xplaneForecastReader.loadField(
-        XPlaneWeatherReader::detectXPlaneFolder(m_store->data().settings.xplaneFolder), xplaneWeatherTimeUtc(), layer, level);
+WeatherFieldPtr DispatchController::xplaneWeatherField(WeatherLayer layer, int level, const QDateTime& at) const {
+    return m_xplaneForecastReader.loadField(XPlaneWeatherReader::detectXPlaneFolder(m_store->data().settings.xplaneFolder),
+                                            at.isValid() ? at : xplaneWeatherTimeUtc(), layer, level);
 }
 
 std::optional<double> DispatchController::forecastTurbulenceAtAircraft() const {
@@ -204,12 +204,13 @@ std::optional<double> DispatchController::forecastTurbulenceAtAircraft() const {
 
 RouteCrossSection DispatchController::routeCrossSection(const Mission& mission) const {
     const QList<RouteNode> nodes = buildRouteNodes(&mission, findAirport(mission.departureAirportId), findAirport(mission.arrivalAirportId));
-    const WeatherForecastPtr forecast = xplaneForecast();
+    const QDateTime at = forecastTimeFor(mission);
+    const WeatherForecastPtr forecast = xplaneForecast(nullptr, at);
     if (!forecast || nodes.size() < 2) return {};
     // Some 50 fields are read for it, so the last one is kept.
     const QString key = routeKeyOf(mission) + forecast->validUtc.toString(Qt::ISODate);
     if (key != m_sectionKey) {
-        m_section = buildRouteCrossSection(nodes, [this](WeatherLayer layer, int level) { return xplaneWeatherField(layer, level); });
+        m_section = buildRouteCrossSection(nodes, [this, at](WeatherLayer layer, int level) { return xplaneWeatherField(layer, level, at); });
         if (!m_section.validUtc.isValid()) m_section.validUtc = forecast->validUtc;
         m_sectionKey = m_section.isValid() ? key : QString(); // X-Plane may still be writing the files
     }
@@ -261,7 +262,7 @@ WeatherChartView DispatchController::weatherChartView(const Mission& mission, co
     if (alt) v.alternate = *alt;
     v.area = chartAreaForRoute(v.route, alt, aspectRatio);
     v.cruiseAltitudeFt = metrics.cruiseAltitudeFt;
-    if (const WeatherForecastPtr forecast = xplaneForecast()) {
+    if (const WeatherForecastPtr forecast = xplaneForecast(nullptr, forecastTimeFor(mission))) {
         v.validUtc = forecast->validUtc;
         v.note = otherTimeNote(mission, metrics.estimatedMinutes, v.validUtc);
     }
@@ -276,23 +277,39 @@ WeatherChartView DispatchController::weatherChartView(const Mission& mission, co
 SignificantWeather DispatchController::significantWeather(const Mission& mission, const ChartArea& area, int cruiseFt) const {
     const QList<RouteNode> nodes = buildRouteNodes(&mission, findAirport(mission.departureAirportId), findAirport(mission.arrivalAirportId));
     if (nodes.size() < 2) return {};
-    return findSignificantWeather(chartAreaWithMargins(area), cruiseFt, nodes, [this](WeatherLayer layer, int level) {
-        return xplaneWeatherField(layer, level);
+    return findSignificantWeather(chartAreaWithMargins(area), cruiseFt, nodes, [this, at = forecastTimeFor(mission)](WeatherLayer layer, int level) {
+        return xplaneWeatherField(layer, level, at);
     });
 }
 
-WeatherForecastPtr DispatchController::xplaneForecast(QString* note) const {
+QList<QDateTime> DispatchController::xplaneForecastTimes() const {
+    return XPlaneForecastReader::times(XPlaneWeatherReader::detectXPlaneFolder(m_store->data().settings.xplaneFolder), xplaneWeatherTimeUtc());
+}
+
+QDateTime DispatchController::forecastTimeFor(const Mission& mission) const {
+    const QDateTime now = xplaneWeatherTimeUtc();
+    const QDateTime departure = parseUtcDateTime(mission.departureDateTimeUtc);
+    const Airport* dep = findAirport(mission.departureAirportId);
+    const Airport* arr = findAirport(mission.arrivalAirportId);
+    if (isXPlaneConnected() || !departure.isValid() || departure < now || !dep || !arr) return now;
+    constexpr double kRoughKt = 400.0; // the wind of the flight time comes from this forecast, so the time is not known yet
+    const double nm = geo::greatCircleNm(dep->latitude, dep->longitude, arr->latitude, arr->longitude);
+    const QDateTime middle = departure.addSecs(std::llround(nm / kRoughKt * 1800.0));
+    return xplaneForecast(nullptr, middle) ? middle : now;
+}
+
+WeatherForecastPtr DispatchController::xplaneForecast(QString* note, const QDateTime& at) const {
     const XPlaneAircraftState& st = m_xplane->aircraftState();
     constexpr int kRealWeather = 1;
     const bool ownWeather = isXPlaneConnected() && st.weatherSource >= 0 && st.weatherSource != kRealWeather;
     WeatherForecastPtr forecast = m_xplaneForecastReader.load(
-        XPlaneWeatherReader::detectXPlaneFolder(m_store->data().settings.xplaneFolder), xplaneWeatherTimeUtc());
+        XPlaneWeatherReader::detectXPlaneFolder(m_store->data().settings.xplaneFolder), at.isValid() ? at : xplaneWeatherTimeUtc());
     if (note) *note = !forecast ? "NO X-PLANE FILE FOR THIS TIME" : ownWeather ? "NOT USED BY THE SIM: REAL WEATHER IS OFF" : "";
     return forecast;
 }
 
 WeatherForecastPtr DispatchController::xplaneForecastFor(const Mission& mission, int flightMinutes, QString* note) const {
-    const WeatherForecastPtr forecast = xplaneForecast(note);
+    const WeatherForecastPtr forecast = xplaneForecast(note, forecastTimeFor(mission));
     if (forecast && note) {
         QStringList notes{*note, otherTimeNote(mission, flightMinutes, forecast->validUtc)};
         notes.removeAll(QString());

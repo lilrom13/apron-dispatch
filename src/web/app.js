@@ -22,7 +22,7 @@ let plan = {};         // the part of the state that seldom changes: {mission, r
 let planVersion = '';
 let track = [];
 let trackVersion = '';
-let page = 'map';      // or 'side', 'plan', 'notes'
+let page = 'map';      // or 'side', 'plan', 'check', 'notes'
 let radar = null;     // {count, lat, lon, base, top, cloud, rain}
 let forecast = null;  // for the rain layers: {id, rainGrid, cloudGrid, rain, low, mid, high, cloud}
 let wxLayers = [];    // from api/layers: {id, name, unit, levels, defaultLevel, smooth, field, bands}
@@ -610,12 +610,18 @@ function updatePanel() {
   $('flight-box').hidden = !a;
   if (a) {
     const phase = p ? p.phase[0] + p.phase.slice(1).toLowerCase() : 'Flight';
-    $('phase').textContent = (state.live ? '' : 'Last known: ') + phase + (a.paused ? ' (paused)' : '');
+    $('phase').textContent = (state.live ? '' : 'Last known: ') + phase + (a.replay ? ' (replay)' : a.paused ? ' (paused)' : '');
     const rows = [['Altitude', altitude(a.altFt)], ['Ground speed', `${a.gsKts} kt`], ['Vertical speed', `${a.vsFpm} ft/min`]];
     if (p) {
       rows.push(['To go', `${Math.round(p.remainingNm)} of ${Math.round(p.totalNm)} NM`]);
       if (p.eteMin > 0) rows.push(['Time to go', hours(p.eteMin) + (p.eta ? `, at ${p.eta}Z` : '')]);
+      if (state.onTime) rows.push(['Arrival', state.onTime.delay]);
+      if (state.onTime && state.onTime.next) rows.push(['Next flight', state.onTime.next]);
+      if (state.fuel) rows.push(['Fuel', state.fuel]);
+      if (state.arrival && state.arrival.descent) rows.push(['Descent', state.arrival.descent]);
+      if (state.arrival && state.arrival.landing) rows.push(['Landing', state.arrival.landing]);
     }
+    if (state.departure) rows.push(['Before takeoff', state.departure.length ? state.departure.join(' ') : 'All as planned']);
     fill($('flight-values'), rows);
   }
   $('here-box').hidden = !w;
@@ -633,8 +639,37 @@ function updatePanel() {
       ['Icing', percent(w.icing)],
     ]);
   }
+  updateNearest(state.nearest || []);
   updateStations();
   updateLayer();
+}
+
+// Where to land from here when something goes wrong
+let nearestShown = '';
+function updateNearest(list) {
+  const key = JSON.stringify(list);
+  if (key === nearestShown) return;
+  nearestShown = key;
+  $('nearest-box').hidden = !list.length;
+  $('nearest').replaceChildren(...list.map((a) => {
+    const li = document.createElement('li');
+    const line = (tag, text, cls) => {
+      const e = document.createElement(tag);
+      e.textContent = text;
+      if (cls) e.className = cls;
+      li.append(e);
+    };
+    line('strong', a.icao);
+    line('span', a.category || 'No report', `cat ${CATEGORY[a.category] ? a.category : ''}`);
+    line('span', a.name, 'line');
+    const facts = [`${String(a.course).padStart(3, '0')}° true`, `${a.nm} NM`];
+    if (has(a.minutes)) facts.push(`${a.minutes} min`);
+    facts.push(`runway ${feet(a.runwayFt)}`);
+    line('span', facts.join(', '), 'line');
+    if (has(a.fuelLeft)) line('span', a.fuelLeft ? `${a.fuelLeft} of fuel left` : 'Not enough fuel', a.fuelLeft ? 'line' : 'line bad');
+    if (a.metar) line('span', a.metar, 'line muted');
+    return li;
+  }));
 }
 
 let layerShown = '';
@@ -704,14 +739,21 @@ function updateStations() {
     li.append(button);
     if (open) {
       const reports = el('div', 'reports');
-      const add = (title, text) => { if (text) reports.append(el('h3', '', title), el('p', '', text)); };
+      const inWords = storage.get('words') === 'yes';
+      const add = (title, text, words) => { if (text) reports.append(el('h3', '', title), el('p', inWords && words ? 'words' : '', (inWords && words) || text)); };
       const b = briefing.find((x) => x.icao === s.icao);
       const bare = (metar) => (metar || '').replace(/^(METAR|SPECI) /, '');
       const same = !b || b === w || !b.metar || bare(b.metar) === bare(w.metar);
-      add(same ? 'METAR' : 'METAR in X-Plane', w.metar);
-      if (!same) add('METAR in the briefing', b.metar);
-      add('TAF', (b && b.taf) || w.taf);
+      add(same ? 'METAR' : 'METAR in X-Plane', w.metar, w.metarWords);
+      if (!same) add('METAR in the briefing', b.metar, b.metarWords);
+      const taf = b && b.taf ? b : w;
+      add('TAF', taf.taf, taf.tafWords);
       if (!reports.childElementCount) reports.append(el('p', '', 'No report for this airport.'));
+      else {
+        const change = el('button', 'words-button', inWords ? 'Show the code' : 'In plain words');
+        change.onclick = () => { storage.set('words', inWords ? 'no' : 'yes'); updateStations(); };
+        reports.append(change);
+      }
       li.append(reports);
     }
     return li;
@@ -944,7 +986,7 @@ function openPage(name) {
     b.setAttribute('aria-pressed', b.dataset.page === name);
     $(`page-${b.dataset.page}`).hidden = b.dataset.page !== name;
   }
-  if (name === 'plan') { kneeboardAt = 0; loadKneeboard(); }
+  if (name === 'plan' || name === 'check') { kneeboardAt = 0; loadKneeboard(); }
   if (name === 'notes') drawInk();
   if (name === 'side') { sideAt = 0; loadSide(); }
   if (name === 'map') resize();
@@ -993,6 +1035,15 @@ async function loadKneeboard() {
     li.append(name, detail);
     return li;
   }));
+  $('plan-charts').hidden = !(board.charts || []).length;
+  $('plan-charts').replaceChildren('Charts: ', ...(board.charts || []).map(([icao, page]) => {
+    const link = document.createElement('a');
+    link.textContent = icao;
+    link.href = page;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    return link;
+  }));
   $('plan-cards').replaceChildren(...(board.cards || []).map((card) => {
     const box = document.createElement('section');
     const title = document.createElement('h2');
@@ -1008,9 +1059,91 @@ async function loadKneeboard() {
     }
     return box;
   }));
+  checklists = board.checklists || [];
+  $('check-note').textContent = checklists.length ? board.checklistNote || '' : 'No mission yet. Select one in Apron Dispatch, on the live map.';
+  drawChecklists();
   $('plan-sheet-box').hidden = !board.sheet;
   $('plan-sheet').textContent = board.sheet || '';
 }
+
+// Checklists: one at a time. What is ticked and which list is open stay on this device, for each mission. A tick
+// belongs to what the item said, so it goes when the plan changes: another fuel or V1 has to be checked again.
+let checklists = [];
+let ticked = new Set();
+let openList = null; // its title
+const itemKey = (list, n) => `${list.title}/${n}/${list.items[n].join('/')}`;
+const ticksIn = (list) => list.items.filter((_, n) => ticked.has(itemKey(list, n))).length;
+const isDone = (list) => ticksIn(list) === list.items.length;
+function openChecklists(mission) {
+  try { ticked = new Set(JSON.parse(storage.get(`check.${mission}`))); } catch { ticked = new Set(); }
+  openList = storage.get(`list.${mission}`);
+  drawChecklists();
+}
+function showChecklist(title) {
+  openList = title;
+  storage.set(`list.${notesOf}`, title);
+  drawChecklists();
+  $('check-list').scrollTop = 0;
+  $('check-tabs').querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+function drawChecklists() {
+  const list = checklists.find((l) => l.title === openList) || checklists.find((l) => !isDone(l)) || checklists[0];
+  $('check-tabs').replaceChildren(...checklists.map((each) => {
+    const tab = document.createElement('button');
+    const count = document.createElement('small');
+    count.textContent = isDone(each) ? 'complete' : `${ticksIn(each)} / ${each.items.length}`;
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-selected', each === list);
+    tab.className = isDone(each) ? 'done' : '';
+    tab.append(each.title, count);
+    tab.onclick = () => showChecklist(each.title);
+    return tab;
+  }));
+  $('check-title').textContent = list ? list.title : 'Checklists';
+  $('check-count').textContent = list ? `${ticksIn(list)} of ${list.items.length} done` : '';
+  $('check-reset').disabled = !checklists.some(ticksIn);
+  const after = list && isDone(list) ? checklists.slice(checklists.indexOf(list) + 1).find((l) => !isDone(l)) : null;
+  $('check-next').hidden = !after;
+  if (after) {
+    $('check-next').textContent = `Next: ${after.title}`;
+    $('check-next').onclick = () => showChecklist(after.title);
+  }
+  if (!list) {
+    $('check-list').replaceChildren();
+    return;
+  }
+  let next = -1; // the first one open after the last tick
+  list.items.forEach((_, n) => {
+    if (ticked.has(itemKey(list, n))) next = -1;
+    else if (next < 0) next = n;
+  });
+  $('check-list').replaceChildren(...list.items.map(([text, answer], n) => {
+    const key = itemKey(list, n);
+    const item = document.createElement('button');
+    const name = document.createElement('span');
+    const value = document.createElement('b');
+    name.textContent = text;
+    value.textContent = answer;
+    item.setAttribute('role', 'checkbox');
+    item.setAttribute('aria-checked', ticked.has(key));
+    item.className = n === next ? 'next' : '';
+    item.append(name, value);
+    item.onclick = () => {
+      if (!ticked.delete(key)) ticked.add(key);
+      storage.set(`check.${notesOf}`, JSON.stringify([...ticked]));
+      openList = list.title; // it stays open when it is complete
+      storage.set(`list.${notesOf}`, openList);
+      drawChecklists();
+    };
+    return item;
+  }));
+}
+$('check-reset').onclick = () => {
+  if (!confirm('Untick every item of this mission?')) return;
+  ticked.clear();
+  storage.set(`check.${notesOf}`, '[]');
+  if (checklists.length) showChecklist(checklists[0].title);
+};
 
 // Notes: typed text and lines drawn with a finger or pencil. x and y are thousandths of the width.
 let notesOf = null;
@@ -1023,9 +1156,57 @@ function openNotes(mission) {
   $('note-text').value = storage.get(`notes.${mission}`) || '';
   try { ink = JSON.parse(storage.get(`ink.${mission}`)) || []; } catch { ink = []; }
   drawInk();
+  openChecklists(mission);
 }
+// The form printed behind the handwriting: every part of a clearance has its box
+const NOTE_FORM = [
+  [['DEPARTURE ATIS', ['INFO', 'RUNWAY', 'QNH'], ['WIND', 'TEMP / DEW']],
+   ['CLEARANCE', ['CLEARED TO', 'RUNWAY'], ['ROUTE / SID'], ['ALTITUDE', 'SQUAWK'], ['FREQUENCY', 'SLOT']]],
+  [['TAXI', ['RUNWAY', 'HOLD SHORT'], ['VIA']],
+   ['ARRIVAL ATIS', ['INFO', 'RUNWAY', 'QNH'], ['WIND', 'TRANS. LEVEL']],
+   ['APPROACH', ['APPROACH / STAR'], ['GO AROUND']]],
+];
+function drawNoteForm(ctx, width, height) {
+  const columns = width > 620 ? NOTE_FORM : [NOTE_FORM.flat()];
+  const small = 11000 / width;
+  const w = 1000 / columns.length;
+  ctx.textBaseline = 'top';
+  columns.forEach((boxes, c) => {
+    const rows = boxes.reduce((n, b) => n + b.length - 1, 0);
+    const head = small * 2;
+    const row = Math.max(small * 3.4, (height / width * 1000 - head * boxes.length) / rows);
+    let y = 0;
+    for (const [title, ...lines] of boxes) {
+      ctx.fillStyle = '#dcd6c0';
+      ctx.fillRect(c * w, y, w, head);
+      ctx.fillStyle = '#4a4636';
+      ctx.font = `700 ${small}px system-ui`;
+      ctx.fillText(title, c * w + small * 0.6, y + small * 0.5);
+      y += head;
+      for (const line of lines) {
+        ctx.font = `600 ${small * 0.9}px system-ui`;
+        line.forEach((name, i) => {
+          ctx.strokeStyle = '#cfc8ae';
+          ctx.strokeRect(c * w + i * w / line.length, y, w / line.length, row);
+          ctx.fillStyle = '#6b654e';
+          ctx.fillText(name, c * w + i * w / line.length + small * 0.6, y + small * 0.4);
+        });
+        y += row;
+      }
+    }
+  });
+}
+let noteForm = storage.get('noteform') !== '0';
+$('note-form').setAttribute('aria-pressed', noteForm);
+$('note-form').onclick = () => {
+  noteForm = !noteForm;
+  storage.set('noteform', noteForm ? '1' : '0');
+  $('note-form').setAttribute('aria-pressed', noteForm);
+  drawInk();
+};
 function drawInk() {
   const canvas = $('ink');
+  canvas.classList.toggle('form', noteForm);
   const { width, height } = canvas.getBoundingClientRect();
   if (!width) return;
   const ratio = devicePixelRatio || 1;
@@ -1033,6 +1214,8 @@ function drawInk() {
   canvas.height = height * ratio;
   const ctx = canvas.getContext('2d');
   ctx.scale(ratio * width / 1000, ratio * width / 1000);
+  ctx.lineWidth = 1000 / width;
+  if (noteForm) drawNoteForm(ctx, width, height);
   ctx.lineWidth = 2200 / width;
   ctx.lineJoin = ctx.lineCap = 'round';
   ctx.strokeStyle = '#14213d';
@@ -1234,7 +1417,7 @@ async function poll() {
     followAircraft();
     updatePanel();
     openNotes(id);
-    if (page === 'plan') loadKneeboard();
+    if (page === 'plan' || page === 'check') loadKneeboard();
     if (page === 'side') loadSide();
     loadRadar();
     loadForecast();

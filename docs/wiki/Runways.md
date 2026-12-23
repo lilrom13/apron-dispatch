@@ -21,7 +21,23 @@ The **Runway** column of the directory shows the longest runway and the number o
 
 **Edit...** on an airport shows its runways: both ends, length, width, surface, headings and closed flag. Add a runway by hand for a private strip that OurAirports does not have.
 
+The same window has the **time zone** of the airport for the local times. Left empty, it comes from the country. In a country with several time zones the one that fits the longitude is taken, and the times say *ABOUT*: near a border, type the right one, for example `America/Chicago`.
+
 ![Airport dialog](../images/dialog-airport.png)
+
+## Opening hours
+
+Many airports close at night, and small ones at noon or at weekends. Type the hours in **Open** of the same window, in local time:
+
+| You type | Meaning |
+|---|---|
+| `06:00-23:00` | the same every day; closed at night |
+| `Mon-Fri 07:00-20:00, Sat 09:00-12:00 14:00-18:00` | closed on Sunday |
+| `20:00-02:00` | over midnight |
+| `SR-SS` | from sunrise to sunset |
+| `H24` | always |
+
+A mission that departs, arrives or would reach its alternate at another time gets the alert **AIRPORT NOT OPEN AT THAT TIME**, with the time it opens and, for the arrival, the earliest departure that fits. An arrival or departure less than half an hour before closing time gets a note. The hours are also in the briefing. Without hours nothing is checked: Apron Dispatch has no source for them.
 
 ## Airport parking stands
 
@@ -30,7 +46,20 @@ Apron Dispatch reads the ramp and gate parking stands (`1300` rows) from your X-
 - **Import XP Parking** on the **Airports Directory** tab reads the stands of all airports in your directory again and replaces them, for example after installing new scenery.
 - Inside an airport's **Edit...** dialog, **Import from X-Plane...** loads stands for that airport, and you can add or edit stands manually (name, type, latitude, longitude, heading).
 
+The **radio frequencies** (ATIS, ground, tower, approach) come with the stands, and the **landing aids** (ILS and localizers with their frequency, identifier and course) from X-Plane's navigation data. The briefing and the *Plan* page of the tablet show them for the departure, the arrival with its planned runway, and the alternate. The airport's **Edit...** dialog lists them at the bottom.
+
 Stands can be assigned as Departure/Arrival stands on the mission form, appear on the briefing and desktop/iPad maps, and are checked by the [X-Plane cockpit plugin](Cockpit-Plugin-and-Weather-Watch.md) and automatic end-of-mission detection.
+
+## Notices (NOTAM)
+
+**Notices...** in the *Airports Directory*, or *More → Airport Notices (NOTAM)...* on the briefing, lists what is out of service at the airports: a number, the times in UTC, what it closes, and the text.
+
+- **Paste NOTAMs...** reads them from any website, one or many at once. It needs the usual form with `A)`, `B)`, `C)` and `E)`, or the American one that starts with `!`.
+- A plan from SimBrief brings the NOTAMs of its airports along, when it has them. Newer ones replace those with the same number, and those that are over go.
+- **Closes** is a runway (`07/25`), several (`07L/25R, 07R/25L`) or `AIRPORT`. A flight that leaves or arrives in that time is planned with another runway and gets an alert. An hour is added on both sides.
+- The program fills it in only when the text is plain about it. A closure for some aircraft, or for some hours of the day, stays a text for you to judge, so read the notices.
+
+The briefing and the tablet page list the notices in effect for the flight.
 
 ## How the planned runway is chosen
 
@@ -38,8 +67,10 @@ For departure and arrival, in this order:
 
 1. The runway you chose in the mission (**Planned**).
 2. The runway in the Little Navmap flight plan (**Flight plan**).
-3. With known wind, the runway end with the most headwind (**Best wind**). Ties go to the longer runway.
-4. Otherwise the longest runway (**Longest**).
+3. With known wind, paved runways first, the runway end with the most headwind (**Best wind**). Ties go to the longer runway.
+4. Otherwise the longest paved runway (**Longest**).
+
+A grass, gravel or other unpaved runway is only chosen for you when the airport has no paved one.
 
 Automatic choices prefer runways at least as long as the aircraft's minimum runway length. For the arrival the *landing distance available* is used (length minus displaced threshold).
 

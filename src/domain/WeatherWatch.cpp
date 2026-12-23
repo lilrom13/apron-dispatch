@@ -1,4 +1,5 @@
 #include "WeatherWatch.h"
+#include "Visibility.h"
 #include "AviationCalc.h"
 #include "Geo.h"
 #include "RunwayPlanning.h"
@@ -504,45 +505,6 @@ struct BriefingMatch {
     QString note = "Not in the briefing";
 };
 
-std::optional<double> parseVisibilitySm(const QString& raw) {
-    const QString s = raw.trimmed().toUpper();
-    if (s.isEmpty()) return std::nullopt;
-    if (s == "CAVOK" || s.contains("10+") || s.contains(">10") || s.contains("P6SM")) return 10.0;
-    if (s.contains("9999")) return 6.2;
-
-    // Mixed fraction e.g. "1 1/2 SM"
-    static const QRegularExpression reMixed(R"((\d+)\s+(\d+)/(\d+)\s*SM)");
-    if (const auto m = reMixed.match(s); m.hasMatch()) {
-        const double den = m.captured(3).toDouble();
-        if (den > 0.0) return m.captured(1).toDouble() + m.captured(2).toDouble() / den;
-    }
-    // Simple fraction e.g. "1/2 SM" or "M1/4SM"
-    static const QRegularExpression reFrac(R"((\d+)/(\d+)\s*SM)");
-    if (const auto m = reFrac.match(s); m.hasMatch()) {
-        const double den = m.captured(2).toDouble();
-        if (den > 0.0) return m.captured(1).toDouble() / den;
-    }
-    // Statute miles e.g. "3 SM" or "2.5SM"
-    static const QRegularExpression reSm(R"((\d+(?:\.\d+)?)\s*SM)");
-    if (const auto m = reSm.match(s); m.hasMatch()) {
-        return m.captured(1).toDouble();
-    }
-    // Metric meters e.g. "4000M" or "800 M"
-    static const QRegularExpression reMeters(R"((\d+(?:\.\d+)?)\s*M\b)");
-    if (const auto m = reMeters.match(s); m.hasMatch()) {
-        return m.captured(1).toDouble() / 1609.344;
-    }
-    // Bare 4-digit metric e.g. "0800"
-    static const QRegularExpression reFourDigit(R"(^(\d{4})$)");
-    if (const auto m = reFourDigit.match(s); m.hasMatch()) {
-        return m.captured(1).toDouble() / 1609.344;
-    }
-    bool ok = false;
-    const double val = s.toDouble(&ok);
-    if (ok) return val;
-    return std::nullopt;
-}
-
 BriefingMatch compareWithBriefing(const WatchHazard& h, const WeatherWatchInput& in, const WeatherWatchSettings& cfg) {
     BriefingMatch out;
     const bool routeMatches = !in.missionRouteKey.isEmpty() &&
@@ -568,9 +530,8 @@ BriefingMatch compareWithBriefing(const WatchHazard& h, const WeatherWatchInput&
             const bool escalated = static_cast<int>(h.level) > static_cast<int>(briefedLevel);
             const bool grew = (newLen - briefedLen) >= cfg.growthMinDeltaNm &&
                               (briefedLen <= 0.0 || newLen >= briefedLen * (1.0 + cfg.growthRatioThreshold));
-            const bool topsReached = h.kind == WatchHazardKind::Storm && bh.topFt < h.baseFt && h.topFt >= h.baseFt;
             out.known = true;
-            out.significantChange = escalated || grew || topsReached;
+            out.significantChange = escalated || grew;
             out.note = out.significantChange ? "Worse than briefed" : "In the briefing";
             if (!out.significantChange) return out;
         }
@@ -582,7 +543,7 @@ BriefingMatch compareWithBriefing(const WatchHazard& h, const WeatherWatchInput&
         if (!bwx || bwx->metarRaw.isEmpty()) return out;
         WatchAlertLevel briefedLevel = WatchAlertLevel::None;
         if (h.kind == WatchHazardKind::AirportCeilingVis) {
-            const auto bVis = parseVisibilitySm(bwx->visibility);
+            const auto bVis = visibilitySm(bwx->visibility);
             const bool warn = (bwx->ceilingFt && *bwx->ceilingFt < cfg.airportWarningCeilingFt) ||
                               (bVis && *bVis < cfg.airportWarningVisSm);
             const bool caut = (bwx->ceilingFt && *bwx->ceilingFt < cfg.airportCautionCeilingFt) ||
@@ -668,7 +629,7 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
         return out;
     }
     const QDateTime prevCheckedUtc = st.lastCheckedUtc;
-    if (in.aircraft.simPaused) {
+    if (in.aircraft.simPaused || in.aircraft.simReplay) {
         st.lastCheckedUtc = in.nowUtc;
         st.status = WeatherWatchStatus::OffPaused;
         return out;
@@ -702,7 +663,6 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
     }
 
     // Compute current position along the route
-    const RouteProgress progress = computeRouteProgress(in.aircraft, nullptr, nullptr, nullptr, nullptr);
     double totalNm = in.route.last().cumulativeNm;
     if (totalNm <= 0.0) {
         // Compute cumulative distances if caller did not prefill them
@@ -1092,7 +1052,7 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
         if (wx.metarRaw.isEmpty()) continue;
 
         // Ceiling / visibility
-        const auto visSm = parseVisibilitySm(wx.visibility);
+        const auto visSm = visibilitySm(wx.visibility);
         const bool warnCeil = wx.ceilingFt && *wx.ceilingFt < cfg.airportWarningCeilingFt;
         const bool warnVis = visSm && *visSm < cfg.airportWarningVisSm;
         const bool cautCeil = wx.ceilingFt && *wx.ceilingFt < cfg.airportCautionCeilingFt;
@@ -1153,9 +1113,11 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
     }
 
     // 4e. Landing fuel with current wind
-    if (in.reserveFuelLbs > 0 && in.cruiseFuelFlowLph > 0.0 && in.aircraft.fuelTotalLbs > 0.0 && remainingNm > 1.0) {
-        const double hoursRem = destEtaMin / 60.0;
-        const double estLandingFuel = in.aircraft.fuelTotalLbs - hoursRem * in.cruiseFuelFlowLph;
+    if (in.reserveFuelLbs > 0 && (in.cruiseFuelFlowLph > 0.0 || in.toGoBurnLbs > 0) && in.aircraft.fuelTotalLbs > 0.0 && remainingNm > 1.0) {
+        // The planned burn, more when the wind makes it take longer than planned
+        const double longer = in.toGoMin > 0 ? std::clamp(destEtaMin / in.toGoMin, 1.0, 2.0) : 1.0;
+        const double burn = in.toGoBurnLbs > 0 ? in.toGoBurnLbs * longer : destEtaMin / 60.0 * in.cruiseFuelFlowLph;
+        const double estLandingFuel = in.aircraft.fuelTotalLbs - burn;
         const double cautionLimit = in.reserveFuelLbs + in.contingencyFuelLbs;
         if (estLandingFuel < cautionLimit * cfg.fuelClearFactor) {
             WatchHazard h;
@@ -1168,8 +1130,7 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
             h.level = estLandingFuel < in.reserveFuelLbs ? WatchAlertLevel::Warning
                     : estLandingFuel < cautionLimit ? WatchAlertLevel::Caution : WatchAlertLevel::None;
             h.title = "Low estimated landing fuel";
-            h.lines << QString("Estimated %1 lb at landing (reserve %2 lb)")
-                           .arg(std::lround(std::max(0.0, estLandingFuel))).arg(in.reserveFuelLbs);
+            h.lines << QString("Estimated %1 at landing (reserve %2)").arg(weightText(std::lround(std::max(0.0, estLandingFuel)))).arg(weightText(in.reserveFuelLbs));
             clearablePresence << h;
             if (h.level != WatchAlertLevel::None) detected << h;
         }
@@ -1203,6 +1164,10 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
     // Compare each detected hazard against crew knowledge (briefing + existing alerts) and drive lifecycle
     const bool nearGround = in.aircraft.altitudeAglFt < cfg.quietBelowAglFt;
     QList<bool> existingMatched(st.alerts.size(), false);
+    // The worst first, then the nearest: that one speaks for all hazards that share an alert
+    std::stable_sort(detected.begin(), detected.end(), [](const WatchHazard& a, const WatchHazard& b) {
+        return a.level != b.level ? static_cast<int>(a.level) > static_cast<int>(b.level) : a.distanceAheadNm < b.distanceAheadNm;
+    });
 
     for (WatchHazard& h : detected) {
         // Low-confidence hazards stay app-only until confidence rises
@@ -1222,6 +1187,8 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
                 break;
             }
         }
+
+        if (idx >= 0 && existingMatched[idx]) continue; // another part of what this check has told already
 
         const BriefingMatch bm = compareWithBriefing(h, in, cfg);
         const double minAhead = std::max(0.0, static_cast<double>(in.nowUtc.secsTo(h.reachedUtc)) / 60.0);

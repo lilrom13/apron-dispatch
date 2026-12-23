@@ -248,10 +248,13 @@ FlightProfile computeFlightProfile(const PerformanceTables& tables, int distance
     return p;
 }
 
+QString signedPercent(int percent) { return QString("%1%2 %").arg(percent > 0 ? "+" : "").arg(percent); }
+
 QString PerformanceTables::identity() const {
     QString text = name;
     if (!revision.isEmpty()) text += ", revision " + revision;
     if (!checksum.isEmpty()) text += " [" + checksum + "]";
+    if (burnCorrectionPct != 0) text += ", burn " + signedPercent(burnCorrectionPct);
     return text;
 }
 

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Taf.h"
+#include "Units.h"
 #include "FuelPlanner.h"
 #include "Models.h"
 #include "PerformanceTables.h"
@@ -11,6 +13,7 @@
 #include <QDateTime>
 #include <QList>
 #include <QString>
+#include <memory>
 #include <optional>
 
 namespace apron {
@@ -40,7 +43,7 @@ struct RunwayPlan {
     int windSpeedKts = 0;
     std::optional<WindComponents> wind;      // steady wind
     std::optional<WindComponents> gustWind;  // with the gust speed, when reported
-    QString label() const;               // "27 (LNM PLAN)" or "LONGEST 9843 FT"
+    QString label() const;               // "27 (ROUTE)" or "LONGEST 9843 FT"
 };
 
 // Takeoff conditions for performance: METAR temperature/QNH when fetched, otherwise ISA.
@@ -85,10 +88,10 @@ struct MissionMetrics {
     int alternateDistanceKm = 0;
     int alternateMinutes = 0;
     int paxCount = 0;
-    int cargoWeightKg = 0;
-    int baggageWeightKg = 0;
-    int estimatedPaxWeightKg = 0;
-    int totalLoadKg = 0;
+    double cargoWeightKg = 0;
+    double baggageWeightKg = 0;
+    double estimatedPaxWeightKg = 0;
+    double totalLoadKg = 0;
     FuelPlan fuel;
     WeightBalanceResult wb;
     RunwayPlan depRunway;
@@ -105,9 +108,14 @@ struct MissionMetrics {
     int oneEngineCeilingFt = 0;                 // 0 = not in the aircraft file
     RunwaySurfaceChoice depSurface;
     RunwaySurfaceChoice arrSurface;
+    std::optional<TafOutlook> depForecast; // from the TAF, at the departure
+    std::optional<TafOutlook> arrForecast; // and at the arrival
+    std::optional<TafOutlook> altForecast;
     QList<MissionAlert> alerts;
 
     int countAlerts(AlertLevel level) const;
+    // "AT ETA 14:35Z  IFR, 310/12KT, ..." for each time the flight needs this airport; without a TAF for it empty
+    QStringList forecastLines(const QString& icao) const;
 };
 
 // What the planned flights of an aircraft take before a mission starts.
@@ -115,6 +123,21 @@ struct AircraftUse {
     int flights = 0;
     int minutes = 0;
 };
+
+// One mission of a trip
+struct TripLeg {
+    QString missionId;
+    QString missionCode;
+    QString departureIcao;
+    QString arrivalIcao;
+    QDateTime from;
+    QDateTime to;
+};
+
+// "LEG 2 OF 3", empty when the mission is not one of them
+QString tripPlace(const QList<TripLeg>& trip, const QString& missionId);
+// "3 legs, 4h 35m of flight, 2026-12-15 08:00Z to 2026-12-16 11:10Z"
+QString tripSummary(const QList<TripLeg>& trip);
 
 // Everything a mission's metrics depend on besides the mission itself.
 struct MissionInputs {
@@ -129,17 +152,27 @@ struct MissionInputs {
     // For the printed briefing
     QString airlineName = DispatchSettings{}.airlineName;
     QString airlineLogo; // as in DispatchSettings
+    QString airlineColour;
     QString picLicence;
     QString sicLicence;
+    QString landedIcao; // after a diversion
+    int burnCorrectionPct = 0; // in `tables` already; the estimate for a category needs it
+    QList<TripLeg> trip;       // all legs by departure time, empty for a single flight
+    WeatherMinimums minimums;  // of the airline
+    FuelInTanks inTanks;
+    QDateTime arrivalGuessUtc; // for the notices: the metrics are not known yet
+    // Airports with the runways closed that a notice closes; dep, arr and alt point to them
+    QList<std::shared_ptr<const Airport>> withNotices;
 };
 
 QString crewNameWithLicence(const QString& name, const QString& licence, const QString& ifUnnamed);
 
 int calculateDistanceNm(const Airport& dep, const Airport& arr);
+// The mission has a route, and it goes from this departure to this arrival. An airport can be changed after a route was
+// attached; the old route must not give the distance and the fuel then. By the code of the airport, or its position.
+bool routeFitsAirports(const ProposedRoute& route, const Airport* dep, const Airport* arr);
 int calculateInitialBearing(const Airport& dep, const Airport& arr);
 int nmToKm(int nm);
-int kgToLbs(int kg);
-int lbsToKg(int lbs);
 int estimateFlightMinutes(int distanceNm, int cruiseSpeedKts = 450);
 
 QString formatDuration(int minutes);

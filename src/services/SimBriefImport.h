@@ -1,6 +1,7 @@
 #pragma once
 
 #include "LnmPlanParser.h"
+#include "domain/AirportNotices.h"
 
 #include <QObject>
 #include <QString>
@@ -23,6 +24,7 @@ struct SimBriefPlan {
     int blockFuelLbs = 0;
     int zeroFuelLbs = 0;
     int takeoffLbs = 0;
+    QList<NoticeOf> notices; // NOTAMs of the airports
 
     // "SIMBRIEF: ETE 1h 32m, TRIP 1200 LB, BLOCK 2100 LB, ZFW 7900 LB, TOW 9900 LB"
     QString summary() const;
