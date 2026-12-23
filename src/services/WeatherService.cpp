@@ -17,7 +17,6 @@ namespace apron {
 
 namespace {
 
-
 std::optional<double> numberOrNull(const QJsonValue& v) {
     if (v.isDouble()) return v.toDouble();
     if (v.isString()) {

@@ -163,14 +163,10 @@ StationWeather parseRawMetarLine(const QString& rawLine, const QDateTime& around
     static const QRegularExpression kAltimRe("^A(\\d{4})$");
 
     std::optional<double> visSm;
-    bool inRemarks = false;
 
     for (int i = idx; i < tokens.size(); ++i) {
         const QString& t = tokens[i];
-        if (t == "RMK" || t == "TEMPO" || t == "BECMG") {
-            inRemarks = true;
-            break;
-        }
+        if (t == "RMK" || t == "TEMPO" || t == "BECMG") break;
         if (t == "AUTO" || t == "COR" || t == "RTD") continue;
 
         // Wind
@@ -273,7 +269,6 @@ StationWeather parseRawMetarLine(const QString& rawLine, const QDateTime& around
         }
     }
 
-    Q_UNUSED(inRemarks);
     out.flightCategory = deriveFlightCategory(out.ceilingFt, visSm);
     return out;
 }

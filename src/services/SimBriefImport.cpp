@@ -23,7 +23,6 @@ const QString kSimBriefUrl = "https://www.simbrief.com/api/xml.fetcher.php";
 
 namespace {
 
-
 // Empty fields arrive as {} or [], everything else as text.
 QString text(const QJsonObject& o, const char* key) {
     const QJsonValue v = o.value(QLatin1String(key));

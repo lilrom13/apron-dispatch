@@ -1651,7 +1651,7 @@ void MissionDialog::randomizeDispatchDetails() {
         if (apt && !apt->fboName.isEmpty() && rng->bounded(100) < 65) {
             return QString("%1 (Stand %2)").arg(apt->fboName).arg(stand);
         }
-        const QString brand = kFboBrands[rng->bounded(kFboBrands.size())];
+        const QString& brand = kFboBrands[rng->bounded(kFboBrands.size())];
         const QString code = apt ? apt->icao : "GA";
         return QString("%1 %2 (Apron %3)").arg(brand, code).arg(stand);
     };

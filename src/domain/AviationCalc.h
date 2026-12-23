@@ -123,7 +123,6 @@ struct AircraftUse {
     int minutes = 0;
 };
 
-// Everything a mission's metrics depend on besides the mission itself.
 // One mission of a trip
 struct TripLeg {
     QString missionId;
@@ -139,6 +138,7 @@ QString tripPlace(const QList<TripLeg>& trip, const QString& missionId);
 // "3 legs, 4h 35m of flight, 2026-12-15 08:00Z to 2026-12-16 11:10Z"
 QString tripSummary(const QList<TripLeg>& trip);
 
+// Everything a mission's metrics depend on besides the mission itself.
 struct MissionInputs {
     const Airport* dep = nullptr;
     const Airport* arr = nullptr;

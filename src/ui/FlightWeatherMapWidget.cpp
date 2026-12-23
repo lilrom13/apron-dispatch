@@ -713,7 +713,9 @@ void FlightWeatherMapWidget::drawGraticule(QPainter& p) const {
     p.setFont(mapMonoFont(8.0));
 
     const double firstLat = std::floor(botLat / stepDeg) * stepDeg;
-    for (double lat = firstLat; lat <= topLat + stepDeg; lat += stepDeg) {
+    const int lats = static_cast<int>((topLat + stepDeg - firstLat) / stepDeg);
+    for (int i = 0; i <= lats; ++i) {
+        const double lat = firstLat + i * stepDeg;
         if (std::abs(lat) > 84.0) continue;
         const double y = latLonToScreen(lat, m_centerLon).y();
         p.setPen(QPen(gridCol, 1.0, Qt::DotLine));
@@ -724,7 +726,9 @@ void FlightWeatherMapWidget::drawGraticule(QPainter& p) const {
     }
 
     const double firstLon = std::floor(leftLon / stepDeg) * stepDeg;
-    for (double lon = firstLon; lon <= rightLon + stepDeg; lon += stepDeg) {
+    const int lons = static_cast<int>((rightLon + stepDeg - firstLon) / stepDeg);
+    for (int i = 0; i <= lons; ++i) {
+        const double lon = firstLon + i * stepDeg;
         if (std::abs(lon) > 180.0) continue;
         const double x = latLonToScreen(m_centerLat, lon).x();
         p.setPen(QPen(gridCol, 1.0, Qt::DotLine));
