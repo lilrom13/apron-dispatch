@@ -1257,38 +1257,38 @@ private slots:
         QVERIFY(tl.stage == apron_plugin::TimelineStage::PreTakeoff);
 
         // Takeoff
-        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, 1000.0, tStart + 900,
+        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, tStart + 900,
                                             false, 43.70, 7.15, 2500.0, 2400.0, 2200.0, 180.0, true, false);
         QCOMPARE(tl.takeoffUtcSec, tStart + 900);
         QVERIFY(tl.stage == apron_plugin::TimelineStage::Takeoff);
 
         // Cruise at FL350
-        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, 1900.0, tStart + 1800,
+        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, tStart + 1800,
                                             false, 45.00, 6.65, 35000.0, 32000.0, 50.0, 340.0, true, false);
         QCOMPARE(tl.cruiseUtcSec, tStart + 1800);
         QVERIFY(tl.stage == apron_plugin::TimelineStage::Cruise);
 
         // Descent
-        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, 2800.0, tStart + 2700,
+        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, tStart + 2700,
                                             false, 45.80, 6.30, 28000.0, 25000.0, -1800.0, 290.0, true, false);
         QCOMPARE(tl.descentUtcSec, tStart + 2700);
         QVERIFY(tl.stage == apron_plugin::TimelineStage::Descent);
 
         // Touchdown at LSGG
-        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, 3700.0, tStart + 3600,
+        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, tStart + 3600,
                                             true, 46.2381, 6.1089, 1411.0, 0.0, 0.0, 60.0, true, false);
         QCOMPARE(tl.landingUtcSec, tStart + 3600);
         QVERIFY(tl.stage == apron_plugin::TimelineStage::Landing);
         QVERIFY(!tl.completed);
 
         // Stopped during taxi with the engine still running -> not parked yet (any stand would do once shut down)
-        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, 3800.0, tStart + 3700,
+        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, tStart + 3700,
                                             true, 46.237305, 6.113204, 1411.0, 0.0, 0.0, 0.0, true, true);
         QVERIFY(!tl.completed);
         QVERIFY(!tl.awaitingAppCompletion);
 
         // Stopped on stand 48A with engines OFF & parking brake SET -> PARK & awaiting Apron Dispatch confirmation
-        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, 3825.0, tStart + 3725,
+        apron_plugin::updateMissionTimeline(tl, pState.aircraftConfig, tStart + 3725,
                                             true, 46.245390, 6.124880, 1411.0, 0.0, 0.0, 0.0, false, true);
         QVERIFY(tl.awaitingAppCompletion);
         QVERIFY(!tl.completed);
