@@ -130,6 +130,8 @@ add_library(apron_services STATIC
     src/services/LogFile.cpp
     src/services/TrackFile.h
     src/services/TrackFile.cpp
+    src/services/RunningCopy.h
+    src/services/RunningCopy.cpp
     src/services/TrackExport.h
     src/services/TrackExport.cpp
     src/services/PassengerList.h

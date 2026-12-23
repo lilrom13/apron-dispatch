@@ -45,6 +45,9 @@ public:
     // After a crash: says that there is a report, and helps to pass it on.
     void showCrashReport(const QString& reportFile);
 
+    // A second start of the program: comes to the front and opens its file, if there is one
+    void openFromSecondStart(const QString& file);
+
 protected:
     void closeEvent(QCloseEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;

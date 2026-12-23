@@ -4,6 +4,7 @@
 #include "services/CrashReport.h"
 #include "services/JsonDataStore.h"
 #include "services/LogFile.h"
+#include "services/RunningCopy.h"
 #include "ui/MainWindow.h"
 #include "ui/UiHelpers.h"
 
@@ -58,6 +59,13 @@ int main(int argc, char* argv[]) {
         QDir().mkpath(QFileInfo(dataPath).absolutePath());
     }
 
+    // Started twice, or by a double-click on a file: the copy that runs takes over
+    apron::RunningCopy runningCopy(dataPath);
+    const QStringList files = parser.positionalArguments();
+    const QString fileToOpen = files.isEmpty() ? QString() : QDir::current().absoluteFilePath(files.first());
+    const bool forPeople = !parser.isSet(screenshotOpt) && !parser.isSet(crashOpt);
+    if (forPeople && runningCopy.handOver(fileToOpen)) return 0;
+
     const QString logFolder = QFileInfo(dataPath).absolutePath() + "/logs";
     const QString about = QString("%1 %2, Qt %3, %4").arg(apron::kAppName, app.applicationVersion(), qVersion(), QSysInfo::prettyProductName());
     const QString crashReport = apron::takeCrashReport(logFolder, logFolder + "/apron-dispatch.log");
@@ -87,9 +95,9 @@ int main(int argc, char* argv[]) {
             window.startWebViewIfWanted();
             window.checkForUpdatesIfWanted();
         });
-        if (const QStringList files = parser.positionalArguments(); !files.isEmpty()) {
-            QTimer::singleShot(0, &window, [&window, file = QDir::current().absoluteFilePath(files.first())]() { window.openFile(file); });
-        }
+        if (!fileToOpen.isEmpty()) QTimer::singleShot(0, &window, [&window, fileToOpen]() { window.openFile(fileToOpen); });
+        if (forPeople && !controller.isReadOnly()) runningCopy.listen();
+        QObject::connect(&runningCopy, &apron::RunningCopy::opened, &window, &apron::MainWindow::openFromSecondStart);
         if (!crashReport.isEmpty()) QTimer::singleShot(0, &window, [&window, crashReport]() { window.showCrashReport(crashReport); });
         if (const QString kind = parser.value(crashOpt); !kind.isEmpty()) {
             QTimer::singleShot(500, &window, [kind]() { apron::crashForTest(kind); });

@@ -655,6 +655,16 @@ bool MainWindow::openFile(const QString& path) {
     return false;
 }
 
+void MainWindow::openFromSecondStart(const QString& file) {
+    setWindowState(windowState() & ~Qt::WindowMinimized);
+    raise();
+    activateWindow();
+    if (file.isEmpty()) return;
+    // The form that is being filled in comes first
+    if (QApplication::activeModalWidget()) setStatusMsg("CLOSE THE OPEN WINDOW FIRST, THEN OPEN THE FILE AGAIN.");
+    else if (!openFile(file)) setStatusMsg("CANNOT OPEN " + QFileInfo(file).fileName().toUpper() + ".");
+}
+
 void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
     if (!m_controller->isReadOnly() && droppedFile(onlyFileOf(event->mimeData())) != DroppedFile::None) event->acceptProposedAction();
 }

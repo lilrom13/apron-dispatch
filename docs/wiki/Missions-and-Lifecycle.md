@@ -31,7 +31,7 @@ New missions start as **Draft** or **Scheduled**; they can never be created alre
 
 ## Starting from a Little Navmap plan
 
-**Open Flight Plan** (`Ctrl+O`) reads a `.lnmpln` file: departure, destination, alternate, cruise altitude, route string, SID/STAR and the planned runways. Dropping the file on the window does the same.
+**Open Flight Plan** (`Ctrl+O`) reads a `.lnmpln` file. On Windows, after the setup, a right-click on the file offers *Open with > Apron Dispatch* too; when the program runs already, that copy takes the file. From the plan come: departure, destination, alternate, cruise altitude, route string, SID/STAR and the planned runways. Dropping the file on the window does the same.
 
 - Airports from the plan that are not in your directory are proposed as **[NEW]** airports. They are saved only if you save the mission and only if the mission still uses them.
 - The plan's runways become the mission's planned runways.
