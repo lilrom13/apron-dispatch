@@ -1736,6 +1736,10 @@ private slots:
         QVERIFY(dlg.findChild<QLabel*>("headline")->text().contains("BLOCK 1h 10m"));
         QVERIFY(dlg.findChild<QTextBrowser*>("figures")->toPlainText().contains("1000 LB"));
         QVERIFY(!dlg.findChild<DebriefChart*>());
+        QTemporaryDir dir;
+        QVERIFY(dlg.savePdf(dir.filePath("debrief.pdf")));
+        QVERIFY(QFileInfo(dir.filePath("debrief.pdf")).size() > 2000);
+        QVERIFY(!dlg.savePdf(dir.filePath("no-such-folder/debrief.pdf")));
 
         // The live tab offers it in place of the post-flight record that is there already
         m_ctl->setTrackedMissionId(m.id);

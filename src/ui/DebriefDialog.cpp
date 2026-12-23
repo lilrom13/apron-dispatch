@@ -6,13 +6,18 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QFileDialog>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPdfWriter>
 #include <QPushButton>
+#include <QStandardPaths>
 #include <QTextBrowser>
+#include <QTextDocument>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
@@ -39,15 +44,17 @@ QString sectionHtml(const DebriefSection& s) {
     const auto cell = [](const QString& text, const QString& style = {}) {
         return QString("<td style=\"padding:2px 6px; %1\">%2</td>").arg(style, text.toHtmlEscaped());
     };
+    const bool hasPlan = std::any_of(s.rows.cbegin(), s.rows.cend(), [](const DebriefRow& r) { return !r.planned.isEmpty(); });
     QString html = QString("<table width=\"100%\" cellspacing=\"0\"><tr style=\"background:#0a246a; color:#ffffff;\">"
-                           "<td width=\"29%\" style=\"padding:3px 6px;\"><b>%1</b></td><td width=\"21%\" style=\"padding:3px 6px;\">Planned</td>"
-                           "<td width=\"22%\" style=\"padding:3px 6px;\">Flown</td><td width=\"28%\"></td></tr>").arg(s.title.toHtmlEscaped());
+                           "<td width=\"29%\" style=\"padding:3px 6px;\"><b>%1</b></td><td width=\"21%\" style=\"padding:3px 6px;\">%2</td>"
+                           "<td width=\"22%\" style=\"padding:3px 6px;\">%3</td><td width=\"28%\"></td></tr>")
+                       .arg(s.title.toHtmlEscaped(), hasPlan ? "Planned" : "", hasPlan ? "Flown" : "");
     bool shaded = false;
     for (const DebriefRow& r : s.rows) {
         const char* color = r.tone == DebriefTone::Good ? "#005c1c" : r.tone == DebriefTone::Bad ? "#a80000" : "#191919";
         const QString judged = QString("color:%1; %2").arg(color, r.tone == DebriefTone::Plain ? "" : "font-weight:bold;");
         html += QString("<tr style=\"background:%1;\">").arg(shaded ? "#f3f5f9" : "#ffffff") + cell(r.item, "color:#444444;") +
-                cell(r.planned.isEmpty() ? "--" : r.planned) + cell(r.flown, r.difference.isEmpty() ? "font-weight:bold; " + judged : "font-weight:bold;") +
+                cell(r.planned.isEmpty() && hasPlan ? "--" : r.planned) + cell(r.flown, r.difference.isEmpty() ? "font-weight:bold; " + judged : "font-weight:bold;") +
                 cell(r.difference, judged) + "</tr>";
         shaded = !shaded;
     }
@@ -118,6 +125,10 @@ void DebriefChart::leaveEvent(QEvent*) { showTime(0); }
 
 void DebriefChart::paintEvent(QPaintEvent*) {
     QPainter p(this);
+    draw(p);
+}
+
+void DebriefChart::draw(QPainter& p) const {
     p.setRenderHint(QPainter::Antialiasing);
     p.fillRect(rect(), paper(Qt::white));
     if (m_track.size() < 2) return;
@@ -242,7 +253,10 @@ DebriefDialog::DebriefDialog(DispatchController* controller, const QString& miss
         old->setWordWrap(true);
         root->addWidget(old);
     }
-    if (track.size() >= 2) root->addWidget(new DebriefChart(track, debrief, this));
+    if (track.size() >= 2) {
+        m_chart = new DebriefChart(track, debrief, this);
+        root->addWidget(m_chart);
+    }
 
     auto* text = new QTextBrowser(this);
     text->setObjectName("figures");
@@ -252,9 +266,12 @@ DebriefDialog::DebriefDialog(DispatchController* controller, const QString& miss
         (onTheRight ? right : left) += sectionHtml(s);
     }
     (right.isEmpty() ? left : right) += phasesHtml(debrief);
-    text->setHtml(themed(right.isEmpty() ? left
-                                  : QString("<table width=\"100%\" cellspacing=\"0\"><tr><td width=\"50%\" style=\"padding-right:6px;\">%1</td>"
-                                            "<td width=\"50%\" style=\"padding-left:6px;\">%2</td></tr></table>").arg(left, right)));
+    m_figures = right.isEmpty() ? left
+                                : QString("<table width=\"100%\" cellspacing=\"0\"><tr><td width=\"50%\" style=\"padding-right:6px;\">%1</td>"
+                                          "<td width=\"50%\" style=\"padding-left:6px;\">%2</td></tr></table>").arg(left, right);
+    text->setHtml(themed(m_figures));
+    m_code = mission ? mission->missionCode : QString("flight");
+    m_headline = debrief.headline;
     root->addWidget(text, 1);
 
     auto* bar = new QHBoxLayout();
@@ -262,10 +279,14 @@ DebriefDialog::DebriefDialog(DispatchController* controller, const QString& miss
     replay->setEnabled(track.size() >= 2);
     auto* copy = new QPushButton("Copy as Text", this);
     copy->setEnabled(debrief.available);
+    auto* pdf = new QPushButton("Save as PDF...", this);
+    pdf->setEnabled(debrief.available);
+    connect(pdf, &QPushButton::clicked, this, &DebriefDialog::askAndSavePdf);
     auto* close = new QPushButton("Close", this);
     close->setDefault(true);
     bar->addWidget(replay);
     bar->addWidget(copy);
+    bar->addWidget(pdf);
     bar->addStretch();
     bar->addWidget(close);
     root->addLayout(bar);
@@ -275,6 +296,51 @@ DebriefDialog::DebriefDialog(DispatchController* controller, const QString& miss
     });
     connect(copy, &QPushButton::clicked, this, [debrief]() { QApplication::clipboard()->setText(debriefText(debrief)); });
     connect(close, &QPushButton::clicked, this, &QDialog::accept);
+}
+
+void DebriefDialog::askAndSavePdf() {
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    const QString path = QFileDialog::getSaveFileName(this, "Save Flight Debrief", folder + "/Debrief-" + m_code + ".pdf", "PDF Files (*.pdf)");
+    if (!path.isEmpty() && !savePdf(path)) QMessageBox::warning(this, "Not Saved", "The file could not be written:\n" + path);
+}
+
+bool DebriefDialog::savePdf(const QString& path) const {
+    QPdfWriter writer(path);
+    writer.setTitle(m_code + " flight debrief");
+    writer.setPageSize(QPageSize(QPageSize::A4));
+    writer.setPageMargins(QMarginsF(12, 12, 12, 12), QPageLayout::Millimeter);
+    QPainter p(&writer);
+    if (!p.isActive()) return false;
+
+    const double wide = m_chart ? m_chart->width() : 1040.0; // drawn at the size of the window, then made to fit
+    QFont font = this->font();
+    font.setPixelSize(13);
+    QTextDocument head, figures;
+    for (QTextDocument* d : {&head, &figures}) {
+        d->setDefaultFont(font);
+        d->setDocumentMargin(0);
+        d->setTextWidth(wide);
+    }
+    head.setHtml("<h3 style=\"margin:0;\">Flight Debrief</h3><p style=\"margin:4px 0 8px 0;\"><b>" + m_headline.toHtmlEscaped() + "</b></p>");
+    figures.setHtml(m_figures);
+    const double chartHeight = m_chart ? m_chart->height() + 10.0 : 0.0;
+    const double high = head.size().height() + chartHeight + figures.size().height();
+    const QSizeF page = writer.pageLayout().paintRectPixels(writer.resolution()).size();
+    const double scale = std::min(page.width() / wide, page.height() / high);
+    p.scale(scale, scale);
+
+    head.drawContents(&p);
+    p.translate(0, head.size().height());
+    if (m_chart) {
+        const Theme shown = currentTheme(); // paper is white
+        setCurrentTheme(Theme::Classic);
+        p.setFont(font);
+        m_chart->draw(p);
+        setCurrentTheme(shown);
+        p.translate(0, chartHeight);
+    }
+    figures.drawContents(&p);
+    return p.end();
 }
 
 } // namespace apron

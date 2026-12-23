@@ -13,6 +13,7 @@
 - **Open with Apron Dispatch**: the setup file offers the program for Little Navmap's flight plans (`.lnmpln`) in the *Open with* menu of Windows. Starting the program a second time brings the running one to the front, and hands it the file.
 - The handwritten notes on the tablet have a form behind them, with a box for every part of the ATIS, the clearance, the taxi route and the approach. *Form* takes it away.
 - **A new flight from one line**: type `LFPB LSGG 1400`, `LBG GVA tomorrow 0830` or `LFPB LFMN 24/12 F-HVLD` in *Edit > Go To...* (`Ctrl+K`) and press Enter; the mission form opens with the airports, the time (UTC) and the aircraft filled in.
+- The flight debrief can be **saved as a PDF** of one page.
 - **METAR and TAF in plain words**: with a button in the airport list of the tablet, below the report on the Live Flight tab and in *Nearest Airports*, and when the mouse rests on the weather of the mission form.
 - **Plan Fuel Stop...** (in *More*) for a flight that is too long: airports on the way with both legs worked out, their time, fuel, runway, fuel price and weather. The one you choose makes two legs of the mission.
 - **Aircraft file editor**: *Airline > New Aircraft File...* and *Edit Aircraft File...* show the values and the tables of a file. Rows are pasted from a spreadsheet, and the file is checked while you type.
