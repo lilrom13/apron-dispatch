@@ -249,6 +249,7 @@ void MainWindow::connectTabs() {
         connect(actions, &MissionActions::duplicateMissionRequested, this, &MainWindow::onDuplicateMission);
         connect(actions, &MissionActions::repeatMissionRequested, this, &MainWindow::onRepeatMission);
         connect(actions, &MissionActions::fuelStopRequested, this, &MainWindow::onFuelStop);
+        connect(actions, &MissionActions::atcPlanRequested, this, &MainWindow::onAtcPlan);
         connect(actions, &MissionActions::openRouteWeatherRequested, this, &MainWindow::onOpenRouteWeather);
         connect(actions, &MissionActions::openPerformanceTablesRequested, this, &MainWindow::onOpenPerformanceTables);
         connect(actions, &MissionActions::deleteMissionRequested, this, &MainWindow::onDeleteMission);
@@ -258,6 +259,7 @@ void MainWindow::connectTabs() {
     connect(m_briefingTab, &BriefingTab::statusChangeRequested, this, &MainWindow::onStatusChange);
     connect(m_briefingTab, &BriefingTab::postFlightRequested, this, &MainWindow::onPostFlight);
     connect(m_briefingTab, &BriefingTab::debriefRequested, this, &MainWindow::onOpenDebrief);
+    connect(m_briefingTab, &BriefingTab::atcPlanRequested, this, &MainWindow::onAtcPlan);
     connect(m_briefingTab, &BriefingTab::noticesRequested, this, &MainWindow::onAirportNotices);
     connect(m_briefingTab, &BriefingTab::openRouteWeatherRequested, this, &MainWindow::onOpenRouteWeather);
     connect(m_briefingTab, &BriefingTab::openPerformanceTablesRequested, this, &MainWindow::onOpenPerformanceTables);

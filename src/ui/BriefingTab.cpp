@@ -93,7 +93,7 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
     more->addSeparator();
     m_airportCharts = more->addMenu("Airport Charts on the Web");
     connect(m_airportCharts, &QMenu::aboutToShow, this, &BriefingTab::fillAirportCharts);
-    more->addActions({m_actToXPlane, m_actCopy, teletype});
+    more->addActions({m_actToXPlane, addMissionAction("ATC Flight Plan...", &BriefingTab::atcPlanRequested), m_actCopy, teletype});
     more->addAction("Trip Sheet for the Passengers (PDF)...", this, &BriefingTab::exportTripSheet);
     more->addAction("Airport Notices (NOTAM)...", this, [this]() {
         const auto m = currentMission();

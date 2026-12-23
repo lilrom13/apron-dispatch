@@ -184,6 +184,19 @@ With a route attached, the *Proposed Route* section has a line for each waypoint
 
 The climb, the cruise and the descent are counted at their own rates from the aircraft file. Without one, time and fuel are spread evenly over the distance. Of the 10 minutes for the departure and the approach, three are before the first waypoint and the rest before the landing.
 
+## The flight plan for VATSIM and IVAO
+
+**More → ATC Flight Plan...** (on the mission lists and in the briefing) writes the flight plan in the ICAO form that air traffic control reads:
+
+![ATC Flight Plan](../images/dialog-atc-plan.png)
+
+- Aircraft, times, speed, level, route, destination and alternate come from the mission.
+- **Callsign** is the registration without its hyphen. For an airline, type its three letters and a number. The callsign, the **Equipment** and **PBN** stay with the aircraft when you change them. The usual equipment is that of a modern jet or turboprop; the tooltips explain the letters.
+- **Open in VATSIM** opens VATSIM's page with the plan and the fuel endurance filled in. You check it and file it there.
+- **Copy and Open IVAO** copies the plan and opens IVAO's flight plan page, where you paste it into the import.
+
+Below the plan the window says what is still missing, for example a route.
+
 ## More than one flight
 
 - **Week View** on the Operations Board shows a week of the fleet, a row for each aircraft, with times in UTC. A red frame marks a mission with a danger alert. Click a mission for its summary, double-click it for its briefing.

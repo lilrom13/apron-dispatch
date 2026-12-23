@@ -18,6 +18,7 @@
 #include "printing/LoadingGraph.h"
 #include "ui/BriefingTab.h"
 #include "ui/FleetTab.h"
+#include "ui/AtcFlightPlanDialog.h"
 #include "ui/DebriefDialog.h"
 #include "ui/FlightOffersDialog.h"
 #include "ui/LogbookTab.h"
@@ -49,6 +50,7 @@
 #include <QBuffer>
 #include <QGroupBox>
 #include <QClipboard>
+#include <QPlainTextEdit>
 #include <QComboBox>
 #include <QCompleter>
 #include <QLineEdit>
@@ -1754,6 +1756,26 @@ private slots:
         RouteCrossSection bad = s;
         bad.storms = {CloudSpan{}};
         QVERIFY(!bad.isValid());
+    }
+
+    void theAtcFlightPlanKeepsTheCallsign() {
+        const Mission m = m_ctl->data().missions.first();
+        QVERIFY(!m.aircraftId.isEmpty());
+        {
+            AtcFlightPlanDialog dlg(m_ctl.get(), m.id);
+            dlg.show();
+            auto* callsign = dlg.findChildren<QLineEdit*>().first();
+            QCOMPARE(callsign->text(), QString(m_ctl->findAircraft(m.aircraftId)->tailNumber).remove('-'));
+            callsign->setText("vla12");
+            QVERIFY(dlg.findChild<QPlainTextEdit*>("plan")->toPlainText().startsWith("(FPL-VLA12-I"));
+            for (auto* b : dlg.findChildren<QPushButton*>()) if (b->text() == "Copy") b->click();
+            QCOMPARE(QApplication::clipboard()->text(), dlg.plan().text);
+        }
+        QCOMPARE(m_ctl->findAircraft(m.aircraftId)->atc.callsign, QString("VLA12"));
+        QVERIFY(m_ctl->findAircraft(m.aircraftId)->atc.equipment.isEmpty());
+        AircraftDialog edited(*m_ctl->findAircraft(m.aircraftId), {}, nullptr);
+        QCOMPARE(edited.resultAircraft().atc.callsign, QString("VLA12")); // that window does not lose it
+        QCOMPARE(AtcFlightPlanDialog(m_ctl.get(), m.id).plan().callsign, QString("VLA12"));
     }
 
     void debriefShowsACompletedFlight() {

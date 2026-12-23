@@ -205,6 +205,13 @@ struct Defect { // of an aircraft, see TechnicalLog.h
     QString work;
 };
 
+// How this aircraft files its flight plans; empty = the usual, see AtcFlightPlan.h
+struct AtcSettings {
+    QString callsign;
+    QString equipment; // "SDFGRWY/S"
+    QString pbn;       // "B2D2O2S1"
+};
+
 struct Aircraft {
     QString id;
     QString tailNumber;
@@ -232,6 +239,7 @@ struct Aircraft {
     int costPerHour = 0;         // maintenance, insurance, lease: without fuel and crew
     QString checklists; // text for parseChecklists(); empty = those of another tail of its type, else the standard ones
     QList<Defect> defects;
+    AtcSettings atc;
 };
 
 struct Passenger {

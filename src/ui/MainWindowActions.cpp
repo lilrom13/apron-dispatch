@@ -18,6 +18,7 @@
 #include "SettingsDialog.h"
 #include "TripDialog.h"
 #include "FlightOffersDialog.h"
+#include "AtcFlightPlanDialog.h"
 #include "FuelStopDialog.h"
 #include "QuickFindDialog.h"
 #include "WebViewDialog.h"
@@ -241,6 +242,8 @@ void MainWindow::onFuelStop(const QString& missionId) {
     FuelStopDialog dlg(m_controller, missionId, this);
     if (dlg.exec() == QDialog::Accepted) m_briefingTab->selectMission(missionId);
 }
+
+void MainWindow::onAtcPlan(const QString& missionId) { AtcFlightPlanDialog(m_controller, missionId, this).exec(); }
 
 void MainWindow::onDeleteMission(const QString& missionId) {
     const auto found = m_controller->findMission(missionId);
