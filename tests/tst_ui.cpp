@@ -36,6 +36,7 @@
 #include "ui/WebViewDialog.h"
 #include "app/KneeboardData.h"
 #include "printing/BriefingDocument.h"
+#include "printing/Colours.h"
 
 #include <QApplication>
 #include <QAbstractButton>
@@ -68,6 +69,8 @@
 #include <QPushButton>
 #include <QTextBlock>
 #include <QTextBrowser>
+#include <QSet>
+#include <QTextFrame>
 #include <QTextTable>
 #include <QTextDocument>
 #include <QtTest>
@@ -842,6 +845,32 @@ private slots:
         QVERIFY(text.contains("Capt. A. Pilot (LIC ATPL-77)"));
         MainWindow w(m_ctl.get());
         QVERIFY(w.windowTitle().startsWith("Nova Air"));
+    }
+
+    void airlineColourIsKeptAndPrinted() {
+        QCOMPARE(readableOn(QColor("#0a246a")), QColor(Qt::white));
+        QCOMPARE(readableOn(QColor("#ffcc00")), QColor(Qt::black));
+        AirlineDialog dlg(m_ctl->data());
+        dlg.setColour("nonsense");
+        QVERIFY(dlg.settings().airlineColour.isEmpty());
+        dlg.setColour("#FFCC00");
+        QVERIFY(m_ctl->saveSettings(dlg.defaultCaptain(), dlg.settings()));
+        const Mission m = m_ctl->data().missions.first();
+        const MissionInputs in = m_ctl->inputsFor(m);
+        QCOMPARE(in.airlineColour, QString("#ffcc00"));
+        const auto bars = [&](const MissionInputs& with) {
+            QSet<QString> colours;
+            const auto doc = createBriefingDocument(m, with, m_ctl->computeMetrics(m));
+            for (QTextFrame* frame : doc->rootFrame()->childFrames()) {
+                auto* table = qobject_cast<QTextTable*>(frame);
+                if (table && table->format().hasProperty(kSectionHeading)) colours << table->cellAt(0, 0).format().background().color().name();
+            }
+            return colours;
+        };
+        QCOMPARE(bars(in), QSet<QString>{"#ffcc00"});
+        MissionInputs without = in;
+        without.airlineColour.clear();
+        QCOMPARE(bars(without), QSet<QString>{"#e2e2e2"});
     }
 
     void airlineLogoIsKeptAndPrinted() {

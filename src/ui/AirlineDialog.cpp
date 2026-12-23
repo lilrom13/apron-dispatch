@@ -1,6 +1,8 @@
 #include "AirlineDialog.h"
+#include "printing/Colours.h"
 
 #include <QBuffer>
+#include <QColorDialog>
 #include <QComboBox>
 #include <QDate>
 #include <QDialogButtonBox>
@@ -54,8 +56,18 @@ AirlineDialog::AirlineDialog(const AppData& data, QWidget* parent) : QDialog(par
     logoRow->addWidget(m_logoPicture);
     logoRow->addWidget(chooseLogo);
     logoRow->addWidget(m_removeLogo);
+    m_colour = new QPushButton(airlineBox);
+    m_colour->setToolTip("Of the headings of the briefing and of the bar at the top of the window");
+    m_removeColour = new QPushButton("Remove", airlineBox);
+    logoRow->addSpacing(24);
+    logoRow->addWidget(new QLabel("Colour:", airlineBox));
+    logoRow->addWidget(m_colour);
+    logoRow->addWidget(m_removeColour);
     logoRow->addStretch();
     form->addRow("Logo:", logoRow);
+    setColour(m_initial.airlineColour);
+    connect(m_colour, &QPushButton::clicked, this, &AirlineDialog::chooseColour);
+    connect(m_removeColour, &QPushButton::clicked, this, [this]() { setColour({}); });
     setLogo(m_initial.airlineLogo);
     connect(chooseLogo, &QPushButton::clicked, this, &AirlineDialog::chooseLogo);
     connect(m_removeLogo, &QPushButton::clicked, this, [this]() { setLogo({}); });
@@ -206,6 +218,20 @@ void AirlineDialog::setLogo(const QString& base64) {
     m_logoPicture->setPixmap(logo.isNull() ? QPixmap() : QPixmap::fromImage(logo.scaled(kLogoPreview, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
     m_logoPicture->setVisible(!logo.isNull());
     m_removeLogo->setEnabled(!base64.isEmpty());
+}
+
+void AirlineDialog::setColour(const QString& name) {
+    const QColor colour(name);
+    m_initial.airlineColour = colour.isValid() ? colour.name() : QString();
+    m_colour->setText(colour.isValid() ? colour.name().toUpper() : "Choose...");
+    m_colour->setStyleSheet(colour.isValid() ? QString("background:%1; color:%2; padding:3px 12px;").arg(colour.name(), readableOn(colour).name()) : QString());
+    m_removeColour->setEnabled(colour.isValid());
+}
+
+void AirlineDialog::chooseColour() {
+    const QColor now(m_initial.airlineColour);
+    const QColor colour = QColorDialog::getColor(now.isValid() ? now : QColor("#0a246a"), this, "Airline Colour");
+    if (colour.isValid()) setColour(colour.name());
 }
 
 void AirlineDialog::chooseLogo() {

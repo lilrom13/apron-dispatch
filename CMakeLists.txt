@@ -220,6 +220,7 @@ target_link_libraries(apron_app PUBLIC apron_domain apron_services Qt6::Gui)
 add_library(apron_printing STATIC
     src/printing/BriefingDocument.h
     src/printing/BriefingDocument.cpp
+    src/printing/Colours.cpp
     src/printing/RunwayDiagram.h
     src/printing/RunwayDiagram.cpp
 )

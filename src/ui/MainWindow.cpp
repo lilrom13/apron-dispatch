@@ -12,10 +12,12 @@
 #include "app/DispatchController.h"
 #include "app/WeatherWebServer.h"
 #include "domain/AppInfo.h"
+#include "printing/Colours.h"
 #include "services/XPlaneClient.h"
 
 #include <QAction>
 #include <QApplication>
+#include <QColor>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QFileInfo>
@@ -88,9 +90,7 @@ MainWindow::MainWindow(DispatchController* controller, QWidget* parent)
 // Classic navy ops header bar with a black and green LED clock
 QWidget* MainWindow::buildBanner(QWidget* parent) {
     auto* banner = new QFrame(parent);
-    banner->setStyleSheet(
-        "QFrame { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0a246a, stop:0.65 #1c448e, stop:1 #3a6ea5); "
-        "border-bottom: 1px solid #404040; }");
+    m_banner = banner;
     auto* lay = new QHBoxLayout(banner);
     lay->setContentsMargins(8, 2, 8, 2);
     lay->setSpacing(8);
@@ -108,10 +108,10 @@ QWidget* MainWindow::buildBanner(QWidget* parent) {
         "background:#ffffff; color:#0a246a; font-family:'Courier New',monospace; "
         "font-weight:bold; font-size:12px; padding:2px 6px; border:1px solid #000000;");
     m_airline = new QLabel(banner);
-    m_airline->setStyleSheet("color:#ffffff; font-weight:bold; font-size:14px; background:transparent;");
     m_airline->setTextFormat(Qt::PlainText);
     auto* sub = new QLabel("FLIGHT DISPATCH & MISSION BRIEFING", banner);
-    sub->setStyleSheet("color:#e0ecff; font-size:11px; background:transparent;");
+    m_bannerText = sub;
+    colourBanner({});
 
     m_clockBanner = new QLabel("0000-00-00  00:00:00Z", banner);
     m_clockBanner->setStyleSheet(
@@ -125,6 +125,18 @@ QWidget* MainWindow::buildBanner(QWidget* parent) {
     lay->addStretch();
     lay->addWidget(m_clockBanner);
     return banner;
+}
+
+// Navy without a colour of the airline
+void MainWindow::colourBanner(const QString& name) {
+    const QColor colour(name);
+    const QString text = colour.isValid() ? readableOn(colour).name() : "#ffffff";
+    m_banner->setStyleSheet(QString("QFrame { background: %1; border-bottom: 1px solid #404040; }")
+                                .arg(colour.isValid() ? colour.name()
+                                                      : "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0a246a, stop:0.65 #1c448e, stop:1 #3a6ea5)"));
+    m_airline->setStyleSheet(QString("color:%1; font-weight:bold; font-size:14px; background:transparent; border:none;").arg(text));
+    m_bannerText->setStyleSheet(QString("color:%1; font-size:11px; background:transparent; border:none;").arg(colour.isValid() ? text : "#e0ecff"));
+    m_bannerColour = name;
 }
 
 QWidget* MainWindow::buildTabs(QWidget* parent) {
@@ -412,6 +424,7 @@ void MainWindow::updateChromeCounts() {
     setWindowTitle(QString("%1 - %2").arg(st.airlineName, kAppName));
     m_badge->setText(st.airlineCode + "-OPS");
     m_airline->setText(st.airlineName.toUpper());
+    if (st.airlineColour != m_bannerColour) colourBanner(st.airlineColour); // a style sheet is slow to set
     m_stationLabel->setText(QString("STATION: %1 | DISPATCHER: %2  ")
                                 .arg(st.stationId.isEmpty() ? "----" : st.stationId,
                                      st.dispatcherName.isEmpty() ? "NOT SET" : st.dispatcherName.toUpper()));

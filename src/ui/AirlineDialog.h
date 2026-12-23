@@ -26,10 +26,12 @@ public:
     QList<CrewMember> crew() const;
 
     void setLogo(const QString& base64);
+    void setColour(const QString& name); // "#0a246a", empty = none
     static QString logoFromPicture(const QImage& picture); // as kept in the settings
 
 private:
     void chooseLogo();
+    void chooseColour();
     void onAccept();
     void addCrewRow(const CrewMember& member);
     void fillCaptains(); // offers the crew's captains as default captain
@@ -40,6 +42,8 @@ private:
     QLineEdit* m_callsign = nullptr;
     QLabel* m_logoPicture = nullptr;
     QPushButton* m_removeLogo = nullptr;
+    QPushButton* m_colour = nullptr;
+    QPushButton* m_removeColour = nullptr;
     QComboBox* m_defaultCaptain = nullptr;
     QTableWidget* m_crew = nullptr;
     QGroupBox* m_money = nullptr;

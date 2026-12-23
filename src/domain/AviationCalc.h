@@ -151,6 +151,7 @@ struct MissionInputs {
     // For the printed briefing
     QString airlineName = DispatchSettings{}.airlineName;
     QString airlineLogo; // as in DispatchSettings
+    QString airlineColour;
     QString picLicence;
     QString sicLicence;
     QString landedIcao; // after a diversion

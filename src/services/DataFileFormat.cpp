@@ -445,6 +445,7 @@ constexpr auto settingsFields = [](auto& io, auto& s) {
 constexpr auto rootFields = [](auto& io, auto& data) {
     io("companyName", data.settings.airlineName);
     io.filled("companyLogo", data.settings.airlineLogo);
+    io.filled("companyColour", data.settings.airlineColour);
     io.filled("defaultCaptain", data.defaultCaptain);
     io.object("settings", data.settings, settingsFields);
     io.list("crew", data.crew, crewFields, false);

@@ -6,6 +6,7 @@
 #include <optional>
 
 class QAction;
+class QFrame;
 class QLabel;
 class QMessageBox;
 class QProgressDialog;
@@ -121,6 +122,10 @@ private:
 
     QLabel* m_badge = nullptr;
     QLabel* m_airline = nullptr;
+    QFrame* m_banner = nullptr;
+    QLabel* m_bannerText = nullptr;
+    QString m_bannerColour;
+    void colourBanner(const QString& colour);
     QLabel* m_clockBanner = nullptr;
     QTabWidget* m_tabs = nullptr;
     QAction* m_newMission = nullptr;
