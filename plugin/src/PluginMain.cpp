@@ -299,14 +299,25 @@ void saveSettings(PluginContext& ctx) {
 
 // ---- Drawing helpers --------------------------------------------------------------------------
 
+// X-Plane can leave face culling on, which hides the filled shapes that go round the other way and shows the lines
+struct NoCulling {
+    NoCulling() {
+        glPushAttrib(GL_ENABLE_BIT);
+        glDisable(GL_CULL_FACE);
+    }
+    ~NoCulling() { glPopAttrib(); }
+    NoCulling(const NoCulling&) = delete;
+    NoCulling& operator=(const NoCulling&) = delete;
+};
+
 void drawRect(int l, int t, int r, int b, float red, float green, float blue, float alpha) {
     XPLMSetGraphicsState(0, 0, 0, 0, 1, 0, 0);
     glColor4f(red, green, blue, alpha);
-    glBegin(GL_QUADS);
-    glVertex2i(l, b);
-    glVertex2i(r, b);
-    glVertex2i(r, t);
+    glBegin(GL_QUADS); // clockwise, which X-Plane takes for the front
     glVertex2i(l, t);
+    glVertex2i(r, t);
+    glVertex2i(r, b);
+    glVertex2i(l, b);
     glEnd();
 }
 
@@ -785,6 +796,7 @@ void triggerTestAlert(PluginContext& ctx) {
 void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
     auto* ctx = static_cast<PluginContext*>(inRefcon);
     if (!ctx) return;
+    const NoCulling noCulling;
 
     int l = 0, t = 0, r = 0, b = 0;
     XPLMGetWindowGeometry(inWindowID, &l, &t, &r, &b);
@@ -1274,7 +1286,7 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
                           cfg.arrivalIcao.empty() ? "DEST" : cfg.arrivalIcao.c_str());
         }
         const std::string fittedMeta = fitText(metaBuf, contentW);
-        XPLMDrawString(muted, l + pad, y - 4, const_cast<char*>(fittedMeta.c_str()), nullptr, xplmFont_Proportional);
+        XPLMDrawString(muted, l + pad, y - 7, const_cast<char*>(fittedMeta.c_str()), nullptr, xplmFont_Proportional);
         y -= 20;
     }
 

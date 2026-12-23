@@ -4,7 +4,7 @@
 
 ### Added
 
-- **Cockpit plugin `v0.6.12`** has its part of what follows. Update it from *File > Settings*, with X-Plane closed.
+- **Cockpit plugin `v0.6.13`** has its part of what follows. Update it from *File > Settings*, with X-Plane closed.
 - **Flight debrief**: a completed flight against its plan. It shows how late or early it left and landed and what caused it, the fuel at each point with what was used and left above the final reserve, the time, distance and fuel of each phase, the takeoff and the landing (landing rate, G, bounces, speed at 50 ft against VREF, runway, wind, weight), and a diagram of the altitude and the fuel. Open it from the *Pilot Logbook*, the briefing's *More* menu, or the live tab, where it takes the place of *Record Post-Flight...* once the flight is completed. Flights recorded by earlier versions show only what they have.
 - **Planning in the mission form**: the departure, arrival and alternate can be typed, with the matching airports suggested. The form has *Plan in Little Navmap* (the airports and the runways for the wind, ready to calculate the route), *Plan in SimBrief* (SimBrief filled in from the form) and *Get SimBrief Plan* (the generated plan back into the form). *Save* is now *Generate Mission*, and asks before saving a mission without aircraft, weather or route.
 - **Mission form in two steps, with a map**: first the flight details, then *Go to Flight Planning* for the weather and the route next to a map of the flight. The map shows the route, the alternate and the airports with their weather, and the weather layer you choose: rain, clouds, storms, turbulence, visibility, wind or temperature.
@@ -77,6 +77,7 @@
 
 ### Corrected
 
+- **Colours in the cockpit window**: X-Plane could leave out every filled shape, so the bar between the stages of the flight, the colour of the weather alerts and the background of the window and its buttons were missing.
 - **Too little fuel**: without a route the fuel was for the straight line between the airports, and with one it left out the way of the departure and the approach, which a Little Navmap plan does not contain. The trip now has 10 % more distance until a route is attached, and always 10 minutes for the departure and the approach. The briefing says how much that is, and warns (*FUEL WITHOUT A ROUTE*). Flight times and the ETA are longer by the same minutes.
 - **A bounce** was counted as a second landing, and a stop on the way to the stand after landing as the time on block.
 - **Flight recording over a lost link**: when X-Plane's link was lost, or the program was closed, over the landing, the takeoff and the track were deleted or the landing was never recorded. It now counts as the landing of the same flight. When it was not seen, its time is an estimate from the distance and the ground speed, and the logbook remarks say so. Starting again at the departure is still a new flight.
