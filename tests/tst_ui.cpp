@@ -19,6 +19,7 @@
 #include "ui/FlightTrackerTab.h"
 #include "ui/FlightWeatherMapWidget.h"
 #include "ui/MainWindow.h"
+#include "ui/OperationsTab.h"
 #include "ui/MaintenanceTab.h"
 #include "ui/MissionDialog.h"
 #include "ui/PerformanceTablesDialog.h"
@@ -57,6 +58,7 @@
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTemporaryDir>
+#include <QTimeZone>
 #include <QAbstractTextDocumentLayout>
 #include <QMimeData>
 #include <QPageRanges>
