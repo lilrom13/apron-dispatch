@@ -8,6 +8,7 @@
 #include "WeatherChartPainter.h"
 #include "domain/Economy.h"
 #include "domain/FlightOffers.h"
+#include "domain/NearbyAirports.h"
 #include "domain/AviationCalc.h"
 #include "domain/Debrief.h"
 #include "domain/FlightRecorder.h"
@@ -199,6 +200,9 @@ public:
     // Runway database (OurAirports runways.csv)
     QString runwayCachePath() const;
     bool hasRunwayCache() const;
+    // The nearest airports of the world with a runway for this aircraft (null = any), with X-Plane's weather reports
+    QList<NearbyAirport> airportsNear(NearbyRequest request, const Aircraft* aircraft) const;
+    QList<NearbyAirport> airportsAroundAircraft() const; // in X-Plane, with time and fuel; empty while not connected
     void downloadRunwayDatabase();
     // onlyMissing: leaves airports that already have runways (possibly hand-edited) untouched.
     RunwayImportResult importRunwayDatabase(const QByteArray& csv, bool updateCache, bool onlyMissing = false);
@@ -392,6 +396,10 @@ private:
     SimBriefClient* m_simBrief = nullptr;
     Schedule m_schedule;
     mutable RouteCrossSection m_section;
+    mutable QList<Airfield> m_airfields; // from the runway list as of m_airfieldsFrom
+    mutable QDateTime m_airfieldsFrom;
+    mutable QList<NearbyAirport> m_around;
+    mutable QString m_aroundKey;
     mutable QString m_sectionKey;
     RunwayDataClient* m_runwayClient = nullptr;
     bool m_autoRunways = false;

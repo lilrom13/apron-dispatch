@@ -346,7 +346,15 @@ QWidget* MissionDialog::buildIdentificationGroup(QWidget* parent) {
     rg->addLayout(routeRow, 2, 1, 1, 5);
 
     rg->addWidget(new QLabel("Alternate (Opt):", routeGroup), 3, 0);
-    rg->addWidget(m_altAirport, 3, 1, 1, 5);
+    m_btnAlternates = new QPushButton("Suggest...", routeGroup);
+    m_btnAlternates->setToolTip("Airports around the destination with a runway that is long enough for the aircraft");
+    m_btnAlternates->setAutoDefault(false);
+    connect(m_btnAlternates, &QPushButton::clicked, this, &MissionDialog::suggestAlternates);
+    auto* alternateRow = new QHBoxLayout();
+    alternateRow->setSpacing(6);
+    alternateRow->addWidget(m_altAirport, 1);
+    alternateRow->addWidget(m_btnAlternates);
+    rg->addLayout(alternateRow, 3, 1, 1, 5);
 
     m_etd = new QDateTimeEdit(routeGroup);
     m_etd->setDisplayFormat("yyyy-MM-dd HH:mm");
@@ -1043,7 +1051,10 @@ int MissionDialog::ensureAirportInCombos(const RouteWaypoint& wp) {
     }
 
     // Not in the directory: keep it pending; it is saved only if the mission is saved with it.
-    Airport created = DispatchController::airportFromLnmWaypoint(wp);
+    return addPendingAirport(DispatchController::airportFromLnmWaypoint(wp));
+}
+
+int MissionDialog::addPendingAirport(Airport created) {
     created.id = QString(kPendingAirportPrefix) + created.icao;
     m_pendingAirports.append(created);
     m_airports.append(created);
@@ -1053,6 +1064,56 @@ int MissionDialog::ensureAirportInCombos(const RouteWaypoint& wp) {
     m_arrAirport->addItem(label, created.id);
     m_altAirport->addItem(label, created.id);
     return m_depAirport->findData(created.id);
+}
+
+void MissionDialog::suggestAlternates() {
+    const Mission preview = resultMission();
+    const Airport *dep = findAirport(preview.departureAirportId), *arr = findAirport(preview.arrivalAirportId);
+    QMenu menu(this);
+    menu.setToolTipsVisible(true);
+    if (!arr) {
+        menu.addAction("Choose the arrival first")->setEnabled(false);
+        menu.exec(m_btnAlternates->mapToGlobal(QPoint(0, m_btnAlternates->height())));
+        return;
+    }
+    NearbyRequest request;
+    request.latitude = arr->latitude;
+    request.longitude = arr->longitude;
+    request.fromNm = 15.0;
+    request.toNm = 250.0;
+    request.count = 12;
+    request.without = {arr->icao.toUpper()};
+    if (dep) request.without << dep->icao.toUpper();
+    const QList<NearbyAirport> around = m_controller->airportsNear(request, findAircraft(preview.aircraftId));
+    for (const NearbyAirport& a : around) {
+        QString text = QString("%1  %2 NM, runway %3 ft").arg(a.field.icao).arg(std::lround(a.distanceNm)).arg(a.field.longestPavedFt);
+        if (!a.weather.metarRaw.isEmpty()) text += ", " + a.weather.flightCategory;
+        text += a.name.isEmpty() ? QString("  (new in the directory)") : "  " + a.name;
+        QAction* action = menu.addAction(text);
+        action->setToolTip(a.weather.metarRaw);
+        connect(action, &QAction::triggered, this, [this, a]() {
+            QString id = a.airportId;
+            if (const Airport* known = findAirportByIcao(a.field.icao)) id = known->id;
+            if (id.isEmpty()) {
+                Airport created;
+                created.icao = a.field.icao;
+                created.name = created.icao + " Airport";
+                created.city = created.icao;
+                created.country = "Not entered";
+                created.latitude = a.field.latitude;
+                created.longitude = a.field.longitude;
+                created.elevationFt = a.field.elevationFt;
+                created.longestRunwayFt = a.field.longestPavedFt;
+                created.notes = "Added as an alternate from the runway list. Look it up in its window for the name and the city.";
+                addPendingAirport(created);
+                id = QString(kPendingAirportPrefix) + created.icao;
+            }
+            m_altAirport->setCurrentIndex(m_altAirport->findData(id));
+        });
+    }
+    if (around.isEmpty()) menu.addAction("None within 250 NM with a runway that is long enough")->setEnabled(false);
+    if (!m_controller->hasRunwayCache()) menu.addAction("Only from your directory: the runway list is not downloaded yet")->setEnabled(false);
+    menu.exec(m_btnAlternates->mapToGlobal(QPoint(0, m_btnAlternates->height())));
 }
 
 // The surfaces the aircraft file knows. A surface that was chosen stays, also when the aircraft has no such figures.

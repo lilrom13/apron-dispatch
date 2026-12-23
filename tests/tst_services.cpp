@@ -1193,6 +1193,53 @@ private slots:
         QVERIFY(!newerRelease(R"({"message":"rate limit"})", "0.3.0", &error) && !error.isEmpty());
     }
 
+    void nearestAirportsComeFromTheRunwayList() {
+        const QByteArray csv =
+            "\"id\",\"airport_ref\",\"airport_ident\",\"length_ft\",\"width_ft\",\"surface\",\"lighted\",\"closed\",\"le_ident\",\"le_latitude_deg\",\"le_longitude_deg\",\"le_elevation_ft\",\"le_heading_degT\",\"le_displaced_threshold_ft\",\"he_ident\",\"he_latitude_deg\",\"he_longitude_deg\",\"he_elevation_ft\",\"he_heading_degT\",\"he_displaced_threshold_ft\"\n"
+            "1,1,\"LFAA\",5000,150,\"ASPH, grooved\",1,0,\"09\",45.0,5.0,100,90,,\"27\",45.0,5.02,110,270,\n"
+            "2,1,\"LFAA\",8000,150,\"CON\",1,0,\"18\",45.02,5.0,120,180,,\"36\",45.0,5.0,,360,\n"
+            "3,2,\"LFBB\",9000,150,\"ASP\",1,1,\"18\",45.5,5.0,,,,\"36\",45.4,5.0,,,\n"
+            "4,3,\"LFCC\",7000,150,\"GRS\",1,0,\"18\",45.5,5.0,,,,\"36\",45.4,5.0,,,\n"
+            "5,4,\"LF12\",7000,150,\"ASP\",1,0,\"18\",45.5,5.0,,,,\"36\",45.4,5.0,,,\n"
+            "6,5,\"LFDD\",7000,150,\"ASP\",1,0,\"18\",,,,,,\"36\",,,,,\n"
+            "7,6,\"LFEE\",4000,150,\"ASP\",1,0,\"18\",46.0,5.0,,,,\"36\",,,,,\r\n"
+            "8,7,\"LFFF\",6000,150,\"ASP\",1,0,\"18\",44.0,5.0,,,,\"36\",44.0,5.0,,,";
+        const QList<Airfield> world = parseAirfields(csv);
+        QCOMPARE(world.size(), 3); // LFAA, LFEE, LFFF
+        const auto a = std::find_if(world.cbegin(), world.cend(), [](const Airfield& f) { return f.icao == "LFAA"; });
+        QVERIFY(a != world.cend());
+        QCOMPARE(a->longestPavedFt, 8000);
+        QCOMPARE(a->latitude, 45.01);
+        QCOMPARE(a->elevationFt, std::optional<int>(120));
+        QVERIFY(parseAirfields("no such file").isEmpty() && parseAirfields({}).isEmpty());
+
+        Airport own; // an own runway counts, not the one of the list
+        own.id = "e";
+        own.icao = "LFEE";
+        own.name = "Eastfield";
+        own.latitude = 46.0;
+        own.longitude = 5.0;
+        own.longestRunwayFt = 5500;
+        NearbyRequest request;
+        request.latitude = 45.01;
+        request.longitude = 5.0;
+        request.minRunwayFt = 5000;
+        QList<NearbyAirport> near = nearbyAirports(world, {own}, request);
+        QCOMPARE(near.size(), 3);
+        QCOMPARE(near[0].field.icao, QString("LFAA"));
+        QCOMPARE(near[1].field.icao, QString("LFEE"));
+        QCOMPARE(near[1].name, QString("Eastfield"));
+        QCOMPARE(std::lround(near[1].distanceNm), 59L);
+        QCOMPARE(std::lround(near[2].bearingTrueDeg), 180L);
+        QVERIFY(near[2].airportId.isEmpty());
+        request.fromNm = 10.0;
+        request.without = {"LFEE"};
+        near = nearbyAirports(world, {own}, request);
+        QCOMPARE(near.size(), 1);
+        request.minRunwayFt = 6500;
+        QVERIFY(nearbyAirports(world, {own}, request).isEmpty());
+    }
+
     void routeGoesToXPlane() {
         QTemporaryDir xplane;
         const auto write = [&](const QString& name, const QByteArray& bytes) {

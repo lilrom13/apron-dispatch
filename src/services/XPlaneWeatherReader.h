@@ -58,7 +58,11 @@ public:
         const QDateTime& weatherTimeUtc
     );
 
+    // X-Plane's reports for these airports at a moment; without those that have none
+    QHash<QString, StationWeather> reportsFor(const QString& configuredXPlaneFolder, const QSet<QString>& icaos, const QDateTime& weatherTimeUtc);
+
 private:
+    void readFile(const QString& metarFile);
     QString m_cachedFilePath;
     QDateTime m_cachedMtime;
     QByteArray m_cachedBytes;

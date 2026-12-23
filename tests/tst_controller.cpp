@@ -860,6 +860,29 @@ private slots:
         for (const auto& m : messages) QVERIFY(!m.first().toString().startsWith("DOWNLOADING"));
     }
 
+    void airportsNearComeFromTheListAndTheDirectory() {
+        const Airport paris = *m_ctl->findAirportByIcao("LFPB");
+        NearbyRequest request;
+        request.latitude = paris.latitude;
+        request.longitude = paris.longitude;
+        const auto codes = [&]() {
+            QStringList out;
+            for (const NearbyAirport& a : m_ctl->airportsNear(request, nullptr)) out << a.field.icao;
+            return out;
+        };
+        QCOMPARE(codes().value(0), QString("LFPB")); // of the directory, without a list
+        QVERIFY(!codes().contains("LFAT"));
+        QFile cache(m_ctl->runwayCachePath());
+        QVERIFY(cache.open(QIODevice::WriteOnly));
+        const QByteArray header = kRunwaysCsv.left(kRunwaysCsv.indexOf('\n') + 1);
+        cache.write(header + "9,9,\"LFAT\",6070,130,\"ASP\",1,0,\"13\",50.52,1.61,36,133,,\"31\",50.51,1.63,36,313,\n");
+        cache.close();
+        QVERIFY(codes().contains("LFAT"));
+        request.minRunwayFt = 7000;
+        QVERIFY(!codes().contains("LFAT"));
+        QVERIFY(m_ctl->airportsAroundAircraft().isEmpty()); // X-Plane is not connected
+    }
+
     void automaticRunwaysRetryAfterFailure() {
         QSignalSpy dialogs(m_ctl.get(), &DispatchController::runwayDownloadFinished);
         QSignalSpy messages(m_ctl.get(), &DispatchController::statusMessage);

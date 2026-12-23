@@ -1,5 +1,6 @@
 #include "FlightTrackerTab.h"
 #include "FlightWeatherMapWidget.h"
+#include "NearbyAirportsDialog.h"
 #include "UiHelpers.h"
 #include "WeatherLayerPicker.h"
 #include "app/DispatchController.h"
@@ -126,6 +127,8 @@ QLayout* FlightTrackerTab::buildTopBar() {
 
     m_actReloadWx = new QAction("Reload X-Plane Weather", this);
     m_actReloadWx->setToolTip("Reload X-Plane real-weather METARs along the route and around the aircraft");
+    m_actNearest = new QAction("Nearest Airports...", this);
+    m_actNearest->setToolTip("Where the aircraft could land from here, with the time and the fuel that is left");
     m_actAutoStatus = new QAction("Set Released Missions In Flight at Takeoff", this);
     m_actAutoStatus->setCheckable(true);
     m_actAutoStatus->setChecked(m_controller->autoTransitionFromSim());
@@ -134,6 +137,7 @@ QLayout* FlightTrackerTab::buildTopBar() {
     m_actWebView->setToolTip("Open this map and its weather on an iPad, tablet or phone on the same network");
     setWebViewRunning(false);
     m_actSettings = new QAction("X-Plane Settings...", this);
+    topBar->addWidget(makeButton(m_actNearest, this));
     topBar->addWidget(makeButton(m_actPostFlight, this));
     topBar->addWidget(makeButton(m_actWebView, this));
 
@@ -144,6 +148,14 @@ QLayout* FlightTrackerTab::buildTopBar() {
         m_map->fitToRoute();
     });
     connect(m_btnConnect, &QPushButton::clicked, this, &FlightTrackerTab::onToggleConnect);
+    connect(m_actNearest, &QAction::triggered, this, [this]() {
+        if (!m_nearest) {
+            m_nearest = new NearbyAirportsDialog(m_controller, this);
+            m_nearest->setAttribute(Qt::WA_DeleteOnClose);
+        }
+        m_nearest->show();
+        m_nearest->raise();
+    });
     connect(m_actReloadWx, &QAction::triggered, this, &FlightTrackerTab::refreshRouteWeather);
     connect(m_actAutoStatus, &QAction::toggled, m_controller, &DispatchController::setAutoTransitionFromSim);
     connect(m_actSettings, &QAction::triggered, this, &FlightTrackerTab::openSettingsRequested);
@@ -452,7 +464,7 @@ QWidget* FlightTrackerTab::buildRouteWeatherPanel(QWidget* parent) {
 }
 
 QList<QAction*> FlightTrackerTab::menuActions() const {
-    return {m_actReloadWx, m_actAutoStatus, m_actPostFlight, m_actWebView, m_actSettings};
+    return {m_actNearest, m_actReloadWx, m_actAutoStatus, m_actPostFlight, m_actWebView, m_actSettings};
 }
 
 void FlightTrackerTab::fillShowMenu(QMenu* menu) {
