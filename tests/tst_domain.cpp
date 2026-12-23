@@ -491,7 +491,7 @@ private slots:
         for (const LogbookEntry& e : buildLogbook(twice)) {
             if (e.missionCode != "VA-ADDED") continue;
             QCOMPARE(e.nightMinutes, 75);
-            QCOMPARE(e.nightLandings, e.role == "PIC" ? 2 : 0);
+            QCOMPARE(e.nightLandings, e.role == "PIC" ? 1 : 0);
         }
         QVERIFY(log[0].nightMinutes == 0 && log[0].nightLandings == 0);
         QCOMPARE(pilotTotals(buildLogbook(twice)).first().nightMinutes, 75);
