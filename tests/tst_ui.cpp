@@ -21,6 +21,7 @@
 #include "ui/MainWindow.h"
 #include "ui/OperationsTab.h"
 #include "ui/DefectDialog.h"
+#include "ui/RepeatDialog.h"
 #include "ui/MaintenanceTab.h"
 #include "ui/MissionDialog.h"
 #include "ui/PerformanceTablesDialog.h"
@@ -1042,6 +1043,23 @@ private slots:
         // Editing the aircraft keeps its log
         AircraftDialog edit(*m_ctl->findAircraft(ac.id), {});
         QCOMPARE(edit.resultAircraft().defects.size(), 1);
+    }
+
+    void repeatWindowCountsTheMissions() {
+        Mission m = m_ctl->data().missions.first();
+        m.status = MissionStatus::Scheduled;
+        m.departureDateTimeUtc = "2032-03-01T10:00"; // a Monday
+        QVERIFY(m_ctl->saveMission(m));
+        RepeatDialog dialog(m_ctl.get(), m.id);
+        const RepeatRequest r = dialog.request();
+        QCOMPARE(r.weekdays, QSet<int>{1});
+        QCOMPARE(m_ctl->planRepeats(r).size(), 4); // four weeks from the next day on
+        QPushButton* create = nullptr;
+        for (QPushButton* b : dialog.findChildren<QPushButton*>()) if (b->text().startsWith("Create")) create = b;
+        QVERIFY(create && create->isEnabled());
+        QCOMPARE(create->text(), QString("Create 4 Mission(s)"));
+        for (QCheckBox* box : dialog.findChildren<QCheckBox*>()) box->setChecked(false);
+        QVERIFY(!create->isEnabled());
     }
 
     void missionsAreDraggedInTheWeekView() {

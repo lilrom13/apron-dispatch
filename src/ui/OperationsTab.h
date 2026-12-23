@@ -11,6 +11,7 @@ class FleetScheduleWidget;
 class MissionActions;
 class MissionFilterProxyModel;
 class RecordTable;
+struct Mission;
 
 class OperationsTab : public QWidget {
     Q_OBJECT
@@ -18,6 +19,9 @@ public:
     explicit OperationsTab(DispatchController* controller, QWidget* parent = nullptr);
 
     MissionActions* actions() const { return m_actions; }
+
+signals:
+    void missionRescheduled(const apron::Mission& before, const apron::Mission& after);
 
 private:
     QWidget* buildWeekView();

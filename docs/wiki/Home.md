@@ -35,7 +35,7 @@ Apron Dispatch is the desktop dispatch office of your own virtual airline. You p
 | Tab | Purpose |
 |---|---|
 | Operations Board | All missions as a list or as a week of the fleet, counters (alerts, maintenance due) and a summary of the selected mission. |
-| Missions | All missions with filters. Open, edit, duplicate or delete one with the buttons or a right-click. |
+| Missions | All missions with filters. Open, edit, duplicate, repeat or delete one with the buttons or a right-click. |
 | Mission Briefing | The dispatch sheet, weather fetch, weather charts, status changes, post-flight entry, print and PDF. |
 | Live Flight & WX Map | The flight in X-Plane on a map, with radar, forecast, METARs, parking stands, and the Weather Watch / plugin bar. |
 | Airports Directory | Your airports, runways and X-Plane parking stands; online lookup and runway/parking import. |

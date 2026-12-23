@@ -66,6 +66,7 @@ private:
     void onEditMission(const QString& missionId);
     void onNextLeg(const QString& missionId);
     void onDuplicateMission(const QString& missionId);
+    void onRepeatMission(const QString& missionId);
     void onDeleteMission(const QString& missionId);
     bool confirmDespiteConcerns(const Mission& mission, MissionStatus to); // false: do not go on
     void onStatusChange(const QString& missionId, apron::MissionStatus to);

@@ -276,6 +276,7 @@ add_library(apron_ui STATIC
     src/ui/PostFlightDialog.h
     src/ui/PostFlightDialog.cpp
     src/ui/ReplayDialog.h
+    src/ui/RepeatDialog.cpp
     src/ui/ReplayDialog.cpp
     src/ui/DebriefDialog.h
     src/ui/DebriefDialog.cpp

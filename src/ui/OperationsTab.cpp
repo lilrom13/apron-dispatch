@@ -93,7 +93,7 @@ OperationsTab::OperationsTab(DispatchController* controller, QWidget* parent)
     m_inspHeader = new QLabel("No mission selected.", inspBox);
     m_inspHeader->setStyleSheet("color:#0a246a; font-family:'Courier New',monospace; font-weight:bold;");
     auto* more = new QMenu(inspBox);
-    more->addActions({m_actions->nextLeg, m_actions->duplicate, m_actions->routeWeather, m_actions->performanceTables});
+    more->addActions({m_actions->nextLeg, m_actions->duplicate, m_actions->repeat, m_actions->routeWeather, m_actions->performanceTables});
     more->addSeparator();
     more->addAction(m_actions->remove);
 
@@ -197,6 +197,7 @@ QWidget* OperationsTab::buildWeekView() {
 void OperationsTab::moveMission(const QString& missionId, const QString& aircraftId, const QDateTime& departureUtc) {
     auto m = m_controller->findMission(missionId);
     if (!m) return;
+    const Mission before = *m; // the legs after it are found by the time it left before
     m->aircraftId = aircraftId;
     m->departureDateTimeUtc = departureUtc.toString("yyyy-MM-ddTHH:mm");
     QString error;
@@ -207,6 +208,7 @@ void OperationsTab::moveMission(const QString& missionId, const QString& aircraf
     const Aircraft* ac = m_controller->findAircraft(aircraftId);
     emit m_controller->statusMessage(QString("MISSION %1 MOVED: %2, %3. CTRL+Z BRINGS IT BACK.")
                                          .arg(m->missionCode, formatUtcDateTime(m->departureDateTimeUtc), ac ? ac->tailNumber : QString("no aircraft")));
+    emit missionRescheduled(before, *m);
 }
 
 void OperationsTab::onDataChanged() {
