@@ -92,6 +92,10 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
     m_airportCharts = more->addMenu("Airport Charts on the Web");
     connect(m_airportCharts, &QMenu::aboutToShow, this, &BriefingTab::fillAirportCharts);
     more->addActions({m_actToXPlane, m_actCopy, teletype});
+    more->addAction("Airport Notices (NOTAM)...", this, [this]() {
+        const auto m = currentMission();
+        if (m) emit noticesRequested({m->departureAirportId, m->arrivalAirportId, m->alternateAirportId});
+    });
     more->addAction("Change History...", this, &BriefingTab::showHistory);
     more->addAction("Larger Text", this, [this]() { m_viewer->zoomIn(1); });
     more->addAction("Smaller Text", this, [this]() { m_viewer->zoomOut(1); });

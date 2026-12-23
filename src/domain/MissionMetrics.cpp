@@ -1,6 +1,7 @@
 #include "AviationCalc.h"
 #include "RouteWeather.h"
 #include "Geo.h"
+#include "AirportNotices.h"
 #include "TechnicalLog.h"
 
 #include <algorithm>
@@ -277,7 +278,7 @@ public:
         : mission(mission), dep(in.dep), arr(in.arr),
           resolved(in.ac ? std::optional<ResolvedAircraft>(resolvedFor(in)) : std::nullopt),
           ac(resolved ? &resolved->aircraft : nullptr), alt(in.alt), maintenance(in.maintenance), tables(in.tables),
-          landingFactor(in.landingFactor), usedBefore(in.usedBefore) {}
+          landingFactor(in.landingFactor), usedBefore(in.usedBefore), notices(noticesOf(in, mission)) {}
 
     // The order matters: each step uses the results of the ones before.
     MissionMetrics build() {
@@ -290,6 +291,7 @@ public:
         times();
         forecasts();
         runways();
+        noticeAlerts();
         assignmentAlerts();
         if (!ac) return m;
         capacityAlerts();
@@ -323,6 +325,7 @@ private:
     void assignmentAlerts();
     void capacityAlerts();
     void runwayAlerts();
+    void noticeAlerts();
     void fuelAndBalance();
     void antiIceFuelAlert();
     void landing();
@@ -346,6 +349,7 @@ private:
     const PerformanceTables* tables;
     const double landingFactor;
     const AircraftUse usedBefore;
+    const QList<AirportNotices> notices;
     const WeightBalanceSpec spec = ac ? effectiveWeightSpec(*ac, tables) : WeightBalanceSpec{};
     const StationWeather* depWx = dep ? mission.weather.find(dep->icao) : nullptr;
     const StationWeather* arrWx = arr ? mission.weather.find(arr->icao) : nullptr;
@@ -572,6 +576,17 @@ void MetricsBuilder::capacityAlerts() {
             QString("Est. total load %1 kg (PAX + baggage + cargo) exceeds %2 limit (%3 kg%4).")
                 .arg(m.totalLoadKg).arg(ac->tailNumber).arg(ac->maxPayloadKg).arg(estimateNote(resolved->sources.maxPayloadKg))
         });
+    }
+}
+
+void MetricsBuilder::noticeAlerts() {
+    if (!isActiveStatus(mission.status)) return;
+    for (const AirportNotices& a : notices) {
+        QStringList closures;
+        for (const AirportNotice& n : a.notices) if (!n.closes.isEmpty()) closures << noticeText(n);
+        if (closures.isEmpty()) continue;
+        m.alerts.append({a.closed ? AlertLevel::Danger : AlertLevel::Warning, QString(a.closed ? "%1 AIRPORT CLOSED (%2)" : "RUNWAY CLOSED AT %1 (%2)").arg(a.place, a.icao),
+                         closures.join("\n")});
     }
 }
 

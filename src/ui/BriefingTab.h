@@ -37,6 +37,7 @@ signals:
     void postFlightRequested(const QString& missionId);
     void debriefRequested(const QString& missionId);
     void openRouteWeatherRequested(const QString& missionId);
+    void noticesRequested(const QStringList& airportIds);
     void openPerformanceTablesRequested(const QString& missionId);
     void statusNotification(const QString& message);
 

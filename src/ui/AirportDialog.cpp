@@ -250,6 +250,7 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     if (initial) {
         m_frequencies = initial->frequencies;
         m_landingAids = initial->landingAids;
+        m_notices = initial->notices;
         m_icao->setText(initial->icao);
         m_iata->setText(initial->iata);
         m_name->setText(initial->name);
@@ -484,6 +485,7 @@ Airport AirportDialog::resultAirport() const {
     a.parkingSpots = parkingFromTable();
     a.frequencies = m_frequencies;
     a.landingAids = m_landingAids;
+    a.notices = m_notices;
     return a;
 }
 

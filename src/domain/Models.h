@@ -99,6 +99,14 @@ struct LandingAid {
     int courseMag = 0;
 };
 
+struct AirportNotice { // a NOTAM, see AirportNotices.h
+    QString number;  // "A1234/26"
+    QString text;
+    QString fromUtc; // yyyy-MM-ddTHH:mm, empty = already in effect
+    QString untilUtc; // empty = until further notice
+    QString closes;  // "09/27", "AIRPORT", empty = nothing
+};
+
 struct Airport {
     QString id;
     QString icao;
@@ -123,6 +131,7 @@ struct Airport {
     double fuelPricePerGal = 0.0; // 0 = the usual price of the airline
     QList<RadioFrequency> frequencies; // these two from X-Plane
     QList<LandingAid> landingAids;
+    QList<AirportNotice> notices;
 
     const ParkingSpot* findParkingSpot(const QString& spotName) const {
         const QString want = spotName.trimmed();

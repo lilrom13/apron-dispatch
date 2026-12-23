@@ -111,6 +111,14 @@ private slots:
         });
         row("METAR service", kMetarJson, 5000, [](const QByteArray& d) { QString e; parseMetarJson(d, &e); });
         row("TAF service", kTafJson, 3000, [](const QByteArray& d) { QString e; parseTafJson(d, &e); });
+        row("NOTAMs", "(A1234/26 NOTAMN\nQ) LFFF/QMRLC/IV\nA) LFPB LFPG B) 2612200600 C) 2612251800 D) DLY 2200-0500\nE) RWY 07/25 AND 03/21 CLSD DUE TO WIP)\n\n"
+                      "!LAX 12/045 LAX RWY 07L/25R CLSD 2612010600-2612252359\n",
+            3000, [](const QByteArray& d) {
+                for (const NoticeOf& n : parseNotams(QString::fromLatin1(d))) {
+                    closedBy(n.notice.text);
+                    isInEffect(n.notice, QDateTime::currentDateTimeUtc());
+                }
+            });
         row("TAF", "TAF LFPB 151700Z 1518/1624 24012G25KT 9999 BKN014 PROB40 TEMPO 1520/1524 1 1/2SM +TSRA VV002 FM161000 VRB03MPS CAVOK BECMG 1612/1614 NSW",
             20000, [](const QByteArray& d) {
                 const QDateTime ref(QDate(2026, 12, 15), QTime(17, 0), QTimeZone::utc());

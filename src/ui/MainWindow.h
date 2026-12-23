@@ -82,6 +82,7 @@ private:
     void onAddAirport();
     void onLookupOnlineAirports();
     void onEditAirport(const QString& airportId);
+    void onAirportNotices(const QStringList& airportIds);
     void onDeleteAirport(const QString& airportId);
     void onDownloadRunways();
     void onImportRunwaysFile();

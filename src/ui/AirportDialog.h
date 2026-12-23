@@ -62,6 +62,7 @@ private:
     QList<ParkingSpot> m_initialParking;
     QList<RadioFrequency> m_frequencies; // from X-Plane, not edited here
     QList<LandingAid> m_landingAids;
+    QList<AirportNotice> m_notices; // have a window of their own
     QLabel* m_radio = nullptr;
     void showRadio();
     QString m_xplaneFolder;

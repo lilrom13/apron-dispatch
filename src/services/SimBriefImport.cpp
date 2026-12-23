@@ -93,6 +93,33 @@ void readNavlog(const QJsonObject& root, ProposedRoute& route) {
     }
 }
 
+// The NOTAMs of an airport: the whole one in its usual form when it is there, else its text with the times beside it.
+void readNotices(const QJsonObject& airport, QList<NoticeOf>& out) {
+    static const QRegularExpression kTags("<[^>]{0,200}>");
+    const QString icao = text(airport, "icao_code").toUpper();
+    for (const QJsonValue& v : listOf(airport.value("notam"))) {
+        const QJsonObject o = v.toObject();
+        const auto plain = [&](const char* key) { return text(o, key).replace("<br>", "\n").remove(kTags); };
+        QString what = plain("notam_text");
+        const QString raw = plain("notam_raw");
+        if (const QList<NoticeOf> whole = parseNotams(raw); whole.size() == 1) {
+            out << NoticeOf{icao, whole.first().notice};
+            if (out.last().notice.number.isEmpty()) out.last().notice.number = text(o, "notam_id").toUpper();
+            continue;
+        }
+        if (what.isEmpty()) what = raw;
+        what = what.simplified().left(1000);
+        if (what.isEmpty()) continue;
+        AirportNotice n;
+        n.number = text(o, "notam_id").toUpper();
+        n.text = what;
+        n.fromUtc = noticeTime(text(o, "date_effective"));
+        n.untilUtc = noticeTime(text(o, "date_expire"));
+        n.closes = closedBy(what);
+        out << NoticeOf{icao, n};
+    }
+}
+
 } // namespace
 
 QString SimBriefPlan::summary() const {
@@ -128,6 +155,8 @@ std::optional<SimBriefPlan> parseSimBriefPlan(const QByteArray& json, QString* e
     if (!out.plan.departureAirport || !out.plan.destinationAirport) return fail("The SimBrief flight plan has no departure or destination.");
     const QJsonArray alternates = listOf(root.value("alternate"));
     if (!alternates.isEmpty()) out.plan.alternateAirport = airport(alternates.first().toObject());
+
+    for (const QJsonObject& end : {origin, destination, alternates.isEmpty() ? QJsonObject() : alternates.first().toObject()}) readNotices(end, out.notices);
 
     ProposedRoute& r = out.plan.route;
     r.hasRoute = true;

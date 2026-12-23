@@ -185,6 +185,10 @@ public:
     std::optional<Mission> transitionMissionStatus(const QString& missionId, MissionStatus to,
                                                    QString* errorOut = nullptr);
     // Adds the defect, or replaces the one with its id.
+    // The notices (NOTAMs) of airports by their code, in the place of those before; empty = none left
+    void saveNotices(const QHash<QString, QList<AirportNotice>>& byIcao);
+    // Adds to those that are known; airports outside the directory are left out. How many airports changed.
+    int addNotices(const QList<NoticeOf>& notices);
     std::optional<Aircraft> saveDefect(const QString& aircraftId, Defect defect, QString* errorOut = nullptr);
     std::optional<Mission> recordPostFlight(const QString& missionId, const PostFlightRecord& record,
                                             QString* errorOut = nullptr);

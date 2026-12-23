@@ -1,5 +1,6 @@
 // Unit tests for the domain layer: lifecycle, runways & wind, weight & balance,
 // post-flight records, logbook and maintenance.
+#include "domain/AirportNotices.h"
 #include "domain/Taf.h"
 #include "domain/TechnicalLog.h"
 #include "domain/ChartLink.h"
@@ -1308,6 +1309,119 @@ private slots:
     }
 
     // ---- TAF ----------------------------------------------------------------------------------------
+    void notamsAreRead() {
+        const QString pasted = "(A1234/26 NOTAMN\nQ) LFFF/QMRLC/IV/NBO/A/000/999/4858N00226E005\nA) LFPB B) 2612200600 C) 2612251800\n"
+                               "E) RWY 07/25 CLSD DUE TO WIP)\n\n"
+                               "A1235/26 NOTAMR A1200/26\nA) LFPB LFPG B) 2612010000 C) PERM\nE) TWY B CLSD BTN RWY 07/25 AND APRON 2.\nSECOND LINE\nCREATED: 01 Dec 2026\n"
+                               "A1236/26 NOTAMC A1100/26\nA) LFPB B) 2612010000\nE) RWY 03/21 REOPENED\n"
+                               "B0007/26 NOTAMN\nA) LSGG B) 2612200000 C) 2612312359 EST D) DLY 2200-0500\nE) AD CLSD\n"
+                               "!LAX 12/045 LAX RWY 07L/25R CLSD 2612010600-2612252359\n";
+        const QList<NoticeOf> all = parseNotams(pasted);
+        QCOMPARE(all.size(), 5);
+        QCOMPARE(all[0].icao, QString("LFPB"));
+        QCOMPARE(all[0].notice.number, QString("A1234/26"));
+        QCOMPARE(all[0].notice.fromUtc, QString("2026-12-20T06:00"));
+        QCOMPARE(all[0].notice.untilUtc, QString("2026-12-25T18:00"));
+        QCOMPARE(all[0].notice.closes, QString("07/25"));
+        QCOMPARE(all[0].notice.text, QString("RWY 07/25 CLSD DUE TO WIP"));
+        QVERIFY(all[1].icao == "LFPB" && all[2].icao == "LFPG");
+        QCOMPARE(all[2].notice.number, QString("A1235/26"));
+        QVERIFY(all[2].notice.untilUtc.isEmpty() && all[2].notice.closes.isEmpty());
+        QCOMPARE(all[2].notice.text, QString("TWY B CLSD BTN RWY 07/25 AND APRON 2. SECOND LINE"));
+        QCOMPARE(all[3].notice.text, QString("(DLY 2200-0500) AD CLSD"));
+        QVERIFY(all[3].notice.closes.isEmpty()); // only at night: the pilot judges
+        QVERIFY(all[4].icao == "KLAX" && all[4].notice.closes == "07L/25R" && all[4].notice.untilUtc == "2026-12-25T23:59");
+        QVERIFY(parseNotams("A) B) C) E)").isEmpty() && parseNotams({}).isEmpty());
+
+        const struct { const char* text; const char* closes; } closures[] = {
+            {"RWY 07L/25R AND 07R/25L CLSD", "07L/25R, 07R/25L"}, {"AD CLSD DUE SNOW", "AIRPORT"}, {"Runway 09 closed.", "09"},
+            {"ILS RWY 25 U/S. RWY 07/25 CLSD.", "07/25"}, {"RWY 07/25 CLSD TO ACFT WINGSPAN MORE THAN 36M", ""}, {"RWY 07/25 CLSD BTN 2200 AND 0500", ""},
+            {"TWY A CROSSING RWY 07/25 CLSD", ""}, {"RWY 07/25 CLSD EXC TAXIING", ""}, {"AD CLSD FOR VFR", ""}, {"RWY 07/25 RCLL U/S", ""}};
+        for (const auto& c : closures) QCOMPARE(closedBy(c.text), QString(c.closes));
+
+        QCOMPARE(noticeTime("2026-12-25T18:00:00Z"), QString("2026-12-25T18:00"));
+        QCOMPARE(noticeTime("2026-12-25 18:00"), QString("2026-12-25T18:00"));
+        QCOMPARE(noticeTime("202612251800"), QString("2026-12-25T18:00"));
+        QCOMPARE(noticeTime(QString::number(QDateTime(QDate(2027, 1, 1), QTime(6, 0), QTimeZone::utc()).toSecsSinceEpoch())), QString("2027-01-01T06:00"));
+        QVERIFY(noticeTime("PERM").isEmpty() && noticeTime("soon").isEmpty());
+    }
+
+    void noticesCloseRunwaysInThePlan() {
+        Airport a;
+        a.id = "a";
+        a.icao = "LFPB";
+        Runway one;
+        one.leIdent = "07";
+        one.heIdent = "25";
+        one.lengthFt = 9800;
+        Runway two = one;
+        two.leIdent = "03";
+        two.heIdent = "21";
+        two.lengthFt = 8700;
+        a.runways = {one, two};
+        AirportNotice works;
+        works.number = "A1/26";
+        works.text = "RWY 07/25 CLSD";
+        works.fromUtc = "2026-12-20T06:00";
+        works.untilUtc = "2026-12-25T18:00";
+        works.closes = "07/25";
+        AirportNotice lights;
+        lights.text = "PAPI U/S";
+        a.notices = {lights, works};
+        const auto at = [](int day, int hour) { return QDateTime(QDate(2026, 12, day), QTime(hour, 0), QTimeZone::utc()); };
+        QCOMPARE(noticesAt(a, at(22, 0)).size(), 2);
+        QCOMPARE(noticesAt(a, at(22, 0)).first().number, QString("A1/26")); // what closes something is first
+        QCOMPARE(noticesAt(a, at(20, 4)).size(), 1);
+        QCOMPARE(noticesAt(a, at(20, 5)).size(), 2); // the hour before
+        QCOMPARE(noticesAt(a, at(25, 20)).size(), 1);
+        QCOMPARE(runwayEnds(airportAt(a, at(22, 0))).size(), 2);
+        QVERIFY(!isClosedAt(a, at(22, 0)));
+
+        Airport b = a;
+        b.id = "b";
+        b.icao = "LFLL";
+        b.latitude = 45.7;
+        b.longitude = 5.1;
+        a.latitude = 48.97;
+        a.longitude = 2.44;
+        b.notices = {};
+        Mission m;
+        m.departureDateTimeUtc = "2026-12-22T08:00";
+        m.departureRunway = "25";
+        MissionInputs in;
+        in.dep = &a;
+        in.arr = &b;
+        applyNotices(in, m);
+        QVERIFY(in.dep != &a && in.arr == &b);
+        const MissionMetrics met = computeMissionMetrics(m, in);
+        QVERIFY(met.depRunway.end && met.depRunway.end->ident != "25" && met.depRunway.end->ident != "07");
+        QVERIFY(std::any_of(met.alerts.cbegin(), met.alerts.cend(), [](const MissionAlert& x) { return x.title == "RUNWAY CLOSED AT DEPARTURE (LFPB)"; }));
+        QVERIFY(buildPlainTextBriefing(m, in, met).contains("NOTICES LFPB : CLOSED: A1/26, until 25 DEC 18:00Z: RWY 07/25 CLSD"));
+
+        // The last runway too: the airport is closed, and the plan keeps its figures
+        a.notices[0].closes = "03/21";
+        QVERIFY(isClosedAt(a, at(22, 0)));
+        MissionInputs closed;
+        closed.dep = &a;
+        closed.arr = &b;
+        applyNotices(closed, m);
+        const MissionMetrics none = computeMissionMetrics(m, closed);
+        QVERIFY(none.depRunway.end && none.depRunway.end->ident == "25");
+        QVERIFY(std::any_of(none.alerts.cbegin(), none.alerts.cend(), [](const MissionAlert& x) { return x.title == "DEPARTURE AIRPORT CLOSED (LFPB)" && x.level == AlertLevel::Danger; }));
+        m.status = MissionStatus::Completed;
+        MissionInputs flown;
+        flown.dep = &a;
+        applyNotices(flown, m);
+        QVERIFY(flown.dep == &a);
+
+        AirportNotice renewed = works;
+        renewed.untilUtc = "2026-12-30T18:00";
+        const QList<AirportNotice> merged = mergeNotices({works, lights}, {renewed, lights}, at(26, 0));
+        QCOMPARE(merged.size(), 2);
+        QCOMPARE(merged.first().untilUtc, QString("2026-12-30T18:00"));
+        QCOMPARE(mergeNotices({works}, {}, at(26, 0)).size(), 0); // over
+    }
+
     void tafIsReadForAMoment() {
         const QDateTime ref = at("2026-12-31T17:20");
         const Taf eu = parseTaf("TAF AMD LFMN 311700Z 3118/0124 24012KT 9999 SCT030 BKN045 TX12/0114Z TEMPO 3120/3124 3000 -SHRA BKN012 "

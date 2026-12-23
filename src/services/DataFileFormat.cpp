@@ -168,6 +168,13 @@ constexpr auto airportFields = [](auto& io, auto& a) {
         in("khz", l.khz);
         in("courseMag", l.courseMag);
     }, false);
+    io.list("notices", a.notices, [](auto& in, auto& n) {
+        in.filled("number", n.number);
+        in("text", n.text);
+        in.filled("fromUtc", n.fromUtc);
+        in.filled("untilUtc", n.untilUtc);
+        in.filled("closes", n.closes);
+    }, false);
     io("createdAt", a.createdAt);
     io("updatedAt", a.updatedAt);
 };

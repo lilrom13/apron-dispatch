@@ -10,6 +10,7 @@
 - **Duty and rest of the crew**: a mission warns when a pilot would be on duty for too long without a full rest, or fly too many hours in 28 days. Set the limits in *Airline → Airline Profile and Crew*, or switch them off.
 - **Trips**: *Mission → New Trip...* plans several legs in one go from a line like `LFPB LFMN LSGG LFPB`. The legs stay together: the lists show *Leg 2/3*, the briefing and the tablet page show the whole trip, and when the departure of one leg changes the later ones can move with it. *Add Next Leg...* adds to the trip.
 - **Flight statistics**: *Statistics...* in the *Pilot Logbook* shows the block hours of each month, and the landing rate, the punctuality and the fuel against the plan of the last 40 flights, for all flights or for one pilot, one aircraft or the last months. A double-click opens the debrief of a flight.
+- **Airport notices (NOTAM)**: paste them, enter them, or get them with a SimBrief plan. A closed runway is left out of the planning of the flights at that time, a closed airport is an alert, and the briefing and the tablet list what is in effect.
 - **Nav log in the cockpit** (plugin 0.6.7): the in-sim window shows the next point, whether you are early or late there, and the fuel against the plan and at landing.
 - **Airline colour**: chosen next to the logo, for the headings of the briefing and the bar at the top of the window.
 - **Calendar**: *File > Export Calendar...* writes the planned flights to an .ics file for a phone or a calendar program.

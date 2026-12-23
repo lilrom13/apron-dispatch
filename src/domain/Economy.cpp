@@ -43,7 +43,7 @@ std::optional<FlightMoney> flownMoney(const EconomySettings& set, const Mission&
 std::optional<TankeringOffer> tankeringOffer(const EconomySettings& set, const MissionInputs& in, const MissionMetrics& met) {
     constexpr double kBurnedPerHour = 0.04; // of the extra weight, a usual figure for jets
     constexpr int kStepLbs = 100, kLeastLbs = 200, kLeastSaving = 20;
-    if (!set.enabled || !in.dep || !in.arr || in.dep == in.arr || !met.fuel.available || !met.wb.available) return std::nullopt;
+    if (!set.enabled || !in.dep || !in.arr || in.dep->id == in.arr->id || !met.fuel.available || !met.wb.available) return std::nullopt;
     const double here = fuelPriceAt(set, in.dep), there = fuelPriceAt(set, in.arr);
     if (here <= 0.0 || there <= here) return std::nullopt;
     const double kept = std::max(0.0, 1.0 - kBurnedPerHour * met.estimatedMinutes / 60.0);
