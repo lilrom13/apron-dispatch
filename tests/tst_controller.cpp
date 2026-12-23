@@ -1352,12 +1352,17 @@ private slots:
             QVERIFY(plan.tripFuelLbs > 100);
             PostFlightRecord r;
             r.recorded = true;
-            r.offBlockUtc = QString("2026-12-1%1T09:00").arg(i);
-            r.onBlockUtc = QString("2026-12-1%1T11:00").arg(i);
+            const QString day = QString("2026-12-1%1T").arg(i);
+            r.offBlockUtc = day + "09:00";
+            r.takeoffUtc = day + "09:10";
+            r.landingUtc = day + "10:50";
+            r.onBlockUtc = day + "11:00";
+            r.actualPic = "P. Ilot";
             r.fuelOutLbs = 9000;
             r.fuelInLbs = 9000 - plan.taxiFuelLbs - qRound(plan.tripFuelLbs * 1.2);
             r.landings = 1;
-            QVERIFY(m_ctl->recordPostFlight(m->id, r));
+            QString err;
+            QVERIFY2(m_ctl->recordPostFlight(m->id, r, &err), qPrintable(err));
             ids << m->id;
         }
         const QString tail = m_ctl->findMission(ids.first())->aircraftId;
