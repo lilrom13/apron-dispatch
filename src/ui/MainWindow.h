@@ -74,6 +74,7 @@ private:
     void onNextLeg(const QString& missionId);
     void onDuplicateMission(const QString& missionId);
     void onRepeatMission(const QString& missionId);
+    void onCompareDepartures(const QString& missionId);
     void onFuelStop(const QString& missionId);
     void onAtcPlan(const QString& missionId);
     void onDeleteMission(const QString& missionId);

@@ -104,6 +104,7 @@ private:
     bool isNew() const;
     const Aircraft* findAircraft(const QString& id) const;
     MissionInputs previewInputs(const Mission& m) const;
+    void compareTimes();
     void refillSurfaceCombos(const PerformanceTables* tables, const QString& departure, const QString& arrival);
     void refillFlapCombos(const PerformanceTables* tables, const QString& takeoff, const QString& landing);
     void refillRunwayCombo(QComboBox* combo, const Airport* apt, const QString& keepIdent);

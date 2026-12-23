@@ -166,6 +166,8 @@ public:
     MissionInputs inputsFor(const Mission& mission) const;
     AircraftUse usedBefore(const Mission& mission) const; // by the planned flights of its aircraft
     MissionMetrics computeMetrics(const Mission& mission) const;  // uncached (dialog previews)
+    // Of the other missions and the crew: a second flight at the same time, papers, too much work
+    QList<MissionAlert> scheduleAlerts(const Mission& mission, const QDateTime& arrival) const { return m_schedule.alertsFor(mission, arrival); }
     const MissionMetrics* metricsFor(const QString& missionId) const;
     OpsStats computeOpsStats() const;
     const Schedule& schedule() const { return m_schedule; } // times of all missions

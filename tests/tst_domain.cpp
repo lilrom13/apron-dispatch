@@ -6,6 +6,7 @@
 #include "domain/NearbyAirports.h"
 #include "domain/QuickFind.h"
 #include "domain/AtcFlightPlan.h"
+#include "domain/DepartureTimes.h"
 #include "domain/OpeningHours.h"
 #include "domain/Taf.h"
 #include "domain/WeatherWords.h"
@@ -1879,6 +1880,36 @@ private slots:
         QCOMPARE(lines[3], QString("From 12:00Z on the 23rd: Variable wind, 2 knots; visibility more than 6 miles; no clouds."));
         QVERIFY(weatherInWords("").isEmpty());
         QVERIFY(weatherInWords("nothing of this is a report ///// //// Q////").isEmpty());
+    }
+
+    void departureTimesAreCompared() {
+        const QDateTime planned(QDate(2026, 12, 15), QTime(20, 7), QTimeZone::utc());
+        QList<QDateTime> times = departureTimesAround(planned, 2, 2, 60);
+        QStringList clock;
+        for (const QDateTime& t : times) clock << t.toString("HH:mm");
+        QCOMPARE(clock, QStringList({"18:00", "19:00", "20:00", "20:07", "21:00", "22:00"}));
+        QCOMPARE(departureTimesAround(planned.addSecs(-7 * 60), 0, 1, 30).size(), 3); // the planned time only once
+        QCOMPARE(departureTimesAround(planned, 0, 0, 60).last(), planned);
+        QVERIFY(departureTimesAround({}, 2, 2, 60).isEmpty());
+
+        Mission m;
+        m.departureDateTimeUtc = "2026-12-15T20:07";
+        const Airport dep = makeAirport("LFPB", 48.97, 2.44);
+        const DepartureComparison r = compareDepartures(m, &dep, nullptr, times, [](const Mission& then) {
+            MissionMetrics met;
+            const QDateTime etd = parseUtcDateTime(then.departureDateTimeUtc);
+            met.etaUtc = etd.addSecs(3600);
+            met.alerts << MissionAlert{AlertLevel::Danger, "TOO HEAVY", ""} << MissionAlert{AlertLevel::Info, "NOTE", ""};
+            if (etd.time() < QTime(19, 0)) met.alerts << MissionAlert{AlertLevel::Warning, "CREW BUSY", ""};
+            if (etd.time() > QTime(20, 0)) met.alerts << MissionAlert{AlertLevel::Danger, "CLOSED", ""};
+            return met;
+        });
+        QCOMPARE(r.always, QStringList("TOO HEAVY"));
+        QCOMPARE(r.best, 2); // 20:00 is as good as 19:00 and nearer
+        QVERIFY(r.choices[3].planned && r.choices[3].dangers == 1 && r.choices[3].warnings == 0);
+        QCOMPARE(r.choices[0].warnings, 1);
+        QCOMPARE(r.choices[0].etaUtc, times[0].addSecs(3600));
+        QVERIFY(r.choices[2].alerts.isEmpty() && r.choices[2].departure.night);
     }
 
     void openingHoursAreReadInLocalTime() {
