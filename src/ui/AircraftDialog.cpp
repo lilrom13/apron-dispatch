@@ -30,7 +30,8 @@
 
 namespace apron {
 
-AircraftDialog::AircraftDialog(const std::optional<Aircraft>& initial, const QList<PerformanceTables>& tables, QWidget* parent)
+AircraftDialog::AircraftDialog(const std::optional<Aircraft>& initial, const QList<PerformanceTables>& tables, QWidget* parent,
+                               const BurnHistory& burn)
     : QDialog(parent), m_tables(tables) {
     setWindowTitle(initial && !initial->id.isEmpty()
                        ? QString("Edit Aircraft - %1").arg(initial->tailNumber)
@@ -135,6 +136,31 @@ AircraftDialog::AircraftDialog(const std::optional<Aircraft>& initial, const QLi
     m_fuelInfo->setWordWrap(true);
     m_fuelInfo->setTextFormat(Qt::RichText);
     fl->addWidget(m_fuelInfo);
+    auto* burnRow = new QHBoxLayout();
+    m_burnCorrection = new QSpinBox(fuelGroup);
+    m_burnCorrection->setRange(BurnHistory::kLowestPct, BurnHistory::kHighestPct);
+    m_burnCorrection->setSuffix(" %");
+    m_burnCorrection->setToolTip("For all fuel of this tail but the taxi: 5 % for an aircraft that burns 5 % more than the figures above.\n"
+                                 "Flights already flown keep the plan they were flown with.");
+    burnRow->addWidget(new QLabel("Burn Correction:", fuelGroup));
+    burnRow->addWidget(m_burnCorrection);
+    auto* history = new QLabel(fuelGroup);
+    history->setWordWrap(true);
+    history->setText(burn.enough() ? describeBurn(burn)
+                                   : QString("After %1 recorded flights, this says what the aircraft really burns (%2 so far).")
+                                         .arg(BurnHistory::kFewest).arg(burn.flights.size()));
+    QStringList flown;
+    for (const BurnSample& s : burn.flights) {
+        flown << QString("%1: planned %2 lb, burned %3 lb, %4").arg(s.missionCode).arg(s.plannedLbs).arg(s.burnedLbs).arg(signedPercent(s.correctionPct));
+    }
+    history->setToolTip(flown.join('\n'));
+    burnRow->addWidget(history, 1);
+    if (burn.enough()) {
+        auto* use = new QPushButton("Use " + signedPercent(burn.measuredPct), fuelGroup);
+        connect(use, &QPushButton::clicked, this, [this, burn]() { m_burnCorrection->setValue(burn.measuredPct); });
+        burnRow->addWidget(use);
+    }
+    fl->addLayout(burnRow);
     root->addWidget(fuelGroup);
 
     auto* noteGroup = new QGroupBox("Remarks / Flight Planning Notes", this);
@@ -485,6 +511,7 @@ void AircraftDialog::applyAircraftToFields(const Aircraft& ac) {
     m_category->setCurrentIndex(std::max(0, m_category->findData(ac.category)));
     if (!ac.homeBaseIcao.isEmpty()) m_homeBase->setText(ac.homeBaseIcao);
     m_maxPax->setValue(ac.maxPassengers);
+    m_burnCorrection->setValue(ac.burnCorrectionPct);
     m_maxPayload->setValue(ac.maxPayloadKg);
     m_cruise->setValue(ac.cruiseSpeedKts);
     m_range->setValue(ac.maxRangeNm);
@@ -588,6 +615,7 @@ Aircraft AircraftDialog::resultAircraft() const {
     ac.baseAirframeHours = m_baseHours->value();
     ac.baseCycles = m_baseCycles->value();
     ac.maintenance = maintenanceFromTable();
+    ac.burnCorrectionPct = m_burnCorrection->value();
     return ac;
 }
 

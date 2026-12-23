@@ -226,7 +226,7 @@ bool MainWindow::editAirport(const std::optional<Airport>& initial) {
 }
 
 bool MainWindow::editAircraft(const std::optional<Aircraft>& initial) {
-    AircraftDialog dlg(initial, m_controller->aircraftFiles().types, this);
+    AircraftDialog dlg(initial, m_controller->aircraftFiles().types, this, initial ? m_controller->burnHistoryOf(initial->id) : BurnHistory{});
     while (dlg.exec() == QDialog::Accepted) {
         QString err;
         if (m_controller->saveAircraft(dlg.resultAircraft(), &err)) return true;

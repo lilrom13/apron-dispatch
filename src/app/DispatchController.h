@@ -11,6 +11,7 @@
 #include "domain/FlightRecorder.h"
 #include "domain/FlightTracking.h"
 #include "domain/Models.h"
+#include "domain/BurnHistory.h"
 #include "domain/PostFlight.h"
 #include "domain/Scheduling.h"
 #include "domain/WeatherWatch.h"
@@ -29,6 +30,8 @@
 #include <QObject>
 #include <QUrl>
 #include <QStringList>
+#include <map>
+#include <utility>
 #include <memory>
 #include <optional>
 
@@ -199,7 +202,11 @@ public:
     // Where importAircraftFile puts this file: over one of the same name, otherwise in aircraftFilesFolder.
     QString aircraftFileTarget(const QString& filePath) const;
     const AircraftTypes& aircraftFiles() const { return m_aircraftFiles; }
+    // The aircraft file with the burn correction of this tail
     const PerformanceTables* performanceTablesFor(const Aircraft* aircraft) const;
+    const PerformanceTables* performanceTablesFor(const Aircraft* aircraft, int burnCorrectionPct) const;
+    // What the completed flights of the aircraft say about its fuel burn
+    BurnHistory burnHistoryOf(const QString& aircraftId) const { return m_burn.value(aircraftId); }
     void reloadAircraftFiles();
     // Checks the file and copies it to aircraftFileTarget.
     std::optional<PerformanceTables> importAircraftFile(const QString& filePath, QString* errorOut = nullptr);
@@ -314,6 +321,7 @@ private:
     void watchAircraftFolders();
     void onAircraftFolderChanged();
     void rebuildMetricsCache();
+    QList<MissionAlert> burnAlert(const Mission& mission) const;
     bool checkStore(const StoreResult& res);
     void fillRunwaysFromCache(QList<Airport*> airports) const;
     void fillMissingRunways();
@@ -387,6 +395,8 @@ private:
     QDateTime m_liveSavedUtc;
     QHash<QString, MissionMetrics> m_metrics;
     QHash<QString, QList<MaintenanceStatus>> m_maintenance; // by aircraft id
+    QHash<QString, BurnHistory> m_burn;                     // by aircraft id
+    mutable std::map<std::pair<QString, int>, PerformanceTables> m_correctedTables; // by file and correction
 };
 
 } // namespace apron

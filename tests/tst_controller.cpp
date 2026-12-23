@@ -1336,6 +1336,52 @@ private slots:
         QVERIFY(rec.remarks.contains("an estimate"));
     }
 
+    void flownFlightsTellTheRealFuelBurn() {
+        // Three flights, each with 20 % more trip fuel than its plan
+        QStringList ids;
+        const auto alertsOf = [&](const Mission& m) {
+            QStringList titles;
+            for (const MissionAlert& a : m_ctl->metricsFor(m.id)->alerts) titles << a.title;
+            return titles;
+        };
+        for (int i = 0; i < 3; ++i) {
+            const auto m = releasedMission(QString("VA-BURN-%1").arg(i));
+            QVERIFY(m);
+            QVERIFY(!alertsOf(*m).contains("BURNS MORE FUEL THAN PLANNED"));
+            const FuelPlan plan = m_ctl->metricsFor(m->id)->fuel;
+            QVERIFY(plan.tripFuelLbs > 100);
+            PostFlightRecord r;
+            r.recorded = true;
+            r.offBlockUtc = QString("2026-12-1%1T09:00").arg(i);
+            r.onBlockUtc = QString("2026-12-1%1T11:00").arg(i);
+            r.fuelOutLbs = 9000;
+            r.fuelInLbs = 9000 - plan.taxiFuelLbs - qRound(plan.tripFuelLbs * 1.2);
+            r.landings = 1;
+            QVERIFY(m_ctl->recordPostFlight(m->id, r));
+            ids << m->id;
+        }
+        const QString tail = m_ctl->findMission(ids.first())->aircraftId;
+        const BurnHistory burn = m_ctl->burnHistoryOf(tail);
+        QCOMPARE(burn.flights.size(), 3);
+        QCOMPARE(burn.measuredPct, 20);
+        QCOMPARE(describeBurn(burn), QString("The last 3 flights burned 20 % more than the plan says without a correction."));
+
+        const auto next = releasedMission("VA-BURN-9");
+        QVERIFY(next && alertsOf(*next).contains("BURNS MORE FUEL THAN PLANNED"));
+        const FuelPlan before = m_ctl->metricsFor(next->id)->fuel, flown = m_ctl->metricsFor(ids.first())->fuel;
+        Aircraft ac = *m_ctl->findAircraft(tail);
+        ac.burnCorrectionPct = burn.measuredPct;
+        QVERIFY(m_ctl->saveAircraft(ac));
+        const FuelPlan after = m_ctl->metricsFor(next->id)->fuel;
+        QVERIFY2(std::abs(after.tripFuelLbs - before.tripFuelLbs * 1.2) <= before.tripFuelLbs * 0.01, qPrintable(QString::number(after.tripFuelLbs)));
+        QVERIFY(after.reserveFuelLbs > before.reserveFuelLbs && after.sourceLabel.endsWith(" +20 %"));
+        QCOMPARE(after.taxiFuelLbs, before.taxiFuelLbs);
+        QVERIFY(!alertsOf(*next).contains("BURNS MORE FUEL THAN PLANNED"));
+        // The flown flights keep their plan, and say the same as before
+        QCOMPARE(m_ctl->metricsFor(ids.first())->fuel.tripFuelLbs, flown.tripFuelLbs);
+        QCOMPARE(m_ctl->burnHistoryOf(tail).measuredPct, 20);
+    }
+
     void diversionIsRecordedWhereItLanded() {
         auto m = releasedMission("VA-DIV-1");
         QVERIFY(m);

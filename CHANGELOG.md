@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Real fuel burn**: after three recorded flights, the aircraft's form says how much more or less it burned than planned, with a button that corrects all its fuel plans from then on. An alert says so when a plan is 5 points or more off. Flights already flown keep their plan.
 - **Diversions**: a flight that lands at its alternate completes by itself there, and one that ends at any other airport of the directory, or back at the departure, is recorded there with *END HERE* in the cockpit plugin (`v0.6.6`) or *Landed at* in the post-flight dialog. The logbook, the position of the aircraft in the schedule, the next leg and the debrief use the airport where it really landed. Until now such a flight could not be completed in X-Plane, and was always recorded at the planned arrival.
 
 ### Corrected

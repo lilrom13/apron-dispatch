@@ -212,7 +212,7 @@ class MetricsBuilder {
 public:
     MetricsBuilder(const Mission& mission, const MissionInputs& in)
         : mission(mission), dep(in.dep), arr(in.arr),
-          resolved(in.ac ? std::optional<ResolvedAircraft>(resolveAircraft(*in.ac, in.tables)) : std::nullopt),
+          resolved(in.ac ? std::optional<ResolvedAircraft>(resolvedFor(in)) : std::nullopt),
           ac(resolved ? &resolved->aircraft : nullptr), alt(in.alt), maintenance(in.maintenance), tables(in.tables),
           landingFactor(in.landingFactor), usedBefore(in.usedBefore) {}
 
@@ -240,6 +240,11 @@ public:
     }
 
 private:
+    static ResolvedAircraft resolvedFor(const MissionInputs& in) {
+        ResolvedAircraft r = resolveAircraft(*in.ac, in.tables);
+        r.aircraft.burnCorrectionPct = in.burnCorrectionPct;
+        return r;
+    }
     void distances();
     void load();
     void routeWeather();
@@ -859,6 +864,7 @@ MissionMetrics computeMissionMetrics(
     in.arr = arr;
     in.ac = ac;
     in.alt = alt;
+    if (ac) in.burnCorrectionPct = ac->burnCorrectionPct;
     return computeMissionMetrics(mission, in);
 }
 

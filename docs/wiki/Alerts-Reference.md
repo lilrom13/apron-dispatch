@@ -34,6 +34,8 @@ Alerts appear on the briefing, the state line of the briefing tab and the operat
 | T/O OUTSIDE CHART | Danger | Weight, pressure altitude or temperature outside the takeoff table of the [aircraft file](Aircraft-Files.md). |
 | NO TAKEOFF FIGURE | Danger | The aircraft file has no takeoff table for the flaps and anti-ice of the mission. |
 | ICING AT DEP, ANTI-ICE OFF | Warning | Rain, snow or fog at 10 °C or colder at the departure, and [anti-ice](Fuel-and-Performance.md#anti-ice) is off in the mission. |
+| BURNS MORE FUEL THAN PLANNED | Warning | The last flights of the aircraft burned at least 5 points more than its [burn correction](Fuel-and-Performance.md#real-fuel-burn) says. |
+| BURNS LESS FUEL THAN PLANNED | Info | The same, but less: you carry fuel you do not need. |
 | FUEL WITHOUT ANTI-ICE | Warning | Anti-ice is on, but there are no climb and descent figures for it, so the fuel is too low. |
 | CRUISE FUEL WITHOUT ANTI-ICE | Warning | Anti-ice is on, but the aircraft file has no `antiIceFuelFactor`. |
 | CLIMB LIMIT NOT KNOWN | Warning | The aircraft file has takeoff weight limits for the climb, but not for these flaps and anti-ice. |

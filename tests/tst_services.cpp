@@ -378,6 +378,7 @@ private slots:
         ac.wb.envelope = {CgLimitPoint{6000, 280.0, 300.0}};
         ac.limits.maxCrosswindKts = 18;
         ac.baseAirframeHours = 1234.5;
+        ac.burnCorrectionPct = -4;
         MaintenanceItem mx;
         mx.id = "mx-1";
         mx.name = "Phase 1";
@@ -424,6 +425,7 @@ private slots:
         QCOMPARE(ab.wb.envelope.first().aftArmIn, 300.0);
         QCOMPARE(ab.limits.maxCrosswindKts, 18);
         QCOMPARE(ab.baseAirframeHours, 1234.5);
+        QCOMPARE(ab.burnCorrectionPct, -4);
         QCOMPARE(ab.maintenance.first().lastDoneDate, QString("2026-01-02"));
         const Mission& mb = back.missions.first();
         QCOMPARE(mb.departureRunway, QString("25"));

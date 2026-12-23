@@ -22,6 +22,7 @@ public:
     // Written only when there is something to write
     void filled(const char* key, const QString& text) { if (!text.isEmpty()) set(key, text); }
     void positive(const char* key, int value) { if (value > 0) set(key, value); }
+    void nonZero(const char* key, int value) { if (value != 0) set(key, value); }
     template <class T>
     void filled(const char* key, const std::optional<T>& value) { if (value) set(key, *value); }
     template <class T>
@@ -69,6 +70,7 @@ public:
     }
     void filled(const char* key, QString& text) { (*this)(key, text); }
     void positive(const char* key, int& number) { (*this)(key, number); }
+    void nonZero(const char* key, int& number) { (*this)(key, number); }
     template <class T>
     void filled(const char* key, std::optional<T>& field) {
         if (value(key).isUndefined() || value(key).isNull()) return;
@@ -211,6 +213,7 @@ constexpr auto aircraftFields = [](auto& io, auto& ac) {
     io("baseAirframeHours", ac.baseAirframeHours);
     io("baseCycles", ac.baseCycles);
     io.list("maintenance", ac.maintenance, maintenanceFields);
+    io.nonZero("burnCorrectionPct", ac.burnCorrectionPct);
     io("createdAt", ac.createdAt);
     io("updatedAt", ac.updatedAt);
 };
@@ -301,6 +304,7 @@ constexpr auto postFlightFields = [](auto& io, auto& pf) {
     io("actualSic", pf.actualSic);
     io.filled("remarks", pf.remarks);
     io.filled("landedAirportId", pf.landedAirportId);
+    io.nonZero("burnCorrectionPct", pf.burnCorrectionPct);
 };
 
 constexpr auto missionFields = [](auto& io, auto& m) {

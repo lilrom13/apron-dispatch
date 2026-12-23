@@ -8,6 +8,8 @@ namespace apron {
 
 namespace {
 
+double burnFactor(const Aircraft& ac) { return 1.0 + ac.burnCorrectionPct / 100.0; }
+
 int roundLbs(double v) { return static_cast<int>(std::lround(v)); }
 
 // Strategy 1: the flight profile from the tables of the aircraft file. Returns the burn rate for the alternate.
@@ -24,7 +26,8 @@ double fillFromTables(FuelPlan& fp, const PerformanceTables& tables, const Fligh
 // Strategy 2: no climb, cruise and descent tables for this flight: typical burn for the aircraft category, so a
 // plan is always available. What the aircraft file does give (usable, taxi, contingency) is still used.
 double fillFromCategory(FuelPlan& fp, const Aircraft& ac, const PerformanceTables* tables, int estimatedMinutes) {
-    const CategoryFuel c = categoryFuel(ac.category);
+    CategoryFuel c = categoryFuel(ac.category);
+    c.burnLph *= burnFactor(ac);
     fp.isCategoryEstimate = true;
     fp.sourceLabel = "Category Est.";
     fp.taxiFuelLbs = tables ? tables->taxiFuelLbs : c.taxiLbs;
@@ -62,7 +65,7 @@ double typicalCruiseFuelFlowLph(const Aircraft& ac, const PerformanceTables* tab
         }
         if (flow > 0.0) return flow;
     }
-    return categoryFuel(ac.category).burnLph;
+    return categoryFuel(ac.category).burnLph * burnFactor(ac);
 }
 
 AlternateLeg planAlternateLeg(const Aircraft& ac, const PerformanceTables* tables, int alternateDistanceNm,
@@ -101,6 +104,7 @@ FuelPlan planFuel(
     const bool fromTables = tables && profile.has_value() && profile->valid;
     if (fromTables) altBurn = fillFromTables(fp, *tables, *profile);
     else altBurn = fillFromCategory(fp, ac, tables, estimatedMinutes);
+    if (ac.burnCorrectionPct != 0) fp.sourceLabel += " " + signedPercent(ac.burnCorrectionPct);
     fp.routing = routing;
     if (fromTables) fp.tripFuelLbs += routing.fuelLbs;
     else fp.routing.fuelLbs = roundLbs(routing.minutes / 60.0 * altBurn); // in the estimated minutes already

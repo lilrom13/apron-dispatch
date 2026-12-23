@@ -25,9 +25,22 @@ A **local flight** (departure and arrival the same) needs an entered flight time
 
 The wind of the [route forecast](Weather.md#along-the-route) is counted in both. The alternate leg is without wind and includes a 9-minute missed-approach allowance. Total fuel above the usable capacity raises **INSUFFICIENT FUEL**.
 
-Fuel figures are not entered per aircraft: they come from the [aircraft file](Aircraft-Files.md) of the type. An estimate is shown in red in the aircraft window, the mission form and the fleet table, and raises **FUEL IS A CATEGORY ESTIMATE**. Gallons are worked out with the `fuelType` of the aircraft file: Jet A-1 (6.7 lb/gal) unless it says `avgas` (6.0 lb/gal).
+Fuel figures are not entered per aircraft, except the [burn correction](#real-fuel-burn): they come from the [aircraft file](Aircraft-Files.md) of the type. An estimate is shown in red in the aircraft window, the mission form and the fleet table, and raises **FUEL IS A CATEGORY ESTIMATE**. Gallons are worked out with the `fuelType` of the aircraft file: Jet A-1 (6.7 lb/gal) unless it says `avgas` (6.0 lb/gal).
 
 ![Aircraft dialog](../images/dialog-aircraft.png)
+
+### Real fuel burn
+
+Aircraft in X-Plane often burn more or less than their handbook. After three recorded flights of an aircraft, its form (*Fleet Registry*, **Edit**, *Fuel & Burn*) says what it really burned from takeoff to landing against the plans, from its last ten flights:
+
+> The last 6 flights burned 12 % more than the plan says without a correction. **[Use +12 %]**
+
+**Burn Correction** changes all fuel of this aircraft except the taxi: trip, alternate and reserve, and with them the weights, the range and the choice of the cruise level. The fuel plan says so (*Perf. Tables +12 %*). Point at the text to see the flights.
+
+- When the correction is 5 points or more off, the missions of the aircraft get the alert **BURNS MORE FUEL THAN PLANNED** (or *LESS*).
+- Nothing is corrected by itself: the button and *Save* do it.
+- Flights already flown keep the plan they were flown with, so their debrief does not change.
+- Left out are diversions, flights without fuel figures, and those with a difference that cannot be right, for example with refuelling on the way. The middle one of the flights counts, so one flight with a long hold does not change much.
 
 ## Takeoff performance
 

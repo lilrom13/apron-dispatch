@@ -1183,6 +1183,7 @@ MissionInputs MissionDialog::previewInputs(const Mission& m) const {
         in.maintenance = m_controller->maintenanceFor(in.ac->id);
         in.usedBefore = m_controller->usedBefore(m);
         in.tables = m_controller->performanceTablesFor(in.ac);
+        in.burnCorrectionPct = in.ac->burnCorrectionPct;
         in.landingFactor = m_controller->data().settings.landingFactor;
     }
     return in;

@@ -132,6 +132,7 @@ struct MissionInputs {
     QString picLicence;
     QString sicLicence;
     QString landedIcao; // after a diversion
+    int burnCorrectionPct = 0; // in `tables` already; the estimate for a category needs it
 };
 
 QString crewNameWithLicence(const QString& name, const QString& licence, const QString& ifUnnamed);
