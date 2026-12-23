@@ -56,6 +56,8 @@ private:
     QLineEdit* m_fbo = nullptr;
     QDoubleSpinBox* m_fuelPrice = nullptr;
     QPlainTextEdit* m_notes = nullptr;
+    QLineEdit* m_timeZone = nullptr;
+    void showGuessedZone();
     QTableWidget* m_runways = nullptr;
     QList<Runway> m_initialRunways; // keeps fields the table does not show
     QTableWidget* m_parking = nullptr;

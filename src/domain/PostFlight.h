@@ -39,6 +39,8 @@ struct LogbookEntry {
     int landings = 0;
     QDateTime offBlockUtc;
     QString plannedArrivalIcao; // only of a flight that landed somewhere else
+    int nightMinutes = 0;       // of the block time, on the shortest way at a steady speed
+    int nightLandings = 0;
 };
 
 struct PilotTotals {
@@ -50,6 +52,8 @@ struct PilotTotals {
     int sicMinutes = 0;
     int landings = 0;
     QString lastFlightUtc;
+    int nightMinutes = 0;
+    int nightLandings = 0;
 };
 
 // One entry per pilot per completed flight with recorded actuals, newest first.

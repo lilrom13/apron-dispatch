@@ -21,6 +21,8 @@ The **Runway** column of the directory shows the longest runway and the number o
 
 **Edit...** on an airport shows its runways: both ends, length, width, surface, headings and closed flag. Add a runway by hand for a private strip that OurAirports does not have.
 
+The same window has the **time zone** of the airport for the local times. Left empty, it comes from the country. In a country with several time zones the one that fits the longitude is taken, and the times say *ABOUT*: near a border, type the right one, for example `America/Chicago`.
+
 ![Airport dialog](../images/dialog-airport.png)
 
 ## Airport parking stands

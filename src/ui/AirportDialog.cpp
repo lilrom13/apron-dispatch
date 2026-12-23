@@ -1,9 +1,11 @@
 #include "AirportDialog.h"
 #include "domain/AirportRadio.h"
+#include "domain/Daylight.h"
 #include "services/XPlaneAirportParser.h"
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCompleter>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
@@ -17,6 +19,7 @@
 #include <QSpinBox>
 #include <QHeaderView>
 #include <QTableWidget>
+#include <QTimeZone>
 #include <QVBoxLayout>
 
 namespace apron {
@@ -92,6 +95,16 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     countryRow->addWidget(new QLabel("Cont:", this));
     countryRow->addWidget(m_continent);
     idForm->addRow("Country *:", countryRow);
+
+    m_timeZone = new QLineEdit(this);
+    QStringList zones;
+    for (const QByteArray& id : QTimeZone::availableTimeZoneIds()) zones << QString::fromUtf8(id);
+    auto* completer = new QCompleter(zones, m_timeZone);
+    completer->setCaseSensitivity(Qt::CaseInsensitive);
+    completer->setFilterMode(Qt::MatchContains);
+    m_timeZone->setCompleter(completer);
+    idForm->addRow("Time Zone:", m_timeZone);
+    connect(m_countryCode, &QLineEdit::textChanged, this, &AirportDialog::showGuessedZone);
     root->addWidget(idGroup);
 
     auto* navGroup = new QGroupBox("Navigation && Runway Data", this);
@@ -108,6 +121,7 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     m_lon->setRange(-180.0, 180.0);
     m_lon->setDecimals(6);
     m_lon->setSingleStep(0.01);
+    connect(m_lon, &QDoubleSpinBox::valueChanged, this, &AirportDialog::showGuessedZone);
     navForm->addRow("Longitude (dec) *:", m_lon);
 
     auto* elevRow = new QHBoxLayout();
@@ -273,6 +287,7 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
         m_fbo->setText(initial->fboName);
         m_notes->setPlainText(initial->notes);
         m_fuelPrice->setValue(initial->fuelPricePerGal);
+        m_timeZone->setText(initial->timeZone);
         m_initialRunways = initial->runways;
         for (const Runway& rw : initial->runways) {
             const int r = m_runways->rowCount();
@@ -291,6 +306,7 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
         populateParkingTable(initial->parkingSpots);
     }
     showRadio();
+    showGuessedZone();
 
     connect(m_btnLookup, &QPushButton::clicked, this, &AirportDialog::onLookupIcao);
     connect(m_api, &AirportsApiClient::airportLookupSucceeded, this, &AirportDialog::onLookupSucceeded);
@@ -444,11 +460,24 @@ void AirportDialog::onAccept() {
         QMessageBox::warning(this, "Validation Error", "Airport name, city, and country are required.");
         return;
     }
+    if (const QString zone = m_timeZone->text().trimmed(); !zone.isEmpty() && !QTimeZone(zone.toUtf8()).isValid()) {
+        QMessageBox::warning(this, "Validation Error", QString("\"%1\" is no time zone. Choose one from the list that opens while you type, for example a city.").arg(zone));
+        return;
+    }
     if (m_lat->value() == 0.0 && m_lon->value() == 0.0) {
         QMessageBox::warning(this, "Validation Error", "The airport has no position: enter its latitude and longitude, or look it up.");
         return;
     }
     accept();
+}
+
+void AirportDialog::showGuessedZone() {
+    Airport a;
+    a.countryCode = m_countryCode->text();
+    a.longitude = m_lon->value();
+    const auto zone = localZone(a);
+    m_timeZone->setPlaceholderText(!zone ? QString("For example Europe/Paris") : QString("%1, from the country%2")
+                                       .arg(QString::fromUtf8(zone->zone.id()), zone->guessed ? " and the longitude: check it" : ""));
 }
 
 void AirportDialog::showRadio() {
@@ -486,6 +515,7 @@ Airport AirportDialog::resultAirport() const {
     a.frequencies = m_frequencies;
     a.landingAids = m_landingAids;
     a.notices = m_notices;
+    a.timeZone = m_timeZone->text().trimmed();
     return a;
 }
 

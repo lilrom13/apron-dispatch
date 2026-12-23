@@ -9,6 +9,7 @@
 #include "app/PassengerTableModel.h"
 #include "services/PassengerList.h"
 #include "domain/AirportNotices.h"
+#include "domain/Daylight.h"
 #include "domain/Economy.h"
 #include "domain/LittleNavmapLink.h"
 #include "domain/RunwayPlanning.h"
@@ -387,6 +388,9 @@ QWidget* MissionDialog::buildIdentificationGroup(QWidget* parent) {
     rg->addWidget(m_aircraftCombo, 4, 3);
     rg->addWidget(new QLabel("ETE Override:", routeGroup), 4, 4);
     rg->addWidget(m_eteOverride, 4, 5);
+    m_localTimes = new QLabel(routeGroup);
+    m_localTimes->setStyleSheet("font-family:'Courier New',monospace; font-size:12px;");
+    rg->addWidget(m_localTimes, 5, 0, 1, 6);
     return routeGroup;
 }
 
@@ -1760,6 +1764,11 @@ void MissionDialog::updateLiveSummary() {
     const bool noFit = (met.takeoff && met.takeoff->valid && (met.takeoff->exceedsLimit || met.takeoff->runwayMarginFt < 0)) ||
                        (met.landing && met.landing->valid && (!met.landing->hasFigures() || met.landing->tooLong()));
     m_performanceInfo->setStyleSheet(QString("font-family:'Courier New',monospace; font-size:12px; color:%1;").arg(noFit ? "#900000" : "#000000"));
+
+    QStringList local;
+    if (dep) local << dep->icao + " " + localTimesText(localTimes(*dep, parseUtcDateTime(preview.departureDateTimeUtc)));
+    if (arr && met.etaUtc.isValid()) local << arr->icao + " " + localTimesText(localTimes(*arr, met.etaUtc));
+    m_localTimes->setText("LOCAL: " + local.join("  |  "));
 
     if (m_runwayInfo) {
         m_runwayInfo->setText(QString("DEP %1 %2  |  ARR %3 %4")

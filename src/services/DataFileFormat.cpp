@@ -168,6 +168,7 @@ constexpr auto airportFields = [](auto& io, auto& a) {
         in("khz", l.khz);
         in("courseMag", l.courseMag);
     }, false);
+    io.filled("timeZone", a.timeZone);
     io.list("notices", a.notices, [](auto& in, auto& n) {
         in.filled("number", n.number);
         in("text", n.text);

@@ -93,6 +93,8 @@ add_library(apron_domain STATIC
     src/domain/QrCode.h
     src/domain/QrCode.cpp
     src/domain/AviationCalc.h
+    src/domain/Daylight.h
+    src/domain/Daylight.cpp
     src/domain/AirportNotices.h
     src/domain/AirportNotices.cpp
     src/domain/AirportRadio.cpp

@@ -188,6 +188,7 @@ AirportImportResult DispatchController::importAirportsFromApi(const QList<Airpor
             incoming.frequencies = existing->frequencies;
             incoming.landingAids = existing->landingAids;
             incoming.notices = existing->notices;
+            incoming.timeZone = existing->timeZone;
             incoming.fuelPricePerGal = existing->fuelPricePerGal;
             if (!existing->fboName.isEmpty()) incoming.fboName = existing->fboName;
             if (!existing->notes.isEmpty()) incoming.notes = existing->notes;
