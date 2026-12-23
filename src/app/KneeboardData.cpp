@@ -13,7 +13,6 @@
 namespace apron {
 namespace {
 
-QString pounds(int lbs) { return QString("%1 lb").arg(lbs); }
 QString feet(int ft) { return QString("%1 ft").arg(ft); }
 
 class Card {
@@ -61,7 +60,7 @@ Card flightCard(const Mission& m, const MissionInputs& in, const MissionMetrics&
     c.row("Distance", QString("%1 NM").arg(met.distanceNm));
     if (met.flightProfile) {
         const FlightProfile& p = *met.flightProfile;
-        c.row("Cruise", QString("FL%1, %2 kt, %3 lb/h").arg(p.cruiseAltitudeFt / 100, 3, 10, QChar('0')).arg(p.cruiseKtas).arg(p.cruiseFuelFlowLph));
+        c.row("Cruise", QString("FL%1, %2 kt, %3").arg(p.cruiseAltitudeFt / 100, 3, 10, QChar('0')).arg(p.cruiseKtas).arg(flowText(p.cruiseFuelFlowLph)));
     }
     if (m.antiIce) c.row("Anti-ice", "on");
     if (in.alt) c.row("Alternate", QString("%1, %2 NM, %3").arg(in.alt->icao).arg(met.alternateDistanceNm).arg(formatDuration(met.alternateMinutes)));
@@ -71,15 +70,15 @@ Card flightCard(const Mission& m, const MissionInputs& in, const MissionMetrics&
 Card fuelCard(const MissionMetrics& met) {
     Card c("Fuel");
     const FuelPlan& f = met.fuel;
-    c.row("To load", pounds(f.totalRequiredLbs));
+    c.row("To load", weightText(f.totalRequiredLbs));
     if (const QString uplift = describeUplift(f); !uplift.isEmpty()) c.row("Refuel", uplift);
-    c.row("Taxi", pounds(f.taxiFuelLbs));
-    c.row("Trip", pounds(f.tripFuelLbs));
-    c.row("Contingency", pounds(f.contingencyFuelLbs));
-    if (f.alternateFuelLbs > 0) c.row("Alternate", pounds(f.alternateFuelLbs));
-    c.row("Reserve", pounds(f.reserveFuelLbs));
-    if (f.extraFuelLbs > 0) c.row("Extra", pounds(f.extraFuelLbs));
-    if (f.usableFuelLbs > 0) c.row("Tanks", pounds(f.usableFuelLbs));
+    c.row("Taxi", weightText(f.taxiFuelLbs));
+    c.row("Trip", weightText(f.tripFuelLbs));
+    c.row("Contingency", weightText(f.contingencyFuelLbs));
+    if (f.alternateFuelLbs > 0) c.row("Alternate", weightText(f.alternateFuelLbs));
+    c.row("Reserve", weightText(f.reserveFuelLbs));
+    if (f.extraFuelLbs > 0) c.row("Extra", weightText(f.extraFuelLbs));
+    if (f.usableFuelLbs > 0) c.row("Tanks", weightText(f.usableFuelLbs));
     if (f.isCategoryEstimate) c.note("An estimate for the aircraft category.");
     return c;
 }
@@ -87,7 +86,7 @@ Card fuelCard(const MissionMetrics& met) {
 Card weightCard(const WeightBalanceResult& wb) {
     Card c("Weights");
     for (const auto& [name, w] : {std::pair("Zero fuel", &wb.zeroFuel), {"Takeoff", &wb.takeoff}, {"Landing", &wb.landing}}) {
-        c.row(name, pounds(w->weightLbs) + (w->limitLbs > 0 ? QString(" of %1").arg(w->limitLbs) : QString()));
+        c.row(name, weightText(w->weightLbs) + (w->limitLbs > 0 ? QString(" of %1").arg(shownWeight(w->limitLbs)) : QString()));
     }
     if (wb.cgComputed && wb.takeoff.cgArmIn) c.row("Takeoff CG", QString("%1 in").arg(*wb.takeoff.cgArmIn, 0, 'f', 1));
     return c;
@@ -111,7 +110,7 @@ Card navLogCard(const QList<NavLogRow>& log, bool withFuel, const QList<FlownPoi
         QStringList parts{formatLevel(r.altitudeFt)};
         if (!live) {
             parts << (r.etoUtc.isValid() ? formatUtcTimeOnly(r.etoUtc) : "+" + formatDuration(r.minutes));
-            if (withFuel) parts << pounds(r.fuelLbs);
+            if (withFuel) parts << weightText(r.fuelLbs);
             c.row(r.ident, parts.join(", "));
             continue;
         }
@@ -121,7 +120,7 @@ Card navLogCard(const QList<NavLogRow>& log, bool withFuel, const QList<FlownPoi
             continue;
         }
         parts << minutesSinceTakeoff(f.minutes) + QString(" (%1 min)").arg(signedNumber(f.minutes - r.minutes));
-        if (withFuel && f.fuelLbs > 0) parts << pounds(f.fuelLbs) + QString(" (%1)").arg(signedNumber(f.fuelLbs - r.fuelLbs));
+        if (withFuel && f.fuelLbs > 0) parts << weightText(f.fuelLbs) + QString(" (%1)").arg(signedNumber(shownWeight(f.fuelLbs) - shownWeight(r.fuelLbs)));
         c.row((f.passed ? "\u2713 " : "") + r.ident, parts.join(", "));
     }
     c.note(live ? QString("Since takeoff. \u2713 as flown, the others as expected; in brackets against the plan.")
@@ -145,7 +144,7 @@ Card takeoffCard(const Airport& dep, const MissionMetrics& met) {
     }
     if (const QString state = surfaceText(to.runway, met.depSurface); !state.isEmpty()) c.row("Surface", state);
     if (!met.takeoffLimits.isEmpty()) {
-        c.row("Highest weight", pounds(met.takeoffLimits.first().lbs) + " (" + met.takeoffLimits.first().reason.toLower() + ")");
+        c.row("Highest weight", weightText(met.takeoffLimits.first().lbs) + " (" + met.takeoffLimits.first().reason.toLower() + ")");
     }
     if (met.climbOutPercent) c.row("One engine climb", QString("%1 %").arg(*met.climbOutPercent, 0, 'f', 1));
     c.note(notCountedText(to.notCounted));
@@ -193,7 +192,7 @@ Card landingCard(const Airport& arr, const MissionMetrics& met) {
         c.row("Plan with", feet(l.planningDistanceFt));
     }
     if (const QString state = surfaceText(l.runway, met.arrSurface); !state.isEmpty()) c.row("Surface", state);
-    if (l.weightLimitLbs) c.row("Highest weight", pounds(*l.weightLimitLbs));
+    if (l.weightLimitLbs) c.row("Highest weight", weightText(*l.weightLimitLbs));
     if (met.missedApproachPercent) c.row("One engine go-around", QString("%1 %").arg(*met.missedApproachPercent, 0, 'f', 1));
     c.note(notCountedText(l.notCounted));
     return c;

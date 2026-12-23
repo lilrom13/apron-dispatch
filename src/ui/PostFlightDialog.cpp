@@ -77,13 +77,14 @@ PostFlightDialog::PostFlightDialog(const Mission& mission, const QList<Airport>&
     m_fuelOut = new QSpinBox(fuelBox);
     m_fuelOut->setRange(0, 100000);
     m_fuelOut->setSingleStep(50);
-    m_fuelOut->setSuffix(" lb");
-    m_fuelOut->setValue(prev.recorded ? prev.fuelOutLbs : plannedRampFuelLbs);
+    m_fuelOut->setSuffix(" " + weightUnitName());
+    m_fuelBefore = prev.recorded ? std::pair(prev.fuelOutLbs, prev.fuelInLbs) : std::pair(plannedRampFuelLbs, std::max(0, plannedRampFuelLbs - plannedTripFuelLbs));
+    m_fuelOut->setValue(shownWeight(m_fuelBefore.first));
     m_fuelIn = new QSpinBox(fuelBox);
     m_fuelIn->setRange(0, 100000);
     m_fuelIn->setSingleStep(50);
-    m_fuelIn->setSuffix(" lb");
-    m_fuelIn->setValue(prev.recorded ? prev.fuelInLbs : std::max(0, plannedRampFuelLbs - plannedTripFuelLbs));
+    m_fuelIn->setSuffix(" " + weightUnitName());
+    m_fuelIn->setValue(shownWeight(m_fuelBefore.second));
     m_landings = new QSpinBox(fuelBox);
     m_landings->setRange(1, 50);
     m_landings->setValue(prev.recorded ? std::max(1, prev.landings) : 1);
@@ -159,8 +160,8 @@ PostFlightRecord PostFlightDialog::record() const {
         r.takeoffUtc = m_takeoff->dateTime().toUTC().toString(kTimeFormat);
         r.landingUtc = m_landing->dateTime().toUTC().toString(kTimeFormat);
     }
-    r.fuelOutLbs = m_fuelOut->value();
-    r.fuelInLbs = m_fuelIn->value();
+    r.fuelOutLbs = enteredWeight(m_fuelOut->value(), m_fuelBefore.first);
+    r.fuelInLbs = enteredWeight(m_fuelIn->value(), m_fuelBefore.second);
     r.landings = m_landings->value();
     if (const QString at = m_landedAt->currentData().toString(); at != m_mission.arrivalAirportId) r.landedAirportId = at;
     r.actualPic = m_pic->text().trimmed();
@@ -184,13 +185,10 @@ void PostFlightDialog::updateSummary() {
     const auto block = blockMinutes(r);
     const auto air = airborneMinutes(r);
     const int used = fuelUsedLbs(r);
-    QString text = QString("BLOCK %1  |  FLIGHT %2  |  FUEL USED %3 lb")
-                       .arg(block ? formatDuration(*block) : QString("--"))
-                       .arg(air ? formatDuration(*air) : QString("--"))
-                       .arg(used);
+    QString text = QString("BLOCK %1  |  FLIGHT %2  |  FUEL USED %3").arg(block ? formatDuration(*block) : QString("--")).arg(air ? formatDuration(*air) : QString("--")).arg(weightText(used));
     if (m_plannedTripFuelLbs > 0) {
         const int diff = used - m_plannedTripFuelLbs;
-        text += QString(" (plan trip %1 lb, %2%3)").arg(m_plannedTripFuelLbs).arg(diff >= 0 ? "+" : "").arg(diff);
+        text += QString(" (plan trip %1, %2)").arg(weightText(m_plannedTripFuelLbs), signedWeight(diff));
     }
     const QStringList problems = validatePostFlight(r);
     if (!problems.isEmpty()) text += "\n" + problems.join("\n");

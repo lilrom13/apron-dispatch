@@ -126,10 +126,10 @@ FuelPlan planFuel(
 
 QString describeUplift(const FuelPlan& p) {
     if (!p.available || p.inTanks.lbs <= 0 || p.totalRequiredLbs <= 0) return {};
-    const QString left = QString("%1 LB are left from %2").arg(p.inTanks.lbs).arg(p.inTanks.from);
+    const QString left = QString("%1 are left from %2").arg(weightText(p.inTanks.lbs).toUpper()).arg(p.inTanks.from);
     const int more = p.totalRequiredLbs - p.inTanks.lbs;
-    if (more <= 0) return QString("NONE, %1").arg(left) + (more < 0 ? QString(", %1 more than needed").arg(-more) : QString());
-    return QString("%1 LB (~%2 GAL) more, %3").arg(more).arg(std::lround(static_cast<double>(more) * p.totalRequiredGal / p.totalRequiredLbs)).arg(left);
+    if (more <= 0) return QString("NONE, %1").arg(left) + (more < 0 ? QString(", %1 more than needed").arg(shownWeight(-more)) : QString());
+    return QString("%1 (~%2) more, %3").arg(weightText(more).toUpper()).arg(volumeText(static_cast<double>(more) * p.totalRequiredGal / p.totalRequiredLbs).toUpper()).arg(left);
 }
 
 RoutingAllowance routingAllowance(const FlightProfile& p, int distanceNm, bool fromRoute, int headwindKts) {
@@ -149,7 +149,7 @@ QString describeRouting(const RoutingAllowance& r) {
     if (r.extraNm > 0) parts << QString("%1 NM MORE THAN THE STRAIGHT LINE").arg(r.extraNm);
     if (r.procedures) parts << "DEPARTURE AND APPROACH";
     if (r.enteredMinutes > 0) parts << QString("%1 MIN FOR THE ENTERED TIME").arg(r.enteredMinutes);
-    return QString("%1: %2 MIN, %3 LB").arg(parts.join(", ")).arg(r.minutes).arg(r.fuelLbs);
+    return QString("%1: %2 MIN, %3").arg(parts.join(", ")).arg(r.minutes).arg(weightText(r.fuelLbs).toUpper());
 }
 
 } // namespace apron

@@ -508,6 +508,7 @@ struct DispatchSettings {
     int minTurnaroundMin = 30; // of an aircraft between two flights, 0 = not checked
     WeatherMinimums minimums;
     bool loadsInPounds = false; // passengers, bags and cargo; else in kilograms
+    bool weightsInKilograms = false; // fuel and aircraft weights; else in pounds
 };
 
 struct AppData {

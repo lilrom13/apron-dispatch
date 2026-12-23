@@ -14,7 +14,7 @@
 
 A weight left at 0 comes from the [aircraft file](Aircraft-Files.md#which-value-is-used) of the type; the field shows it as *From file: ...*. Enter arms, stations and the envelope from your aircraft's documentation to enable the CG check.
 
-**Kilograms or pounds.** *File → Settings... → Loads in* chooses the unit for passengers, bags, cargo and the maximum payload of an aircraft: in the forms, on the briefing, in the cockpit and in the plan that is sent to SimBrief. Aircraft weights and fuel are in pounds, with kilograms next to them where there is room.
+**Kilograms or pounds.** *File → Settings... → Loads in* chooses the unit for passengers, bags, cargo and the maximum payload of an aircraft: in the forms, on the briefing, in the cockpit and in the plan that is sent to SimBrief. *Fuel and Weights in* does the same for fuel and aircraft weights, which are in pounds at first; with kilograms, the fuel volume is in litres. The Fleet Registry form and the aircraft files with their tables stay in pounds.
 
 **From X-Plane.** While the program is connected to X-Plane, a button takes the weights of the loaded aircraft: BOW is its empty weight and one pilot, MTOW its maximum weight. Add a second pilot, bags and catering yourself. The check before the takeoff (below) compares both: another type, a BOW that leaves no room for a crew or is far too high, or another MTOW.
 

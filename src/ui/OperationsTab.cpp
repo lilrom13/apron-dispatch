@@ -293,7 +293,7 @@ void OperationsTab::updateInspector() {
                  alt ? QString(" / ALT %1").arg(alt->icao) : "")
             .arg(met.distanceNm)
             .arg(formatDuration(met.estimatedMinutes))
-            .arg(met.fuel.available ? QString("%1 lb").arg(met.fuel.totalRequiredLbs) : "TBD"));
+            .arg(met.fuel.available ? weightText(met.fuel.totalRequiredLbs) : "TBD"));
 
     m_inspDep->setText(dep ? QString("%1 - %2 (%3)").arg(dep->icao, dep->name, dep->city) : "Unassigned");
     m_inspArr->setText(

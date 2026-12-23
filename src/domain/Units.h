@@ -24,4 +24,18 @@ QString loadInBothUnits(double kg);        // "84 kg (185 lb)", "185 lb (84 kg)"
 // What was typed, in kilograms. One that still shows the same number stays exactly as it was.
 double enteredLoad(int shown, double before = 0.0);
 
+
+// The same for fuel and aircraft weights, which are kept in whole pounds
+enum class WeightUnit { Pounds, Kilograms };
+WeightUnit weightUnit();
+void setWeightUnit(WeightUnit unit);
+QString weightUnitName();                  // "lb" or "kg"
+int shownWeight(double lbs);               // the number in that unit
+QString weightText(double lbs);            // "1200 lb", "544 kg"
+QString signedWeight(double lbs);          // "+120 lb", "-54 kg", "0 lb"
+QString weightInBothUnits(double lbs);     // "1200 lb (544 kg)", "544 kg (1200 lb)"
+QString flowText(double lbsPerHour);       // "600 lb/h", "272 kg/h"
+QString volumeText(double gallons);        // "142 gal"; "538 l" with kilograms
+int enteredWeight(int shown, int before = 0);
+
 } // namespace apron

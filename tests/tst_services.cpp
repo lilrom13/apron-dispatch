@@ -1242,6 +1242,26 @@ private slots:
         QVERIFY(asked.last().startsWith("username=some pilot") && asked.last().endsWith("&json=1"));
     }
 
+    void fuelAndWeightsCanBeInKilograms() {
+        QCOMPARE(weightText(1200), QString("1200 lb"));
+        QCOMPARE(weightInBothUnits(1200), QString("1200 lb (544 kg)"));
+        setWeightUnit(WeightUnit::Kilograms);
+        const auto back = qScopeGuard([]() { setWeightUnit(WeightUnit::Pounds); });
+        QCOMPARE(weightText(1200), QString("544 kg"));
+        QCOMPARE(weightInBothUnits(1200), QString("544 kg (1200 lb)"));
+        QCOMPARE(signedWeight(100), QString("+45 kg"));
+        QCOMPARE(signedWeight(-100), QString("-45 kg"));
+        QCOMPARE(flowText(600), QString("272 kg/h"));
+        QCOMPARE(volumeText(100), QString("379 l"));
+        for (int kg = 0; kg <= 5000; ++kg) QCOMPARE(shownWeight(enteredWeight(kg)), kg); // every kilogram comes back
+        QCOMPARE(enteredWeight(544, 1200), 1200); // not touched
+
+        AppData data, read;
+        data.settings.weightsInKilograms = true;
+        QVERIFY(JsonDataStore::deserialize(JsonDataStore::serialize(data), read));
+        QVERIFY(read.settings.weightsInKilograms);
+    }
+
     void loadsCanBeInPounds() {
         QCOMPARE(loadText(84), QString("84 kg"));
         QCOMPARE(loadInBothUnits(84), QString("84 kg (185 lb)"));

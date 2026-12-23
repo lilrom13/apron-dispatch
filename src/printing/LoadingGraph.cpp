@@ -1,4 +1,5 @@
 #include "LoadingGraph.h"
+#include "domain/Units.h"
 
 #include <QFont>
 #include <QPainter>
@@ -65,12 +66,13 @@ QImage loadingGraph(const WeightBalanceResult& wb, const QSize& size, double sca
     const auto y = [&](double lbs) { return plot.bottom() - (lbs - low) / (high - low) * plot.height(); };
 
     p.setFont(graphFont(10));
-    const double lbsStep = roundStep(high - low, 5), armStep = roundStep(right - left, 8);
+    const double unit = weightUnit() == WeightUnit::Kilograms ? 1.0 / kLbsPerKg : 1.0; // round steps in the unit shown
+    const double lbsStep = roundStep((high - low) * unit, 5) / unit, armStep = roundStep(right - left, 8);
     for (double lbs = std::ceil(low / lbsStep) * lbsStep; lbs <= high; lbs += lbsStep) {
         p.setPen(QPen(kGrid, 1.0));
         p.drawLine(QPointF(plot.left(), y(lbs)), QPointF(plot.right(), y(lbs)));
         p.setPen(kQuiet);
-        p.drawText(QRectF(0, y(lbs) - 7, plot.left() - 5, 14), Qt::AlignRight | Qt::AlignVCenter, QString::number(qRound(lbs)));
+        p.drawText(QRectF(0, y(lbs) - 7, plot.left() - 5, 14), Qt::AlignRight | Qt::AlignVCenter, QString::number(shownWeight(lbs)));
     }
     for (double arm = std::ceil(left / armStep) * armStep; arm <= right; arm += armStep) {
         p.setPen(QPen(kGrid, 1.0));
@@ -78,7 +80,7 @@ QImage loadingGraph(const WeightBalanceResult& wb, const QSize& size, double sca
         p.setPen(kQuiet);
         p.drawText(QRectF(x(arm) - 25, plot.bottom() + 2, 50, 13), Qt::AlignCenter, QString::number(arm, 'f', armStep < 1.0 ? 1 : 0));
     }
-    p.drawText(QRectF(plot.left(), plot.bottom() + 15, plot.width(), 13), Qt::AlignCenter, "CG, INCHES AFT OF DATUM  (WEIGHT IN LB)");
+    p.drawText(QRectF(plot.left(), plot.bottom() + 15, plot.width(), 13), Qt::AlignCenter, "CG, INCHES AFT OF DATUM  (WEIGHT IN " + weightUnitName().toUpper() + ")");
 
     QPolygonF area;
     for (const CgLimitPoint& l : limits) area << QPointF(x(l.fwdArmIn), y(l.weightLbs));

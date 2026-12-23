@@ -48,7 +48,7 @@ QStringList describeChanges(const Mission& before, const Mission& after, const s
     change("Departure surface", before.departureSurface, after.departureSurface);
     change("Arrival surface", before.arrivalSurface, after.arrivalSurface);
     if (before.antiIce != after.antiIce) out << (after.antiIce ? "Anti-ice on" : "Anti-ice off");
-    number("Extra fuel", before.extraFuelLbs, after.extraFuelLbs, " lb");
+    number("Extra fuel", shownWeight(before.extraFuelLbs), shownWeight(after.extraFuelLbs), " " + weightUnitName());
     if (before.postFlight.recorded && after.postFlight.recorded &&
         (before.postFlight.offBlockUtc != after.postFlight.offBlockUtc || before.postFlight.onBlockUtc != after.postFlight.onBlockUtc ||
          before.postFlight.fuelOutLbs != after.postFlight.fuelOutLbs || before.postFlight.fuelInLbs != after.postFlight.fuelInLbs)) {

@@ -350,6 +350,7 @@ void DispatchController::syncPluginMissionList() {
             met = &computed;
         }
         cfg.loadsInPounds = loadUnit() == LoadUnit::Pounds;
+        cfg.weightsInKilograms = weightUnit() == WeightUnit::Kilograms;
         cfg.paxCount = met->paxCount;
         cfg.baggageKg = static_cast<int>(std::lround(met->baggageWeightKg));
         cfg.cargoKg = static_cast<int>(std::lround(met->cargoWeightKg));

@@ -166,11 +166,11 @@ DebriefSection navLogSection(const QList<NavLogRow>& log, const QList<FlownPoint
         if (!f.passed) continue;
         DebriefRow row;
         row.item = r.ident;
-        row.planned = minutesSinceTakeoff(r.minutes) + (r.fuelLbs > 0 ? QString("  %1 LB").arg(r.fuelLbs) : QString());
-        row.flown = minutesSinceTakeoff(f.minutes) + (f.fuelLbs > 0 ? QString("  %1 LB").arg(f.fuelLbs) : QString());
+        row.planned = minutesSinceTakeoff(r.minutes) + (r.fuelLbs > 0 ? QString("  %1").arg(weightText(r.fuelLbs).toUpper()) : QString());
+        row.flown = minutesSinceTakeoff(f.minutes) + (f.fuelLbs > 0 ? QString("  %1").arg(weightText(f.fuelLbs).toUpper()) : QString());
         row.difference = signedNumber(f.minutes - r.minutes) + " MIN";
         if (r.fuelLbs > 0 && f.fuelLbs > 0) {
-            row.difference += "  " + signedNumber(f.fuelLbs - r.fuelLbs) + " LB";
+            row.difference += "  " + signedWeight(f.fuelLbs - r.fuelLbs).toUpper();
             if (f.fuelLbs < r.minimumFuelLbs) row.tone = DebriefTone::Bad;
         }
         s.rows << row;
@@ -195,8 +195,7 @@ std::optional<FuelOutlook> fuelOutlook(const MissionMetrics& plan, const RoutePr
 }
 
 QString describeFuelOutlook(const FuelOutlook& o) {
-    return QString("%1%2 lb to plan, %3 lb at landing (needs %4)")
-        .arg(o.againstPlanLbs >= 0 ? "+" : "").arg(o.againstPlanLbs).arg(std::max(0, o.atLandingLbs)).arg(o.minimumLbs);
+    return QString("%1 to plan, %2 at landing (needs %3)").arg(signedWeight(o.againstPlanLbs), weightText(std::max(0, o.atLandingLbs))).arg(shownWeight(o.minimumLbs));
 }
 
 QStringList cockpitFlightLines(const RouteProgress& progress, const QList<NavLogRow>& log, const QList<FlownPoint>& flown,
@@ -214,7 +213,7 @@ QStringList cockpitFlightLines(const RouteProgress& progress, const QList<NavLog
         if (next + 1 < log.size()) line += "   |   Then " + log[next + 1].ident;
         lines << line;
     }
-    if (fuel) lines << QString("Fuel %1 lb: ").arg(std::lround(state.fuelTotalLbs)) + describeFuelOutlook(*fuel);
+    if (fuel) lines << QString("Fuel %1: ").arg(weightText(std::lround(state.fuelTotalLbs))) + describeFuelOutlook(*fuel);
     return lines;
 }
 

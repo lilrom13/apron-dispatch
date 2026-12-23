@@ -437,6 +437,7 @@ constexpr auto settingsFields = [](auto& io, auto& s) {
     io.filled("littleNavmapPath", s.littleNavmapPath);
     io("chartWebsite", s.chartWebsite);
     io("loadsInPounds", s.loadsInPounds);
+    io("weightsInKilograms", s.weightsInKilograms);
     io("minTurnaroundMin", s.minTurnaroundMin);
     io("webServerPort", s.webServerPort);
     io.filled("webServerCode", s.webServerCode);
