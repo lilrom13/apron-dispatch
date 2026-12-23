@@ -156,6 +156,8 @@ public:
     const MissionMetrics* metricsFor(const QString& missionId) const;
     OpsStats computeOpsStats() const;
     const Schedule& schedule() const { return m_schedule; } // times of all missions
+    // Before the takeoff of the followed flight: what is not as planned in the simulator; nothing when it says nothing
+    std::optional<QStringList> departureProblems() const;
     // Of the followed flight, once it is in the air: late or early, and the next flight of its aircraft
     std::optional<Schedule::ArrivalOutlook> arrivalOutlook(const RouteProgress& progress) const;
 

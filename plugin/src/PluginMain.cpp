@@ -1314,7 +1314,8 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
             for (const std::string& text : ctx->linkState.flightInfo) {
                 if (lineY < btnTop + 8) break;
                 const std::string line = fitText(text, contentW);
-                XPLMDrawString(cyan, l + pad, lineY, const_cast<char*>(line.c_str()), nullptr, xplmFont_Proportional);
+                float* colour = text.rfind("CHECK:", 0) == 0 ? amber : cyan; // not as planned, before the takeoff
+                XPLMDrawString(colour, l + pad, lineY, const_cast<char*>(line.c_str()), nullptr, xplmFont_Proportional);
                 lineY -= 18;
             }
         }

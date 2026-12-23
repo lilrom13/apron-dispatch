@@ -561,6 +561,8 @@ QByteArray WeatherWebServer::stateJson(const QString& planOfDevice, const QStrin
     }
     root["nearest"] = nearest;
 
+    if (const auto problems = m_controller->departureProblems()) root["departure"] = QJsonArray::fromStringList(*problems);
+
     if (progress.hasRoute) {
         root["progress"] = QJsonObject{{"phase", toString(progress.phase)},
                                        {"from", progress.fromIdent},

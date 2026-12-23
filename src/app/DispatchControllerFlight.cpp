@@ -1,6 +1,7 @@
 // Part of DispatchController: following a flight in X-Plane: the link, its recording, and the end of the mission.
 #include "DispatchController.h"
 #include "WeatherWatchRunner.h"
+#include "domain/DepartureCheck.h"
 #include "domain/Economy.h"
 #include "domain/AviationCalc.h"
 #include "services/TrackFile.h"
@@ -305,6 +306,16 @@ void DispatchController::completeMissionAtTheStand(const XPlaneAircraftState& st
     emit missionAutoCompleted(done->id, summary);
 }
 
+std::optional<QStringList> DispatchController::departureProblems() const {
+    const auto mission = findMission(m_trackedMissionId);
+    const MissionMetrics* plan = metricsFor(m_trackedMissionId);
+    if (!mission || !plan || mission->status == MissionStatus::Completed || mission->status == MissionStatus::Cancelled) return std::nullopt;
+    const LiveFlightMilestones& flown = m_recorder.milestones();
+    if ((flown.missionId == mission->id && flown.airborneSeen) || m_xplane->linkState() != XPlaneLinkState::Live) return std::nullopt;
+    const auto planned = plannedAircraft(*mission);
+    return apron::departureProblems(*plan, findAirport(mission->departureAirportId), planned ? &*planned : nullptr, m_xplane->aircraftState());
+}
+
 std::optional<Schedule::ArrivalOutlook> DispatchController::arrivalOutlook(const RouteProgress& progress) const {
     const auto mission = findMission(m_trackedMissionId);
     const XPlaneAircraftState& state = m_xplane->aircraftState();
@@ -325,12 +336,18 @@ void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) 
 
     const QDateTime nowUtc = state.receivedAtUtc.isValid() ? state.receivedAtUtc : QDateTime::currentDateTimeUtc();
     const auto trackedMission = findMission(m_trackedMissionId);
+    const bool wasAtTheStand = m_recorder.milestones().offBlockUtc.isEmpty();
     const FlightRecorder::Step step = m_recorder.update(
         state, nowUtc,
         trackedMission ? findAirport(trackedMission->departureAirportId) : nullptr,
         trackedMission ? findAirport(trackedMission->arrivalAirportId) : nullptr);
     if (step.landingEstimated) emit statusMessage("LANDED WHILE X-PLANE WAS NOT CONNECTED: THE LANDING TIME IS AN ESTIMATE.");
     if (step.startedAgain) saveLiveFlight();
+    if (wasAtTheStand && !m_recorder.milestones().offBlockUtc.isEmpty()) {
+        if (const auto problems = departureProblems(); problems && !problems->isEmpty()) {
+            emit statusMessage("LEAVING THE STAND, BUT CHECK: " + problems->join(" ").toUpper());
+        }
+    }
     if (step.recorded) {
         saveLiveFlightWhenDue(step.trackGrew);
         // Auto-transition a Released mission to In Flight once airborne in X-Plane
@@ -349,8 +366,12 @@ void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) 
         const RouteProgress progress = computeRouteProgress(state, &*trackedMission, in.dep, in.arr, in.ac);
         const MissionMetrics* plan = metricsFor(trackedMission->id);
         const LiveNavLog log = liveNavLog(*trackedMission);
-        m_pluginLink->sendFlightLines(trackedMission->id, cockpitFlightLines(progress, log.plan, log.flown,
-                                                                             plan ? fuelOutlook(*plan, progress, state) : std::nullopt, state));
+        QStringList lines = cockpitFlightLines(progress, log.plan, log.flown, plan ? fuelOutlook(*plan, progress, state) : std::nullopt, state);
+        if (const auto problems = departureProblems()) {
+            for (const QString& problem : *problems) lines << "CHECK: " + problem; // the plugin shows these in amber
+            if (problems->isEmpty()) lines << "Fuel, load and aircraft are as planned.";
+        }
+        m_pluginLink->sendFlightLines(trackedMission->id, lines);
     }
 
     // Run weather watch immediately on first live telemetry, state transitions (pause/unpause,
