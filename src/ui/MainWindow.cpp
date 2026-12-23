@@ -44,6 +44,7 @@ MainWindow::MainWindow(DispatchController* controller, QWidget* parent)
     const QRect avail = QGuiApplication::primaryScreen()
         ? QGuiApplication::primaryScreen()->availableGeometry()
         : QRect(0, 0, 1600, 960);
+    setAcceptDrops(true);
     resize(std::min(1380, static_cast<int>(avail.width() * 0.94)),
            std::min(860, static_cast<int>(avail.height() * 0.92)));
     setMinimumSize(1024, 640);

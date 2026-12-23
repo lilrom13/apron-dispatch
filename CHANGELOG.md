@@ -10,6 +10,7 @@
 - **Duty and rest of the crew**: a mission warns when a pilot would be on duty for too long without a full rest, or fly too many hours in 28 days. Set the limits in *Airline → Airline Profile and Crew*, or switch them off.
 - **Trips**: *Mission → New Trip...* plans several legs in one go from a line like `LFPB LFMN LSGG LFPB`. The legs stay together: the lists show *Leg 2/3*, the briefing and the tablet page show the whole trip, and when the departure of one leg changes the later ones can move with it. *Add Next Leg...* adds to the trip.
 - **Flight statistics**: *Statistics...* in the *Pilot Logbook* shows the block hours of each month, and the landing rate, the punctuality and the fuel against the plan of the last 40 flights, for all flights or for one pilot, one aircraft or the last months. A double-click opens the debrief of a flight.
+- **Drop a file on the window**: a Little Navmap flight plan starts a mission, an aircraft file is added.
 - **New versions**: *Help → Check for a New Version...* asks GitHub, and can do so at every start when you tick it. *Help → User Guide* opens this documentation.
 - **Linux**: the cockpit plugin is installed and updated from *File → Settings*, as on Windows, and X-Plane is found in the usual Steam folders.
 - **Real fuel burn**: after three recorded flights, the aircraft's form says how much more or less it burned than planned, with a button that corrects all its fuel plans from then on. An alert says so when a plan is 5 points or more off. Flights already flown keep their plan.
@@ -18,6 +19,7 @@
 ### Corrected
 
 - **Briefing as PDF**: exporting no longer waits for the printers of Windows, says so when the file cannot be written, and prints only the pages that were chosen in the print window.
+- A mission made from a Little Navmap plan departs now, as every new mission. It was set to tomorrow, for which there is no weather.
 - An airport can no longer be saved without a position, and new weather no longer changes the level chosen in the wind chart.
 - **A route for other airports**: when the departure or the arrival was changed after a route was attached, the fuel, the times and the map still followed the old route, without a word. It is now left out, and the alert *ROUTE IS FOR OTHER AIRPORTS* says so in the form and on the briefing.
 - **The departure time in the mission form**: changing it did not check the forecast and the other flights of the aircraft again until something else changed.

@@ -8,6 +8,7 @@
 #include "DebriefDialog.h"
 #include "FleetTab.h"
 #include "MissionDialog.h"
+#include "MissionsTab.h"
 #include "PerformanceTablesDialog.h"
 #include "WeatherChartsDialog.h"
 #include "PostFlightDialog.h"
@@ -26,12 +27,15 @@
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QFile>
 #include <QFileDialog>
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QFileInfo>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QProcess>
 #include <QProgressDialog>
 #include <QPushButton>
@@ -108,8 +112,10 @@ void MainWindow::onNewMissionFromLnmPlan() {
         "Open Little Navmap Flight Plan (.lnmpln)",
         QString{},
         "Little Navmap Flight Plan (*.lnmpln *.xml);;All Files (*)");
-    if (path.isEmpty()) return;
+    if (!path.isEmpty()) newMissionFromLnmPlan(path);
+}
 
+void MainWindow::newMissionFromLnmPlan(const QString& path) {
     QString err;
     const auto draft = m_controller->buildDraftMissionFromLnmPlan(path, &err);
     if (!draft) {
@@ -377,8 +383,10 @@ void MainWindow::onAddAircraft() {
 void MainWindow::onImportAircraftFile() {
     const QString path = QFileDialog::getOpenFileName(this, "Add Aircraft File", QString{},
                                                       "Aircraft File (*.json);;All Files (*)");
-    if (path.isEmpty()) return;
+    if (!path.isEmpty()) addAircraftFile(path);
+}
 
+void MainWindow::addAircraftFile(const QString& path) {
     const QString target = m_controller->aircraftFileTarget(path);
     if (QFileInfo::exists(target) && QFileInfo(target) != QFileInfo(path) &&
         QMessageBox::question(this, "Add Aircraft File",
@@ -503,6 +511,38 @@ void MainWindow::onAirlineProfile() {
 
 void MainWindow::onWebView() {
     WebViewDialog(m_controller, m_webServer, this).exec();
+}
+
+namespace {
+enum class DroppedFile { None, Plan, Aircraft };
+DroppedFile droppedFile(const QString& path) {
+    if (path.endsWith(".lnmpln", Qt::CaseInsensitive)) return DroppedFile::Plan;
+    return path.endsWith(".json", Qt::CaseInsensitive) ? DroppedFile::Aircraft : DroppedFile::None;
+}
+QString onlyFileOf(const QMimeData* data) {
+    const QList<QUrl> urls = data->urls();
+    return urls.size() == 1 && urls.first().isLocalFile() ? urls.first().toLocalFile() : QString();
+}
+} // namespace
+
+bool MainWindow::openFile(const QString& path) {
+    switch (droppedFile(path)) {
+        case DroppedFile::Plan: newMissionFromLnmPlan(path); return true;
+        case DroppedFile::Aircraft: addAircraftFile(path); return true;
+        case DroppedFile::None: break;
+    }
+    return false;
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
+    if (!m_controller->isReadOnly() && droppedFile(onlyFileOf(event->mimeData())) != DroppedFile::None) event->acceptProposedAction();
+}
+
+void MainWindow::dropEvent(QDropEvent* event) {
+    const QString path = onlyFileOf(event->mimeData());
+    event->acceptProposedAction();
+    // Not from within the drop: the window that the file came from would wait for the dialog
+    QMetaObject::invokeMethod(this, [this, path]() { openFile(path); }, Qt::QueuedConnection);
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {

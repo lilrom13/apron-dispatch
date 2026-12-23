@@ -16,7 +16,7 @@ Put the `.json` file in this folder, which the program makes at its first start:
 Documents\Apron Dispatch\Aircraft Files
 ```
 
-**Airline → Open Aircraft Files Folder** opens it. Or use **Airline → Add Aircraft File (Performance Tables)...**, which checks the file first and then copies it there.
+**Airline → Open Aircraft Files Folder** opens it. Or use **Airline → Add Aircraft File (Performance Tables)...**, which checks the file first and then copies it there. You can also drop the file on the window of the program.
 
 That is all. Every aircraft in your fleet with one of the file's ICAO types uses it at once. The *Aircraft File* column of the Fleet Registry shows which one.
 
