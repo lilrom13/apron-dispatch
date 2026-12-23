@@ -81,6 +81,7 @@
 #include <QSet>
 #include <QTextFrame>
 #include <QTextTable>
+#include <cmath>
 #include <QTextDocument>
 #include <QtTest>
 #include <memory>
@@ -939,17 +940,46 @@ private slots:
 
         QVERIFY(!doc->resource(QTextDocument::ImageResource, QUrl("runways.png")).isNull());
 
-        // Headings stay with their section, whatever the page size
-        for (int height = 700; height < 1300; height += 45) {
-            const auto paged = createBriefingDocument(m, inputs, metrics, false);
-            paginateBriefing(*paged, QSizeF(718, height));
-            const auto top = [&](const QTextBlock& b) { return paged->documentLayout()->blockBoundingRect(b).top(); };
+        // Headings stay with their section and the cells of a row together, whatever the page size
+        Mission routed = m;
+        routed.proposedRoute.hasRoute = true;
+        for (int i = 0; i < 14; ++i) {
+            RouteWaypoint w;
+            w.ident = QString("WP%1").arg(i, 2, 10, QChar('0'));
+            w.latitude = 48.0 - i * 0.3;
+            w.longitude = 3.0;
+            routed.proposedRoute.waypoints << w;
+        }
+        const MissionMetrics routedMetrics = m_ctl->computeMetrics(routed);
+        QImage printer(1, 1, QImage::Format_RGB32); // 1200 dots an inch, where the rows of a table end at other heights than the pages
+        printer.setDotsPerMeterX(47244);
+        printer.setDotsPerMeterY(47244);
+        QList<QSize> pages;
+        for (int height = 700; height < 1300; height += 50) pages << QSize(718, height);
+        for (int height = 12000; height < 12360; height += 25) pages << QSize(8780, height);
+        for (const QSize& size : pages) {
+            const int height = size.height();
+            const auto paged = createBriefingDocument(routed, m_ctl->inputsFor(routed), routedMetrics, false);
+            if (height > 5000) paged->documentLayout()->setPaintDevice(&printer);
+            paginateBriefing(*paged, size);
+            const auto lineTop = [&](const QTextBlock& b) { return paged->documentLayout()->blockBoundingRect(b).top() + b.layout()->lineAt(0).y(); };
+            const auto page = [&](const QTextBlock& b) { return static_cast<int>(lineTop(b) / height); };
             for (const QTextFrame* f : paged->rootFrame()->childFrames()) {
                 const auto* heading = qobject_cast<const QTextTable*>(f);
+                for (int r = 0; heading && r < heading->rows(); ++r) {
+                    for (int c = 1; c < heading->columns(); ++c) {
+                        if (heading->cellAt(r, c).row() != r || heading->cellAt(r, 0).row() != r) continue;
+                        const QTextBlock b = heading->cellAt(r, c).firstCursorPosition().block();
+                        const QTextBlock first = heading->cellAt(r, 0).firstCursorPosition().block();
+                        const QString where = QString("%1: %2").arg(height).arg(b.text());
+                        QVERIFY2(page(b) == page(first), qPrintable(where));
+                        if (page(b) > 0 && b.text().size() < 12) QVERIFY2(std::abs(lineTop(b) - lineTop(first)) < height / 100.0, qPrintable(where));
+                    }
+                }
                 if (!heading || !heading->format().boolProperty(kSectionHeading)) continue;
                 QTextBlock next = paged->findBlock(heading->lastPosition() + 1);
                 while (next.next().isValid() && next.text().isEmpty()) next = next.next();
-                QCOMPARE(static_cast<int>(top(heading->firstCursorPosition().block()) / height), static_cast<int>(top(next) / height));
+                QCOMPARE(page(heading->firstCursorPosition().block()), page(next));
             }
         }
         const auto exported = [&](const QString& file, const QString& pages) {

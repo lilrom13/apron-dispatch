@@ -185,9 +185,9 @@ AircraftDialog::AircraftDialog(const std::optional<Aircraft>& initial, const QLi
     auto* noteGroup = new QGroupBox("Remarks / Flight Planning Notes", this);
     auto* noteLay = new QVBoxLayout(noteGroup);
     m_notes = new QPlainTextEdit(this);
-    m_notes->setMaximumHeight(82);
+    m_notes->setMinimumHeight(60);
     noteLay->addWidget(m_notes);
-    root->addWidget(noteGroup);
+    root->addWidget(noteGroup, 1);
 
     tabs->addTab(generalPage, "General && Fuel");
     tabs->addTab(buildWeightBalancePage(), "Weight && Balance");
