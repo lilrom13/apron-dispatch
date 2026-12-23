@@ -1,4 +1,5 @@
 #include "BriefingDocument.h"
+#include "Colours.h"
 #include "RunwayDiagram.h"
 #include "domain/AirportRadio.h"
 #include "domain/TechnicalLog.h"
@@ -102,17 +103,6 @@ void writeCell(
     c.insertText(text, fmt);
 }
 
-void insertSectionBar(QTextCursor& cur, const QString& title) {
-    QTextTableFormat tf = gridTableFormat({100.0}, false);
-    tf.setTopMargin(8.0);
-    tf.setBottomMargin(2.0);
-    tf.setCellPadding(4.0);
-    tf.setProperty(kSectionHeading, true);
-    QTextTable* tbl = cur.insertTable(1, 1, tf);
-    writeCell(tbl, 0, 0, title, monoFmt(10.5, true), Qt::AlignLeft, QColor("#e2e2e2"));
-    cur.movePosition(QTextCursor::End);
-}
-
 // Writes the dispatch form, one function per section of the page.
 class BriefingWriter {
 public:
@@ -138,6 +128,7 @@ public:
     }
 
 private:
+    void insertSectionBar(QTextCursor& at, const QString& title);
     void banner();
     void alerts();
     void routing();
@@ -167,12 +158,25 @@ private:
     const QString issued = QDateTime::currentDateTimeUtc().toString("yyyy-MM-dd HH:mm") + "Z";
 
     const QColor hdrBg = QColor("#efefef");
+    const QColor airlineColour{inputs.airlineColour}; // not valid when none is chosen
     const QTextCharFormat fNormal = monoFmt(10.0, false);
     const QTextCharFormat fBold = monoFmt(10.0, true);
     const QTextCharFormat fLabel = monoFmt(9.5, true);
     const QTextCharFormat fTitle = monoFmt(15.0, true);
     const QTextCharFormat fIcao = monoFmt(16.5, true);
 };
+
+void BriefingWriter::insertSectionBar(QTextCursor& at, const QString& title) {
+    QTextTableFormat tf = gridTableFormat({100.0}, false);
+    tf.setTopMargin(8.0);
+    tf.setBottomMargin(2.0);
+    tf.setCellPadding(4.0);
+    tf.setProperty(kSectionHeading, true);
+    QTextTable* tbl = at.insertTable(1, 1, tf);
+    const QColor bar = airlineColour.isValid() ? airlineColour : QColor("#e2e2e2");
+    writeCell(tbl, 0, 0, title, monoFmt(10.5, true, readableOn(bar)), Qt::AlignLeft, bar);
+    at.movePosition(QTextCursor::End);
+}
 
 void BriefingWriter::banner() {
     // Top Banner
@@ -195,7 +199,9 @@ void BriefingWriter::banner() {
         lc.insertImage(f);
         lc.insertText("\n");
     }
-    lc.insertText(inputs.airlineName.toUpper() + "\n", fTitle);
+    QTextCharFormat fName = fTitle;
+    if (airlineColour.isValid() && contrast(airlineColour, Qt::white) >= kReadableContrast) fName.setForeground(airlineColour);
+    lc.insertText(inputs.airlineName.toUpper() + "\n", fName);
     lc.insertText("FLIGHT DISPATCH RELEASE & MISSION BRIEFING", fBold);
     if (!mission.title.isEmpty()) {
         lc.insertText("\nREF: " + mission.title.toUpper(), fNormal);

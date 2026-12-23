@@ -22,7 +22,6 @@ New ideas, not sorted yet.
 ## Dispatch
 
 - **NOTAMs** for departure, arrival and alternate; closed runways leave the planning automatically.
-- **Airline colours** on the briefing and in the window.
 
 ## Live flight and map
 

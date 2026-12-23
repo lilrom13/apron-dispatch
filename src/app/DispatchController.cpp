@@ -246,6 +246,7 @@ MissionInputs DispatchController::inputsFor(const Mission& m) const {
     in.tables = performanceTablesFor(in.ac, in.burnCorrectionPct);
     in.airlineName = data().settings.airlineName;
     in.airlineLogo = data().settings.airlineLogo;
+    in.airlineColour = data().settings.airlineColour;
     in.landingFactor = data().settings.landingFactor;
     for (const CrewMember& c : data().crew) {
         if (c.name == m.captainName) in.picLicence = c.licence;

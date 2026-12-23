@@ -10,6 +10,7 @@
 - **Duty and rest of the crew**: a mission warns when a pilot would be on duty for too long without a full rest, or fly too many hours in 28 days. Set the limits in *Airline → Airline Profile and Crew*, or switch them off.
 - **Trips**: *Mission → New Trip...* plans several legs in one go from a line like `LFPB LFMN LSGG LFPB`. The legs stay together: the lists show *Leg 2/3*, the briefing and the tablet page show the whole trip, and when the departure of one leg changes the later ones can move with it. *Add Next Leg...* adds to the trip.
 - **Flight statistics**: *Statistics...* in the *Pilot Logbook* shows the block hours of each month, and the landing rate, the punctuality and the fuel against the plan of the last 40 flights, for all flights or for one pilot, one aircraft or the last months. A double-click opens the debrief of a flight.
+- **Airline colour**: chosen next to the logo, for the headings of the briefing and the bar at the top of the window.
 - **Calendar**: *File > Export Calendar...* writes the planned flights to an .ics file for a phone or a calendar program.
 - **Next step**: the Operations Board says what the selected mission needs next, from the airports to the debrief, with a button that does it.
 - **The TAF counts**: the program reads the forecast for the time you leave and land, shows it in the briefing, the mission form and on the tablet, and plans with it: low clouds, thunderstorms, a wind that does not suit the runway, and whether you need an alternate.

@@ -11,6 +11,7 @@ Apron Dispatch is the program; the airline is yours. Name it, and keep your pilo
 | Name | The window title and header, and the top of every briefing. |
 | Code | One to four letters or digits. Starts the codes of new missions (`VA-2612-001`) and of dispatch releases, and is shown in the header (`VA-OPS`). |
 | Logo | A PNG or JPEG picture, printed above the name on every briefing. It is kept in the data file, so a backup has it too. |
+| Colour | Of the section headings and the airline's name on the briefing, and of the bar at the top of the window. The text on it is black or white, whichever is easier to read. |
 | Callsign | Radio callsign. Kept with the profile; nothing else uses it yet. |
 
 A new data file starts with the sample airline *Sample Virtual Airline*, code `VA`. Changing the code does not rename missions you already have.
