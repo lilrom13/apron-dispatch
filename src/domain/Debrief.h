@@ -44,6 +44,7 @@ struct Debrief {
     QString headline;
     std::optional<int> departureDelayMin; // positive = late; empty when flown at another time
     std::optional<int> arrivalDelayMin;
+    std::optional<int> landingFpm;
     QList<DebriefSection> sections;
     QList<DebriefPhase> phases;
     QString phaseNote;
@@ -59,6 +60,8 @@ QString debriefText(const Debrief& debrief);
 
 // Climb, cruise and descent between takeoff and landing. No cruise when the flight never levelled off high up.
 QList<DebriefPhase> flightPhases(const QList<TrackPoint>& track, qint64 takeoffSec, qint64 landingSec);
+// Transport aircraft are built for 10 ft/s at the highest landing weight and 6 ft/s above it (CS 25.473).
+inline constexpr double kFirmLandingFpm = 360.0, kHardLandingFpm = 600.0;
 // "SMOOTH", "NORMAL", "FIRM" or "HARD". Heavier than the landing limit, an aircraft is built for less.
 QString describeLanding(double rateFpm, bool overLandingWeight = false);
 

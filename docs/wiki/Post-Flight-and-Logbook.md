@@ -69,3 +69,16 @@ The **Pilot Logbook** tab lists every completed flight once per pilot on board: 
 ![Replay of a flight](../images/dialog-replay.png)
 
 Block time is used when no takeoff and landing times were recorded.
+
+## Statistics
+
+**Statistics...** in the *Pilot Logbook* puts all completed flights together. Choose a pilot, an aircraft or the last months at the top.
+
+![Flight statistics](../images/dialog-statistics.png)
+
+- **Block hours per month**, for the last twelve months.
+- **Landing rate** of each flight that was followed in X-Plane, with the lines above which a landing is *firm* (360 ft/min) and *hard* (600 ft/min).
+- **Landed later or earlier than planned**. A flight counts as on time up to 15 minutes late. One that was flown more than three hours from its planned departure is left out, and so is a diversion.
+- **Trip fuel more or less than planned**. When most bars are on one side, correct the fuel burn in the [aircraft's form](Fuel-and-Performance.md).
+
+The line at the top has the totals. *Usual* is the middle figure of all flights, so one strange flight does not change it. Point at a flight for its figures, double-click it for its [debrief](#flight-debrief).

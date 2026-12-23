@@ -9,6 +9,7 @@
 #include "domain/AviationCalc.h"
 #include "domain/Debrief.h"
 #include "domain/FlightRecorder.h"
+#include "domain/FlightStatistics.h"
 #include "domain/FlightTracking.h"
 #include "domain/Models.h"
 #include "domain/BurnHistory.h"
@@ -223,6 +224,8 @@ public:
     const PerformanceTables* performanceTablesFor(const Aircraft* aircraft) const;
     const PerformanceTables* performanceTablesFor(const Aircraft* aircraft, int burnCorrectionPct) const;
     // What the completed flights of the aircraft say about its fuel burn
+    // All completed flights with a record, oldest first
+    QList<FlownFlight> flownFlights() const;
     // The text of its checklists and, when it is not the aircraft's own, whose it is
     std::pair<QString, QString> checklistsFor(const Aircraft* aircraft) const;
     BurnHistory burnHistoryOf(const QString& aircraftId) const { return m_burn.value(aircraftId); }
@@ -372,6 +375,7 @@ private:
     ChangeHistory m_history;
     QStringList m_deletedMissions; // their track files go when the program closes: until then the deletion can be undone
     MissionTableModel* m_missionModel = nullptr;
+    mutable QHash<QString, FlightLog> m_flightLogs; // read from the track files, by mission id
     AirportTableModel* m_airportModel = nullptr;
     FleetTableModel* m_fleetModel = nullptr;
     WeatherApiClient* m_weather = nullptr;

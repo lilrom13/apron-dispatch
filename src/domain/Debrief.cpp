@@ -307,10 +307,9 @@ DebriefSection flightSection(const QList<TrackPoint>& track, const QList<Debrief
 } // namespace
 
 QString describeLanding(double rateFpm, bool overLandingWeight) {
-    // Transport aircraft are built for 10 ft/s at the highest landing weight and 6 ft/s above it (CS 25.473).
-    constexpr double kSmooth = 180.0, kSixFtPerSec = 360.0, kTenFtPerSec = 600.0;
-    if (rateFpm > (overLandingWeight ? kSixFtPerSec : kTenFtPerSec)) return "HARD";
-    return rateFpm > kSixFtPerSec ? "FIRM" : rateFpm > kSmooth ? "NORMAL" : "SMOOTH";
+    constexpr double kSmooth = 180.0;
+    if (rateFpm > (overLandingWeight ? kFirmLandingFpm : kHardLandingFpm)) return "HARD";
+    return rateFpm > kFirmLandingFpm ? "FIRM" : rateFpm > kSmooth ? "NORMAL" : "SMOOTH";
 }
 
 QList<DebriefPhase> flightPhases(const QList<TrackPoint>& track, qint64 takeoffSec, qint64 landingSec) {
@@ -396,6 +395,7 @@ Debrief buildDebrief(const Mission& mission, const MissionMetrics& plan, const A
     if (const auto block = t.minutes(OffBlock, OnBlock)) head << "BLOCK " + formatDuration(*block);
     head << QString("FUEL USED %1 LB").arg(fuelUsedLbs(r));
     if (log.touchdown.contacts > 0 && !log.landingEstimated) {
+        d.landingFpm = qRound(log.touchdown.rateFpm);
         const bool heavy = plan.wb.landing.limitLbs > 0 && log.landing.weightLbs > plan.wb.landing.limitLbs;
         head << QString("LANDING %1 FPM, %2").arg(qRound(log.touchdown.rateFpm)).arg(describeLanding(log.touchdown.rateFpm, heavy));
     }

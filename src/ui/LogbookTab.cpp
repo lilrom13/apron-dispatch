@@ -1,5 +1,6 @@
 #include "LogbookTab.h"
 #include "ReplayDialog.h"
+#include "StatisticsDialog.h"
 #include "UiHelpers.h"
 #include "app/DispatchController.h"
 #include "domain/AviationCalc.h"
@@ -48,6 +49,10 @@ LogbookTab::LogbookTab(DispatchController* controller, QWidget* parent)
     m_summary = new QLabel(this);
     m_summary->setStyleSheet("font-family:'Courier New',monospace; font-weight:bold; color:#0a246a;");
     bar->addWidget(m_summary, 1);
+    auto* statistics = new QPushButton("Statistics...", this);
+    statistics->setToolTip("Hours, landings, punctuality and fuel of all completed flights, or of one pilot or aircraft.");
+    connect(statistics, &QPushButton::clicked, this, [this]() { StatisticsDialog(m_controller, this).exec(); });
+    bar->addWidget(statistics);
     m_debrief = new QPushButton("Flight Debrief...", this);
     m_debrief->setToolTip("The selected flight against its plan: late or early, fuel, phases, takeoff and landing.");
     bar->addWidget(m_debrief);

@@ -6,6 +6,7 @@
 #include <QString>
 #include <cstdlib>
 #include <functional>
+#include <optional>
 
 namespace apron {
 
@@ -35,6 +36,10 @@ struct BurnHistory {
 using MetricsOf = std::function<const MissionMetrics*(const QString& missionId)>;
 // Diversions, flights without both fuel figures and those with an impossible difference (refuelled on the way) are left out.
 BurnHistory burnHistory(const QString& aircraftId, const QList<Mission>& missions, const MetricsOf& metricsOf);
+
+// How much more (or less) one flight burned than its plan, taxi not counted, and what would have made the plan right.
+// Nothing for the flights that burnHistory() leaves out.
+std::optional<BurnSample> burnSample(const Mission& mission, const MissionMetrics* plan);
 
 // "The last 6 flights burned 12 % more than the aircraft file says."; empty with too few flights.
 QString describeBurn(const BurnHistory& history);

@@ -1,0 +1,59 @@
+#include "FlightStatistics.h"
+#include "Debrief.h"
+
+#include <QSet>
+#include <algorithm>
+#include <cmath>
+
+namespace apron {
+
+namespace {
+std::optional<int> middleOf(QList<int> values) {
+    if (values.isEmpty()) return std::nullopt;
+    std::sort(values.begin(), values.end());
+    const qsizetype half = values.size() / 2;
+    return values.size() % 2 ? values[half] : static_cast<int>(std::lround((values[half - 1] + values[half]) / 2.0));
+}
+} // namespace
+
+FlightTotals totalsOf(const QList<FlownFlight>& flights) {
+    FlightTotals t;
+    QSet<QString> airports;
+    QList<int> landings, fuel;
+    int timed = 0, onTime = 0;
+    for (const FlownFlight& f : flights) {
+        ++t.flights;
+        t.blockMinutes += f.blockMinutes;
+        t.distanceNm += f.distanceNm;
+        t.fuelUsedLbs += f.fuelUsedLbs;
+        airports << f.departureIcao << f.arrivalIcao;
+        if (f.landingFpm) landings << *f.landingFpm;
+        if (f.fuelDifferencePct) fuel << *f.fuelDifferencePct;
+        if (f.arrivalDelayMin) {
+            ++timed;
+            if (*f.arrivalDelayMin <= Debrief::kOnTimeMinutes) ++onTime;
+        }
+    }
+    t.airports = static_cast<int>(airports.size());
+    if (timed > 0) t.onTimePct = static_cast<int>(std::lround(100.0 * onTime / timed));
+    t.usualLandingFpm = middleOf(landings);
+    t.usualFuelPct = middleOf(fuel);
+    return t;
+}
+
+QList<MonthHours> hoursByMonth(const QList<FlownFlight>& flights, int months, const QDate& last) {
+    QList<MonthHours> out;
+    const QDate end(last.year(), last.month(), 1);
+    for (int i = months - 1; i >= 0; --i) out.append({end.addMonths(-i), 0, 0});
+    for (const FlownFlight& f : flights) {
+        const QDate day = f.offBlockUtc.date();
+        for (MonthHours& m : out) {
+            if (m.month.year() != day.year() || m.month.month() != day.month()) continue;
+            m.minutes += f.blockMinutes;
+            ++m.flights;
+        }
+    }
+    return out;
+}
+
+} // namespace apron
