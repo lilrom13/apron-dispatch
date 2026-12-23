@@ -562,6 +562,9 @@ QList<Mission> DispatchController::planTrip(const TripRequest& request, QString*
         leg.aircraftId = request.aircraftId;
         leg.captainName = request.captain;
         leg.firstOfficerName = request.firstOfficer;
+        if (request.withRoutes) {
+            if (const auto route = routeFor(leg, *from, *to, computeMetrics(leg), {}, nullptr)) leg.proposedRoute = *route;
+        }
         legs.append(leg);
     }
     return legs;

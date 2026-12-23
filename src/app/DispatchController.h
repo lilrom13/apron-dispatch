@@ -21,6 +21,7 @@
 #include "domain/WeatherWatch.h"
 #include "services/AircraftTypeFile.h"
 #include "services/DataStore.h"
+#include "services/NavDataFiles.h"
 #include "services/OsmTileProvider.h"
 #include "services/PluginLinkServer.h"
 #include "services/SimBriefImport.h"
@@ -112,6 +113,7 @@ struct TripRequest {
     QString firstOfficer;
     QString flightType = "Charter";
     QString title;
+    bool withRoutes = false; // where one is found
 };
 
 class DispatchController : public QObject {
@@ -190,6 +192,11 @@ public:
     std::optional<Mission> attachLnmPlanToMission(const QString& missionId, const QString& filePath, QString* errorOut = nullptr);
     // Directory record for an airport waypoint of a flight plan (not saved).
     static Airport airportFromLnmWaypoint(const RouteWaypoint& wp, const QString& importedFrom = "Little Navmap");
+
+    // Routes from X-Plane's navigation data, which is read once. `mission` gives the airports, `metrics` the runways and
+    // the level. Without a text the shortest one is looked for. An error says why there is none.
+    std::optional<ProposedRoute> routeFor(const Mission& mission, const Airport& departure, const Airport& arrival,
+                                          const MissionMetrics& metrics, const QString& typed, QString* errorOut) const;
 
     // Airport commands
     std::optional<Airport> saveAirport(Airport airport, QString* errorOut = nullptr);
@@ -388,6 +395,8 @@ private:
     QFileSystemWatcher* m_aircraftWatcher = nullptr; // null until watchAircraftFiles
     QTimer* m_aircraftReload = nullptr;              // waits until a copy into the folder is finished
     ChangeHistory m_history;
+    mutable NavData m_navData;
+    mutable QString m_navDataFrom; // the X-Plane folder it was read from
     QStringList m_deletedMissions; // their track files go when the program closes: until then the deletion can be undone
     MissionTableModel* m_missionModel = nullptr;
     mutable QHash<QString, FlightLog> m_flightLogs; // read from the track files, by mission id

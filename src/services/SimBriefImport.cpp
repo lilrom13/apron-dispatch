@@ -132,6 +132,7 @@ std::optional<SimBriefPlan> parseSimBriefPlan(const QByteArray& json, QString* e
 
     ProposedRoute& r = out.plan.route;
     r.hasRoute = true;
+    r.origin = "SimBrief";
     r.cruisingAltFt = whole(general, "initial_altitude");
     r.departureIdent = out.plan.departureAirport->ident;
     r.departureRunway = text(origin, "plan_rwy").toUpper();

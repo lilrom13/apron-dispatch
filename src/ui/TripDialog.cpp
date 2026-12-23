@@ -1,6 +1,8 @@
 #include "TripDialog.h"
 #include "UiHelpers.h"
+#include "services/XPlaneWeatherReader.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDateTimeEdit>
 #include <QDialogButtonBox>
@@ -83,9 +85,16 @@ TripDialog::TripDialog(const DispatchController* controller, QWidget* parent) : 
     m_summary->setWordWrap(true);
     root->addWidget(m_summary);
 
+    m_routes = new QCheckBox("Find a route for each leg", this);
+    m_routes->setToolTip("Along the airways, from X-Plane's navigation data, when the missions are created.");
+    const bool hasXPlane = !XPlaneWeatherReader::detectXPlaneFolder(m_controller->data().settings.xplaneFolder).isEmpty();
+    m_routes->setChecked(hasXPlane);
+    m_routes->setEnabled(hasXPlane);
+    root->addWidget(m_routes);
+
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, this);
     m_create = buttons->addButton("Create Missions", QDialogButtonBox::AcceptRole);
-    m_create->setToolTip("Each leg becomes a draft. Add its passengers, route and weather in the mission form.");
+    m_create->setToolTip("Each leg becomes a draft. Add its passengers and weather in the mission form.");
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     root->addWidget(buttons);
@@ -110,11 +119,13 @@ TripRequest TripDialog::request() const {
     r.firstOfficer = m_firstOfficer->currentText().trimmed();
     r.flightType = m_type->currentText();
     r.title = m_title->text().trimmed();
+    r.withRoutes = m_routes->isChecked();
     return r;
 }
 
 void TripDialog::refresh() {
-    const TripRequest wanted = request();
+    TripRequest wanted = request();
+    wanted.withRoutes = false; // this is for every letter that is typed
     QString error;
     const QList<Mission> legs = m_controller->planTrip(wanted, &error);
     m_create->setEnabled(!legs.isEmpty());

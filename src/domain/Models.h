@@ -240,6 +240,7 @@ struct ProposedRoute {
     QString routeString;
     int routeDistanceNm = 0;
     QList<RouteWaypoint> waypoints;
+    QString origin; // "SimBrief", "Apron Dispatch"; empty = Little Navmap
 };
 
 // Observed / forecast weather for one aerodrome (METAR & TAF, from X-Plane or aviationweather.gov).

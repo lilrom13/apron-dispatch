@@ -6,6 +6,7 @@
 #include "services/LocalHttpServer.h"
 #include "services/LogFile.h"
 #include "services/OsmTileProvider.h"
+#include "domain/RouteFinder.h"
 #include "services/FmsPlanWriter.h"
 #include "services/PluginInstaller.h"
 #include "services/RunwayDatabase.h"
@@ -1237,6 +1238,85 @@ private slots:
         QCOMPARE(near.size(), 1);
         request.minRunwayFt = 6500;
         QVERIFY(nearbyAirports(world, {own}, request).isEmpty());
+    }
+
+    void routesComeFromTheNavigationData() {
+        // From LFMN north to LSGG: airway UM1 by day (MID1, MID2), a lower and shorter one for FL100 to 190 only (LOW1)
+        const QByteArray fixes = "I\n1101 Version - data cycle 2112, build 20211202\n\n"
+            " 44.200000000    7.200000000  OUTA  ENRT LF 4464713\n 44.800000000    7.400000000  MIDA  ENRT LF 4464713\n"
+            " 45.300000000    7.300000000  MIDB  ENRT LI 4464713\n 45.800000000    6.700000000  ENDA  ENRT LS 4464713\n"
+            " 44.900000000    6.800000000  LOWA  ENRT LF 4464713\n 10.000000000  100.000000000  MIDA  ENRT VT 4464713\n"
+            " 46.100000000    6.300000000  TERM  LSGG LS 4464713\n99\n";
+        const QByteArray beacons = "I\n1200 Version - data cycle 2112\n\n"
+            " 3  45.900000000    6.500000000   3000   11570   130    1.000 VRA   ENRT LS SOMEWHERE VOR/DME\n"
+            " 4  43.600000000    7.200000000     10   11035    18   40.000 NI    LFMN LF 04L ILS-cat-I\n99\n";
+        const QByteArray airways = "I\n1100 Version - data cycle 2112\n\n"
+            "OUTA LF 11 MIDA LF 11 N 2 195 460 UM1-UN5\nMIDA LF 11 MIDB LI 11 N 2 195 460 UM1\n MIDB LI 11 ENDA LS 11 F 2 195 460 UM1\n"
+            "OUTA LF 11 LOWA LF 11 N 1 100 190 A3\nLOWA LF 11 ENDA LS 11 N 1 100 190 A3\nENDA LS 11 VRA LS 3 N 2 195 460 UZ9\n99\n";
+        const NavData nav(fixes, beacons, airways);
+        QCOMPARE(nav.size(), 7); // without the one of LSGG alone and the ILS
+        QCOMPARE(nav.named("MIDA").size(), 2);
+
+        RouteRequest r;
+        r.departure.icao = "LFMN";
+        r.departure.latitude = 43.6584;
+        r.departure.longitude = 7.2159;
+        r.arrival.icao = "LSGG";
+        r.arrival.latitude = 46.2381;
+        r.arrival.longitude = 6.1089;
+        r.departureRunway = "04L";
+        r.cruiseFt = 35000;
+        const QByteArray sids = "SID:010,5,OUTA1A,RW04B, , , , ,;\nSID:020,5,OUTA1A,RW04B,MN101,LF,P,C,E;\nSID:030,5,OUTA1A,RW04B,OUTA,LF,E,A,E;\n"
+                                "SID:010,5,OUTA1B,RW22L,OUTA,LF,E,A,E;\nSID:010,1,BIG2,RW04L,MN200,LF,P,C,E;\nSID:010,2,BIG2,ALL,LOWA,LF,E,A,E;\n"
+                                "SID:010,3,BIG2,MIDA,LOWA,LF,E,A,E;\nSID:020,3,BIG2,MIDA,MIDA,LF,E,A,E;\nAPPCH:010,A,I04L,OUTA,OUTA,LF,E,A,E;\n";
+        const QByteArray stars = "STAR:010,5,ENDA2R,RW22,ENDA,LS,E,A,E;\nSTAR:020,5,ENDA2R,RW22,TERM,LS,P,C,E;\n";
+        const auto names = [](const QList<ProcedureEnd>& all) {
+            QStringList out;
+            for (const ProcedureEnd& p : all) out << p.procedure + "." + p.ident;
+            out.sort();
+            return out;
+        };
+        QCOMPARE(names(departuresOf(sids, "04L")), (QStringList{"BIG2.LOWA", "BIG2.MIDA", "OUTA1A.OUTA"}));
+        QCOMPARE(names(departuresOf(sids, "22L")), QStringList{"OUTA1B.OUTA"});
+        QCOMPARE(names(arrivalsOf(stars, "22")), QStringList{"ENDA2R.ENDA"});
+        QVERIFY(arrivalsOf(stars, "04").isEmpty());
+
+        r.departures = {{"OUTA1A", "OUTA", "LF"}};
+        r.arrivals = arrivalsOf(stars, "22");
+        const auto high = findRoute(nav, r);
+        QVERIFY(high.has_value());
+        QCOMPARE(high->routeString, QString("OUTA1A OUTA UM1 ENDA ENDA2R"));
+        QCOMPARE(high->waypoints.size(), 6);
+        QCOMPARE(high->waypoints[3].ident, QString("MIDB"));
+        QCOMPARE(high->waypoints[3].airway, QString("UM1"));
+        QVERIFY(high->routeDistanceNm > 165 && high->routeDistanceNm < 185);
+        r.cruiseFt = 15000;
+        QCOMPARE(findRoute(nav, r)->routeString, QString("OUTA1A OUTA A3 ENDA ENDA2R"));
+        // Back: MIDB to ENDA goes one way only
+        RouteRequest back = r;
+        std::swap(back.departure, back.arrival);
+        back.departures.clear();
+        back.arrivals.clear();
+        back.cruiseFt = 35000;
+        const auto south = findRoute(nav, back);
+        QVERIFY(south.has_value() && !south->routeString.contains("ENDA UM1"));
+        QVERIFY(!findRoute(NavData(), r));
+
+        // Typed by hand
+        const auto typed = [&](const QString& text) { return readRoute(nav, r, text); };
+        const TypedRoute whole = typed("lfmn/04L outa1a OUTA/N0420F350 UM1 ENDA DCT vra ENDA2R LSGG");
+        QVERIFY2(whole.route.hasRoute, qPrintable(whole.error));
+        QVERIFY2(whole.route.sid == "OUTA1A" && whole.route.star == "ENDA2R", qPrintable(whole.route.routeString));
+        QCOMPARE(whole.route.routeString, QString("OUTA1A OUTA UM1 ENDA DCT VRA ENDA2R"));
+        QCOMPARE(typed(whole.route.routeString).route.routeString, whole.route.routeString);
+        const TypedRoute positions = typed("4430N00715E MIDA");
+        QCOMPARE(positions.route.waypoints.size(), 4);
+        QCOMPARE(positions.route.waypoints[1].latitude, 44.5);
+        QVERIFY(positions.route.waypoints[2].latitude > 40.0); // the MIDA nearby
+        QVERIFY(typed("OUTA NOWHERE").error.contains("NOWHERE"));
+        QVERIFY(typed("ENDA UM1 OUTA").error.contains("does not lead"));
+        QVERIFY(typed("OUTA UM1").error.contains("airway"));
+        QCOMPARE(typed("DCT").route.waypoints.size(), 2);
     }
 
     void routeGoesToXPlane() {

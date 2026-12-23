@@ -55,6 +55,7 @@ add_library(apron_domain STATIC
     src/domain/FmsPlan.cpp
     src/domain/NearbyAirports.cpp
     src/domain/RandomPassenger.cpp
+    src/domain/NavData.cpp
     src/domain/NavLog.cpp
     src/domain/Checklist.cpp
     src/domain/FlightTracking.h
@@ -78,6 +79,7 @@ add_library(apron_domain STATIC
     src/domain/SimBriefLink.h
     src/domain/SimBriefLink.cpp
     src/domain/RouteWeather.h
+    src/domain/RouteFinder.cpp
     src/domain/RouteWeather.cpp
     src/domain/SignificantWeather.h
     src/domain/SignificantWeather.cpp
@@ -143,6 +145,7 @@ add_library(apron_services STATIC
     src/services/PluginLinkServer.h
     src/services/PluginLinkServer.cpp
     src/services/PluginInstaller.h
+    src/services/NavDataFiles.cpp
     src/services/FmsPlanWriter.cpp
     src/services/PluginInstaller.cpp
     src/services/UpdateChecker.cpp

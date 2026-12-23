@@ -41,7 +41,7 @@ struct RunwayPlan {
     int windSpeedKts = 0;
     std::optional<WindComponents> wind;      // steady wind
     std::optional<WindComponents> gustWind;  // with the gust speed, when reported
-    QString label() const;               // "27 (LNM PLAN)" or "LONGEST 9843 FT"
+    QString label() const;               // "27 (ROUTE)" or "LONGEST 9843 FT"
 };
 
 // Takeoff conditions for performance: METAR temperature/QNH when fetched, otherwise ISA.

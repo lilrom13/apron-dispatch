@@ -23,7 +23,7 @@ When you edit a saved mission, **Generate Mission** is on both steps, so a small
 - **Aircraft and crew**: aircraft, PIC and SIC (picked from your crew list or typed), FBOs, catering, ground transport, notes.
 - **Passengers**: name, role, baggage and body weight (kg). Rows without a name are ignored in totals. Names from earlier missions are offered while you type, and fill in the rest of the row. **Import CSV...** adds a list saved from a spreadsheet, with a first line of column names (`name` or `first name` and `last name`, `role`, `document`, `baggage`, `weight`, `notes`, in any order).
 - **Payload**: cargo weight and description.
-- **Fuel**: worked out from the attached route, with an optional **Extra Fuel** (see [Fuel plan](Fuel-and-Performance.md#fuel-plan)). Attach the route first: without it, the fuel is for the straight line and 10 % more.
+- **Fuel**: worked out from the attached route, with an optional **Extra Fuel** (see [Fuel plan](Fuel-and-Performance.md#fuel-plan)). Make the [route](#the-route) first: without it, the fuel is for the straight line and 10 % more.
 
 The dialog shows a live summary: distance, flight time, fuel and the weight and balance result. Problems appear as alerts on the briefing (see [Alerts reference](Alerts-Reference.md)).
 
@@ -38,6 +38,17 @@ New missions start as **Draft** or **Scheduled**; they can never be created alre
 - The great-circle distance is replaced by the route distance of the plan.
 
 You can also load a plan into an existing mission: **Edit**, then **Open LNM Flight Plan**.
+
+## The route
+
+The second step of the form needs nothing but X-Plane on the same computer:
+
+- **Find a Route** looks for the shortest way along the airways at the cruise level of the flight. It starts with a published departure (SID) for the planned runway and ends with an arrival (STAR), when the airports have them. Where there is no airway, such as over an ocean, it goes direct.
+- **Type a route** and press `Enter` or **Use**: points, airways, and the names of a departure and an arrival, for example `NOVA1A NOVAN UM133 ABUDA DCT 47N005E`. A route copied from a website works too; airports, levels and speeds in it are left out. When a name is wrong, the program says which one. A route that is there can be corrected in the same field.
+
+Both use X-Plane's navigation data (`Custom Data` first, then `Resources/default data`), so the route fits the FMC of your aircraft. Look at it on the map before you take it: *Find a Route* does not know closed airspace, the rules of real flow control, or the best wind. For those, plan in SimBrief or Little Navmap.
+
+A departure and an arrival belong to a runway. When you change the runway afterwards, find the route again.
 
 ## Find a flight
 
@@ -56,7 +67,7 @@ No idea where to fly? **Mission → Find a Flight...** (`Ctrl+F`) offers up to t
 - **FMC**: type the name into *CO ROUTE* on the route page.
 - **G1000, GNS 430 and 530**: choose it in the flight plan catalog.
 
-The route goes from point to point. The SID and the STAR of a Little Navmap plan are included when X-Plane's navigation data has them; the program says which ones you have to choose in the cockpit. A later *Send* writes over the plan of the same mission. X-Plane needs to be on the same computer.
+The route goes from point to point. The SID and the STAR are included when X-Plane's navigation data has them; the program says which ones you have to choose in the cockpit. A later *Send* writes over the plan of the same mission. X-Plane needs to be on the same computer.
 
 ## Airport charts
 
@@ -170,7 +181,7 @@ The climb, the cruise and the descent are counted at their own rates from the ai
 
 ![Week view](../images/operations-week.png)
 
-- **Mission → New Trip...** (`Ctrl+T`) plans several legs in one go: type the airports in order, for example `LFPB LFMN LSGG LFPB`, choose the first departure, the time on the ground, the aircraft and the crew. The table shows the times, the distances and the danger alerts of every leg as you type. *Create Missions* makes a draft of each leg.
+- **Mission → New Trip...** (`Ctrl+T`) plans several legs in one go: type the airports in order, for example `LFPB LFMN LSGG LFPB`, choose the first departure, the time on the ground, the aircraft and the crew. The table shows the times, the distances and the danger alerts of every leg as you type. *Create Missions* makes a draft of each leg, with a [route](#the-route) where X-Plane's navigation data has one.
 - **Add Next Leg...** (under **More**, or with a right-click) starts a mission from where this one ends, with the same aircraft and crew, 45 minutes after the arrival. It joins the same trip.
 - The legs of a trip belong together: the lists show *Leg 2/3* in front of the title, and the briefing and the tablet page list all legs with their times. When you change the departure time of a leg, you are asked whether the later legs move by the same time. Legs that were briefed or released have to be signed again then. A cancelled leg leaves the trip.
 - Missions are checked against each other: an aircraft or a pilot in two places at once, and an aircraft that is not where the mission starts. See the [alerts](Alerts-Reference.md).

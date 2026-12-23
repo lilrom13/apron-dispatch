@@ -3,6 +3,7 @@
 // undefined-behaviour sanitizers. The seed is fixed, so a failure can be repeated.
 #include "GribSample.h"
 #include "SimBriefSample.h"
+#include "domain/RouteFinder.h"
 #include "domain/Debrief.h"
 #include "domain/RunwayPlanning.h"
 #include "services/AircraftTypeFile.h"
@@ -111,6 +112,19 @@ private slots:
         const QByteArray grib = gribMessage(6, 3, 9, {0, 0, 0, 0, 10, 25, 100, 60, 5, 5, 5, 5}) + gribMessage(6, 4, 9, QList<qint64>(12, 7));
         QCOMPARE(decodeGribFile(grib).size(), 2);
         row("GRIB", grib, 30000, [](const QByteArray& d) { decodeGribFile(d); });
+        const QByteArray nav = " 44.2 7.2 OUTA ENRT LF 1\n 44.8 7.4 MIDA ENRT LF 1\n 3 45.9 6.5 3000 11570 130 1.0 VRA ENRT LS X\n"
+                               "OUTA LF 11 MIDA LF 11 N 2 195 460 UM1-UN5\nMIDA LF 11 VRA LS 3 F 2 195 460 UM1\nSID:010,5,OUT1A,RW04B,OUTA,LF,E,A,E;\n";
+        row("navigation data", nav, 3000, [](const QByteArray& d) {
+            RouteRequest r;
+            r.departure.latitude = 43.6;
+            r.departure.longitude = 7.2;
+            r.arrival.latitude = 46.2;
+            r.arrival.longitude = 6.1;
+            r.departures = departuresOf(d, "04L");
+            const NavData data(d, d, d);
+            findRoute(data, r);
+            readRoute(data, r, QString::fromLatin1(d.left(200)));
+        });
         row("simulator values", buildRrefRequestPacket(5, 1, "sim/a").replace(0, 5, "RREF,"), 5000, [](const QByteArray& d) {
             QList<QPair<qint32, float>> values;
             parseRrefPacket(d, values);
