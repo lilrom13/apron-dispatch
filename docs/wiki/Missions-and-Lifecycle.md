@@ -133,7 +133,7 @@ Rules enforced by the app:
 
 ## Editing a signed mission
 
-The app keeps a fingerprint of everything that affects the plan: code, type, airports, aircraft, ETD, crew, passengers, payload, planned runways, flaps, anti-ice and the flight plan (route, cruise level, distance). If you edit a **Briefed** or **Released** mission and the fingerprint changes, the mission goes back to **Scheduled** and the sign-off is cleared, so a printed release can never disagree with the data. Editing notes, FBO, catering or ground transport, or fetching weather, does not withdraw it. If the edit was a mistake, **Edit → Undo** brings back the mission with its sign-off.
+The app keeps a fingerprint of everything that affects the plan: code, type, airports, aircraft, ETD, crew, passengers, payload, planned runways, flaps, anti-ice and the flight plan (route, cruise level, distance). If you edit a **Briefed** or **Released** mission and the fingerprint changes, the mission goes back to **Scheduled** and the sign-off is cleared, so a printed release can never disagree with the data. Editing notes, FBO, catering or ground transport, or fetching weather, does not withdraw it. If the edit was a mistake, **Edit → Undo** brings back the mission with its sign-off. **More → Change History...** on the Briefing tab lists what was changed, when, and by which dispatcher; the last 60 changes are kept with the mission.
 
 ## The briefing sheet
 

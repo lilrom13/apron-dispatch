@@ -94,6 +94,7 @@ add_library(apron_domain STATIC
     src/domain/AirportRadio.cpp
     src/domain/TechnicalLog.cpp
     src/domain/AviationCalc.cpp
+    src/domain/MissionChanges.cpp
     src/domain/MissionMetrics.cpp
     src/domain/TextBriefing.cpp
 )

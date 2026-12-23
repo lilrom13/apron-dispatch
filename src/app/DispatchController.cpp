@@ -1,5 +1,6 @@
 #include "DispatchController.h"
 #include "WeatherWatchRunner.h"
+#include "domain/MissionChanges.h"
 #include "domain/TechnicalLog.h"
 #include "domain/AircraftSpec.h"
 #include "domain/AviationCalc.h"
@@ -393,6 +394,12 @@ QString DispatchController::applySignOffRules(Mission& m, MissionStatus from) co
 
 std::optional<Mission> DispatchController::persistMission(Mission mission, const QString& message) {
     const auto before = findMission(mission.id);
+    const QStringList changes = !before ? QStringList{"Added"} : describeChanges(*before, mission, [this](const QString& id) {
+        const Airport* airport = findAirport(id);
+        const Aircraft* aircraft = airport ? nullptr : findAircraft(id);
+        return airport ? airport->icao : aircraft ? aircraft->tailNumber : QString("?");
+    });
+    addToHistory(mission, changes, data().settings.dispatcherName, QDateTime::currentDateTimeUtc());
     const StoreResult res = m_store->saveMission(mission);
     checkStore(res);
     const QString what = !before ? "Add " : before->status != mission.status ? "Status of " : "Edit ";
@@ -681,6 +688,7 @@ static Mission copyOf(const Mission& mission) {
     copy.status = MissionStatus::Draft;
     copy.weather = {};
     copy.postFlight = {};
+    copy.history.clear();
     clearSignOff(copy);
     for (auto& p : copy.passengers) p.id.clear();
     return copy;
