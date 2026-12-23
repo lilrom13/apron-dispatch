@@ -124,11 +124,12 @@
 <main id="page-notes" class="page" hidden>
   <div class="tools">
     <strong id="notes-title">Notes</strong>
+    <button id="note-form" aria-pressed="true">Form</button>
     <button id="undo-ink">Undo</button>
     <button id="clear-ink">Clear drawing</button>
   </div>
   <label for="note-text">Typed notes</label>
-  <textarea id="note-text" rows="5" autocapitalize="characters" autocomplete="off" spellcheck="false"></textarea>
+  <textarea id="note-text" rows="3" autocapitalize="characters" autocomplete="off" spellcheck="false"></textarea>
   <span>Write here with a finger or a pencil</span>
   <canvas id="ink" aria-label="Handwritten notes"></canvas>
   <p class="muted">Notes stay on this device, one page for each mission.</p>
