@@ -38,12 +38,14 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QXmlStreamReader>
 #include <QTimeZone>
 #include <QtTest>
 
 #include "SimBriefSample.h"
 #include "services/PassengerList.h"
+#include "services/RunningCopy.h"
 #include "services/SimBriefImport.h"
 
 using namespace apron;
@@ -548,6 +550,30 @@ private slots:
         QCOMPARE(info->port, quint16(49010));
         QCOMPARE(info->xplaneVersion, 121400);
         QCOMPARE(info->computerName, QString("SIM-PC"));
+    }
+
+    void aSecondStartHandsItsFileOver() {
+        QTemporaryDir dir;
+        const QString data = dir.filePath("data.json");
+        QVERIFY(!RunningCopy(data).handOver("x.lnmpln")); // nobody runs
+        RunningCopy first(data);
+        QVERIFY(first.listen());
+        QStringList opened;
+        connect(&first, &RunningCopy::opened, this, [&](const QString& file) { opened << file; });
+        const auto second = [&](const QString& path, const QString& file) { // the other program, so not in this thread
+            bool done = false;
+            QThread* thread = QThread::create([&]() { done = RunningCopy(path).handOver(file); });
+            thread->start();
+            while (!thread->isFinished()) QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+            thread->wait();
+            delete thread;
+            return done;
+        };
+        const QString file = QString::fromUtf8("/home/\xc3\xa9t\xc3\xa9/my plan.lnmpln");
+        QVERIFY(second(data, file));
+        QVERIFY(second(data, ""));
+        QTRY_COMPARE(opened, QStringList({file, ""}));
+        QVERIFY(!second(dir.filePath("other.json"), file)); // with data of its own it is a program of its own
     }
 
     void xplaneTellsWhichAircraftIsLoaded() {

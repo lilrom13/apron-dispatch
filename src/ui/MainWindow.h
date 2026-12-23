@@ -50,6 +50,9 @@ protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
 
+    // A second start of the program: comes to the front and opens its file, if there is one
+    void openFromSecondStart(const QString& file);
+
 private:
     void showAircraftFileProblems(); // closes the message when there are none any more
     void updateChromeCounts();

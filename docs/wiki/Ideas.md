@@ -36,6 +36,6 @@ New ideas, not sorted yet.
 
 - **SQLite storage** for several users on a shared drive and for years of logbook.
 - **Background work**: read the 4 MB runway file and recalculate large mission boards off the screen thread.
-- **`.lnmpln` file association** in the setup file; code signing against the SmartScreen warning; a macOS package.
+- **Code signing** against the SmartScreen warning; a macOS package.
 - **More tests**: UI tests of the status menu and post-flight flow.
 - **CI**: coverage on Linux, an MSVC build, `clang-tidy` and `clang-format`, several Qt versions.
