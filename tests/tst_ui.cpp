@@ -499,7 +499,7 @@ private slots:
 
     void anAircraftFileIsEdited() {
         const QString example = QStringLiteral(APRON_SOURCE_DIR) + "/aircraft-types/example-light-jet.json";
-        AircraftFileDialog dlg(m_ctl, example);
+        AircraftFileDialog dlg(m_ctl.get(), example);
         QCOMPARE(dlg.problem(), QString());
         const PerformanceTables before = *readAircraftType(aircraftFileText(*AircraftFileDialog::readFile(example, nullptr)));
         const PerformanceTables same = *readAircraftType(aircraftFileText(dlg.file()));
@@ -526,7 +526,7 @@ private slots:
         QVERIFY(dlg.findChild<QLabel*>("status")->text().startsWith("NOT COMPLETE"));
 
         // A new one has everything to do
-        AircraftFileDialog empty(m_ctl);
+        AircraftFileDialog empty(m_ctl.get());
         QVERIFY(empty.problem().contains("name"));
         QCOMPARE(empty.file().keys(), QStringList({"format", "formatVersion"}));
     }
