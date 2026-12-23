@@ -1,4 +1,5 @@
 #include "StatisticsDialog.h"
+#include "FlightWeatherMapWidget.h"
 #include "DebriefDialog.h"
 #include "app/DispatchController.h"
 #include "domain/Economy.h"
@@ -12,6 +13,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
+#include <QSet>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
@@ -212,6 +214,9 @@ StatisticsDialog::StatisticsDialog(DispatchController* controller, QWidget* pare
 
     auto* bar = new QHBoxLayout();
     bar->addWidget(new QLabel(QString("Point at a flight for its figures, double-click it for its debrief. The last %1 flights are shown.").arg(kFlightsShown), this), 1);
+    m_map = new QPushButton("Map of These Flights...", this);
+    connect(m_map, &QPushButton::clicked, this, &StatisticsDialog::showMap);
+    bar->addWidget(m_map);
     auto* close = new QPushButton("Close", this);
     close->setDefault(true);
     connect(close, &QPushButton::clicked, this, &QDialog::accept);
@@ -232,6 +237,8 @@ void StatisticsDialog::refresh() {
         if (months > 0 && f.offBlockUtc.date() < today.addMonths(-months)) continue;
         flights << f;
     }
+    m_shown = flights;
+    m_map->setEnabled(!routesOf(flights).isEmpty());
 
     const FlightTotals t = totalsOf(flights);
     const QLocale number(QLocale::English, QLocale::UnitedKingdom);
@@ -285,6 +292,35 @@ void StatisticsDialog::refresh() {
     m_landings->setMarks(marksOf(&FlownFlight::landingFpm, " ft/min", false), {{kFirmLandingFpm, "firm"}, {kHardLandingFpm, "hard"}});
     m_delays->setMarks(marksOf(&FlownFlight::arrivalDelayMin, " min", true), {{double(Debrief::kOnTimeMinutes), "late"}});
     m_fuel->setMarks(marksOf(&FlownFlight::fuelDifferencePct, " %", true));
+}
+
+void StatisticsDialog::showMap() {
+    QDialog dialog(this);
+    dialog.setWindowTitle("Flown Routes");
+    dialog.resize(1100, 720);
+    auto* layout = new QVBoxLayout(&dialog);
+    auto* map = new FlightWeatherMapWidget(m_controller->osmTileProvider(), &dialog);
+    const QList<FlownRoute> routes = routesOf(m_shown);
+    QSet<QString> airports;
+    int flights = 0;
+    for (const FlownRoute& r : routes) {
+        airports << r.icaoA << r.icaoB;
+        flights += r.flights;
+    }
+    map->setPlanning(true);
+    map->setFollowAircraft(false);
+    map->setMissionRoute(QString("%1 FLIGHTS, %2 ROUTES, %3 AIRPORTS").arg(flights).arg(routes.size()).arg(airports.size()), {}, {}, nullptr, {});
+    map->setLinkStatus(XPlaneLinkState::Disconnected, "A WIDER LINE HAS MORE FLIGHTS");
+    map->setFlownRoutes(routes);
+    layout->addWidget(map, 1);
+
+    auto* bar = new QHBoxLayout();
+    bar->addWidget(new QLabel("Point at an airport for its routes. Drag to move the map, turn the wheel to zoom.", &dialog), 1);
+    auto* close = new QPushButton("Close", &dialog);
+    connect(close, &QPushButton::clicked, &dialog, &QDialog::accept);
+    bar->addWidget(close);
+    layout->addLayout(bar);
+    dialog.exec();
 }
 
 } // namespace apron

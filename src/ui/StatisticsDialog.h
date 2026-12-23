@@ -8,6 +8,8 @@
 class QComboBox;
 class QLabel;
 
+class QPushButton;
+
 namespace apron {
 
 class DispatchController;
@@ -63,9 +65,12 @@ public:
 
 private:
     void refresh();
+    void showMap();
 
     DispatchController* m_controller;
     QList<FlownFlight> m_flights; // oldest first
+    QList<FlownFlight> m_shown;   // those that pass the filters
+    QPushButton* m_map = nullptr;
     QComboBox* m_pilot = nullptr;
     QComboBox* m_aircraft = nullptr;
     QComboBox* m_period = nullptr;

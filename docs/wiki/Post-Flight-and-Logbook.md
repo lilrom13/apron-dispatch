@@ -82,3 +82,5 @@ Block time is used when no takeoff and landing times were recorded.
 - **Trip fuel more or less than planned**. When most bars are on one side, correct the fuel burn in the [aircraft's form](Fuel-and-Performance.md).
 
 The line at the top has the totals. *Usual* is the middle figure of all flights, so one strange flight does not change it. Point at a flight for its figures, double-click it for its [debrief](#flight-debrief).
+
+**Map of These Flights...** shows the routes and airports of the same flights on the map: the wider a line, the more flights. Point at an airport for its routes.
