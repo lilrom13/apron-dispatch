@@ -1,6 +1,7 @@
 #include "FlightRecorder.h"
 #include "AviationCalc.h"
 #include "Geo.h"
+#include "Language.h"
 
 #include <QTimeZone>
 #include <algorithm>
@@ -182,8 +183,8 @@ PostFlightRecord FlightRecorder::finish(const Mission& mission, const QString& d
     if (rec.actualPic.trimmed().isEmpty()) rec.actualPic = "PIC";
     if (rec.fuelOutLbs <= 0) rec.fuelOutLbs = rec.fuelInLbs;
     if (rec.fuelInLbs > rec.fuelOutLbs) rec.fuelInLbs = rec.fuelOutLbs;
-    rec.remarks = QString("Auto-completed on arrival at %1 (engines off, parking brake set).").arg(parkedAt);
-    if (m_log.landingEstimated) rec.remarks += " The landing was not seen: its time is an estimate.";
+    rec.remarks = tl("Auto-completed on arrival at %1 (engines off, parking brake set).").arg(parkedAt);
+    if (m_log.landingEstimated) rec.remarks += tl(" The landing was not seen: its time is an estimate.");
     return rec;
 }
 

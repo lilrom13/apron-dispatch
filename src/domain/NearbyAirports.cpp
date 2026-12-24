@@ -1,6 +1,7 @@
 #include "NearbyAirports.h"
 #include "Geo.h"
 #include "RunwayPlanning.h"
+#include "Language.h"
 
 #include <QSet>
 #include <algorithm>
@@ -48,14 +49,14 @@ QList<NearbyAirport> nearbyAirports(const QList<Airfield>& world, const QList<Ai
 Airport airportFromField(const Airfield& field, const QString& why) {
     Airport a;
     a.icao = field.icao;
-    a.name = a.icao + " Airport";
+    a.name = a.icao + tl(" Airport");
     a.city = a.icao;
-    a.country = "Not entered";
+    a.country = tl("Not entered");
     a.latitude = field.latitude;
     a.longitude = field.longitude;
     a.elevationFt = field.elevationFt;
     a.longestRunwayFt = field.longestPavedFt;
-    a.notes = QString("Added %1 from the runway list. Look it up in its window for the name and the city.").arg(why);
+    a.notes = tl("Added %1 from the runway list. Look it up in its window for the name and the city.").arg(why);
     return a;
 }
 

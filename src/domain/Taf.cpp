@@ -1,5 +1,6 @@
 #include "Taf.h"
 #include "Visibility.h"
+#include "Language.h"
 
 #include <QRegularExpression>
 #include <QTimeZone>
@@ -109,7 +110,7 @@ QString conditionsText(const TafConditions& c) {
                    QString("%1%2KT").arg(*c.windKts, 2, 10, QChar('0')).arg(c.gustKts ? QString("G%1").arg(*c.gustKts) : QString());
     }
     if (!c.visibilityText.isEmpty()) out << (c.visibilityText.size() == 4 && c.visibilityText != "9999" && !c.visibilityText.contains('S') ? c.visibilityText + " M" : c.visibilityText);
-    if (c.ceilingFt) out << QString("CEILING %1 FT").arg(*c.ceilingFt);
+    if (c.ceilingFt) out << tl("CEILING %1 FT").arg(*c.ceilingFt);
     if (!c.weather.isEmpty()) out << c.weather.join(' ');
     if (c.thunderstorm && c.weather.filter("TS").isEmpty()) out << "CB";
     return out.join(", ");

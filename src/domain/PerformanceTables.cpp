@@ -1,5 +1,6 @@
 #include "PerformanceTables.h"
 #include "RunwayPerformance.h"
+#include "Language.h"
 
 #include <algorithm>
 #include <cmath>
@@ -256,6 +257,11 @@ QString PerformanceTables::identity() const {
     if (!checksum.isEmpty()) text += " [" + checksum + "]";
     if (burnCorrectionPct != 0) text += ", burn " + signedPercent(burnCorrectionPct);
     return text;
+}
+
+QString shownAircraftFile(const QString& identity) {
+    if (language() == Language::English) return identity;
+    return identity == "none" ? tl("none") : QString(identity).replace(", revision ", tl(", revision ")).replace(", burn ", tl(", burn "));
 }
 
 } // namespace apron

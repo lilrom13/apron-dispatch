@@ -1,4 +1,5 @@
 #include "QuickFindDialog.h"
+#include "domain/Language.h"
 
 #include <QApplication>
 #include <QHeaderView>
@@ -11,11 +12,11 @@ namespace apron {
 
 QuickFindDialog::QuickFindDialog(const QList<FindItem>& items, QWidget* parent, std::function<std::optional<FindItem>(const QString&)> offer)
     : QDialog(parent), m_items(items), m_offer(std::move(offer)) {
-    setWindowTitle("Go To");
+    setWindowTitle(tl("Go To"));
     resize(680, 420);
     auto* root = new QVBoxLayout(this);
     m_query = new QLineEdit(this);
-    m_query->setPlaceholderText("A mission, an airport, an aircraft, a pilot or a command, for example: nice, F-HVLD, print.  A new flight: LFPB LSGG 1400");
+    m_query->setPlaceholderText(tl("A mission, an airport, an aircraft, a pilot or a command, for example: nice, F-HVLD, print.  A new flight: LFPB LSGG 1400"));
     m_query->setClearButtonEnabled(true);
     m_query->installEventFilter(this);
     root->addWidget(m_query);

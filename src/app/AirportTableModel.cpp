@@ -1,6 +1,7 @@
 #include "AirportTableModel.h"
 #include "domain/RunwayPlanning.h"
 #include "domain/AviationCalc.h"
+#include "domain/Language.h"
 
 #include <QFont>
 
@@ -36,15 +37,15 @@ QVariant AirportTableModel::headerData(int section, Qt::Orientation orientation,
     switch (section) {
         case ColIcao: return "ICAO";
         case ColIata: return "IATA";
-        case ColName: return "AIRPORT NAME";
+        case ColName: return tl("AIRPORT NAME");
         case ColType: return "TYPE";
-        case ColCity: return "CITY / REGION";
-        case ColCountry: return "COUNTRY";
+        case ColCity: return tl("CITY / REGION");
+        case ColCountry: return tl("COUNTRY");
         case ColLat: return "LATITUDE";
         case ColLon: return "LONGITUDE";
-        case ColElev: return "ELEV (FT)";
-        case ColRunway: return "MAX RWY (FT)";
-        case ColFbo: return "PREFERRED FBO";
+        case ColElev: return tl("ELEV (FT)");
+        case ColRunway: return tl("MAX RWY (FT)");
+        case ColFbo: return tl("PREFERRED FBO");
         case ColNotes: return "NOTES";
         default: return {};
     }
@@ -108,14 +109,14 @@ QVariant AirportTableModel::data(const QModelIndex& index, int role) const {
     if (role == Qt::ToolTipRole && index.column() == ColRunway) {
         if (a.runways.isEmpty()) {
             return a.longestRunwayFt.has_value()
-                ? QString("Manual value: no runway list. Import OurAirports runways for runway-specific checks.")
-                : QString("No runway data. Import OurAirports runways (Airports Directory).");
+                ? tl("Manual value: no runway list. Import OurAirports runways for runway-specific checks.")
+                : tl("No runway data. Import OurAirports runways (Airports Directory).");
         }
         QStringList lines;
         for (const auto& r : a.runways) {
             lines << QString("%1/%2  %3 x %4 ft  %5%6")
                          .arg(r.leIdent, r.heIdent).arg(r.lengthFt).arg(r.widthFt)
-                         .arg(r.surface, r.closed ? "  CLOSED" : "");
+                         .arg(r.surface, r.closed ? tl("  CLOSED") : "");
         }
         return lines.join("\n");
     }

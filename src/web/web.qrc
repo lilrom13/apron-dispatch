@@ -2,6 +2,7 @@
     <qresource prefix="/web">
         <file>index.html</file>
         <file>app.js</file>
+        <file>fr.json</file>
         <file>style.css</file>
         <file>icon.png</file>
         <file>logo.png</file>

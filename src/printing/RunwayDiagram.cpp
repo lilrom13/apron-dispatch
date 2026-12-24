@@ -1,6 +1,7 @@
 #include "RunwayDiagram.h"
 #include "domain/Geo.h"
 #include "domain/RunwayPlanning.h"
+#include "domain/Language.h"
 
 #include <QFont>
 #include <QPainter>
@@ -110,10 +111,10 @@ QImage runwayDiagramStrip(const MissionInputs& inputs, const MissionMetrics& met
         p.setFont(diagramFont(12, true));
         p.setPen(Qt::black);
         p.drawText(text.adjusted(0, 18, 0, 0), Qt::AlignLeft, title + " " + airport->icao);
-        p.drawText(text.adjusted(0, 34, 0, 0), Qt::AlignLeft, plan.end ? "RWY " + plan.end->ident : QString("NO RUNWAY CHOSEN"));
+        p.drawText(text.adjusted(0, 34, 0, 0), Qt::AlignLeft, plan.end ? "RWY " + plan.end->ident : tl("NO RUNWAY CHOSEN"));
         p.setFont(diagramFont(12, true));
         p.setPen(QColor("#1144aa"));
-        p.drawText(text.adjusted(0, 50, 0, 0), Qt::AlignLeft, wx ? "WIND " + formatWind(*wx) : QString("WIND NOT KNOWN"));
+        p.drawText(text.adjusted(0, 50, 0, 0), Qt::AlignLeft, wx ? tl("WIND ") + formatWind(*wx) : tl("WIND NOT KNOWN"));
     };
     panel(0, "DEP", inputs.dep, metrics.depRunway);
     panel(size.width() / 2.0, "ARR", inputs.arr, metrics.arrRunway);

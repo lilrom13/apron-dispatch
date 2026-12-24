@@ -6,6 +6,7 @@
 #include "domain/RouteWeather.h"
 #include "domain/RunwayPlanning.h"
 #include "services/FmsPlanWriter.h"
+#include "domain/Language.h"
 
 #include <QDateTime>
 #include <algorithm>
@@ -24,7 +25,7 @@ void DispatchController::connectPluginLink() {
     connect(m_pluginLink, &PluginLinkServer::missionSelectionRequested, this, [this](const QString& id) {
         if (const auto m = findMission(id)) {
             setTrackedMissionId(m->id);
-            emit statusMessage("TRACKED MISSION SELECTED FROM X-PLANE: " + m->missionCode);
+            emit statusMessage(tl("TRACKED MISSION SELECTED FROM X-PLANE: ") + m->missionCode);
             if (m_watchRunner->isRunning()) triggerWeatherWatchNow();
         }
     });
@@ -32,7 +33,7 @@ void DispatchController::connectPluginLink() {
             [this](const QString& id, bool aircraftConfigured, const QString& airportIcao, const QString& simUtc) {
                 const auto m = findMission(id);
                 if (!m || !isActiveStatus(m->status)) {
-                    m_pluginLink->sendMissionStarted(id, false, "Mission is not active in Apron Dispatch.");
+                    m_pluginLink->sendMissionStarted(id, false, tl("Mission is not active in Apron Dispatch."));
                     return;
                 }
                 if (m_trackedMissionId != m->id) {
@@ -43,13 +44,13 @@ void DispatchController::connectPluginLink() {
                 m_startedMissionId = m->id;
                 if (!m_xplane->isActive()) connectXPlane();
                 syncPluginMissionList();
-                const QString msg = QString("Mission %1 started -- ready in Apron Dispatch").arg(m->missionCode);
+                const QString msg = tl("Mission %1 started -- ready in Apron Dispatch").arg(m->missionCode);
                 m_pluginLink->sendMissionStarted(m->id, true, msg);
-                emit statusMessage(QString("MISSION %1 STARTED FROM X-PLANE (%2, %3%4) -- READY TO TRACK.")
+                emit statusMessage(tl("MISSION %1 STARTED FROM X-PLANE (%2, %3%4) -- READY TO TRACK.")
                                        .arg(m->missionCode,
                                             airportIcao.isEmpty() ? QStringLiteral("DEP") : airportIcao,
-                                            simUtc.isEmpty() ? QStringLiteral("SIM UTC") : simUtc,
-                                            aircraftConfigured ? QStringLiteral(", ACFT CONFIGURED") : QString()));
+                                            simUtc.isEmpty() ? tl("SIM UTC") : simUtc,
+                                            aircraftConfigured ? tl(", ACFT CONFIGURED") : QString()));
                 if (m_watchRunner->isRunning()) triggerWeatherWatchNow();
                 emit xplaneTrackingUpdated();
                 emit weatherWatchUpdated();
@@ -64,13 +65,13 @@ void DispatchController::connectPluginLink() {
         syncPluginLinkState();
         syncPluginMissionList();
         if (const auto m = findMission(id)) {
-            emit statusMessage(QString("MISSION %1 %2 FROM X-PLANE.").arg(m->missionCode, label));
+            emit statusMessage(tl("MISSION %1 %2 FROM X-PLANE.").arg(m->missionCode, label));
         }
         emit xplaneTrackingUpdated();
         emit weatherWatchUpdated();
     };
     connect(m_pluginLink, &PluginLinkServer::missionEndRequested, this, [clearMissionSession](const QString& id) {
-        clearMissionSession(id, QStringLiteral("ENDED"));
+        clearMissionSession(id, tl("ENDED", "mission"));
     });
     connect(m_pluginLink, &PluginLinkServer::missionAbortRequested, this, [this, clearMissionSession](const QString& id) {
         const auto m = findMission(id);
@@ -78,16 +79,16 @@ void DispatchController::connectPluginLink() {
                                         !m_recorder.milestones().landingUtc.isEmpty() &&
                                         m && m->status != MissionStatus::Completed;
         if (hasUnloggedLanding) {
-            emit statusMessage(QString("MISSION %1 HAS A LANDING -- RECORD POST-FLIGHT IN APRON DISPATCH BEFORE ENDING.")
+            emit statusMessage(tl("MISSION %1 HAS A LANDING -- RECORD POST-FLIGHT IN APRON DISPATCH BEFORE ENDING.")
                                    .arg(m->missionCode));
             return;
         }
-        clearMissionSession(id, QStringLiteral("ABORTED"));
+        clearMissionSession(id, tl("ABORTED"));
     });
     connect(m_pluginLink, &PluginLinkServer::missionCompleteRequested, this, [this, clearMissionSession](const QString& id) {
         const auto m = findMission(id);
         if (m && m->status == MissionStatus::Completed) {
-            clearMissionSession(id, QStringLiteral("COMPLETED"));
+            clearMissionSession(id, tl("COMPLETED"));
             return;
         }
         if (m_trackedMissionId == id && m && !m_recorder.milestones().landingUtc.isEmpty() && m_xplane->aircraftState().valid) {
@@ -95,47 +96,47 @@ void DispatchController::connectPluginLink() {
             const XPlaneAircraftState state = m_xplane->aircraftState();
             completeMissionAtTheStand(state, state.receivedAtUtc.isValid() ? state.receivedAtUtc : QDateTime::currentDateTimeUtc(), true);
             if (const auto after = findMission(id); after && after->status == MissionStatus::Completed) {
-                clearMissionSession(id, QStringLiteral("COMPLETED"));
+                clearMissionSession(id, tl("COMPLETED"));
                 return;
             }
-            emit statusMessage(QString("MISSION %1 CANNOT AUTO-COMPLETE HERE -- RECORD POST-FLIGHT IN APRON DISPATCH "
+            emit statusMessage(tl("MISSION %1 CANNOT AUTO-COMPLETE HERE -- RECORD POST-FLIGHT IN APRON DISPATCH "
                                        "(AN AIRPORT THAT IS NOT IN THE DIRECTORY HAS TO BE ADDED FIRST).")
                                    .arg(m->missionCode));
             return;
         }
-        clearMissionSession(id, QStringLiteral("ENDED"));
+        clearMissionSession(id, tl("ENDED", "mission"));
     });
     connect(m_pluginLink, &PluginLinkServer::flightPlanRequested, this, [this](const QString& id) {
         const auto m = findMission(id);
         if (!m) {
-            m_pluginLink->sendFlightPlan(id, false, {}, {}, "The mission is not in Apron Dispatch.");
+            m_pluginLink->sendFlightPlan(id, false, {}, {}, tl("The mission is not in Apron Dispatch."));
             return;
         }
         const MissionInputs in = inputsFor(*m);
         QString error;
         const auto plan = buildFmsPlan(*m, data().settings.xplaneFolder, &error);
         if (!plan || !routeFitsAirports(m->proposedRoute, in.dep, in.arr)) {
-            m_pluginLink->sendFlightPlan(id, false, {}, {}, plan ? "The route is for other airports. Find a new one in the mission form." : error);
+            m_pluginLink->sendFlightPlan(id, false, {}, {}, plan ? tl("The route is for other airports. Find a new one in the mission form.") : error);
             return;
         }
         // Also as a file: for an X-Plane before 12.1, and for an aircraft with an FMC of its own
         writeFmsPlan(*m, data().settings.xplaneFolder, nullptr);
         const QString note = plan->leftOutProcedures.isEmpty()
-            ? QString() : QString("Not in X-Plane's data, choose it yourself: %1.").arg(plan->leftOutProcedures.join(", "));
+            ? QString() : tl("Not in X-Plane's data, choose it yourself: %1.").arg(plan->leftOutProcedures.join(", "));
         m_pluginLink->sendFlightPlan(id, true, plan->name, plan->text, note);
-        emit statusMessage(QString("FLIGHT PLAN OF %1 SENT TO THE COCKPIT.").arg(m->missionCode));
+        emit statusMessage(tl("FLIGHT PLAN OF %1 SENT TO THE COCKPIT.").arg(m->missionCode));
     });
     m_pluginLink->setAlertClock([this]() { return xplaneWeatherTimeUtc(); });
     connect(m_pluginLink, &PluginLinkServer::pluginConnected, this, [this](const QString& ver) {
-        emit statusMessage(QString("X-PLANE PLUGIN CONNECTED (%1).").arg(ver.isEmpty() ? QStringLiteral("v?") : ver));
+        emit statusMessage(tl("X-PLANE PLUGIN CONNECTED (%1).").arg(ver.isEmpty() ? QStringLiteral("v?") : ver));
         emit weatherWatchUpdated();
     });
     connect(m_pluginLink, &PluginLinkServer::pluginDisconnected, this, [this]() {
-        emit statusMessage("X-PLANE PLUGIN DISCONNECTED.");
+        emit statusMessage(tl("X-PLANE PLUGIN DISCONNECTED."));
         emit weatherWatchUpdated();
     });
     connect(m_pluginLink, &PluginLinkServer::protocolMismatch, this, [this](int proto) {
-        emit statusMessage(QString("X-PLANE PLUGIN PROTOCOL MISMATCH (v%1): PLEASE UPDATE THE X-PLANE PLUGIN.").arg(proto));
+        emit statusMessage(tl("X-PLANE PLUGIN PROTOCOL MISMATCH (v%1): PLEASE UPDATE THE X-PLANE PLUGIN.").arg(proto));
     });
 }
 
@@ -144,7 +145,7 @@ bool DispatchController::startPluginLink(quint16 port, QString* errorOut) {
     const bool ok = m_pluginLink->start(port, &err);
     if (!ok) {
         if (errorOut) *errorOut = err;
-        emit statusMessage("X-PLANE PLUGIN LINK FAILED: " + err);
+        emit statusMessage(tl("X-PLANE PLUGIN LINK FAILED: ") + err);
     } else {
         syncPluginLinkState();
         syncPluginMissionList();
@@ -261,7 +262,7 @@ void DispatchController::onWeatherWatchFinished(const WeatherWatchJobResult& res
 
     if (!out.toSend.isEmpty() && !m_pluginLink->isPluginConnected()) {
         const WatchAlert& top = out.toSend.first();
-        emit statusMessage(QString("WEATHER WATCH (%1): %2 -- INSTALL X-PLANE PLUGIN IN FILE > SETTINGS FOR COCKPIT ALERTS.")
+        emit statusMessage(tl("WEATHER WATCH (%1): %2 -- INSTALL X-PLANE PLUGIN IN FILE > SETTINGS FOR COCKPIT ALERTS.")
                                .arg(toString(top.level).toUpper(), top.title));
     }
 
@@ -314,8 +315,8 @@ void DispatchController::syncPluginMissionList() {
                          .arg(m.missionCode,
                               dep ? dep->icao : "----",
                               arr ? arr->icao : "----",
-                              etd.isValid() ? etd.toString("dd MMM HH:mm'Z'") : QStringLiteral("no ETD"),
-                              toString(m.status).toUpper());
+                              etd.isValid() ? textLocale().toString(etd, "dd MMM HH:mm'Z'") : tl("no ETD"),
+                              statusText(m.status).toUpper());
         items.append(std::move(item));
     }
     m_pluginLink->setMissionList(items, m_trackedMissionId);

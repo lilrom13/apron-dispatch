@@ -1,4 +1,5 @@
 #include "SimFlightStarter.h"
+#include "domain/Language.h"
 
 #include <QDir>
 #include <QDirIterator>
@@ -89,7 +90,7 @@ void SimFlightStarter::start(const QByteArray& flight) {
             return;
         }
         const QString why = QJsonDocument::fromJson(reply->readAll()).object()["error_message"].toString();
-        emit failed(!why.isEmpty() ? "X-Plane says: " + why : "X-Plane did not start the flight: " + reply->errorString());
+        emit failed(!why.isEmpty() ? tl("X-Plane says: ") + why : tl("X-Plane did not start the flight: ") + reply->errorString());
     });
 }
 
@@ -112,13 +113,13 @@ bool SimFlightStarter::startProgram(const QString& xplaneFolder, const QByteArra
         return false;
     };
     const QString program = programIn(xplaneFolder);
-    if (program.isEmpty()) return fail("X-Plane was not found. Choose its folder in File > Settings.");
+    if (program.isEmpty()) return fail(tl("X-Plane was not found. Choose its folder in File > Settings."));
     const QString path = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation)).filePath("apron-dispatch-flight.json");
     QFile file(path);
-    if (!file.open(QIODevice::WriteOnly) || file.write(flight) != flight.size()) return fail("The file for X-Plane could not be written: " + file.errorString());
+    if (!file.open(QIODevice::WriteOnly) || file.write(flight) != flight.size()) return fail(tl("The file for X-Plane could not be written: ") + file.errorString());
     file.close();
     if (!QProcess::startDetached(program, {"--new_flight_json=" + QDir::toNativeSeparators(path)}, QFileInfo(program).absolutePath())) {
-        return fail("X-Plane could not be started: " + QDir::toNativeSeparators(program));
+        return fail(tl("X-Plane could not be started: ") + QDir::toNativeSeparators(program));
     }
     return true;
 }

@@ -8,6 +8,8 @@
 
 For Windows and Linux. It plans charter, cargo and owner flights, on its own or together with Little Navmap and SimBrief, then checks runways, weather, weight and balance, fuel and maintenance. It prints a dispatch release and keeps a pilot logbook and airframe hours from the actual times you record after each flight.
 
+In **English and French**: the setup file asks which one.
+
 Built with C++20, Qt 6 Widgets and CMake, in a classic Win32 operations-terminal look.
 
 > **For flight simulation only.** Apron Dispatch is not certified software. Never use it for real-world flight planning or operations.

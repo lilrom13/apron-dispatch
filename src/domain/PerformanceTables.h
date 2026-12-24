@@ -239,6 +239,9 @@ struct PerformanceTables {
     int maxWeightLbs() const;
 };
 
+// An identity(), or "none", in the language of the program. The mission keeps the English one, to compare it.
+QString shownAircraftFile(const QString& identity);
+
 // The tables for an aircraft, or null.
 const PerformanceTables* findPerformanceTables(const QList<PerformanceTables>& all, const Aircraft* ac);
 

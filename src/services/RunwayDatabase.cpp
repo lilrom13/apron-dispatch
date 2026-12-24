@@ -2,6 +2,7 @@
 #include "domain/AppInfo.h"
 #include "domain/Geo.h"
 #include "domain/RunwayPlanning.h"
+#include "domain/Language.h"
 
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -73,7 +74,7 @@ QHash<QString, QList<Runway>> parseOurAirportsRunways(
     const QString text = QString::fromUtf8(csv);
     const QStringList lines = text.split('\n');
     if (lines.isEmpty()) {
-        if (error) *error = "The runway file is empty.";
+        if (error) *error = tl("The runway file is empty.");
         return out;
     }
 
@@ -83,7 +84,7 @@ QHash<QString, QList<Runway>> parseOurAirportsRunways(
     const QStringList required = {"airport_ident", "length_ft", "le_ident", "he_ident"};
     for (const QString& r : required) {
         if (!col.contains(r)) {
-            if (error) *error = QString("Not an OurAirports runways.csv file (column '%1' missing).").arg(r);
+            if (error) *error = tl("Not an OurAirports runways.csv file (column '%1' missing).").arg(r);
             return out;
         }
     }

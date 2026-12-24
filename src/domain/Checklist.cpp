@@ -1,5 +1,6 @@
 #include "Checklist.h"
 #include "RouteWeather.h"
+#include "Language.h"
 
 #include <QRegularExpression>
 #include <functional>
@@ -43,7 +44,7 @@ const std::vector<std::pair<const char*, std::function<QString(const Source&)>>>
         {"TOW", [](const Source& s) { return s.met.wb.available ? weight(s.met.wb.takeoff.weightLbs) : QString(); }},
         {"LDW", [](const Source& s) { return s.met.wb.available ? weight(s.met.wb.landing.weightLbs) : QString(); }},
         {"ZFW", [](const Source& s) { return s.met.wb.available ? weight(s.met.wb.zeroFuel.weightLbs) : QString(); }},
-        {"ANTI-ICE", [](const Source& s) { return QString(s.mission.antiIce ? "ON" : "OFF"); }},
+        {"ANTI-ICE", [](const Source& s) { return QString(s.mission.antiIce ? tl("ON") : tl("OFF")); }},
         {"TO FLAPS", [](const Source& s) { return s.to() ? s.to()->flaps : s.mission.takeoffFlaps; }},
         {"V1", [](const Source& s) { return s.to() ? positive(s.to()->v1Kias) : QString(); }},
         {"VR", [](const Source& s) { return s.to() ? positive(s.to()->vrKias) : QString(); }},
@@ -80,6 +81,58 @@ QList<Checklist> parseChecklists(const QString& text) {
 }
 
 QString standardChecklists() {
+    if (language() == Language::French) return QStringLiteral(R"(# Avant mise en route
+Briefing, météo et chargement ... VÉRIFIÉS
+Frein de parking ... SERRÉ
+Carburant à bord ... {FUEL}
+Altimètre {DEP} ... {DEP QNH}
+Plan de vol ... CHARGÉ, {CRUISE}
+Portes ... FERMÉES
+Beacon ... MARCHE
+
+# Après mise en route
+Paramètres moteurs ... VÉRIFIÉS
+Commandes de vol ... LIBRES
+Volets ... {TO FLAPS}
+Trim ... RÉGLÉ DÉCOLLAGE
+Antigivrage ... {ANTI-ICE}
+
+# Avant décollage
+Piste ... {DEP RWY}
+V1 / VR / V2 ... {V1} / {VR} / {V2}
+Briefing décollage ... FAIT
+Transpondeur ... MARCHE
+Phares et strobes ... MARCHE
+
+# Après décollage
+Train ... RENTRÉ
+Volets ... RENTRÉS
+Puissance de montée ... RÉGLÉE
+Altimètres à la transition ... STANDARD
+
+# Descente
+Météo et piste ... {ARR RWY}
+Données atterrissage, volets {LDG FLAPS} ... VREF {VREF}
+Carburant minimum à l'atterrissage ... {RESERVE}
+Altimètre {ARR} ... {ARR QNH}
+
+# Avant atterrissage
+Train ... SORTI
+Volets ... {LDG FLAPS}
+Vitesse d'approche ... {VAPP}
+Phares ... MARCHE
+
+# Après atterrissage
+Volets ... RENTRÉS
+Strobes et phares ... ARRÊT
+Transpondeur ... STANDBY
+
+# Arrêt
+Frein de parking ... SERRÉ
+Moteurs ... ARRÊT
+Beacon ... ARRÊT
+Batterie ... ARRÊT
+)");
     return QStringLiteral(R"(# Before start
 Briefing, weather and load ... CHECKED
 Parking brake ... SET

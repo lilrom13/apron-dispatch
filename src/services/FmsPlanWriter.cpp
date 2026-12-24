@@ -2,6 +2,7 @@
 #include "NavDataFiles.h"
 #include "XPlaneWeatherReader.h"
 #include "domain/FmsPlan.h"
+#include "domain/Language.h"
 
 #include <QDir>
 #include <QFile>
@@ -12,7 +13,7 @@ namespace apron {
 std::optional<FmsPlanFile> buildFmsPlan(const Mission& mission, const QString& configuredXPlaneFolder, QString* errorOut) {
     const ProposedRoute& route = mission.proposedRoute;
     if (!route.hasRoute || route.waypoints.size() < 2) {
-        if (errorOut) *errorOut = "The mission has no route yet. Find one in the second step of the mission form.";
+        if (errorOut) *errorOut = tl("The mission has no route yet. Find one in the second step of the mission form.");
         return std::nullopt;
     }
     const QString xplane = XPlaneWeatherReader::detectXPlaneFolder(configuredXPlaneFolder);
@@ -45,13 +46,13 @@ std::optional<FmsPlanFile> writeFmsPlan(const Mission& mission, const QString& c
     auto out = buildFmsPlan(mission, configuredXPlaneFolder, errorOut);
     if (!out) return out;
     const QString xplane = XPlaneWeatherReader::detectXPlaneFolder(configuredXPlaneFolder);
-    if (xplane.isEmpty()) return fail("X-Plane was not found. Choose its folder in File > Settings.");
+    if (xplane.isEmpty()) return fail(tl("X-Plane was not found. Choose its folder in File > Settings."));
     const QString folder = xplane + "/Output/FMS plans";
-    if (!QDir().mkpath(folder)) return fail("The folder cannot be made: " + folder);
+    if (!QDir().mkpath(folder)) return fail(tl("The folder cannot be made: ") + folder);
     out->path = folder + "/" + out->name + ".fms";
     QSaveFile file(out->path);
     if (!file.open(QIODevice::WriteOnly) || file.write(out->text.toLatin1()) < 0 || !file.commit()) {
-        return fail(QString("%1 cannot be written: %2").arg(out->path, file.errorString()));
+        return fail(tl("%1 cannot be written: %2").arg(out->path, file.errorString()));
     }
     return out;
 }

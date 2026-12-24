@@ -1,5 +1,12 @@
 # Changelog
 
+## Next version
+
+### Added
+
+- **Apron Dispatch in French**: the windows, the briefing and its PDF, the debrief, the alerts and the iPad view. The setup file asks for the language, English or French, and proposes the one of your Windows, or English when that is neither of the two. Change it later in *View > Language*. Your data stays the same in both languages.
+- **Cockpit plugin `v0.6.14`**: its window and voice stay in English, also when the program is in French. Update it from *File > Settings*, with X-Plane closed.
+
 ## 0.3.0-beta.1 (2026-12-23)
 
 ### Added

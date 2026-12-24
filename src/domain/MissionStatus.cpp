@@ -1,4 +1,5 @@
 #include "MissionStatus.h"
+#include "Language.h"
 
 namespace apron {
 
@@ -14,6 +15,8 @@ QString toString(MissionStatus status) {
     }
     return "Draft";
 }
+
+QString statusText(MissionStatus s) { return tl(toString(s)); }
 
 std::optional<MissionStatus> missionStatusFromString(const QString& text) {
     const QString t = text.trimmed();
@@ -57,13 +60,13 @@ bool canTransition(MissionStatus from, MissionStatus to) {
 QString transitionActionLabel(MissionStatus from, MissionStatus to) {
     using S = MissionStatus;
     switch (to) {
-        case S::Draft: return from == S::Cancelled ? "Reinstate as Draft" : "Return to Draft";
-        case S::Scheduled: return from == S::Draft ? "Schedule" : "Withdraw Briefing (back to Scheduled)";
-        case S::Briefed: return from == S::Released ? "Recall Release (back to Briefed)" : "Mark Briefed";
-        case S::Released: return from == S::InFlight ? "Return to Stand (back to Released)" : "Release Flight";
-        case S::InFlight: return "Mark Departed (In Flight)";
-        case S::Completed: return "Complete Flight (Post-Flight)...";
-        case S::Cancelled: return "Cancel Mission";
+        case S::Draft: return from == S::Cancelled ? tl("Reinstate as Draft") : tl("Return to Draft");
+        case S::Scheduled: return from == S::Draft ? tl("Schedule") : tl("Withdraw Briefing (back to Scheduled)");
+        case S::Briefed: return from == S::Released ? tl("Recall Release (back to Briefed)") : tl("Mark Briefed");
+        case S::Released: return from == S::InFlight ? tl("Return to Stand (back to Released)") : tl("Release Flight");
+        case S::InFlight: return tl("Mark Departed (In Flight)");
+        case S::Completed: return tl("Complete Flight (Post-Flight)...");
+        case S::Cancelled: return tl("Cancel Mission");
     }
     return toString(to);
 }

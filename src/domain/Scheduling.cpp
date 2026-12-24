@@ -3,6 +3,7 @@
 #include "Daylight.h"
 #include "Debrief.h"
 #include "PostFlight.h"
+#include "Language.h"
 
 #include <QSet>
 #include <QTimeZone>
@@ -24,7 +25,7 @@ QString pilotKey(const QString& name) { return name.trimmed().toLower(); }
 
 // "VA-2612-003 (2026-12-15 08:30Z to 10:15Z)"
 QString describe(const ScheduledFlight& f) {
-    return QString("%1 (%2Z to %3)").arg(f.missionCode, f.from.toString("yyyy-MM-dd HH:mm"), formatUtcTimeOnly(f.to));
+    return tl("%1 (%2Z to %3)").arg(f.missionCode, f.from.toString("yyyy-MM-dd HH:mm"), formatUtcTimeOnly(f.to));
 }
 
 } // namespace
@@ -116,21 +117,21 @@ PilotStatus Schedule::pilotStatus(const QString& pilot, const QDateTime& now) co
     const Papers papers = m_papers.value(key);
     s.licence = papers.licence;
     s.medical = papers.medical;
-    for (const auto& [what, expires] : {std::pair<const char*, QDate>{"licence", papers.licence}, {"medical", papers.medical}}) {
+    for (const auto& [what, expires] : {std::pair<QString, QDate>{tl("the licence"), papers.licence}, {tl("the medical"), papers.medical}}) {
         if (!expires.isValid()) continue;
         if (expires < today) {
             s.grounded = true;
-            s.attention << QString("the %1 has expired").arg(what);
+            s.attention << tl("%1 has expired").arg(what);
         } else if (today.daysTo(expires) <= kExpirySoonDays) {
-            s.attention << QString("the %1 expires in %2 day(s)").arg(what).arg(today.daysTo(expires));
+            s.attention << tl("%1 expires in %2 day(s)").arg(what).arg(today.daysTo(expires));
         }
     }
     if (m_limits.maxFlightHours28Days > 0 && s.minutes28Days > m_limits.maxFlightHours28Days * 54) {
-        s.attention << QString(s.minutes28Days > m_limits.maxFlightHours28Days * 60 ? "over the flight hours of %1 days" : "near the flight hours of %1 days").arg(kFlightHoursDays);
+        s.attention << QString(s.minutes28Days > m_limits.maxFlightHours28Days * 60 ? tl("over the flight hours of %1 days") : tl("near the flight hours of %1 days")).arg(kFlightHoursDays);
     }
     // The logbook gives the landings to the captain: nothing can be said of somebody who never was one
     const bool lands = std::any_of(landings.cbegin(), landings.cend(), [](const Landings& l) { return l.count > 0; });
-    if (lands && !s.currentUntil.isValid()) s.attention << QString("fewer than %1 landings in %2 days").arg(kCurrencyLandings).arg(kCurrencyDays);
+    if (lands && !s.currentUntil.isValid()) s.attention << tl("fewer than %1 landings in %2 days").arg(kCurrencyLandings).arg(kCurrencyDays);
     return s;
 }
 
@@ -180,9 +181,9 @@ std::optional<Schedule::ArrivalOutlook> Schedule::arrivalOutlook(const Mission& 
     if (!next || next->from > landing.addDays(1)) return out;
     const int ground = static_cast<int>(landing.secsTo(next->from) / 60);
     out.nextIsLate = ground < m_minTurnaroundMin || ground < 0;
-    out.next = QString("%1 leaves at %2: ").arg(next->missionCode, formatUtcTimeOnly(next->from));
-    if (ground < 0) out.next += QString("%1 before this one lands").arg(formatDuration(-ground));
-    else out.next += formatDuration(ground) + " on the ground" + (out.nextIsLate ? QString(", the airline plans %1 min").arg(m_minTurnaroundMin) : QString());
+    out.next = tl("%1 leaves at %2: ").arg(next->missionCode, formatUtcTimeOnly(next->from));
+    if (ground < 0) out.next += tl("%1 before this one lands").arg(formatDuration(-ground));
+    else out.next += formatDuration(ground) + tl(" on the ground") + (out.nextIsLate ? tl(", the airline plans %1 min").arg(m_minTurnaroundMin) : QString());
     return out;
 }
 
@@ -196,28 +197,28 @@ void Schedule::checkOtherFlights(const Mission& mission, const QDateTime& from, 
             if (sameAircraft && other.from < from) before = &other; // sorted by time
             continue;
         }
-        if (sameAircraft) out.append({AlertLevel::Danger, "AIRCRAFT DOUBLE BOOKED", QString("The aircraft also flies %1.").arg(describe(other))});
+        if (sameAircraft) out.append({AlertLevel::Danger, tl("AIRCRAFT DOUBLE BOOKED"), tl("The aircraft also flies %1.").arg(describe(other))});
         for (const QString& name : {captain, firstOfficer}) {
             if (name.isEmpty()) continue;
             if (name.compare(other.captain, Qt::CaseInsensitive) == 0 || name.compare(other.firstOfficer, Qt::CaseInsensitive) == 0) {
-                out.append({AlertLevel::Danger, "CREW DOUBLE BOOKED", QString("%1 also flies %2.").arg(name, describe(other))});
+                out.append({AlertLevel::Danger, tl("CREW DOUBLE BOOKED"), tl("%1 also flies %2.").arg(name, describe(other))});
             }
         }
     }
     if (before && !before->arrivalAirportId.isEmpty() && !mission.departureAirportId.isEmpty() &&
         before->arrivalAirportId != mission.departureAirportId) {
-        const auto icao = [this](const QString& id) { return m_icao.value(id, "another airport"); };
-        out.append({AlertLevel::Warning, "AIRCRAFT NOT AT DEPARTURE",
-                    QString("After %1 the aircraft is at %2, not at %3. Plan a positioning flight or another aircraft.")
+        const auto icao = [this](const QString& id) { return m_icao.value(id, tl("another airport")); };
+        out.append({AlertLevel::Warning, tl("AIRCRAFT NOT AT DEPARTURE"),
+                    tl("After %1 the aircraft is at %2, not at %3. Plan a positioning flight or another aircraft.")
                         .arg(before->missionCode, icao(before->arrivalAirportId), icao(mission.departureAirportId))});
     }
     if (before && m_minTurnaroundMin > 0) {
         const qint64 minutes = before->onBlock.secsTo(from) / 60;
         if (minutes < m_minTurnaroundMin) {
-            const QString when = QString("%1 arrives at %2").arg(before->missionCode, formatUtcTimeOnly(before->onBlock));
-            out.append({AlertLevel::Warning, "SHORT TURNAROUND",
-                        minutes < 0 ? QString("%1, after this flight is to leave. Move it by %2 minutes or more.").arg(when).arg(m_minTurnaroundMin - minutes)
-                                    : QString("%1: %2 minutes on the ground, the airline plans %3.").arg(when).arg(minutes).arg(m_minTurnaroundMin)});
+            const QString when = tl("%1 arrives at %2").arg(before->missionCode, formatUtcTimeOnly(before->onBlock));
+            out.append({AlertLevel::Warning, tl("SHORT TURNAROUND"),
+                        minutes < 0 ? tl("%1, after this flight is to leave. Move it by %2 minutes or more.").arg(when).arg(m_minTurnaroundMin - minutes)
+                                    : tl("%1: %2 minutes on the ground, the airline plans %3.").arg(when).arg(minutes).arg(m_minTurnaroundMin)});
         }
     }
 }
@@ -250,9 +251,9 @@ void Schedule::checkDuty(const Mission& mission, const QDateTime& from, const QD
         const QDateTime begin = first.addSecs(-kReportMin * 60), end = to.addSecs(kDebriefMin * 60);
         const int duty = static_cast<int>(begin.secsTo(end) / 60);
         if (m_limits.maxDutyHours > 0 && duty > m_limits.maxDutyHours * 60) {
-            const QString rest = flights > 1 ? QString(" over %1 flights without %2 h of rest in between").arg(flights).arg(m_limits.minRestHours) : QString();
-            found(name, "CREW DUTY TOO LONG", "is", "are",
-                  QString("on duty from %1Z to %2Z, %3%4. The limit is %5 h.")
+            const QString rest = flights > 1 ? tl(" over %1 flights without %2 h of rest in between").arg(flights).arg(m_limits.minRestHours) : QString();
+            found(name, tl("CREW DUTY TOO LONG"), tl("is"), tl("are"),
+                  tl("on duty from %1Z to %2Z, %3%4. The limit is %5 h.")
                       .arg(begin.toString("yyyy-MM-dd HH:mm"), end.toString("yyyy-MM-dd HH:mm"), formatDuration(duty), rest)
                       .arg(m_limits.maxDutyHours));
         }
@@ -262,13 +263,13 @@ void Schedule::checkDuty(const Mission& mission, const QDateTime& from, const QD
             if (f.missionId != mission.id && f.from < from && f.to > since) seconds += std::max(f.from, since).secsTo(f.to);
         }
         if (m_limits.maxFlightHours28Days > 0 && seconds > m_limits.maxFlightHours28Days * 3600LL) {
-            found(name, "CREW FLIGHT HOURS", "has", "have",
-                  QString("%1 of flight in the %2 days up to the end of this flight. The limit is %3 h.")
+            found(name, tl("CREW FLIGHT HOURS"), tl("has"), tl("have"),
+                  tl("%1 of flight in the %2 days up to the end of this flight. The limit is %3 h.")
                       .arg(formatDuration(static_cast<int>(seconds / 60))).arg(kFlightHoursDays).arg(m_limits.maxFlightHours28Days));
         }
     }
     for (const Finding& f : findings) {
-        out.append({AlertLevel::Warning, f.title, f.names.join(" and ") + " " + (f.names.size() > 1 ? f.both : f.one) + " " + f.rest});
+        out.append({AlertLevel::Warning, f.title, f.names.join(tl(" and ")) + " " + (f.names.size() > 1 ? f.both : f.one) + " " + f.rest});
     }
 }
 
@@ -277,10 +278,10 @@ void Schedule::checkCrew(const Mission& mission, const QDate& day, const QDateTi
         if (!expires.isValid()) return;
         const QString date = expires.toString(Qt::ISODate);
         if (expires < day) {
-            out.append({AlertLevel::Danger, what.toUpper() + " EXPIRED",
-                        QString("The %1 of %2 expires on %3, before this flight.").arg(what, name, date)});
+            out.append({AlertLevel::Danger, what.toUpper() + tl(" EXPIRED"),
+                        tl("The %1 of %2 expires on %3, before this flight.").arg(what, name, date)});
         } else if (day.daysTo(expires) <= kExpirySoonDays) {
-            out.append({AlertLevel::Info, what.toUpper() + " EXPIRES SOON", QString("The %1 of %2 expires on %3.").arg(what, name, date)});
+            out.append({AlertLevel::Info, what.toUpper() + tl(" EXPIRES SOON"), tl("The %1 of %2 expires on %3.").arg(what, name, date)});
         }
     };
     for (const QString& name : {mission.captainName.trimmed(), mission.firstOfficerName.trimmed()}) {
@@ -302,12 +303,12 @@ void Schedule::checkCrew(const Mission& mission, const QDate& day, const QDateTi
         }
         const auto to = m_positions.constFind(mission.arrivalAirportId);
         if (atNight == 0 && to != m_positions.constEnd() && isNight(to->first, to->second, arrival)) {
-            out.append({AlertLevel::Info, "NIGHT CURRENCY",
-                        QString("This flight lands at night, and %1 has no night landing in the logbook in the %2 days before.").arg(name).arg(kCurrencyDays)});
+            out.append({AlertLevel::Info, tl("NIGHT CURRENCY"),
+                        tl("This flight lands at night, and %1 has no night landing in the logbook in the %2 days before.").arg(name).arg(kCurrencyDays)});
         }
         if (landings < kCurrencyLandings) {
-            out.append({AlertLevel::Info, "LANDING CURRENCY",
-                        QString("%1 has %2 landing(s) in the logbook in the %3 days before this flight. %4 are usual for carrying passengers.")
+            out.append({AlertLevel::Info, tl("LANDING CURRENCY"),
+                        tl("%1 has %2 landing(s) in the logbook in the %3 days before this flight. %4 are usual for carrying passengers.")
                             .arg(name).arg(landings).arg(kCurrencyDays).arg(kCurrencyLandings)});
         }
     }
@@ -316,17 +317,17 @@ void Schedule::checkCrew(const Mission& mission, const QDate& day, const QDateTi
 QStringList releaseConcerns(const Mission& mission, const MissionInputs& in, const MissionMetrics& m, const QDateTime& nowUtc) {
     QStringList out;
     if (mission.weather.stations.isEmpty()) {
-        out << "The weather has not been fetched.";
+        out << tl("The weather has not been fetched.");
     } else if (isWeatherStale(mission.weather, nowUtc)) {
-        out << QString("The weather is old: fetched %1.").arg(weatherFetchShort(mission.weather, nowUtc).toLower());
+        out << tl("The weather is old: fetched %1.").arg(weatherFetchShort(mission.weather, nowUtc).toLower());
     } else {
         for (const Airport* a : {in.dep, in.arr}) {
             const StationWeather* wx = a ? mission.weather.find(a->icao) : nullptr;
-            if (a && (!wx || wx->metarRaw.isEmpty())) out << QString("There is no weather report for %1.").arg(a->icao);
+            if (a && (!wx || wx->metarRaw.isEmpty())) out << tl("There is no weather report for %1.").arg(a->icao);
         }
     }
-    if (in.dep && !m.depRunway.hasRunwayData) out << QString("%1 has no runway data: length and wind are not checked.").arg(in.dep->icao);
-    if (in.arr && !m.arrRunway.hasRunwayData) out << QString("%1 has no runway data: length and wind are not checked.").arg(in.arr->icao);
+    if (in.dep && !m.depRunway.hasRunwayData) out << tl("%1 has no runway data: length and wind are not checked.").arg(in.dep->icao);
+    if (in.arr && !m.arrRunway.hasRunwayData) out << tl("%1 has no runway data: length and wind are not checked.").arg(in.arr->icao);
     return out;
 }
 

@@ -1,5 +1,6 @@
 #include "WeightBalance.h"
 #include "Units.h"
+#include "Language.h"
 
 #include <algorithm>
 #include <cmath>
@@ -133,10 +134,10 @@ WeightBalanceResult computeWeightBalance(const WeightBalanceSpec& spec, const We
         return c;
     };
 
-    r.zeroFuel = makeCondition("ZERO FUEL", 0, spec.mzfwLbs);
-    r.ramp = makeCondition("RAMP", rampFuel, spec.maxRampLbs);
-    r.takeoff = makeCondition("TAKEOFF", toFuel, spec.mtowLbs);
-    r.landing = makeCondition("LANDING", ldgFuel, spec.mlwLbs);
+    r.zeroFuel = makeCondition(tl("ZERO FUEL"), 0, spec.mzfwLbs);
+    r.ramp = makeCondition(tl("RAMP"), rampFuel, spec.maxRampLbs);
+    r.takeoff = makeCondition(tl("TAKEOFF"), toFuel, spec.mtowLbs);
+    r.landing = makeCondition(tl("LANDING"), ldgFuel, spec.mlwLbs);
 
     // Payload headroom: the tightest of MZFW, MTOW (at this fuel) and MLW (at landing fuel).
     int headroom = spec.mtowLbs - (spec.bowLbs + toFuel);

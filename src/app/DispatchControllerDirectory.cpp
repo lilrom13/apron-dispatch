@@ -7,6 +7,7 @@
 #include "domain/FuelPlanner.h"
 #include "services/RunwayDatabase.h"
 #include "services/XPlaneAirportParser.h"
+#include "domain/Language.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -106,7 +107,7 @@ QList<NearbyAirport> DispatchController::airportsAroundAircraft() const {
 std::optional<Airport> DispatchController::saveAirport(Airport airport, QString* errorOut) {
     airport.icao = airport.icao.trimmed().toUpper();
     if (const Airport* clash = findAirportByIcao(airport.icao); clash && clash->id != airport.id) {
-        if (errorOut) *errorOut = QString("%1 is already in the directory (%2).").arg(airport.icao, clash->name);
+        if (errorOut) *errorOut = tl("%1 is already in the directory (%2).").arg(airport.icao, clash->name);
         return std::nullopt;
     }
     const bool isNew = airport.id.isEmpty();
@@ -115,20 +116,20 @@ std::optional<Airport> DispatchController::saveAirport(Airport airport, QString*
     RecordChange<Airport> change{old ? std::optional(*old) : std::nullopt, std::nullopt};
     checkStore(m_store->saveAirport(airport));
     change.after = airport;
-    m_history.add({(isNew ? "Add " : "Edit ") + airport.icao, change});
+    m_history.add({(isNew ? tl("Add ") : tl("Edit ")) + airport.icao, change});
     syncModels();
-    emit statusMessage(QString("%1 AIRPORT %2%3%4.")
-                           .arg(isNew ? "ADDED" : "UPDATED", airport.icao,
+    emit statusMessage(tl("%1 AIRPORT %2%3%4.")
+                           .arg(isNew ? tl("ADDED", "airport") : tl("UPDATED", "airport"), airport.icao,
                                 airport.city.isEmpty() ? QString{} : " (" + airport.city + ")",
                                 airport.runways.isEmpty() ? QString{}
-                                                          : QString(", %1 RUNWAY(S)").arg(airport.runways.size())));
+                                                          : tl(", %1 RUNWAY(S)").arg(airport.runways.size())));
     downloadMissingRunways();
     fillMissingStands();
     return airport;
 }
 
 void DispatchController::saveNotices(const QHash<QString, QList<AirportNotice>>& byIcao) {
-    const ChangeHistory::Together together(m_history, "Airport Notices");
+    const ChangeHistory::Together together(m_history, tl("Airport Notices"));
     QList<Airport> changed;
     for (auto it = byIcao.cbegin(); it != byIcao.cend(); ++it) {
         const Airport* a = findAirportByIcao(it.key());
@@ -136,14 +137,14 @@ void DispatchController::saveNotices(const QHash<QString, QList<AirportNotice>>&
         RecordChange<Airport> change{*a, *a};
         change.after->notices = it.value();
         changed << *change.after;
-        m_history.add({"Notices " + a->icao, change});
+        m_history.add({tl("Notices ") + a->icao, change});
     }
     if (changed.isEmpty()) return;
     checkStore(m_store->saveAirports(changed));
     syncModels();
     QStringList icaos;
     for (const Airport& a : changed) icaos << a.icao;
-    emit statusMessage("NOTICES SAVED: " + icaos.join(", ") + ".");
+    emit statusMessage(tl("NOTICES SAVED: ") + icaos.join(", ") + ".");
 }
 
 int DispatchController::addNotices(const QList<NoticeOf>& notices) {
@@ -164,17 +165,17 @@ DeleteResult DispatchController::deleteAirport(const QString& airportId) {
         change.before = *a;
     }
     const DeleteResult res = m_store->deleteAirport(airportId);
-    if (!res.ok && res.error.startsWith("Cannot delete")) {
-        emit statusMessage("DELETE BLOCKED: " + res.error);
+    if (!res.ok && res.error.startsWith(tl("Cannot delete"))) {
+        emit statusMessage(tl("DELETE BLOCKED: ") + res.error);
         return res;
     }
     checkStore(res);
     if (change.before) {
-        m_history.add({"Delete " + change.before->icao, change});
+        m_history.add({tl("Delete ") + change.before->icao, change});
         m_withoutStands.remove(change.before->icao.trimmed().toUpper()); // looked up again if it comes back
     }
     syncModels();
-    emit statusMessage("DELETED AIRPORT " + label + ".");
+    emit statusMessage(tl("DELETED AIRPORT ") + label + ".");
     return {};
 }
 
@@ -217,18 +218,18 @@ AirportImportResult DispatchController::importAirportsFromApi(const QList<Airpor
 
     checkStore(m_store->saveAirports(batch));
     syncModels();
-    emit statusMessage(QString("AIRPORTSAPI IMPORT COMPLETE: %1 ADDED, %2 UPDATED%3.")
+    emit statusMessage(tl("AIRPORTSAPI IMPORT COMPLETE: %1 ADDED, %2 UPDATED%3.")
                            .arg(result.added)
                            .arg(result.updated)
-                           .arg(hasRunwayCache() ? QString(", %1 WITH RUNWAY DATA").arg(result.withRunways)
-                                                 : QString(" (NO RUNWAY DATABASE YET)")));
+                           .arg(hasRunwayCache() ? tl(", %1 WITH RUNWAY DATA").arg(result.withRunways)
+                                                 : tl(" (NO RUNWAY DATABASE YET)")));
     downloadMissingRunways();
     fillMissingStands();
     return result;
 }
 
 void DispatchController::downloadRunwayDatabase() {
-    emit statusMessage("DOWNLOADING OURAIRPORTS RUNWAY DATABASE ...");
+    emit statusMessage(tl("DOWNLOADING OURAIRPORTS RUNWAY DATABASE ..."));
     m_runwayDownloadIsAutomatic = false;
     m_runwayClient->download();
 }
@@ -251,7 +252,7 @@ ParkingImportResult DispatchController::importXPlaneParkingSpots(const QString& 
         targets.append(a);
     }
     if (targets.isEmpty()) {
-        res.error = "No matching airports in directory.";
+        res.error = tl("No matching airports in directory.");
         return res;
     }
 
@@ -283,7 +284,7 @@ ParkingImportResult DispatchController::importXPlaneParkingSpots(const QString& 
         syncModels();
     }
     res.ok = true;
-    emit statusMessage(QString("X-PLANE PARKING IMPORT: %1 STANDS ACROSS %2 AIRPORT(S).")
+    emit statusMessage(tl("X-PLANE PARKING IMPORT: %1 STANDS ACROSS %2 AIRPORT(S).")
                            .arg(res.spots)
                            .arg(res.airportsUpdated));
     return res;
@@ -310,7 +311,7 @@ void DispatchController::fillMissingRunways() {
     if (!missing.isEmpty()) {
         checkStore(m_store->saveAirports(missing));
         syncModels();
-        emit statusMessage(QString("RUNWAYS ADDED TO %1 AIRPORT(S).").arg(missing.size()));
+        emit statusMessage(tl("RUNWAYS ADDED TO %1 AIRPORT(S).").arg(missing.size()));
     }
     downloadMissingRunways();
 }
@@ -351,7 +352,7 @@ void DispatchController::applyLoadedStands(const QString& folder, const QSet<QSt
                                            const QHash<QString, XPlaneAirport>& found, const QString& error) {
     if (folder != m_store->data().settings.xplaneFolder) return fillMissingStands(); // from the wrong X-Plane
     if (!error.isEmpty()) {
-        emit statusMessage("PARKING STANDS NOT ADDED: " + error); // tried again with the next airport
+        emit statusMessage(tl("PARKING STANDS NOT ADDED: ") + error); // tried again with the next airport
         return;
     }
     for (const QString& code : icaos) {
@@ -383,9 +384,9 @@ void DispatchController::applyLoadedStands(const QString& folder, const QSet<QSt
         checkStore(m_store->saveAirports(changed));
         syncModels();
         QStringList added;
-        if (stands > 0) added << QString("%1 PARKING STANDS ADDED TO %2 AIRPORT(S)").arg(stands).arg(withStands);
-        if (radios > 0) added << QString("RADIO FREQUENCIES ADDED TO %1").arg(radios);
-        emit statusMessage(added.join(", ") + " FROM X-PLANE.");
+        if (stands > 0) added << tl("%1 PARKING STANDS ADDED TO %2 AIRPORT(S)").arg(stands).arg(withStands);
+        if (radios > 0) added << tl("RADIO FREQUENCIES ADDED TO %1").arg(radios);
+        emit statusMessage(added.join(", ") + tl(" FROM X-PLANE."));
     }
     fillMissingStands();
 }
@@ -401,7 +402,7 @@ void DispatchController::downloadMissingRunways() {
     const QFileInfo cache(runwayCachePath());
     if (cache.exists() && cache.lastModified().daysTo(QDateTime::currentDateTime()) < kRunwayCacheMaxAgeDays) return;
 
-    emit statusMessage("DOWNLOADING RUNWAYS FROM OURAIRPORTS IN THE BACKGROUND ...");
+    emit statusMessage(tl("DOWNLOADING RUNWAYS FROM OURAIRPORTS IN THE BACKGROUND ..."));
     m_runwayDownloadIsAutomatic = true;
     m_runwayClient->download();
 }
@@ -417,7 +418,7 @@ RunwayImportResult DispatchController::importRunwayDatabase(const QByteArray& cs
     const auto parsed = parseOurAirportsRunways(csv, idents, &parseError);
     if (!parseError.isEmpty()) {
         r.error = parseError;
-        emit statusMessage("RUNWAY IMPORT FAILED: " + parseError);
+        emit statusMessage(tl("RUNWAY IMPORT FAILED: ") + parseError);
         return r;
     }
     r.ok = true;
@@ -446,11 +447,11 @@ RunwayImportResult DispatchController::importRunwayDatabase(const QByteArray& cs
     }
     if (!changed.isEmpty()) checkStore(m_store->saveAirports(changed));
     syncModels();
-    emit statusMessage(QString("RUNWAY DATABASE IMPORTED: %1 RUNWAYS AT %2 AIRPORTS%3.")
+    emit statusMessage(tl("RUNWAY DATABASE IMPORTED: %1 RUNWAYS AT %2 AIRPORTS%3.")
                            .arg(r.runways)
                            .arg(r.airportsUpdated)
                            .arg(r.notFound.isEmpty() ? QString{}
-                                                     : QString(", NOT LISTED: %1").arg(r.notFound.join(" "))));
+                                                     : tl(", NOT LISTED: %1").arg(r.notFound.join(" "))));
     return r;
 }
 
@@ -459,12 +460,12 @@ RunwayImportResult DispatchController::importRunwayDatabase(const QByteArray& cs
 std::optional<Aircraft> DispatchController::saveAircraft(Aircraft aircraft, QString* errorOut) {
     aircraft.tailNumber = aircraft.tailNumber.trimmed().toUpper();
     if (aircraft.tailNumber.isEmpty()) {
-        if (errorOut) *errorOut = "A tail number is required.";
+        if (errorOut) *errorOut = tl("A tail number is required.");
         return std::nullopt;
     }
     for (const auto& other : data().aircraft) {
         if (other.id != aircraft.id && other.tailNumber.compare(aircraft.tailNumber, Qt::CaseInsensitive) == 0) {
-            if (errorOut) *errorOut = QString("Tail number %1 is already registered (%2).").arg(aircraft.tailNumber, other.model);
+            if (errorOut) *errorOut = tl("Tail number %1 is already registered (%2).").arg(aircraft.tailNumber, other.model);
             return std::nullopt;
         }
     }
@@ -473,9 +474,9 @@ std::optional<Aircraft> DispatchController::saveAircraft(Aircraft aircraft, QStr
     RecordChange<Aircraft> change{old ? std::optional(*old) : std::nullopt, std::nullopt};
     checkStore(m_store->saveAircraft(aircraft));
     change.after = aircraft;
-    m_history.add({(isNew ? "Add " : "Edit ") + aircraft.tailNumber, change});
+    m_history.add({(isNew ? tl("Add ") : tl("Edit ")) + aircraft.tailNumber, change});
     syncModels();
-    emit statusMessage((isNew ? "ADDED AIRCRAFT " : "UPDATED AIRCRAFT ") + aircraft.tailNumber + ".");
+    emit statusMessage((isNew ? tl("ADDED AIRCRAFT ") : tl("UPDATED AIRCRAFT ")) + aircraft.tailNumber + ".");
     return aircraft;
 }
 
@@ -487,14 +488,14 @@ DeleteResult DispatchController::deleteAircraft(const QString& aircraftId) {
         change.before = *ac;
     }
     const DeleteResult res = m_store->deleteAircraft(aircraftId);
-    if (!res.ok && res.error.startsWith("Cannot delete")) {
-        emit statusMessage("DELETE BLOCKED: " + res.error);
+    if (!res.ok && res.error.startsWith(tl("Cannot delete"))) {
+        emit statusMessage(tl("DELETE BLOCKED: ") + res.error);
         return res;
     }
     checkStore(res);
-    if (change.before) m_history.add({"Delete " + change.before->tailNumber, change});
+    if (change.before) m_history.add({tl("Delete ") + change.before->tailNumber, change});
     syncModels();
-    emit statusMessage("DELETED AIRCRAFT " + label + ".");
+    emit statusMessage(tl("DELETED AIRCRAFT ") + label + ".");
     return {};
 }
 
@@ -515,7 +516,7 @@ std::optional<Aircraft> DispatchController::markMaintenanceDone(
 ) {
     const Aircraft* found = findAircraft(aircraftId);
     if (!found) {
-        if (errorOut) *errorOut = "Aircraft not found.";
+        if (errorOut) *errorOut = tl("Aircraft not found.");
         return std::nullopt;
     }
     Aircraft ac = *found;
@@ -527,14 +528,14 @@ std::optional<Aircraft> DispatchController::markMaintenanceDone(
         item.lastDoneDate = today().toString(Qt::ISODate);
         const auto saved = saveAircraft(ac, errorOut);
         if (saved) {
-            emit statusMessage(QString("%1: %2 SIGNED OFF AT %3 H / %4 CYC.")
+            emit statusMessage(tl("%1: %2 SIGNED OFF AT %3 H / %4 CYC.")
                                    .arg(ac.tailNumber, item.name.toUpper())
                                    .arg(totals.hours, 0, 'f', 1)
                                    .arg(totals.cycles));
         }
         return saved;
     }
-    if (errorOut) *errorOut = "Maintenance item not found.";
+    if (errorOut) *errorOut = tl("Maintenance item not found.");
     return std::nullopt;
 }
 
@@ -542,7 +543,7 @@ std::optional<Aircraft> DispatchController::saveDefect(const QString& aircraftId
     const Aircraft* found = findAircraft(aircraftId);
     defect.text = defect.text.simplified();
     if (!found || defect.text.isEmpty()) {
-        if (errorOut) *errorOut = found ? "Describe the defect." : "Aircraft not found.";
+        if (errorOut) *errorOut = found ? tl("Describe the defect.") : tl("Aircraft not found.");
         return std::nullopt;
     }
     Aircraft ac = *found;
@@ -555,7 +556,7 @@ std::optional<Aircraft> DispatchController::saveDefect(const QString& aircraftId
         ac.defects.append(defect);
     }
     const auto saved = saveAircraft(ac, errorOut);
-    if (saved) emit statusMessage(QString("TECHNICAL LOG OF %1: %2.").arg(ac.tailNumber, defectText(defect, today())));
+    if (saved) emit statusMessage(tl("TECHNICAL LOG OF %1: %2.").arg(ac.tailNumber, defectText(defect, today())));
     return saved;
 }
 
@@ -584,10 +585,10 @@ std::pair<QString, QString> DispatchController::checklistsFor(const Aircraft* ai
     if (aircraft && !aircraft->icaoType.isEmpty()) {
         for (const Aircraft& other : data().aircraft) {
             if (other.icaoType.compare(aircraft->icaoType, Qt::CaseInsensitive) != 0 || other.checklists.trimmed().isEmpty()) continue;
-            return {other.checklists, QString("The checklists of %1, the same type.").arg(other.tailNumber)};
+            return {other.checklists, tl("The checklists of %1, the same type.").arg(other.tailNumber)};
         }
     }
-    return {standardChecklists(), "Standard checklists for any aircraft. Write those of yours in the aircraft window, under Checklists."};
+    return {standardChecklists(), tl("Standard checklists for any aircraft. Write those of yours in the aircraft window, under Checklists.")};
 }
 
 void DispatchController::reloadAircraftFiles() {
@@ -611,7 +612,7 @@ void DispatchController::watchAircraftFiles(const QString& documentsFolder) {
         if (QDir().mkpath(documentsFolder)) {
             m_aircraftFolders.prepend(documentsFolder);
         } else {
-            emit statusMessage("COULD NOT CREATE " + QDir::toNativeSeparators(documentsFolder) + ", AIRCRAFT FILES STAY IN " +
+            emit statusMessage(tl("COULD NOT CREATE ") + QDir::toNativeSeparators(documentsFolder) + tl(", AIRCRAFT FILES STAY IN ") +
                                QDir::toNativeSeparators(aircraftFilesFolder()));
         }
     }
@@ -653,13 +654,13 @@ void DispatchController::onAircraftFolderChanged() {
     m_aircraftFiles = std::move(now);
     syncModels();
     if (!m_aircraftFiles.problems.isEmpty() && m_aircraftFiles.problems != before.problems) {
-        emit statusMessage("AIRCRAFT FILE NOT USED: " + m_aircraftFiles.problems.first());
+        emit statusMessage(tl("AIRCRAFT FILE NOT USED: ") + m_aircraftFiles.problems.first());
     } else if (!added.isEmpty()) {
-        emit statusMessage("AIRCRAFT FILE LOADED: " + added.join(", "));
+        emit statusMessage(tl("AIRCRAFT FILE LOADED: ") + added.join(", "));
     } else if (!removed.isEmpty()) {
-        emit statusMessage("AIRCRAFT FILE REMOVED: " + removed.join(", "));
+        emit statusMessage(tl("AIRCRAFT FILE REMOVED: ") + removed.join(", "));
     } else if (m_aircraftFiles.problems.isEmpty()) {
-        emit statusMessage("ALL AIRCRAFT FILES ARE IN ORDER.");
+        emit statusMessage(tl("ALL AIRCRAFT FILES ARE IN ORDER."));
     }
     emit aircraftFilesChanged();
 }
@@ -681,7 +682,7 @@ bool DispatchController::saveAircraftFile(const QString& path, const QByteArray&
     const QString folder = QFileInfo(path).path();
     QString error;
     QSaveFile out(path);
-    if (!QDir().mkpath(folder)) error = "Could not create the folder " + QDir::toNativeSeparators(folder);
+    if (!QDir().mkpath(folder)) error = tl("Could not create the folder ") + QDir::toNativeSeparators(folder);
     else if (!out.open(QIODevice::WriteOnly) || out.write(json) != json.size() || !out.commit()) error = out.errorString();
     if (!error.isEmpty()) {
         if (errorOut) *errorOut = error;
@@ -706,7 +707,7 @@ std::optional<PerformanceTables> DispatchController::importAircraftFile(const QS
     const QFileInfo target(aircraftFileTarget(filePath));
     type->fileName = target.fileName();
     if (!saveAircraftFile(target.filePath(), json, errorOut)) return std::nullopt;
-    emit statusMessage("AIRCRAFT FILE ADDED: " + type->name.toUpper());
+    emit statusMessage(tl("AIRCRAFT FILE ADDED: ") + type->name.toUpper());
     return type;
 }
 

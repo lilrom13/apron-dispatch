@@ -1,5 +1,6 @@
 #include "PluginInstaller.h"
 #include "XPlaneWeatherReader.h"
+#include "domain/Language.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -35,7 +36,7 @@ QString installedXPlanePluginVersion(const QString& configuredXPlaneFolder) {
     const QString pluginDir = xp + "/" + kPluginRelPath;
     if (!QFileInfo::exists(pluginDir + "/" + kXplRelSubPath)) return {};
     const QString ver = readVersionFile(pluginDir);
-    return ver.isEmpty() ? QStringLiteral("installed") : ver;
+    return ver.isEmpty() ? tl("installed") : ver;
 }
 
 QString findBundledXPlanePluginDir() {
@@ -79,11 +80,11 @@ bool installXPlanePluginFrom(const QString& srcDir, const QString& configuredXPl
 
     const QString xp = XPlaneWeatherReader::detectXPlaneFolder(configuredXPlaneFolder);
     if (xp.isEmpty() || !QDir(xp).exists()) {
-        return fail("X-Plane folder not found. Select your X-Plane 12 folder first.");
+        return fail(tl("X-Plane folder not found. Select your X-Plane 12 folder first."));
     }
 
     if (srcDir.isEmpty()) {
-        return fail(QString("The X-Plane plugin (%1) is not with this program. Keep the folder Resources next to it, as in the download.").arg(kXplRelSubPath));
+        return fail(tl("The X-Plane plugin (%1) is not with this program. Keep the folder Resources next to it, as in the download.").arg(kXplRelSubPath));
     }
     const QString srcXpl = srcDir + "/" + kXplRelSubPath;
 
@@ -92,31 +93,31 @@ bool installXPlanePluginFrom(const QString& srcDir, const QString& configuredXPl
     const QString dstXpl = dstDir + "/" + kXplRelSubPath;
 
     if (!QDir().mkpath(dstSystem)) {
-        return fail("Could not create plugin folder: " + QDir::toNativeSeparators(dstSystem));
+        return fail(tl("Could not create plugin folder: ") + QDir::toNativeSeparators(dstSystem));
     }
 
     // If an older copy exists, verify it is not locked by a running X-Plane process.
     if (QFileInfo::exists(dstXpl)) {
         QFile lockProbe(dstXpl);
         if (!lockProbe.open(QIODevice::ReadWrite | QIODevice::Append)) {
-            return fail("Close X-Plane before replacing the plugin.");
+            return fail(tl("Close X-Plane before replacing the plugin."));
         }
         lockProbe.close();
     }
 
     QFile in(srcXpl);
     if (!in.open(QIODevice::ReadOnly)) {
-        return fail("Could not read bundled plugin: " + in.errorString());
+        return fail(tl("Could not read bundled plugin: ") + in.errorString());
     }
     const QByteArray xplBytes = in.readAll();
     in.close();
     if (xplBytes.isEmpty()) {
-        return fail("Bundled plugin file is empty.");
+        return fail(tl("Bundled plugin file is empty."));
     }
 
     QSaveFile out(dstXpl);
     if (!out.open(QIODevice::WriteOnly) || out.write(xplBytes) != xplBytes.size() || !out.commit()) {
-        return fail("Close X-Plane before replacing the plugin (" + out.errorString() + ").");
+        return fail(tl("Close X-Plane before replacing the plugin (") + out.errorString() + ").");
     }
 
     // Write version.txt so Settings can show the installed version and compare against bundled updates.

@@ -1,4 +1,5 @@
 #include "PluginLinkServer.h"
+#include "domain/Language.h"
 
 #include <QHostAddress>
 #include <QJsonArray>
@@ -19,9 +20,13 @@ constexpr qint64 kLinkTimeoutMs = 30 * 1000;
 QString toPlainAscii(const QString& text) {
     QString out;
     out.reserve(text.size());
-    for (QChar ch : text) {
+    for (QChar ch : text.normalized(QString::NormalizationForm_D)) {
         const ushort u = ch.unicode();
         if (u >= 0x20 && u <= 0x7E) out.append(ch);
+        else if (ch.isMark()) continue; // the accent of the letter before it
+        else if (u == 0x0152 || u == 0x0153) out.append(u == 0x0152 ? "OE" : "oe");
+        else if (u == 0x00AB || u == 0x00BB) out.append('"');
+        else if (u == 0x2019) out.append('\'');
         else if (u == 0x00B0) continue; // degree sign omitted ("0 to -20 C")
         else if (u == 0x2013 || u == 0x2014) out.append('-');
         else if (u == 0x2192) out.append("->");
@@ -32,6 +37,21 @@ QString toPlainAscii(const QString& text) {
 
 QByteArray jsonLine(const QJsonObject& obj) {
     return QJsonDocument(obj).toJson(QJsonDocument::Compact) + '\n';
+}
+
+// The cockpit voice speaks English: what it says for an alert whose title is in another language
+QString spokenTitle(const WatchAlert& alert) {
+    if (language() == Language::English) return {};
+    const QString at = alert.airportIcao.isEmpty() ? QString() : " at " + alert.airportIcao;
+    switch (alert.kind) {
+        case WatchHazardKind::Storm: return "Storm ahead";
+        case WatchHazardKind::Turbulence: return "Turbulence on route";
+        case WatchHazardKind::Icing: return "Icing conditions on route";
+        case WatchHazardKind::AirportCeilingVis: return "Weather below limits" + at;
+        case WatchHazardKind::Crosswind: return "Crosswind" + at;
+        case WatchHazardKind::LandingFuel: return "Low estimated landing fuel";
+    }
+    return {};
 }
 
 } // namespace
@@ -166,7 +186,7 @@ QByteArray PluginLinkServer::encodeFlightPlan(const QString& missionId, bool ok,
     if (jsonLine(o).size() > kMaxLineBytes - 256) { // the plugin would drop it without a word
         o["ok"] = false;
         o["lines"] = QJsonArray();
-        o["message"] = "The route has too many points.";
+        o["message"] = tl("The route has too many points.");
     }
     return jsonLine(o);
 }
@@ -200,6 +220,7 @@ QByteArray PluginLinkServer::encodeAlert(const WatchAlert& alert, bool forceSile
         {"voice", forceSilent ? false : alert.voiceAllowed},
         {"kind", toString(alert.kind)},
         {"title", toPlainAscii(alert.title)},
+        {"spoken", spokenTitle(alert)},
         {"lines", lines},
         {"note", toPlainAscii(alert.note)},
         {"confidence", toString(alert.confidence)},

@@ -1,5 +1,6 @@
 #include "BurnHistory.h"
 #include "PostFlight.h"
+#include "Language.h"
 
 #include <algorithm>
 #include <cmath>
@@ -43,10 +44,10 @@ BurnHistory burnHistory(const QString& aircraftId, const QList<Mission>& mission
 
 QString describeBurn(const BurnHistory& h) {
     if (!h.enough()) return {};
-    const QString flights = QString("The last %1 flights burned ").arg(h.flights.size());
-    if (h.measuredPct == 0) return flights + "what the plan says without a correction.";
-    return flights + QString("%1 % %2 than the plan says without a correction.")
-                         .arg(std::abs(h.measuredPct)).arg(h.measuredPct > 0 ? "more" : "less");
+    const QString flights = tl("The last %1 flights burned ").arg(h.flights.size());
+    if (h.measuredPct == 0) return flights + tl("what the plan says without a correction.");
+    return flights + tl("%1 % %2 than the plan says without a correction.")
+                         .arg(std::abs(h.measuredPct)).arg(h.measuredPct > 0 ? tl("more") : tl("less"));
 }
 
 PerformanceTables withBurnCorrection(PerformanceTables t, int pct) {

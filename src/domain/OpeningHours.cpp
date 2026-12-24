@@ -1,5 +1,6 @@
 #include "OpeningHours.h"
 #include "Daylight.h"
+#include "Language.h"
 
 #include <QLocale>
 #include <QRegularExpression>
@@ -122,7 +123,7 @@ QString openTimeText(const Airport& airport, const QDateTime& when) {
     const auto zone = localZone(airport);
     if (!zone || !when.isValid()) return {};
     const QDateTime local = when.toTimeZone(zone->zone);
-    return QString("%1 %2 LOCAL (%3Z)").arg(QLocale::c().toString(local.date(), "ddd").toUpper(), local.toString("HH:mm"), when.toUTC().toString("HH:mm"));
+    return tl("%1 %2 LOCAL (%3Z)").arg(textLocale().toString(local.date(), "ddd").toUpper(), local.toString("HH:mm"), when.toUTC().toString("HH:mm"));
 }
 
 } // namespace apron

@@ -1,4 +1,5 @@
 #include "TechnicalLog.h"
+#include "Language.h"
 
 #include <algorithm>
 
@@ -13,10 +14,10 @@ DefectState defectState(const Defect& defect, const QDate& on) {
 
 QString toString(DefectState state) {
     switch (state) {
-        case DefectState::Open: return "NOT CLEARED";
-        case DefectState::Deferred: return "DEFERRED";
-        case DefectState::PastItsDate: return "PAST ITS DATE";
-        case DefectState::Fixed: return "FIXED";
+        case DefectState::Open: return tl("NOT CLEARED");
+        case DefectState::Deferred: return tl("DEFERRED");
+        case DefectState::PastItsDate: return tl("PAST ITS DATE");
+        case DefectState::Fixed: return tl("FIXED");
     }
     return {};
 }
@@ -26,12 +27,12 @@ bool isOnTheGround(DefectState state) { return state == DefectState::Open || sta
 QString defectText(const Defect& defect, const QDate& on) {
     const DefectState state = defectState(defect, on);
     QStringList parts{defect.text};
-    parts << (state == DefectState::Deferred      ? "DEFERRED TO " + defect.deferredTo
-              : state == DefectState::PastItsDate ? "WAS DEFERRED TO " + defect.deferredTo
-              : state == DefectState::Fixed       ? "FIXED " + defect.fixedOn
+    parts << (state == DefectState::Deferred      ? tl("DEFERRED TO ") + defect.deferredTo
+              : state == DefectState::PastItsDate ? tl("WAS DEFERRED TO ") + defect.deferredTo
+              : state == DefectState::Fixed       ? tl("FIXED ") + defect.fixedOn
                                                   : toString(state));
     if (state != DefectState::Fixed) {
-        if (defect.maxFlightLevel > 0) parts << QString("NOT ABOVE FL%1").arg(defect.maxFlightLevel, 3, 10, QChar('0'));
+        if (defect.maxFlightLevel > 0) parts << tl("NOT ABOVE FL%1").arg(defect.maxFlightLevel, 3, 10, QChar('0'));
         if (!defect.restriction.isEmpty()) parts << defect.restriction;
     }
     return parts.join(" | ");

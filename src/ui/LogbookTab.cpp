@@ -6,6 +6,7 @@
 #include "app/Theme.h"
 #include "domain/AviationCalc.h"
 #include "domain/PostFlight.h"
+#include "domain/Language.h"
 
 #include <QComboBox>
 #include <QFile>
@@ -43,38 +44,38 @@ LogbookTab::LogbookTab(DispatchController* controller, QWidget* parent)
     root->setContentsMargins(6, 6, 6, 6);
 
     auto* bar = new QHBoxLayout();
-    bar->addWidget(new QLabel("Pilot:", this));
+    bar->addWidget(new QLabel(tl("Pilot:"), this));
     m_pilotFilter = new QComboBox(this);
     m_pilotFilter->setMinimumWidth(200);
     bar->addWidget(m_pilotFilter);
     m_summary = new QLabel(this);
     m_summary->setStyleSheet(themed("font-family:'Courier New',monospace; font-weight:bold; color:#0a246a;"));
     bar->addWidget(m_summary, 1);
-    auto* statistics = new QPushButton("Statistics...", this);
-    statistics->setToolTip("Hours, landings, punctuality and fuel of all completed flights, or of one pilot or aircraft.");
+    auto* statistics = new QPushButton(tl("Statistics..."), this);
+    statistics->setToolTip(tl("Hours, landings, punctuality and fuel of all completed flights, or of one pilot or aircraft."));
     connect(statistics, &QPushButton::clicked, this, [this]() { StatisticsDialog(m_controller, this).exec(); });
     bar->addWidget(statistics);
-    m_debrief = new QPushButton("Flight Debrief...", this);
-    m_debrief->setToolTip("The selected flight against its plan: late or early, fuel, phases, takeoff and landing.");
+    m_debrief = new QPushButton(tl("Flight Debrief..."), this);
+    m_debrief->setToolTip(tl("The selected flight against its plan: late or early, fuel, phases, takeoff and landing."));
     bar->addWidget(m_debrief);
-    m_replay = new QPushButton("Replay Flight...", this);
-    m_replay->setToolTip("Plays the recorded track of the selected flight. Flights followed in X-Plane have one.");
+    m_replay = new QPushButton(tl("Replay Flight..."), this);
+    m_replay->setToolTip(tl("Plays the recorded track of the selected flight. Flights followed in X-Plane have one."));
     bar->addWidget(m_replay);
-    auto* btnExport = new QPushButton("Export CSV...", this);
+    auto* btnExport = new QPushButton(tl("Export CSV..."), this);
     bar->addWidget(btnExport);
     root->addLayout(bar);
 
-    auto* totalsBox = new QGroupBox("Pilot Totals", this);
-    auto* tl = new QVBoxLayout(totalsBox);
-    m_totals = makeRecordTable(totalsBox, {"Pilot", "Flights", "Block", "Flight", "PIC", "SIC", "Night", "Landings", "At Night", "Last Flight"});
+    auto* totalsBox = new QGroupBox(tl("Pilot Totals"), this);
+    auto* totals = new QVBoxLayout(totalsBox);
+    m_totals = makeRecordTable(totalsBox, {tl("Pilot"), tl("Flights"), tl("Block"), tl("Flight"), tl("PIC"), tl("SIC"), tl("Night"), tl("Landings"), tl("At Night"), tl("Last Flight")});
     m_totals->setMaximumHeight(170);
-    tl->addWidget(m_totals);
+    totals->addWidget(m_totals);
     root->addWidget(totalsBox);
 
-    auto* entriesBox = new QGroupBox("Logbook Entries (completed flights with post-flight records)", this);
+    auto* entriesBox = new QGroupBox(tl("Logbook Entries (completed flights with post-flight records)"), this);
     auto* el = new QVBoxLayout(entriesBox);
-    m_entries = makeRecordTable(entriesBox, {"Date", "Mission", "From", "To", "Aircraft", "Type", "Pilot", "Role",
-                                       "Block", "Flight", "Night", "Ldg"});
+    m_entries = makeRecordTable(entriesBox, {"Date", "Mission", tl("From"), tl("To"), tl("Aircraft"), "Type", tl("Pilot"), tl("Role"),
+                                       tl("Block"), tl("Flight"), tl("Night"), tl("Ldg")});
     el->addWidget(m_entries);
     root->addWidget(entriesBox, 1);
 
@@ -113,7 +114,7 @@ void LogbookTab::refresh() {
     const QString selected = m_pilotFilter->currentData().toString();
     m_pilotFilter->blockSignals(true);
     m_pilotFilter->clear();
-    m_pilotFilter->addItem("All Pilots", QString());
+    m_pilotFilter->addItem(tl("All Pilots"), QString());
     for (const auto& t : totals) m_pilotFilter->addItem(t.pilot, t.pilot);
     const int idx = m_pilotFilter->findData(selected);
     m_pilotFilter->setCurrentIndex(idx >= 0 ? idx : 0);
@@ -143,14 +144,14 @@ void LogbookTab::refresh() {
         const int r = m_entries->rowCount();
         m_entries->insertRow(r);
         const QStringList cells = {e.dateUtc, e.missionCode, e.departureIcao, e.arrivalIcao, e.aircraftTail,
-                                   e.aircraftType, e.pilot, e.role, hhmm(e.blockMinutes), hhmm(e.airborneMinutes),
+                                   e.aircraftType, e.pilot, tl(e.role), hhmm(e.blockMinutes), hhmm(e.airborneMinutes),
                                    hhmm(e.nightMinutes), QString::number(e.landings) + (e.nightLandings > 0 ? " N" : "")};
         for (int c = 0; c < cells.size(); ++c) {
             auto* item = new QTableWidgetItem(cells[c]);
             if (c == 1) item->setData(Qt::UserRole, e.missionId);
             if (c == 3 && !e.plannedArrivalIcao.isEmpty()) {
                 item->setText(e.arrivalIcao + " (DIV)");
-                item->setToolTip(QString("Diverted, planned to %1").arg(e.plannedArrivalIcao));
+                item->setToolTip(tl("Diverted, planned to %1").arg(e.plannedArrivalIcao));
             }
             m_entries->setItem(r, c, item);
         }
@@ -163,18 +164,18 @@ void LogbookTab::refresh() {
     m_entries->resizeColumnsToContents();
     m_entries->horizontalHeader()->setStretchLastSection(true);
     m_summary->setText(all.isEmpty()
-                           ? QString("No completed flights yet. Record actuals on the Briefing tab (More > Post-Flight...).")
-                           : QString("%1 ENTRIES | BLOCK %2 | FLIGHT %3 | NIGHT %4").arg(shown).arg(hhmm(block), hhmm(air), hhmm(night)));
+                           ? tl("No completed flights yet. Record actuals on the Briefing tab (More > Post-Flight...).")
+                           : tl("%1 ENTRIES | BLOCK %2 | FLIGHT %3 | NIGHT %4").arg(shown).arg(hhmm(block), hhmm(air), hhmm(night)));
 }
 
 void LogbookTab::exportCsv() {
     const QString docs = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-    const QString path = QFileDialog::getSaveFileName(this, "Export Logbook", docs + "/apron-logbook.csv",
-                                                      "CSV Files (*.csv)");
+    const QString path = QFileDialog::getSaveFileName(this, tl("Export Logbook"), docs + "/apron-logbook.csv",
+                                                      tl("CSV Files (*.csv)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
-        QMessageBox::critical(this, "Export Failed", f.errorString());
+        QMessageBox::critical(this, tl("Export Failed"), f.errorString());
         return;
     }
     QTextStream out(&f);
@@ -190,7 +191,7 @@ void LogbookTab::exportCsv() {
                    .join(',')
             << "\n";
     }
-    emit statusNotification("LOGBOOK EXPORTED: " + path);
+    emit statusNotification(tl("LOGBOOK EXPORTED: ") + path);
 }
 
 } // namespace apron

@@ -1,6 +1,7 @@
 #include "XPlaneAirportParser.h"
 #include "NavDataFiles.h"
 #include "XPlaneWeatherReader.h"
+#include "domain/Language.h"
 
 #include <QDir>
 #include <QFile>
@@ -198,7 +199,7 @@ QHash<QString, XPlaneAirport> loadXPlaneAirports(const QString& configuredXPlane
     QHash<QString, XPlaneAirport> found;
     const QString xp = XPlaneWeatherReader::detectXPlaneFolder(configuredXPlaneFolder);
     if (xp.isEmpty() || !QDir(xp).exists()) {
-        if (errorOut) *errorOut = "X-Plane folder not found. Configure it in File > Settings.";
+        if (errorOut) *errorOut = tl("X-Plane folder not found. Configure it in File > Settings.");
         return found;
     }
 
@@ -227,7 +228,7 @@ QHash<QString, XPlaneAirport> loadXPlaneAirports(const QString& configuredXPlane
     if (QFileInfo::exists(defaultApt)) aptDatFiles.append(defaultApt);
 
     if (aptDatFiles.isEmpty()) {
-        if (errorOut) *errorOut = "No X-Plane apt.dat found under " + QDir::toNativeSeparators(xp);
+        if (errorOut) *errorOut = tl("No X-Plane apt.dat found under ") + QDir::toNativeSeparators(xp);
         return found;
     }
 

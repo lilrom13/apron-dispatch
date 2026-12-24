@@ -1,6 +1,7 @@
 #include "AirportLookupDialog.h"
 #include "app/Theme.h"
 #include "domain/AviationCalc.h"
+#include "domain/Language.h"
 
 #include <QComboBox>
 #include <QFont>
@@ -20,7 +21,7 @@ namespace apron {
 
 AirportLookupDialog::AirportLookupDialog(QWidget* parent)
     : QDialog(parent), m_api(new AirportsApiClient(this)) {
-    setWindowTitle("Online Airport Directory Lookup - AirportsAPI (airportsapi.com)");
+    setWindowTitle(tl("Online Airport Directory Lookup - AirportsAPI (airportsapi.com)"));
     resize(980, 620);
 
     auto* root = new QVBoxLayout(this);
@@ -28,49 +29,49 @@ AirportLookupDialog::AirportLookupDialog(QWidget* parent)
     root->setSpacing(6);
 
     // Search Filter GroupBox
-    auto* filterGroup = new QGroupBox("Query Parameters (https://airportsapi.com/api)", this);
+    auto* filterGroup = new QGroupBox(tl("Query Parameters (https://airportsapi.com/api)"), this);
     auto* fg = new QGridLayout(filterGroup);
     fg->setSpacing(6);
 
     m_continent = new QComboBox(filterGroup);
-    m_continent->addItem("All Continents", QString{});
+    m_continent->addItem(tl("All Continents"), QString{});
     m_continent->addItem("Europe (EU)", "EU");
-    m_continent->addItem("North America (NA)", "NA");
-    m_continent->addItem("Asia (AS)", "AS");
-    m_continent->addItem("Africa (AF)", "AF");
-    m_continent->addItem("South America (SA)", "SA");
-    m_continent->addItem("Oceania (OC)", "OC");
-    m_continent->addItem("Antarctica (AN)", "AN");
+    m_continent->addItem(tl("North America (NA)"), "NA");
+    m_continent->addItem(tl("Asia (AS)"), "AS");
+    m_continent->addItem(tl("Africa (AF)"), "AF");
+    m_continent->addItem(tl("South America (SA)"), "SA");
+    m_continent->addItem(tl("Oceania (OC)"), "OC");
+    m_continent->addItem(tl("Antarctica (AN)"), "AN");
 
     m_country = new QComboBox(filterGroup);
-    m_country->addItem("Loading countries...", QString{});
+    m_country->addItem(tl("Loading countries..."), QString{});
     m_country->setMinimumWidth(220);
 
     m_type = new QComboBox(filterGroup);
-    m_type->addItem("All Types", QString{});
+    m_type->addItem(tl("All Types"), QString{});
     for (const auto& t : airportTypeList()) {
         m_type->addItem(airportTypeLabel(t), t);
     }
     m_type->setCurrentIndex(0); // all types: small fields and heliports are found too
 
     m_code = new QLineEdit(filterGroup);
-    m_code->setPlaceholderText("e.g. LFPB, LSGG, KJFK");
+    m_code->setPlaceholderText(tl("e.g. LFPB, LSGG, KJFK"));
     m_name = new QLineEdit(filterGroup);
-    m_name->setPlaceholderText("e.g. Cannes, Geneva, Farnborough");
+    m_name->setPlaceholderText(tl("e.g. Cannes, Geneva, Farnborough"));
 
-    m_btnSearch = new QPushButton("Search AirportsAPI", filterGroup);
+    m_btnSearch = new QPushButton(tl("Search AirportsAPI"), filterGroup);
     m_btnSearch->setStyleSheet(themed("font-weight:bold;"));
 
-    fg->addWidget(new QLabel("Continent:", filterGroup), 0, 0);
+    fg->addWidget(new QLabel(tl("Continent:"), filterGroup), 0, 0);
     fg->addWidget(m_continent, 0, 1);
-    fg->addWidget(new QLabel("Country:", filterGroup), 0, 2);
+    fg->addWidget(new QLabel(tl("Country:"), filterGroup), 0, 2);
     fg->addWidget(m_country, 0, 3);
-    fg->addWidget(new QLabel("Airport Type:", filterGroup), 0, 4);
+    fg->addWidget(new QLabel(tl("Airport Type:"), filterGroup), 0, 4);
     fg->addWidget(m_type, 0, 5);
 
-    fg->addWidget(new QLabel("Code (ICAO):", filterGroup), 1, 0);
+    fg->addWidget(new QLabel(tl("Code (ICAO):"), filterGroup), 1, 0);
     fg->addWidget(m_code, 1, 1);
-    fg->addWidget(new QLabel("Airport Name:", filterGroup), 1, 2);
+    fg->addWidget(new QLabel(tl("Airport Name:"), filterGroup), 1, 2);
     fg->addWidget(m_name, 1, 3, 1, 2);
     fg->addWidget(m_btnSearch, 1, 5);
     root->addWidget(filterGroup);
@@ -78,8 +79,8 @@ AirportLookupDialog::AirportLookupDialog(QWidget* parent)
     // Results Table
     m_table = new QTableWidget(0, 10, this);
     m_table->setHorizontalHeaderLabels({
-        "ICAO / CODE", "IATA", "AIRPORT NAME", "TYPE", "REGION",
-        "COUNTRY", "CC", "LATITUDE", "LONGITUDE", "ELEV (FT)"
+        tl("ICAO / CODE"), "IATA", tl("AIRPORT NAME"), "TYPE", tl("REGION"),
+        tl("COUNTRY"), "CC", "LATITUDE", "LONGITUDE", tl("ELEV (FT)")
     });
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -95,19 +96,19 @@ AirportLookupDialog::AirportLookupDialog(QWidget* parent)
     auto* bottomRow = new QHBoxLayout();
     bottomRow->setSpacing(6);
 
-    m_btnPrev = new QPushButton("< Prev Page", this);
-    m_btnNext = new QPushButton("Next Page >", this);
+    m_btnPrev = new QPushButton(tl("< Prev Page"), this);
+    m_btnNext = new QPushButton(tl("Next Page >"), this);
     m_btnPrev->setEnabled(false);
     m_btnNext->setEnabled(false);
 
-    m_status = new QLabel("Loading country catalog from airportsapi.com...", this);
+    m_status = new QLabel(tl("Loading country catalog from airportsapi.com..."), this);
     m_status->setFrameStyle(QFrame::Panel | QFrame::Sunken);
     m_status->setStyleSheet(themed("font-family:'Courier New',monospace; font-size:11px; color:#000000; padding:3px 7px;"));
 
-    m_btnImport = new QPushButton("Import Selected", this);
+    m_btnImport = new QPushButton(tl("Import Selected"), this);
     m_btnImport->setStyleSheet(themed("font-weight:bold;"));
     m_btnImport->setEnabled(false);
-    auto* btnClose = new QPushButton("Cancel", this);
+    auto* btnClose = new QPushButton(tl("Cancel"), this);
 
     bottomRow->addWidget(m_btnPrev);
     bottomRow->addWidget(m_btnNext);
@@ -141,20 +142,20 @@ AirportLookupDialog::AirportLookupDialog(QWidget* parent)
 void AirportLookupDialog::onContinentChanged() {
     const QString cont = m_continent->currentData().toString();
     m_country->clear();
-    m_country->addItem("Loading countries...", QString{});
+    m_country->addItem(tl("Loading countries..."), QString{});
     m_country->setEnabled(false);
-    m_status->setText("Fetching CountryResource list from airportsapi.com...");
+    m_status->setText(tl("Fetching CountryResource list from airportsapi.com..."));
     m_api->fetchAllCountries(cont);
 }
 
 void AirportLookupDialog::onCountriesLoaded(const QList<CountryInfo>& countries) {
     m_country->clear();
-    m_country->addItem(QString("All Countries (%1)").arg(countries.size()), QString{});
+    m_country->addItem(tl("All Countries (%1)").arg(countries.size()), QString{});
     for (const auto& c : countries) {
         m_country->addItem(QString("%1 [%2 / %3]").arg(c.name, c.code, c.continent), c.code);
     }
     m_country->setEnabled(true);
-    m_status->setText(QString("READY - Loaded %1 countries from airportsapi.com. Select filters and click Search.")
+    m_status->setText(tl("READY - Loaded %1 countries from airportsapi.com. Select filters and click Search.")
                           .arg(countries.size()));
 
     if (m_results.isEmpty()) {
@@ -164,9 +165,9 @@ void AirportLookupDialog::onCountriesLoaded(const QList<CountryInfo>& countries)
 
 void AirportLookupDialog::onCountriesFailed(const QString& error) {
     m_country->clear();
-    m_country->addItem("All Countries (offline/error)", QString{});
+    m_country->addItem(tl("All Countries (offline/error)"), QString{});
     m_country->setEnabled(true);
-    m_status->setText("COUNTRY LOAD ERROR: " + error);
+    m_status->setText(tl("COUNTRY LOAD ERROR: ") + error);
 }
 
 void AirportLookupDialog::onSearchClicked() {
@@ -193,7 +194,7 @@ void AirportLookupDialog::runSearch(const QString& cursor) {
     m_btnSearch->setEnabled(false);
     m_btnPrev->setEnabled(false);
     m_btnNext->setEnabled(false);
-    m_status->setText("QUERYING https://airportsapi.com/api ...");
+    m_status->setText(tl("QUERYING https://airportsapi.com/api ..."));
     m_api->searchAirports(q);
 }
 
@@ -236,9 +237,9 @@ void AirportLookupDialog::onAirportsLoaded(const AirportSearchPage& page) {
     m_table->resizeColumnsToContents();
     m_table->horizontalHeader()->setStretchLastSection(true);
     m_status->setText(
-        QString("FOUND %1 AIRPORTS ON THIS PAGE%2  (Select one or more rows and click Import Selected)")
+        tl("FOUND %1 AIRPORTS ON THIS PAGE%2  (Select one or more rows and click Import Selected)")
             .arg(m_results.size())
-            .arg(!m_nextCursor.isEmpty() ? " - MORE PAGES AVAILABLE" : ""));
+            .arg(!m_nextCursor.isEmpty() ? tl(" - MORE PAGES AVAILABLE") : ""));
     updateImportButton();
 }
 
@@ -247,13 +248,13 @@ void AirportLookupDialog::onAirportsFailed(const QString& error) {
     // The previous page is still shown: keep its paging usable so the user can retry.
     m_btnPrev->setEnabled(!m_prevCursor.isEmpty());
     m_btnNext->setEnabled(!m_nextCursor.isEmpty());
-    m_status->setText("API ERROR: " + error);
+    m_status->setText(tl("API ERROR: ") + error);
 }
 
 void AirportLookupDialog::updateImportButton() {
     const int count = selectedAirports().size();
     m_btnImport->setEnabled(count > 0);
-    m_btnImport->setText(count > 1 ? QString("Import Selected (%1)").arg(count) : "Import Selected");
+    m_btnImport->setText(count > 1 ? tl("Import Selected (%1)").arg(count) : tl("Import Selected"));
 }
 
 QList<Airport> AirportLookupDialog::selectedAirports() const {

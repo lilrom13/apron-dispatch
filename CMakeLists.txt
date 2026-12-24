@@ -31,7 +31,10 @@ endif()
 # Strictly isolated: links ONLY Qt6::Core (no Gui, no Widgets, no Network).
 # ---------------------------------------------------------------------------
 add_library(apron_domain STATIC
+    resources/lang/lang.qrc
     src/domain/AppInfo.h
+    src/domain/Language.h
+    src/domain/Language.cpp
     src/domain/Models.h
     src/domain/MissionStatus.h
     src/domain/MissionStatus.cpp
@@ -404,6 +407,7 @@ if(APRON_BUILD_TESTS)
     apron_add_qtest(tst_fuzz apron_domain apron_services)
     apron_add_qtest(tst_controller apron_app)
     apron_add_qtest(tst_ui apron_ui)
+    apron_add_qtest(tst_language apron_app)
     apron_add_qtest(tst_crash apron_services)
     target_compile_definitions(tst_crash PRIVATE APRON_PROGRAM="$<TARGET_FILE:ApronDispatch>")
     add_dependencies(tst_crash ApronDispatch)

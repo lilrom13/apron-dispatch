@@ -9,6 +9,7 @@
 #include "domain/AviationCalc.h"
 #include "domain/NavLog.h"
 #include "domain/RouteWeather.h"
+#include "domain/Language.h"
 
 #include <QAbstractTextDocumentLayout>
 #include <QBrush>
@@ -209,9 +210,9 @@ void BriefingWriter::banner() {
     QTextCharFormat fName = fTitle;
     if (airlineColour.isValid() && contrast(airlineColour, Qt::white) >= kReadableContrast) fName.setForeground(airlineColour);
     lc.insertText(inputs.airlineName.toUpper() + "\n", fName);
-    lc.insertText("FLIGHT DISPATCH RELEASE & MISSION BRIEFING", fBold);
+    lc.insertText(tl("FLIGHT DISPATCH RELEASE & MISSION BRIEFING"), fBold);
     if (!mission.title.isEmpty()) {
-        lc.insertText("\nREF: " + mission.title.toUpper(), fNormal);
+        lc.insertText(tl("\nREF: ") + mission.title.toUpper(), fNormal);
     }
 
     QTextCursor rc = tbl->cellAt(0, 1).firstCursorPosition();
@@ -219,17 +220,17 @@ void BriefingWriter::banner() {
     rbf.setAlignment(Qt::AlignRight);
     rc.setBlockFormat(rbf);
     rc.insertText(mission.missionCode + "\n", fTitle);
-    rc.insertText(QString("STATUS: %1 | TYPE: %2\n")
-                      .arg(toString(mission.status).toUpper(), mission.flightType.toUpper()),
+    rc.insertText(tl("STATUS: %1 | TYPE: %2\n")
+                      .arg(statusText(mission.status).toUpper(), tl(mission.flightType).toUpper()),
                   fBold);
-    rc.insertText("ISSUED: " + issued, fNormal);
+    rc.insertText(tl("ISSUED: ") + issued, fNormal);
     cur.movePosition(QTextCursor::End);
 }
 
 void BriefingWriter::alerts() {
     // Operational Alerts
     if (!m.alerts.isEmpty()) {
-        insertSectionBar(cur, "*** DISPATCH ADVISORIES & LIMITATION CHECKS ***");
+        insertSectionBar(cur, tl("*** DISPATCH ADVISORIES & LIMITATION CHECKS ***"));
         QTextTable* alertTbl = cur.insertTable(m.alerts.size(), 1, gridTableFormat({100.0}, false));
         for (int i = 0; i < m.alerts.size(); ++i) {
             const auto& a = m.alerts[i];
@@ -240,9 +241,9 @@ void BriefingWriter::alerts() {
                             : a.level == AlertLevel::Warning ? QColor("#5a4500")
                                                              : QColor("#0a246a");
             const QString lvl = a.level == AlertLevel::Danger ? "DANGER"
-                              : a.level == AlertLevel::Warning ? "WARNING" : "INFO";
+                              : a.level == AlertLevel::Warning ? tl("WARNING") : "INFO";
             writeCell(alertTbl, i, 0,
-                      QString("[%1] %2: %3").arg(lvl, a.title, a.detail),
+                      tl("[%1] %2: %3").arg(lvl, a.title, a.detail),
                       monoFmt(9.5, true, fg), Qt::AlignLeft, bg);
         }
         cur.movePosition(QTextCursor::End);
@@ -253,8 +254,8 @@ void BriefingWriter::routing() {
     // 1. Flight Routing & Schedule
     insertSectionBar(
         cur,
-        QString("1. FLIGHT ROUTING & SCHEDULE  (%1: %2 NM / %3 KM | TRACK: %4°T)")
-            .arg(m.distanceFromRoute ? "ROUTE DIST" : "GC DIST")
+        tl("1. FLIGHT ROUTING & SCHEDULE  (%1: %2 NM / %3 KM | TRACK: %4°T)")
+            .arg(m.distanceFromRoute ? tl("ROUTE DIST") : tl("GC DIST"))
             .arg(m.distanceNm)
             .arg(m.distanceKm)
             .arg(m.initialBearing, 3, 10, QChar('0')));
@@ -265,7 +266,7 @@ void BriefingWriter::routing() {
         c.insertText(heading + "\n", fLabel);
         if (!apt) {
             c.insertText("----\n", fIcao);
-            c.insertText("UNASSIGNED", fNormal);
+            c.insertText(tl("UNASSIGNED"), fNormal);
             return;
         }
         c.insertText(apt->icao + (apt->iata.isEmpty() ? "" : "/" + apt->iata) + "\n", fIcao);
@@ -273,14 +274,14 @@ void BriefingWriter::routing() {
         c.insertText(apt->city + ", " + apt->country + "\n", fNormal);
         QString extra;
         if (!standName.isEmpty()) {
-            extra = "\nSTAND: " + standName;
+            extra = tl("\nSTAND: ") + standName;
             if (const ParkingSpot* sp = apt->findParkingSpot(standName)) {
-                extra += QString(" (%1, HDG %2T)")
-                             .arg(sp->type.isEmpty() ? QStringLiteral("ramp") : sp->type)
+                extra += tl(" (%1, HDG %2T)")
+                             .arg(sp->type.isEmpty() ? tl("ramp") : sp->type)
                              .arg(static_cast<int>(std::lround(sp->headingTrueDeg)), 3, 10, QChar('0'));
             }
         }
-        c.insertText(QString("POS: %1 %2\nELEV: %3 FT | RWY: %4%5")
+        c.insertText(tl("POS: %1 %2\nELEV: %3 FT | RWY: %4%5")
                          .arg(formatCoordinate(apt->latitude, true),
                               formatCoordinate(apt->longitude, false),
                               apt->elevationFt.has_value() ? QString::number(*apt->elevationFt) : "---",
@@ -288,36 +289,36 @@ void BriefingWriter::routing() {
                               extra),
                      monoFmt(9.2));
         if (const LocalTimes local = localTimes(*apt, when); !local.sun.isEmpty()) {
-            if (!local.time.isEmpty()) c.insertText("\nLOCAL " + local.time + (local.night ? "  NIGHT" : ""), monoFmt(9.2, true));
-            c.insertText("\n" + local.sun + (local.night && local.time.isEmpty() ? "  NIGHT" : ""), monoFmt(9.2));
+            if (!local.time.isEmpty()) c.insertText(tl("\nLOCAL ") + local.time + (local.night ? tl("  NIGHT") : ""), monoFmt(9.2, true));
+            c.insertText("\n" + local.sun + (local.night && local.time.isEmpty() ? tl("  NIGHT") : ""), monoFmt(9.2));
         }
-        if (!apt->openingHours.trimmed().isEmpty()) c.insertText("\nOPEN " + apt->openingHours.trimmed().toUpper() + " LOCAL", monoFmt(9.2));
+        if (!apt->openingHours.trimmed().isEmpty()) c.insertText(tl("\nOPEN ") + apt->openingHours.trimmed().toUpper() + tl(" LOCAL"), monoFmt(9.2));
     };
 
-    fillApt(0, "DEPARTURE", dep, mission.departureParking, parseUtcDateTime(mission.departureDateTimeUtc));
+    fillApt(0, tl("DEPARTURE"), dep, mission.departureParking, parseUtcDateTime(mission.departureDateTimeUtc));
 
     QTextCursor mc = rt->cellAt(0, 1).firstCursorPosition();
     QTextBlockFormat cbf;
     cbf.setAlignment(Qt::AlignHCenter);
     mc.setBlockFormat(cbf);
-    mc.insertText("SCHEDULE (UTC / ZULU)\n\n", fLabel);
-    mc.insertText("ETD: " + formatUtcDateTime(mission.departureDateTimeUtc) + "\n", fBold);
-    mc.insertText("ETE: " + formatDuration(m.estimatedMinutes) + "\n", fBold);
-    mc.insertText("ETA: " + formatUtcTimeOnly(m.etaUtc) + "\n\n", fBold);
-    mc.insertText(QString("DIST: %1 NM (%2 KM)\nTRK: %3° TRUE")
+    mc.insertText(tl("SCHEDULE (UTC / ZULU)\n\n"), fLabel);
+    mc.insertText(tl("ETD: ") + formatUtcDateTime(mission.departureDateTimeUtc) + "\n", fBold);
+    mc.insertText(tl("ETE: ") + formatDuration(m.estimatedMinutes) + "\n", fBold);
+    mc.insertText(tl("ETA: ") + formatUtcTimeOnly(m.etaUtc) + "\n\n", fBold);
+    mc.insertText(tl("DIST: %1 NM (%2 KM)\nTRK: %3° TRUE")
                       .arg(m.distanceNm)
                       .arg(m.distanceKm)
                       .arg(m.initialBearing, 3, 10, QChar('0')),
                   monoFmt(9.2));
 
-    fillApt(2, "ARRIVAL", arr, mission.arrivalParking, m.etaUtc);
+    fillApt(2, tl("ARRIVAL"), arr, mission.arrivalParking, m.etaUtc);
     cur.movePosition(QTextCursor::End);
 
     if (alt) {
         QTextTable* altTbl = cur.insertTable(1, 2, gridTableFormat({20.0, 80.0}, false));
-        writeCell(altTbl, 0, 0, "IFR ALTERNATE", fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(altTbl, 0, 0, tl("IFR ALTERNATE"), fLabel, Qt::AlignLeft, hdrBg);
         writeCell(altTbl, 0, 1,
-                  QString("%1%2 - %3 (%4, %5)  |  DIVERSION: %6 NM (%7 KM) / ETE %8  |  ELEV %9 FT | RWY %10")
+                  tl("%1%2 - %3 (%4, %5)  |  DIVERSION: %6 NM (%7 KM) / ETE %8  |  ELEV %9 FT | RWY %10")
                       .arg(alt->icao,
                            alt->iata.isEmpty() ? "" : "/" + alt->iata,
                            alt->name, alt->city, alt->country)
@@ -346,7 +347,7 @@ void BriefingWriter::routing() {
     if (const QList<AirportNotices> notices = noticesOf(inputs, mission); !notices.isEmpty()) {
         QTextTable* tbl = cur.insertTable(static_cast<int>(notices.size()), 2, gridTableFormat({20.0, 80.0}, false));
         for (int row = 0; row < notices.size(); ++row) {
-            writeCell(tbl, row, 0, QString("NOTICES %1 (%2)").arg(notices[row].icao, notices[row].place), fLabel, Qt::AlignLeft, hdrBg);
+            writeCell(tbl, row, 0, tl("NOTICES %1 (%2)").arg(notices[row].icao, notices[row].place), fLabel, Qt::AlignLeft, hdrBg);
             writeCell(tbl, row, 1, noticeLines(notices[row]).join("\n"), fNormal);
         }
         cur.movePosition(QTextCursor::End);
@@ -354,10 +355,10 @@ void BriefingWriter::routing() {
 
     if (!inputs.trip.isEmpty()) {
         QTextTable* trip = cur.insertTable(1, 2, gridTableFormat({20.0, 80.0}, false));
-        writeCell(trip, 0, 0, "TRIP\n" + tripPlace(inputs.trip, mission.id), fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(trip, 0, 0, tl("TRIP\n") + tripPlace(inputs.trip, mission.id), fLabel, Qt::AlignLeft, hdrBg);
         QStringList lines{tripSummary(inputs.trip)};
         for (const TripLeg& leg : inputs.trip) {
-            lines << QString("%1 %2-%3  %4 - %5  %6%7").arg(leg.from.toString("dd MMM").toUpper(), leg.departureIcao, leg.arrivalIcao,
+            lines << QString("%1 %2-%3  %4 - %5  %6%7").arg(textLocale().toString(leg.from, "dd MMM").toUpper(), leg.departureIcao, leg.arrivalIcao,
                                                             formatUtcTimeOnly(leg.from), formatUtcTimeOnly(leg.to), leg.missionCode,
                                                             leg.missionId == mission.id ? "  <<" : "");
         }
@@ -370,24 +371,24 @@ void BriefingWriter::routing() {
         const auto& pr = mission.proposedRoute;
         const QString crzTxt = pr.cruisingAltFt >= 10000
             ? QString("FL%1 (%2 FT)").arg(pr.cruisingAltFt / 100).arg(pr.cruisingAltFt)
-            : (pr.cruisingAltFt > 0 ? QString("%1 FT").arg(pr.cruisingAltFt) : "TBD");
+            : (pr.cruisingAltFt > 0 ? QString("%1 FT").arg(pr.cruisingAltFt) : tl("TBD"));
         const QString fileTag = !pr.origin.isEmpty() ? pr.origin.toUpper()
             : pr.sourceFilePath.isEmpty() ? QString("LITTLE NAVMAP") : QFileInfo(pr.sourceFilePath).fileName();
 
         insertSectionBar(
             cur,
-            QString("PROPOSED ROUTE (%1 | %2 | %3 | %4 NM)")
+            tl("PROPOSED ROUTE (%1 | %2 | %3 | %4 NM)")
                 .arg(fileTag, pr.flightRules, crzTxt)
                 .arg(pr.routeDistanceNm));
 
         QTextTable* rmeta = cur.insertTable(2, 4, gridTableFormat({16.0, 34.0, 16.0, 34.0}, false));
-        writeCell(rmeta, 0, 0, "ATS ROUTE", fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(rmeta, 0, 0, tl("ATS ROUTE"), fLabel, Qt::AlignLeft, hdrBg);
         rmeta->mergeCells(0, 1, 1, 3);
         writeCell(rmeta, 0, 1, pr.routeString.isEmpty() ? "---" : pr.routeString, fBold);
 
-        writeCell(rmeta, 1, 0, "DEP / SID", fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(rmeta, 1, 0, tl("DEP / SID"), fLabel, Qt::AlignLeft, hdrBg);
         writeCell(rmeta, 1, 1,
-                  QString("RWY %1 | SID %2")
+                  tl("RWY %1 | SID %2")
                       .arg(pr.departureRunway.isEmpty() ? "---" : pr.departureRunway,
                            pr.sid.isEmpty() ? "---" : pr.sid),
                   fNormal);
@@ -410,7 +411,7 @@ void BriefingWriter::routing() {
                 f.setCellPadding(3.5);
                 return f;
             }());
-            const QStringList titles{"IDENT", "VIA", "TRK", "LEG NM", "TOT NM", "LEVEL", "ETO", "FUEL " + weightUnitName().toUpper(), "MIN " + weightUnitName().toUpper(), "ACTUAL"};
+            const QStringList titles{tl("IDENT"), tl("VIA"), tl("TRK"), tl("LEG NM"), "TOT NM", tl("LEVEL"), "ETO", tl("FUEL ") + weightUnitName().toUpper(), "MIN " + weightUnitName().toUpper(), tl("ACTUAL")};
             for (int c = 0; c < titles.size(); ++c) writeCell(nav, 0, c, titles[c], monoFmt(8.8, true), Qt::AlignLeft, hdrBg);
             const auto fSmall = monoFmt(9.0);
             for (int i = 0; i < log.size(); ++i) {
@@ -430,7 +431,7 @@ void BriefingWriter::routing() {
             }
             cur.movePosition(QTextCursor::End);
             cur.insertBlock();
-            cur.insertText("ETO = ETD + FLIGHT TIME, WITHOUT TAXI. TRACKS ARE TRUE. MIN = REST OF THE TRIP, ALTERNATE AND RESERVE.", monoFmt(8.0));
+            cur.insertText(tl("ETO = ETD + FLIGHT TIME, WITHOUT TAXI. TRACKS ARE TRUE. MIN = REST OF THE TRIP, ALTERNATE AND RESERVE."), monoFmt(8.0));
             cur.movePosition(QTextCursor::End);
         }
     }
@@ -440,17 +441,17 @@ void BriefingWriter::runwaysAndWeather() {
     // Runways, wind and weather
     const QDateTime nowUtc = QDateTime::currentDateTimeUtc();
     const QString wxTitle = mission.weather.stations.isEmpty()
-        ? QString("RUNWAYS & WEATHER  (WEATHER NOT FETCHED)")
-        : QString("RUNWAYS & WEATHER  |  WX %1%2")
+        ? tl("RUNWAYS & WEATHER  (WEATHER NOT FETCHED)")
+        : tl("RUNWAYS & WEATHER  |  WX %1%2")
               .arg(weatherFetchStamp(mission.weather, nowUtc),
-                   isWeatherStale(mission.weather, nowUtc) ? " -- STALE" : "");
+                   isWeatherStale(mission.weather, nowUtc) ? tl(" -- STALE") : "");
     insertSectionBar(cur, wxTitle);
 
     QTextTable* rw = cur.insertTable(3, 4, gridTableFormat({8.0, 30.0, 32.0, 30.0}, false));
     writeCell(rw, 0, 0, "", fLabel, Qt::AlignLeft, hdrBg);
-    writeCell(rw, 0, 1, "RUNWAY (SOURCE)", fLabel, Qt::AlignLeft, hdrBg);
-    writeCell(rw, 0, 2, "LENGTH / SURFACE", fLabel, Qt::AlignLeft, hdrBg);
-    writeCell(rw, 0, 3, "WIND COMPONENTS", fLabel, Qt::AlignLeft, hdrBg);
+    writeCell(rw, 0, 1, tl("RUNWAY (SOURCE)"), fLabel, Qt::AlignLeft, hdrBg);
+    writeCell(rw, 0, 2, tl("LENGTH / SURFACE"), fLabel, Qt::AlignLeft, hdrBg);
+    writeCell(rw, 0, 3, tl("WIND COMPONENTS"), fLabel, Qt::AlignLeft, hdrBg);
     auto fillRwy = [&](int row, const QString& tag, const RunwayPlan& rp) {
         writeCell(rw, row, 0, tag, fBold, Qt::AlignLeft, hdrBg);
         writeCell(rw, row, 1, rp.label(), fBold);
@@ -460,9 +461,9 @@ void BriefingWriter::runwaysAndWeather() {
                       .arg(rp.availableFt)
                       .arg(row == 2 && rp.end->landingDistanceFt != rp.end->lengthFt ? " LDA" : "")
                       .arg(rp.end->surface.isEmpty() ? QString("---") : rp.end->surface.toUpper())
-                      .arg(rp.end->headingEstimated ? " (HDG EST.)" : "");
+                      .arg(rp.end->headingEstimated ? tl(" (HDG EST.)") : "");
         } else if (rp.availableFt > 0) {
-            len = QString("%1 FT (LONGEST)").arg(rp.availableFt);
+            len = tl("%1 FT (LONGEST)").arg(rp.availableFt);
         }
         writeCell(rw, row, 2, len, fNormal);
         writeCell(rw, row, 3, formatWindComponents(rp), fNormal);
@@ -499,16 +500,16 @@ void BriefingWriter::runwaysAndWeather() {
                       fBold, Qt::AlignLeft, catBg);
             QTextCursor c = wx->cellAt(i, 1).firstCursorPosition();
             c.insertText("METAR ", fLabel);
-            c.insertText(st.metarRaw.isEmpty() ? "NOT AVAILABLE" : st.metarRaw, monoFmt(9.2));
+            c.insertText(st.metarRaw.isEmpty() ? tl("NOT AVAILABLE") : st.metarRaw, monoFmt(9.2));
             c.insertText("\nTAF   ", fLabel);
-            c.insertText(st.tafRaw.isEmpty() ? "NOT AVAILABLE" : st.tafRaw, monoFmt(9.0));
+            c.insertText(st.tafRaw.isEmpty() ? tl("NOT AVAILABLE") : st.tafRaw, monoFmt(9.0));
             for (const QString& line : m.forecastLines(st.icao)) c.insertText("\n" + line, monoFmt(9.2, true));
         }
         if (m.cruiseWind) {
             const RouteForecast& route = mission.weather.route;
-            writeCell(wx, stations, 0, "ROUTE\nFOR " + route.validUtc.mid(11), fBold, Qt::AlignLeft, hdrBg);
+            writeCell(wx, stations, 0, tl("ROUTE\nFOR ") + route.validUtc.mid(11), fBold, Qt::AlignLeft, hdrBg);
             QStringList text{routeWindText(route, m.cruiseAltitudeFt).toUpper() +
-                             (mission.estimatedFlightMinutes ? "" : ", counted in the time and the fuel")};
+                             (mission.estimatedFlightMinutes ? "" : tl(", counted in the time and the fuel"))};
             for (const RouteHazard& h : m.routeHazards) text << hazardText(h);
             writeCell(wx, stations, 1, text.join("\n"), monoFmt(9.2));
         }
@@ -518,43 +519,43 @@ void BriefingWriter::runwaysAndWeather() {
 
 void BriefingWriter::aircraftAndCrew() {
     // 2. Aircraft, Crew & Handling
-    insertSectionBar(cur, "2. AIRCRAFT, FLIGHT CREW & HANDLING");
+    insertSectionBar(cur, tl("2. AIRCRAFT, FLIGHT CREW & HANDLING"));
     const QString depFbo = !mission.departureFbo.isEmpty()
         ? mission.departureFbo
-        : (dep && !dep->fboName.isEmpty() ? dep->fboName : "TBD");
+        : (dep && !dep->fboName.isEmpty() ? dep->fboName : tl("TBD"));
     const QString arrFbo = !mission.arrivalFbo.isEmpty()
         ? mission.arrivalFbo
-        : (arr && !arr->fboName.isEmpty() ? arr->fboName : "TBD");
+        : (arr && !arr->fboName.isEmpty() ? arr->fboName : tl("TBD"));
 
     QTextTable* tbl = cur.insertTable(4, 4, gridTableFormat({18.0, 32.0, 18.0, 32.0}, false));
-    writeCell(tbl, 0, 0, "AIRCRAFT", fLabel, Qt::AlignLeft, hdrBg);
-    writeCell(tbl, 0, 1, ac ? QString("%1 - %2 (%3)").arg(ac->tailNumber, ac->model, ac->category) : "UNASSIGNED", fBold);
-    writeCell(tbl, 0, 2, "DEP FBO", fLabel, Qt::AlignLeft, hdrBg);
+    writeCell(tbl, 0, 0, tl("AIRCRAFT"), fLabel, Qt::AlignLeft, hdrBg);
+    writeCell(tbl, 0, 1, ac ? QString("%1 - %2 (%3)").arg(ac->tailNumber, ac->model, tl(ac->category)) : tl("UNASSIGNED"), fBold);
+    writeCell(tbl, 0, 2, tl("DEP FBO"), fLabel, Qt::AlignLeft, hdrBg);
     writeCell(tbl, 0, 3, depFbo, fNormal);
 
-    writeCell(tbl, 1, 0, "PERFORMANCE", fLabel, Qt::AlignLeft, hdrBg);
-    writeCell(tbl, 1, 1, ac ? QString("%1 KTAS | RNG %2 NM | MIN RWY %3 FT")
+    writeCell(tbl, 1, 0, tl("PERFORMANCE"), fLabel, Qt::AlignLeft, hdrBg);
+    writeCell(tbl, 1, 1, ac ? tl("%1 KTAS | RNG %2 NM | MIN RWY %3 FT")
                                   .arg(ac->cruiseSpeedKts).arg(ac->maxRangeNm).arg(ac->minRunwayFt)
                             : "---", fNormal);
-    writeCell(tbl, 1, 2, "ARR FBO", fLabel, Qt::AlignLeft, hdrBg);
+    writeCell(tbl, 1, 2, tl("ARR FBO"), fLabel, Qt::AlignLeft, hdrBg);
     writeCell(tbl, 1, 3, arrFbo, fNormal);
 
-    writeCell(tbl, 2, 0, "PIC / CAPT", fLabel, Qt::AlignLeft, hdrBg);
-    writeCell(tbl, 2, 1, crewNameWithLicence(mission.captainName, inputs.picLicence, "TBD"), fNormal);
-    writeCell(tbl, 2, 2, "CATERING", fLabel, Qt::AlignLeft, hdrBg);
-    writeCell(tbl, 2, 3, mission.cateringNotes.isEmpty() ? "Standard cabin service" : mission.cateringNotes, fNormal);
+    writeCell(tbl, 2, 0, tl("PIC / CAPT"), fLabel, Qt::AlignLeft, hdrBg);
+    writeCell(tbl, 2, 1, crewNameWithLicence(mission.captainName, inputs.picLicence, tl("TBD")), fNormal);
+    writeCell(tbl, 2, 2, tl("CATERING"), fLabel, Qt::AlignLeft, hdrBg);
+    writeCell(tbl, 2, 3, mission.cateringNotes.isEmpty() ? tl("Standard cabin service") : mission.cateringNotes, fNormal);
 
-    writeCell(tbl, 3, 0, "SIC / F/O", fLabel, Qt::AlignLeft, hdrBg);
-    writeCell(tbl, 3, 1, crewNameWithLicence(mission.firstOfficerName, inputs.sicLicence, "N/A (Single-Pilot)"), fNormal);
-    writeCell(tbl, 3, 2, "GROUND TRANS", fLabel, Qt::AlignLeft, hdrBg);
-    writeCell(tbl, 3, 3, mission.groundTransportNotes.isEmpty() ? "None specified" : mission.groundTransportNotes, fNormal);
+    writeCell(tbl, 3, 0, tl("SIC / F/O"), fLabel, Qt::AlignLeft, hdrBg);
+    writeCell(tbl, 3, 1, crewNameWithLicence(mission.firstOfficerName, inputs.sicLicence, tl("N/A (Single-Pilot)")), fNormal);
+    writeCell(tbl, 3, 2, tl("GROUND TRANS"), fLabel, Qt::AlignLeft, hdrBg);
+    writeCell(tbl, 3, 3, mission.groundTransportNotes.isEmpty() ? tl("None specified") : mission.groundTransportNotes, fNormal);
     cur.movePosition(QTextCursor::End);
     const QList<Defect> defects = ac ? unfixedDefects(*ac) : QList<Defect>{};
     if (defects.isEmpty()) return;
     QStringList lines;
     for (const Defect& d : defects) lines << defectText(d, parseUtcDateTime(mission.departureDateTimeUtc).date());
     QTextTable* log = cur.insertTable(1, 2, gridTableFormat({18.0, 82.0}, false));
-    writeCell(log, 0, 0, "TECHNICAL LOG", fLabel, Qt::AlignLeft, hdrBg);
+    writeCell(log, 0, 0, tl("TECHNICAL LOG"), fLabel, Qt::AlignLeft, hdrBg);
     writeCell(log, 0, 1, lines.join("\n"), fNormal);
     cur.movePosition(QTextCursor::End);
 }
@@ -563,29 +564,29 @@ void BriefingWriter::passengers() {
     // 3. Passenger Manifest
     insertSectionBar(
         cur,
-        QString("3. PASSENGER MANIFEST  (TOTAL: %1 PAX%2)")
+        tl("3. PASSENGER MANIFEST  (TOTAL: %1 PAX%2)")
             .arg(m.paxCount)
             .arg(ac ? QString(" / MAX %1").arg(ac->maxPassengers) : ""));
     if (mission.passengers.isEmpty()) {
         QTextTable* tbl = cur.insertTable(1, 1, gridTableFormat({100.0}, false));
-        writeCell(tbl, 0, 0, "NIL PAX -- FERRY / POSITIONING / CARGO-ONLY FLIGHT.", fNormal);
+        writeCell(tbl, 0, 0, tl("NIL PAX -- FERRY / POSITIONING / CARGO-ONLY FLIGHT."), fNormal);
     } else {
         QTextTable* tbl = cur.insertTable(
             mission.passengers.size() + 1, 7, gridTableFormat({6.0, 23.0, 10.0, 15.0, 10.0, 12.0, 24.0}, false));
-        writeCell(tbl, 0, 0, "NO.", fLabel, Qt::AlignLeft, hdrBg);
-        writeCell(tbl, 0, 1, "FULL NAME", fLabel, Qt::AlignLeft, hdrBg);
-        writeCell(tbl, 0, 2, "ROLE", fLabel, Qt::AlignLeft, hdrBg);
-        writeCell(tbl, 0, 3, "DOC / PASSPORT", fLabel, Qt::AlignLeft, hdrBg);
-        writeCell(tbl, 0, 4, "WEIGHT", fLabel, Qt::AlignLeft, hdrBg);
-        writeCell(tbl, 0, 5, "BAGGAGE", fLabel, Qt::AlignLeft, hdrBg);
-        writeCell(tbl, 0, 6, "REMARKS", fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(tbl, 0, 0, tl("NO."), fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(tbl, 0, 1, tl("FULL NAME"), fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(tbl, 0, 2, tl("ROLE"), fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(tbl, 0, 3, tl("DOC / PASSPORT"), fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(tbl, 0, 4, tl("WEIGHT"), fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(tbl, 0, 5, tl("BAGGAGE"), fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(tbl, 0, 6, tl("REMARKS"), fLabel, Qt::AlignLeft, hdrBg);
 
         for (int i = 0; i < mission.passengers.size(); ++i) {
             const auto& p = mission.passengers[i];
             const QString bagTxt = loadText(p.baggageKg) + (p.hasCarryOn ? " (CO)" : "");
             writeCell(tbl, i + 1, 0, QString("%1").arg(i + 1, 2, 10, QChar('0')), fNormal);
             writeCell(tbl, i + 1, 1, p.fullName, fBold);
-            writeCell(tbl, i + 1, 2, p.role.toUpper(), fNormal);
+            writeCell(tbl, i + 1, 2, tl(p.role).toUpper(), fNormal);
             writeCell(tbl, i + 1, 3, p.documentRef.isEmpty() ? "---" : p.documentRef, fNormal);
             writeCell(tbl, i + 1, 4, loadText(p.weightKg), fNormal);
             writeCell(tbl, i + 1, 5, bagTxt, fNormal);
@@ -595,7 +596,7 @@ void BriefingWriter::passengers() {
     cur.movePosition(QTextCursor::End);
     if (!mission.passengerNotes.isEmpty()) {
         cur.insertBlock();
-        cur.insertText("PAX / BOARDING NOTES: ", fBold);
+        cur.insertText(tl("PAX / BOARDING NOTES: "), fBold);
         cur.insertText(mission.passengerNotes, fNormal);
     }
 }
@@ -604,25 +605,25 @@ void BriefingWriter::payload() {
     // 4. Payload & Weight Summary
     insertSectionBar(
         cur,
-        QString("4. PAYLOAD & WEIGHT SUMMARY  (PAYLOAD: %1)")
-            .arg(mission.payload.hasPayload ? "ACTIVE" : "NONE"));
+        tl("4. PAYLOAD & WEIGHT SUMMARY  (PAYLOAD: %1)")
+            .arg(mission.payload.hasPayload ? tl("ACTIVE") : tl("NONE")));
     QTextTable* tbl = cur.insertTable(3, 4, gridTableFormat({21.0, 36.0, 20.0, 23.0}, false));
-    writeCell(tbl, 0, 0, "CARGO DESC", fLabel, Qt::AlignLeft, hdrBg);
+    writeCell(tbl, 0, 0, tl("CARGO DESC"), fLabel, Qt::AlignLeft, hdrBg);
     writeCell(tbl, 0, 1, mission.payload.hasPayload
-                             ? (mission.payload.description.isEmpty() ? "DEDICATED CARGO" : mission.payload.description)
-                             : "NONE", fBold);
-    writeCell(tbl, 0, 2, "CARGO WEIGHT", fLabel, Qt::AlignLeft, hdrBg);
+                             ? (mission.payload.description.isEmpty() ? tl("DEDICATED CARGO") : mission.payload.description)
+                             : tl("NONE"), fBold);
+    writeCell(tbl, 0, 2, tl("CARGO WEIGHT"), fLabel, Qt::AlignLeft, hdrBg);
     writeCell(tbl, 0, 3, loadInBothUnits(m.cargoWeightKg).toUpper(), fNormal);
 
-    writeCell(tbl, 1, 0, "SPECIAL HANDLING", fLabel, Qt::AlignLeft, hdrBg);
+    writeCell(tbl, 1, 0, tl("SPECIAL HANDLING"), fLabel, Qt::AlignLeft, hdrBg);
     writeCell(tbl, 1, 1, mission.payload.hasPayload && !mission.payload.specialHandling.isEmpty()
                              ? mission.payload.specialHandling : "---", fNormal);
-    writeCell(tbl, 1, 2, "BAGGAGE WEIGHT", fLabel, Qt::AlignLeft, hdrBg);
+    writeCell(tbl, 1, 2, tl("BAGGAGE WEIGHT"), fLabel, Qt::AlignLeft, hdrBg);
     writeCell(tbl, 1, 3, loadInBothUnits(m.baggageWeightKg).toUpper(), fNormal);
 
-    writeCell(tbl, 2, 0, "EST. PAX WEIGHT", fLabel, Qt::AlignLeft, hdrBg);
-    writeCell(tbl, 2, 1, QString("%1 (%2 PAX, MANIFEST WEIGHTS)").arg(loadText(m.estimatedPaxWeightKg).toUpper()).arg(m.paxCount), fNormal);
-    writeCell(tbl, 2, 2, "TOTAL EST. LOAD", fLabel, Qt::AlignLeft, hdrBg);
+    writeCell(tbl, 2, 0, tl("EST. PAX WEIGHT"), fLabel, Qt::AlignLeft, hdrBg);
+    writeCell(tbl, 2, 1, tl("%1 (%2 PAX, MANIFEST WEIGHTS)").arg(loadText(m.estimatedPaxWeightKg).toUpper()).arg(m.paxCount), fNormal);
+    writeCell(tbl, 2, 2, tl("TOTAL EST. LOAD"), fLabel, Qt::AlignLeft, hdrBg);
     writeCell(tbl, 2, 3, loadText(m.totalLoadKg).toUpper() +
                              (ac ? QString(" / %1 MAX").arg(loadText(ac->maxPayloadKg).toUpper()) : QString()), fBold);
     cur.movePosition(QTextCursor::End);
@@ -633,7 +634,7 @@ void BriefingWriter::fuel() {
     if (m.fuel.available) {
         insertSectionBar(
             cur,
-            QString("FUEL LOADING PLAN (%1 | %2)")
+            tl("FUEL LOADING PLAN (%1 | %2)")
                 .arg(m.fuel.sourceLabel.toUpper())
                 .arg(inputs.tables && inputs.tables->avgas() ? "AVGAS" : "JET-A1"));
         const QString uplift = describeUplift(m.fuel).toUpper();
@@ -641,29 +642,29 @@ void BriefingWriter::fuel() {
                           (uplift.isEmpty() ? 0 : 1);
         QTextTable* ftbl = cur.insertTable(fRows, 4, gridTableFormat({21.0, 29.0, 21.0, 29.0}, false));
         int rowIdx = 0;
-        writeCell(ftbl, rowIdx, 0, "TAXI FUEL", fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(ftbl, rowIdx, 0, tl("TAXI FUEL"), fLabel, Qt::AlignLeft, hdrBg);
         writeCell(ftbl, rowIdx, 1, weightInBothUnits(m.fuel.taxiFuelLbs).toUpper(), fNormal);
-        writeCell(ftbl, rowIdx, 2, "TRIP FUEL", fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(ftbl, rowIdx, 2, tl("TRIP FUEL"), fLabel, Qt::AlignLeft, hdrBg);
         writeCell(ftbl, rowIdx, 3, weightInBothUnits(m.fuel.tripFuelLbs).toUpper(), fBold);
         ++rowIdx;
 
-        writeCell(ftbl, rowIdx, 0, QString("CONTINGENCY (%1%)").arg(m.fuel.contingencyPercent, 0, 'f', 0), fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(ftbl, rowIdx, 0, tl("CONTINGENCY (%1%)").arg(m.fuel.contingencyPercent, 0, 'f', 0), fLabel, Qt::AlignLeft, hdrBg);
         writeCell(ftbl, rowIdx, 1, weightInBothUnits(m.fuel.contingencyFuelLbs).toUpper(), fNormal);
-        writeCell(ftbl, rowIdx, 2, "RESERVE FUEL", fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(ftbl, rowIdx, 2, tl("RESERVE FUEL"), fLabel, Qt::AlignLeft, hdrBg);
         writeCell(ftbl, rowIdx, 3, weightInBothUnits(m.fuel.reserveFuelLbs).toUpper(), fNormal);
         ++rowIdx;
 
         if (const QString routing = describeRouting(m.fuel.routing); !routing.isEmpty()) {
-            writeCell(ftbl, rowIdx, 0, "TRIP INCLUDES", fLabel, Qt::AlignLeft, hdrBg);
+            writeCell(ftbl, rowIdx, 0, tl("TRIP INCLUDES"), fLabel, Qt::AlignLeft, hdrBg);
             writeCell(ftbl, rowIdx, 1, routing, fNormal);
             ftbl->mergeCells(rowIdx, 1, 1, 3);
             ++rowIdx;
         }
 
         if (alt) {
-            writeCell(ftbl, rowIdx, 0, "ALTERNATE FUEL", fLabel, Qt::AlignLeft, hdrBg);
+            writeCell(ftbl, rowIdx, 0, tl("ALTERNATE FUEL"), fLabel, Qt::AlignLeft, hdrBg);
             writeCell(ftbl, rowIdx, 1, weightInBothUnits(m.fuel.alternateFuelLbs).toUpper(), fBold);
-            writeCell(ftbl, rowIdx, 2, "ALT DIVERSION", fLabel, Qt::AlignLeft, hdrBg);
+            writeCell(ftbl, rowIdx, 2, tl("ALT DIVERSION"), fLabel, Qt::AlignLeft, hdrBg);
             writeCell(ftbl, rowIdx, 3, QString("%1 -> %2 (%3 NM / %4)")
                                            .arg(arr ? arr->icao : "ARR", alt->icao)
                                            .arg(m.alternateDistanceNm)
@@ -672,21 +673,21 @@ void BriefingWriter::fuel() {
         }
 
         if (m.fuel.extraFuelLbs > 0) {
-            writeCell(ftbl, rowIdx, 0, "EXTRA FUEL", fLabel, Qt::AlignLeft, hdrBg);
+            writeCell(ftbl, rowIdx, 0, tl("EXTRA FUEL"), fLabel, Qt::AlignLeft, hdrBg);
             writeCell(ftbl, rowIdx, 1, weightInBothUnits(m.fuel.extraFuelLbs).toUpper(), fNormal);
             ftbl->mergeCells(rowIdx, 1, 1, 3);
             ++rowIdx;
         }
 
-        writeCell(ftbl, rowIdx, 0, "FUEL TO LOAD", fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(ftbl, rowIdx, 0, tl("FUEL TO LOAD"), fLabel, Qt::AlignLeft, hdrBg);
         writeCell(ftbl, rowIdx, 1, QString("%1, ~%2").arg(weightInBothUnits(m.fuel.totalRequiredLbs).toUpper()).arg(volumeText(m.fuel.totalRequiredGal).toUpper()), fBold);
-        writeCell(ftbl, rowIdx, 2, "USABLE / MARGIN", fLabel, Qt::AlignLeft, hdrBg);
-        writeCell(ftbl, rowIdx, 3, QString("%1 (MARGIN %2)").arg(weightText(m.fuel.usableFuelLbs).toUpper(), signedWeight(m.fuel.marginLbs).toUpper()),
+        writeCell(ftbl, rowIdx, 2, tl("USABLE / MARGIN"), fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(ftbl, rowIdx, 3, tl("%1 (MARGIN %2)").arg(weightText(m.fuel.usableFuelLbs).toUpper(), signedWeight(m.fuel.marginLbs).toUpper()),
                   m.fuel.marginLbs < 0 ? monoFmt(10.0, true, QColor("#900000")) : fBold);
         ++rowIdx;
 
         if (!uplift.isEmpty()) {
-            writeCell(ftbl, rowIdx, 0, "REFUEL", fLabel, Qt::AlignLeft, hdrBg);
+            writeCell(ftbl, rowIdx, 0, tl("REFUEL"), fLabel, Qt::AlignLeft, hdrBg);
             writeCell(ftbl, rowIdx, 1, uplift, fNormal);
             ftbl->mergeCells(rowIdx, 1, 1, 3);
             ++rowIdx;
@@ -694,7 +695,7 @@ void BriefingWriter::fuel() {
 
         if (m.fuel.estimatedTowLbs > 0) {
             const bool overMtow = (m.fuel.mtowLbs > 0 && m.fuel.estimatedTowLbs > m.fuel.mtowLbs);
-            writeCell(ftbl, rowIdx, 0, "EST. TAKEOFF WT", fLabel, Qt::AlignLeft, hdrBg);
+            writeCell(ftbl, rowIdx, 0, tl("EST. TAKEOFF WT"), fLabel, Qt::AlignLeft, hdrBg);
             writeCell(ftbl, rowIdx, 1, weightInBothUnits(m.fuel.estimatedTowLbs).toUpper(),
                       overMtow ? monoFmt(10.0, true, QColor("#900000")) : fBold);
             writeCell(ftbl, rowIdx, 2, "BOW / MTOW", fLabel, Qt::AlignLeft, hdrBg);
@@ -707,13 +708,13 @@ void BriefingWriter::fuel() {
 void BriefingWriter::weightAndBalance() {
     // 4D. Weight & Balance
     if (m.wb.available) {
-        insertSectionBar(cur, QString("WEIGHT & BALANCE (%1)").arg(m.wb.cgComputed ? "WEIGHTS + CG" : "WEIGHTS ONLY - CG NOT COMPUTED"));
+        insertSectionBar(cur, tl("WEIGHT & BALANCE (%1)").arg(m.wb.cgComputed ? tl("WEIGHTS + CG") : tl("WEIGHTS ONLY - CG NOT COMPUTED")));
         QTextTable* wt = cur.insertTable(5, 5, gridTableFormat({20.0, 18.0, 18.0, 18.0, 26.0}, false));
-        writeCell(wt, 0, 0, "CONDITION", fLabel, Qt::AlignLeft, hdrBg);
-        writeCell(wt, 0, 1, "WEIGHT", fLabel, Qt::AlignLeft, hdrBg);
-        writeCell(wt, 0, 2, "LIMIT", fLabel, Qt::AlignLeft, hdrBg);
-        writeCell(wt, 0, 3, "MARGIN", fLabel, Qt::AlignLeft, hdrBg);
-        writeCell(wt, 0, 4, "CG (IN AFT DATUM) / LIMITS", fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(wt, 0, 0, tl("CONDITION"), fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(wt, 0, 1, tl("WEIGHT"), fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(wt, 0, 2, tl("LIMIT"), fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(wt, 0, 3, tl("MARGIN"), fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(wt, 0, 4, tl("CG (IN AFT DATUM) / LIMITS"), fLabel, Qt::AlignLeft, hdrBg);
         const QList<const WbCondition*> conds = {&m.wb.zeroFuel, &m.wb.ramp, &m.wb.takeoff, &m.wb.landing};
         for (int i = 0; i < conds.size(); ++i) {
             const WbCondition& c = *conds[i];
@@ -730,7 +731,7 @@ void BriefingWriter::weightAndBalance() {
                 if (c.fwdLimitIn && c.aftLimitIn) {
                     cg += QString(" (%1 - %2)").arg(*c.fwdLimitIn, 0, 'f', 1).arg(*c.aftLimitIn, 0, 'f', 1);
                 }
-                if (cgBad) cg += " OUT";
+                if (cgBad) cg += tl(" OUT");
             }
             writeCell(wt, i + 1, 4, cg, cgBad ? monoFmt(10.0, true, QColor("#900000")) : fNormal);
         }
@@ -741,7 +742,7 @@ void BriefingWriter::weightAndBalance() {
                 parts << QString("%1 %2%3").arg(l.name).arg(weightText(l.lbs).toUpper()).arg(l.overloaded() ? QString(" (MAX %1!)").arg(shownWeight(l.maxLbs)) : QString());
             }
             cur.insertBlock();
-            cur.insertText("LOAD DISTRIBUTION: ", fBold);
+            cur.insertText(tl("LOAD DISTRIBUTION: "), fBold);
             cur.insertText(parts.join("  |  "), fNormal);
         }
         constexpr QSize kGraph(480, 210);
@@ -768,19 +769,19 @@ void BriefingWriter::takeoff() {
                                             to.returnVrefKias > 0);
         insertSectionBar(
             cur,
-            QString("TAKEOFF SPEEDS & FIELD LENGTH (%1 | FLAPS %2%3 | PA %4 FT | OAT %5 C %6 | TOW %7)").arg(to.tablesName.toUpper(), to.flaps.toUpper(), to.antiIce ? " | ANTI-ICE ON" : "").arg(to.inputPressureAltFt).arg(to.inputOatC).arg(m.takeoffConditions.sourceLabel()).arg(weightText(to.inputWeightLbs).toUpper()));
+            tl("TAKEOFF SPEEDS & FIELD LENGTH (%1 | FLAPS %2%3 | PA %4 FT | OAT %5 C %6 | TOW %7)").arg(to.tablesName.toUpper(), to.flaps.toUpper(), to.antiIce ? tl(" | ANTI-ICE ON") : "").arg(to.inputPressureAltFt).arg(to.inputOatC).arg(m.takeoffConditions.sourceLabel()).arg(weightText(to.inputWeightLbs).toUpper()));
         QTextTable* ttbl = cur.insertTable(2, 6, gridTableFormat({14.0, 14.0, 14.0, 14.0, 22.0, 22.0}, false));
         writeCell(ttbl, 0, 0, "V1 (KIAS)", fLabel, Qt::AlignLeft, hdrBg);
         writeCell(ttbl, 0, 1, "VR (KIAS)", fLabel, Qt::AlignLeft, hdrBg);
         writeCell(ttbl, 0, 2, "V2 (KIAS)", fLabel, Qt::AlignLeft, hdrBg);
         writeCell(ttbl, 0, 3, "VENR (KIAS)", fLabel, Qt::AlignLeft, hdrBg);
-        writeCell(ttbl, 0, 4, "T/O FIELD LENGTH", fLabel, Qt::AlignLeft, hdrBg);
-        writeCell(ttbl, 0, 5, "RETURN VAPP / VREF", fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(ttbl, 0, 4, tl("T/O FIELD LENGTH"), fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(ttbl, 0, 5, tl("RETURN VAPP / VREF"), fLabel, Qt::AlignLeft, hdrBg);
 
         if (to.exceedsLimit) {
             const auto errFmt = monoFmt(10.0, true, QColor("#900000"));
             for (int c = 0; c < 4; ++c) writeCell(ttbl, 1, c, "---", errFmt);
-            writeCell(ttbl, 1, 4, to.outOfChart ? "OUTSIDE CHART" : "EXCEEDS LIMIT", errFmt);
+            writeCell(ttbl, 1, 4, to.outOfChart ? tl("OUTSIDE CHART") : tl("EXCEEDS LIMIT"), errFmt);
             writeCell(ttbl, 1, 5, returnSpeeds, fNormal);
         } else {
             const bool shortRwy = (to.runwayAvailableFt > 0 && to.runwayMarginFt < 0);
@@ -792,7 +793,7 @@ void BriefingWriter::takeoff() {
                       QString("%1 FT%2")
                           .arg(to.fieldLengthFt)
                           .arg(to.runwayAvailableFt > 0
-                                   ? QString(" (MGN %1%2)").arg(to.runwayMarginFt >= 0 ? "+" : "").arg(to.runwayMarginFt)
+                                   ? tl(" (MGN %1%2)").arg(to.runwayMarginFt >= 0 ? "+" : "").arg(to.runwayMarginFt)
                                    : ""),
                       shortRwy ? monoFmt(10.0, true, QColor("#900000")) : fBold);
             writeCell(ttbl, 1, 5, returnSpeeds, fNormal);
@@ -800,12 +801,12 @@ void BriefingWriter::takeoff() {
         cur.movePosition(QTextCursor::End);
         if (!to.limitReason.isEmpty()) {
             cur.insertBlock();
-            cur.insertText("LIMIT: ", monoFmt(9.5, true, QColor("#900000")));
+            cur.insertText(tl("LIMIT: "), monoFmt(9.5, true, QColor("#900000")));
             cur.insertText(to.limitReason, monoFmt(9.5, false, QColor("#900000")));
         }
         if (m.takeoffConditions.qnhHpa) {
             cur.insertBlock();
-            cur.insertText(QString("CONDITIONS: ELEV %1 FT | QNH %2 HPA | PA %3 FT | OAT %4 C (%5)")
+            cur.insertText(tl("CONDITIONS: ELEV %1 FT | QNH %2 HPA | PA %3 FT | OAT %4 C (%5)")
                                .arg(m.takeoffConditions.elevationFt)
                                .arg(*m.takeoffConditions.qnhHpa, 0, 'f', 0)
                                .arg(m.takeoffConditions.pressureAltFt)
@@ -815,14 +816,14 @@ void BriefingWriter::takeoff() {
         }
         QStringList more;
         const QString state = runwayStateLabel(to.runway, m.depSurface);
-        if (!state.isEmpty() && to.notCounted.isEmpty()) more << "RUNWAY: " + state;
-        if (!to.notCounted.isEmpty()) more << "NOT COUNTED: " + to.notCounted.join(", ").toUpper();
+        if (!state.isEmpty() && to.notCounted.isEmpty()) more << tl("RUNWAY: ") + state;
+        if (!to.notCounted.isEmpty()) more << tl("NOT COUNTED: ") + to.notCounted.join(", ").toUpper();
         if (!m.takeoffLimits.isEmpty()) {
             const WeightLimit& lowest = m.takeoffLimits.first();
             more << QString("MAX TOW %1 (%2)").arg(weightText(lowest.lbs).toUpper()).arg(lowest.reason);
         }
-        if (m.climbOutPercent) more << QString("ONE ENGINE: CLIMB-OUT %1 %").arg(*m.climbOutPercent, 0, 'f', 1);
-        if (m.oneEngineCeilingFt > 0) more << QString("CEILING %1 FT").arg(m.oneEngineCeilingFt);
+        if (m.climbOutPercent) more << tl("ONE ENGINE: CLIMB-OUT %1 %").arg(*m.climbOutPercent, 0, 'f', 1);
+        if (m.oneEngineCeilingFt > 0) more << tl("CEILING %1 FT").arg(m.oneEngineCeilingFt);
         if (!more.isEmpty()) {
             cur.insertBlock();
             cur.insertText(more.join(" | "), monoFmt(9.2));
@@ -833,18 +834,18 @@ void BriefingWriter::takeoff() {
 void BriefingWriter::landing() {
     if (!m.landing || !m.landing->valid) return;
     const LandingResult& ld = *m.landing;
-    insertSectionBar(cur, QString("LANDING SPEEDS & DISTANCE (%1 | FLAPS %2 | PA %3 FT | OAT %4 C %5 | LDW %6)").arg(ld.tablesName.toUpper(), ld.flaps.toUpper()).arg(ld.inputPressureAltFt).arg(ld.inputOatC).arg(m.landingConditions.sourceLabel()).arg(weightText(ld.inputWeightLbs).toUpper()));
+    insertSectionBar(cur, tl("LANDING SPEEDS & DISTANCE (%1 | FLAPS %2 | PA %3 FT | OAT %4 C %5 | LDW %6)").arg(ld.tablesName.toUpper(), ld.flaps.toUpper()).arg(ld.inputPressureAltFt).arg(ld.inputOatC).arg(m.landingConditions.sourceLabel()).arg(weightText(ld.inputWeightLbs).toUpper()));
     QTextTable* tbl = cur.insertTable(2, 5, gridTableFormat({14.0, 14.0, 22.0, 28.0, 22.0}, false));
-    const QStringList titles{"VAPP (KIAS)", "VREF (KIAS)", "LANDING DISTANCE", "RUNWAY NEEDED TO PLAN", "MAX LANDING WT"};
+    const QStringList titles{"VAPP (KIAS)", "VREF (KIAS)", tl("LANDING DISTANCE"), tl("RUNWAY NEEDED TO PLAN"), tl("MAX LANDING WT")};
     for (int c = 0; c < titles.size(); ++c) writeCell(tbl, 0, c, titles[c], fLabel, Qt::AlignLeft, hdrBg);
     const auto red = monoFmt(10.0, true, QColor("#900000"));
     const bool ok = ld.hasFigures();
     writeCell(tbl, 1, 0, ok ? QString::number(ld.vappKias) : QString("---"), ok ? monoFmt(10.5, true, QColor("#0a246a")) : red);
     writeCell(tbl, 1, 1, ok ? QString::number(ld.vrefKias) : QString("---"), ok ? monoFmt(10.5, true, QColor("#0a246a")) : red);
-    writeCell(tbl, 1, 2, ok ? QString("%1 FT").arg(ld.distanceFt) : QString("NO FIGURE"), !ok || ld.tooLong() ? red : fBold);
+    writeCell(tbl, 1, 2, ok ? QString("%1 FT").arg(ld.distanceFt) : tl("NO FIGURE"), !ok || ld.tooLong() ? red : fBold);
     writeCell(tbl, 1, 3,
               ok ? QString("%1 FT%2").arg(ld.planningDistanceFt)
-                       .arg(ld.runwayAvailableFt > 0 ? QString(" OF %1 FT").arg(ld.runwayAvailableFt) : "")
+                       .arg(ld.runwayAvailableFt > 0 ? tl(" OF %1 FT").arg(ld.runwayAvailableFt) : "")
                  : QString("---"),
               !ok || ld.overPlanning() ? red : fBold);
     writeCell(tbl, 1, 4, ld.weightLimitLbs ? weightText(*ld.weightLimitLbs).toUpper() : QString("---"),
@@ -852,14 +853,14 @@ void BriefingWriter::landing() {
     cur.movePosition(QTextCursor::End);
     if (!ld.limitReason.isEmpty()) {
         cur.insertBlock();
-        cur.insertText("LIMIT: ", monoFmt(9.5, true, QColor("#900000")));
+        cur.insertText(tl("LIMIT: "), monoFmt(9.5, true, QColor("#900000")));
         cur.insertText(ld.limitReason, monoFmt(9.5, false, QColor("#900000")));
     }
     QStringList more;
     const QString state = runwayStateLabel(ld.runway, m.arrSurface);
-    if (!state.isEmpty() && ld.notCounted.isEmpty()) more << "RUNWAY: " + state;
-    if (!ld.notCounted.isEmpty()) more << "NOT COUNTED: " + ld.notCounted.join(", ").toUpper();
-    if (m.missedApproachPercent) more << QString("GO-AROUND WITH ONE ENGINE %1 %").arg(*m.missedApproachPercent, 0, 'f', 1);
+    if (!state.isEmpty() && ld.notCounted.isEmpty()) more << tl("RUNWAY: ") + state;
+    if (!ld.notCounted.isEmpty()) more << tl("NOT COUNTED: ") + ld.notCounted.join(", ").toUpper();
+    if (m.missedApproachPercent) more << tl("GO-AROUND WITH ONE ENGINE %1 %").arg(*m.missedApproachPercent, 0, 'f', 1);
     if (!more.isEmpty()) {
         cur.insertBlock();
         cur.insertText(more.join(" | "), monoFmt(9.2));
@@ -871,48 +872,48 @@ void BriefingWriter::flightProfile() {
         const auto& p = *m.flightProfile;
         insertSectionBar(
             cur,
-            QString("PERFORMANCE PROFILE (%1 | FL%2 | EST TOW %3 | ISA 0 C%4)").arg(p.tablesName.toUpper()).arg(p.cruiseAltitudeFt / 100).arg(weightText(p.takeoffWeightLbs).toUpper()).arg(p.antiIce ? " | ANTI-ICE ON" : ""));
+            tl("PERFORMANCE PROFILE (%1 | FL%2 | EST TOW %3 | ISA 0 C%4)").arg(p.tablesName.toUpper()).arg(p.cruiseAltitudeFt / 100).arg(weightText(p.takeoffWeightLbs).toUpper()).arg(p.antiIce ? tl(" | ANTI-ICE ON") : ""));
         QTextTable* ctbl = cur.insertTable(4, 5, gridTableFormat({18.0, 14.0, 14.0, 14.0, 40.0}, false));
         writeCell(ctbl, 0, 0, "PHASE", fLabel, Qt::AlignLeft, hdrBg);
-        writeCell(ctbl, 0, 1, "TIME", fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(ctbl, 0, 1, tl("TIME"), fLabel, Qt::AlignLeft, hdrBg);
         writeCell(ctbl, 0, 2, "DIST", fLabel, Qt::AlignLeft, hdrBg);
-        writeCell(ctbl, 0, 3, "FUEL", fLabel, Qt::AlignLeft, hdrBg);
-        writeCell(ctbl, 0, 4, "SCHEDULE / POWER", fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(ctbl, 0, 3, tl("FUEL"), fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(ctbl, 0, 4, tl("SCHEDULE / POWER"), fLabel, Qt::AlignLeft, hdrBg);
 
-        writeCell(ctbl, 1, 0, "CLIMB", fBold);
+        writeCell(ctbl, 1, 0, tl("CLIMB"), fBold);
         writeCell(ctbl, 1, 1, QString("%1 min").arg(p.climbMin), fNormal);
         writeCell(ctbl, 1, 2, QString("%1 NM").arg(p.climbNm), fNormal);
         writeCell(ctbl, 1, 3, weightText(p.climbFuelLbs).toUpper(), fNormal);
         writeCell(ctbl, 1, 4, QString("%1TOC %2 FPM").arg(p.climbSchedule.isEmpty() ? QString() : p.climbSchedule + " | ").arg(p.climbTopFpm), fNormal);
 
-        writeCell(ctbl, 2, 0, QString("CRUISE FL%1").arg(p.cruiseAltitudeFt / 100), fBold);
+        writeCell(ctbl, 2, 0, tl("CRUISE FL%1").arg(p.cruiseAltitudeFt / 100), fBold);
         writeCell(ctbl, 2, 1, QString("%1 min").arg(p.cruiseMin), fNormal);
         writeCell(ctbl, 2, 2, QString("%1 NM").arg(p.cruiseNm), fNormal);
         writeCell(ctbl, 2, 3, weightText(p.cruiseFuelLbs).toUpper(), fNormal);
         writeCell(ctbl, 2, 4, QString("%1 KTAS | M%2 | %3 KIAS | %4% N1 | %5").arg(p.cruiseKtas).arg(p.cruiseMach, 0, 'f', 2).arg(p.cruiseKias).arg(p.cruiseN1, 0, 'f', 1).arg(flowText(p.cruiseFuelFlowLph).toUpper()), fNormal);
 
-        writeCell(ctbl, 3, 0, "DESCENT", fBold);
+        writeCell(ctbl, 3, 0, tl("DESCENT"), fBold);
         writeCell(ctbl, 3, 1, QString("%1 min").arg(p.descentMin, 0, 'f', 1), fNormal);
         writeCell(ctbl, 3, 2, QString("%1 NM").arg(p.descentNm), fNormal);
         writeCell(ctbl, 3, 3, weightText(p.descentFuelLbs).toUpper(), fNormal);
-        writeCell(ctbl, 3, 4, QString("%1 @ %2 KIAS | HOLD 5K: %3").arg(p.descentMode.toUpper()).arg(p.descentStartKias).arg(flowText(p.holdingLph).toUpper()), fNormal);
+        writeCell(ctbl, 3, 4, tl("%1 @ %2 KIAS | HOLD 5K: %3").arg(p.descentMode.toUpper()).arg(p.descentStartKias).arg(flowText(p.holdingLph).toUpper()), fNormal);
         cur.movePosition(QTextCursor::End);
     }
 }
 
 void BriefingWriter::remarks() {
     // 5. Operational & Airfield Remarks
-    insertSectionBar(cur, "5. OPERATIONAL & AIRFIELD REMARKS");
+    insertSectionBar(cur, tl("5. OPERATIONAL & AIRFIELD REMARKS"));
     QTextTable* tbl = cur.insertTable(1, 1, gridTableFormat({100.0}, false));
     QTextCursor c = tbl->cellAt(0, 0).firstCursorPosition();
-    c.insertText("DISPATCH NOTES: ", fBold);
-    c.insertText(mission.operationalNotes.isEmpty() ? "NIL SPECIAL REMARKS." : mission.operationalNotes, fNormal);
+    c.insertText(tl("DISPATCH NOTES: "), fBold);
+    c.insertText(mission.operationalNotes.isEmpty() ? tl("NIL SPECIAL REMARKS.") : mission.operationalNotes, fNormal);
     if (dep && !dep->notes.isEmpty()) {
-        c.insertText("\n" + dep->icao + " NOTE: ", fBold);
+        c.insertText("\n" + dep->icao + tl(" NOTE: "), fBold);
         c.insertText(dep->notes, fNormal);
     }
     if (arr && !arr->notes.isEmpty()) {
-        c.insertText("\n" + arr->icao + " NOTE: ", fBold);
+        c.insertText("\n" + arr->icao + tl(" NOTE: "), fBold);
         c.insertText(arr->notes, fNormal);
     }
     cur.movePosition(QTextCursor::End);
@@ -924,22 +925,22 @@ void BriefingWriter::postFlight() {
         const PostFlightRecord& pf = mission.postFlight;
         const auto block = blockMinutes(pf);
         const auto air = airborneMinutes(pf);
-        insertSectionBar(cur, "POST-FLIGHT (ACTUALS)" + (inputs.landedIcao.isEmpty() ? QString() : " - DIVERTED TO " + inputs.landedIcao));
+        insertSectionBar(cur, tl("POST-FLIGHT (ACTUALS)") + (inputs.landedIcao.isEmpty() ? QString() : tl(" - DIVERTED TO ") + inputs.landedIcao));
         QTextTable* pt = cur.insertTable(3, 4, gridTableFormat({18.0, 32.0, 18.0, 32.0}, false));
-        writeCell(pt, 0, 0, "OFF / ON BLOCK", fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(pt, 0, 0, tl("OFF / ON BLOCK"), fLabel, Qt::AlignLeft, hdrBg);
         writeCell(pt, 0, 1, QString("%1 / %2").arg(formatUtcDateTime(pf.offBlockUtc), formatUtcDateTime(pf.onBlockUtc)), fNormal);
-        writeCell(pt, 0, 2, "BLOCK / FLIGHT", fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(pt, 0, 2, tl("BLOCK / FLIGHT"), fLabel, Qt::AlignLeft, hdrBg);
         writeCell(pt, 0, 3, QString("%1 / %2").arg(block ? formatDuration(*block) : QString("--"),
                                                   air ? formatDuration(*air) : QString("--")), fBold);
-        writeCell(pt, 1, 0, "FUEL OUT / IN", fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(pt, 1, 0, tl("FUEL OUT / IN"), fLabel, Qt::AlignLeft, hdrBg);
         writeCell(pt, 1, 1, QString("%1 / %2").arg(shownWeight(pf.fuelOutLbs)).arg(weightText(pf.fuelInLbs).toUpper()), fNormal);
-        writeCell(pt, 1, 2, "FUEL USED", fLabel, Qt::AlignLeft, hdrBg);
-        writeCell(pt, 1, 3, QString("%1%2").arg(weightText(fuelUsedLbs(pf)).toUpper()).arg(m.fuel.available ? QString(" (PLAN TAXI+TRIP %1)").arg(shownWeight(m.fuel.taxiFuelLbs + m.fuel.tripFuelLbs)) : QString()), fBold);
-        writeCell(pt, 2, 0, "CREW / LDG", fLabel, Qt::AlignLeft, hdrBg);
-        writeCell(pt, 2, 1, QString("PIC %1%2 | %3 LDG").arg(pf.actualPic, pf.actualSic.isEmpty() ? QString() : " / SIC " + pf.actualSic)
+        writeCell(pt, 1, 2, tl("FUEL USED"), fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(pt, 1, 3, QString("%1%2").arg(weightText(fuelUsedLbs(pf)).toUpper()).arg(m.fuel.available ? tl(" (PLAN TAXI+TRIP %1)").arg(shownWeight(m.fuel.taxiFuelLbs + m.fuel.tripFuelLbs)) : QString()), fBold);
+        writeCell(pt, 2, 0, tl("CREW / LDG"), fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(pt, 2, 1, tl("PIC %1%2 | %3 LDG").arg(pf.actualPic, pf.actualSic.isEmpty() ? QString() : tl(" / SIC ") + pf.actualSic)
                                 .arg(pf.landings), fNormal);
-        writeCell(pt, 2, 2, "REMARKS", fLabel, Qt::AlignLeft, hdrBg);
-        writeCell(pt, 2, 3, pf.remarks.isEmpty() ? "NIL" : pf.remarks, fNormal);
+        writeCell(pt, 2, 2, tl("REMARKS"), fLabel, Qt::AlignLeft, hdrBg);
+        writeCell(pt, 2, 3, pf.remarks.isEmpty() ? tl("NIL") : pf.remarks, fNormal);
         cur.movePosition(QTextCursor::End);
     }
 }
@@ -973,24 +974,24 @@ void BriefingWriter::signOff() {
         };
 
         fillSignedCell(0, disp, signatureInkFmt(12.5, QColor("#102a68")),
-                       QString("LIC: %1 [E-SIGNED]").arg(lic),
-                       "DISPATCHER SIGNATURE / LIC");
+                       tl("LIC: %1 [E-SIGNED]").arg(lic),
+                       tl("DISPATCHER SIGNATURE / LIC"));
 
         fillSignedCell(1, pic, signatureInkFmt(12.5, QColor("#14223a")),
-                       "PIC BRIEFING ACCEPTED",
-                       "PILOT-IN-COMMAND (PIC)");
+                       tl("PIC BRIEFING ACCEPTED"),
+                       tl("PILOT-IN-COMMAND (PIC)"));
 
         fillSignedCell(2, stamp, monoFmt(10.5, true, QColor("#005c1c")),
-                       QString("AUTH: %1 [RELEASED]").arg(rel),
-                       "VERIFIED DATE / TIME (UTC)");
+                       tl("AUTH: %1 [RELEASED]").arg(rel),
+                       tl("VERIFIED DATE / TIME (UTC)"));
     } else {
-        writeCell(sig, 0, 0, "\n____________________________\nDISPATCHER SIGNATURE / LIC", monoFmt(9.0));
-        writeCell(sig, 0, 1, "\n____________________________\nPILOT-IN-COMMAND (PIC)", monoFmt(9.0));
-        writeCell(sig, 0, 2, "\n____________________________\nVERIFIED DATE / TIME (UTC)", monoFmt(9.0));
+        writeCell(sig, 0, 0, tl("\n____________________________\nDISPATCHER SIGNATURE / LIC"), monoFmt(9.0));
+        writeCell(sig, 0, 1, tl("\n____________________________\nPILOT-IN-COMMAND (PIC)"), monoFmt(9.0));
+        writeCell(sig, 0, 2, tl("\n____________________________\nVERIFIED DATE / TIME (UTC)"), monoFmt(9.0));
     }
     if (inputs.tables) {
         cur.movePosition(QTextCursor::End);
-        cur.insertText("AIRCRAFT FILE: " + inputs.tables->identity(), monoFmt(8.0, false, QColor("#333333")));
+        cur.insertText(tl("AIRCRAFT FILE: ") + shownAircraftFile(inputs.tables->identity()), monoFmt(8.0, false, QColor("#333333")));
     }
 }
 
@@ -1127,7 +1128,7 @@ bool printBriefing(const QTextDocument& document, const QString& missionCode, QP
         doc->documentLayout()->draw(&p, context);
         p.restore();
         p.drawText(paper, Qt::AlignBottom | Qt::AlignLeft, missionCode);
-        p.drawText(paper, Qt::AlignBottom | Qt::AlignRight, QString("PAGE %1 OF %2").arg(n).arg(pages));
+        p.drawText(paper, Qt::AlignBottom | Qt::AlignRight, tl("PAGE %1 OF %2").arg(n).arg(pages));
     }
     return p.end();
 }

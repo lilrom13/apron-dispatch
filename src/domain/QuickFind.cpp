@@ -56,7 +56,7 @@ std::optional<TypedFlight> readTypedFlight(const QString& text, const QList<Airp
     QDate day;
     const QDate today = nowUtc.date();
     for (const QString& word : findKey(text).simplified().split(' ', Qt::SkipEmptyParts)) {
-        if (word == "to" || word == ">" || word == "-" || word == "->") continue;
+        if (word == "to" || word == "vers" || word == ">" || word == "-" || word == "->") continue;
         // An aircraft and an airport are never mistaken for a time
         const auto plane = std::find_if(aircraft.cbegin(), aircraft.cend(), [&](const Aircraft& a) { return !a.tailNumber.isEmpty() && tailKey(a.tailNumber) == tailKey(word); });
         if (plane != aircraft.cend() && out.aircraftId.isEmpty()) {
@@ -67,8 +67,8 @@ std::optional<TypedFlight> readTypedFlight(const QString& text, const QList<Airp
             else return std::nullopt;
         } else if (const auto t = clock.match(word); t.hasMatch() && !time) {
             time = QTime(t.captured(1).toInt(), t.captured(2).toInt());
-        } else if (!day.isValid() && (word == "today" || word == "tomorrow")) {
-            day = today.addDays(word == "today" ? 0 : 1);
+        } else if (!day.isValid() && (word == "today" || word == "tomorrow" || word == "aujourd'hui" || word == "demain")) {
+            day = today.addDays(word == "tomorrow" || word == "demain" ? 1 : 0);
         } else if (!day.isValid() && isoDay.match(word).hasMatch()) {
             day = QDate::fromString(word, Qt::ISODate);
             if (!day.isValid()) return std::nullopt;

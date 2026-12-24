@@ -1,6 +1,7 @@
 #include "WeatherLayerPicker.h"
 #include "FlightWeatherMapWidget.h"
 #include "app/DispatchController.h"
+#include "domain/Language.h"
 
 #include <QComboBox>
 #include <QHBoxLayout>
@@ -13,17 +14,17 @@ namespace apron {
 WeatherLayerPicker::WeatherLayerPicker(const DispatchController* controller, FlightWeatherMapWidget* map, QWidget* parent)
     : QWidget(parent), m_controller(controller), m_map(map) {
     m_layers = new QComboBox(this);
-    m_layers->setToolTip("Weather for the whole world from X-Plane's real weather forecast files");
+    m_layers->setToolTip(tl("Weather for the whole world from X-Plane's real weather forecast files"));
     for (const WeatherLayerInfo& info : weatherLayers()) m_layers->addItem(info.name, static_cast<int>(info.layer));
-    m_layers->addItem("Off");
+    m_layers->addItem(tl("Off", "layer"));
     m_levels = new QComboBox(this);
-    m_levels->setToolTip("Cloud layer or altitude");
+    m_levels->setToolTip(tl("Cloud layer or altitude"));
     m_levels->setMinimumWidth(84);
 
     auto* row = new QHBoxLayout(this);
     row->setContentsMargins(0, 0, 0, 0);
     row->setSpacing(6);
-    row->addWidget(new QLabel("Weather:", this));
+    row->addWidget(new QLabel(tl("Weather:"), this));
     row->addWidget(m_layers);
     row->addWidget(m_levels);
 

@@ -1,6 +1,7 @@
 #include "WeatherService.h"
 #include "domain/Visibility.h"
 #include "domain/AppInfo.h"
+#include "domain/Language.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -39,7 +40,7 @@ QList<StationWeather> parseMetarJson(const QByteArray& json, QString* error) {
     QJsonParseError err{};
     const QJsonDocument doc = QJsonDocument::fromJson(json, &err);
     if (err.error != QJsonParseError::NoError || !doc.isArray()) {
-        if (error) *error = "Unexpected METAR response: " + err.errorString();
+        if (error) *error = tl("Unexpected METAR response: ") + err.errorString();
         return out;
     }
 
@@ -112,7 +113,7 @@ QHash<QString, QString> parseTafJson(const QByteArray& json, QString* error) {
     QJsonParseError err{};
     const QJsonDocument doc = QJsonDocument::fromJson(json, &err);
     if (err.error != QJsonParseError::NoError || !doc.isArray()) {
-        if (error) *error = "Unexpected TAF response: " + err.errorString();
+        if (error) *error = tl("Unexpected TAF response: ") + err.errorString();
         return out;
     }
     QHash<QString, qint64> newest;
@@ -201,7 +202,7 @@ void WeatherApiClient::start(const FetchPtr& fetch) {
     fetch->icaos = icaos;
     if (icaos.isEmpty()) {
         cancel(fetch->tag);
-        emit weatherFailed(fetch->tag, "No aerodrome codes to fetch weather for.");
+        emit weatherFailed(fetch->tag, tl("No aerodrome codes to fetch weather for."));
         return;
     }
     m_running[fetch->tag] = fetch;
@@ -235,7 +236,7 @@ void WeatherApiClient::finishIfComplete(const FetchPtr& fetch) {
     if (!fetch->metar.done || !fetch->taf.done) return;
     m_running.remove(fetch->tag);
     if (!fetch->metar.error.isEmpty()) {
-        emit weatherFailed(fetch->tag, "METAR request failed: " + fetch->metar.error);
+        emit weatherFailed(fetch->tag, tl("METAR request failed: ") + fetch->metar.error);
         return;
     }
     QString parseError;
@@ -249,12 +250,12 @@ void WeatherApiClient::finishIfComplete(const FetchPtr& fetch) {
     const QHash<QString, QString> tafs = fetch->taf.error.isEmpty() ? parseTafJson(fetch->taf.body, &tafError)
                                                                     : QHash<QString, QString>{};
     QStringList notes;
-    if (!fetch->taf.error.isEmpty()) notes << "TAF request failed: " + fetch->taf.error;
+    if (!fetch->taf.error.isEmpty()) notes << tl("TAF request failed: ") + fetch->taf.error;
     if (!tafError.isEmpty()) notes << tafError;
 
     WeatherBriefing b = buildWeatherBriefing(fetch->icaos, metars, tafs, QDateTime::currentDateTimeUtc());
     b.source = fetch->source;
-    if (const QString missing = stationsWithoutReport(b); !missing.isEmpty()) notes << "No METAR available for " + missing;
+    if (const QString missing = stationsWithoutReport(b); !missing.isEmpty()) notes << tl("No METAR available for ") + missing;
     emit weatherReady(fetch->tag, b, notes.join("; "));
 }
 

@@ -155,6 +155,7 @@ struct CockpitAlert {
     std::string level;       // "caution" or "warning"
     std::string word;        // "Storm", "Turbulence", "Icing", "Destination", "Crosswind", "Fuel"
     std::string title;
+    std::string spoken;      // the title in English when the app is in another language, else empty
     std::vector<std::string> lines;
     std::string note;
     std::string confidence;  // "low", "medium", "high"

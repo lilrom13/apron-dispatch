@@ -7,6 +7,7 @@
 #include "domain/Checklist.h"
 #include "domain/FuelPlanner.h"
 #include "domain/WeightBalance.h"
+#include "domain/Language.h"
 
 #include <QDate>
 #include <QHeaderView>
@@ -38,8 +39,8 @@ AircraftDialog::AircraftDialog(const std::optional<Aircraft>& initial, const QLi
                                const BurnHistory& burn)
     : QDialog(parent), m_tables(tables) {
     setWindowTitle(initial && !initial->id.isEmpty()
-                       ? QString("Edit Aircraft - %1").arg(initial->tailNumber)
-                       : "Add Aircraft");
+                       ? tl("Edit Aircraft - %1").arg(initial->tailNumber)
+                       : tl("Add Aircraft"));
     setMinimumWidth(640);
     resize(720, 700);
 
@@ -64,14 +65,14 @@ AircraftDialog::AircraftDialog(const std::optional<Aircraft>& initial, const QLi
     m_fileStatus->setWordWrap(true);
     m_fileStatus->setTextFormat(Qt::RichText);
     topBar->addWidget(m_fileStatus, 1);
-    m_btnReset = new QPushButton("Reset to Aircraft File", this);
-    m_btnReset->setToolTip("Clears the values entered for this tail (weights, limits, capacity, cruise, category) "
-                           "so the aircraft file gives them again. Arms, stations and maintenance are kept.");
+    m_btnReset = new QPushButton(tl("Reset to Aircraft File"), this);
+    m_btnReset->setToolTip(tl("Clears the values entered for this tail (weights, limits, capacity, cruise, category) "
+                           "so the aircraft file gives them again. Arms, stations and maintenance are kept."));
     connect(m_btnReset, &QPushButton::clicked, this, &AircraftDialog::resetToAircraftFile);
     topBar->addWidget(m_btnReset);
     root->addLayout(topBar);
 
-    auto* idGroup = new QGroupBox("Aircraft Registration", this);
+    auto* idGroup = new QGroupBox(tl("Aircraft Registration"), this);
     auto* idGrid = new QGridLayout(idGroup);
     idGrid->setSpacing(6);
 
@@ -84,26 +85,26 @@ AircraftDialog::AircraftDialog(const std::optional<Aircraft>& initial, const QLi
     m_model->setPlaceholderText("Citation CJ2");
     m_category = new QComboBox(this);
     m_category->addItem(QString(), QString()); // "From file (...)": text set by refreshFileHints()
-    for (const QString& c : aircraftCategoryList()) m_category->addItem(c, c);
+    for (const QString& c : aircraftCategoryList()) m_category->addItem(tl(c), c);
     m_homeBase = new QLineEdit(this);
     m_homeBase->setMaxLength(4);
     m_homeBase->setPlaceholderText("LFPB");
 
-    idGrid->addWidget(new QLabel("Tail Number *:", this), 0, 0);
+    idGrid->addWidget(new QLabel(tl("Tail Number *:"), this), 0, 0);
     idGrid->addWidget(m_tail, 0, 1);
-    idGrid->addWidget(new QLabel("ICAO Type:", this), 0, 2);
+    idGrid->addWidget(new QLabel(tl("ICAO Type:"), this), 0, 2);
     idGrid->addWidget(m_icaoType, 0, 3);
 
-    idGrid->addWidget(new QLabel("Model *:", this), 1, 0);
+    idGrid->addWidget(new QLabel(tl("Model *:"), this), 1, 0);
     idGrid->addWidget(m_model, 1, 1, 1, 3);
 
-    idGrid->addWidget(new QLabel("Category:", this), 2, 0);
+    idGrid->addWidget(new QLabel(tl("Category:"), this), 2, 0);
     idGrid->addWidget(m_category, 2, 1);
-    idGrid->addWidget(new QLabel("Home Base ICAO:", this), 2, 2);
+    idGrid->addWidget(new QLabel(tl("Home Base ICAO:"), this), 2, 2);
     idGrid->addWidget(m_homeBase, 2, 3);
     root->addWidget(idGroup);
 
-    auto* perfGroup = new QGroupBox("Performance && Limits", this);
+    auto* perfGroup = new QGroupBox(tl("Performance && Limits"), this);
     auto* pg = new QGridLayout(perfGroup);
     pg->setSpacing(6);
 
@@ -121,37 +122,37 @@ AircraftDialog::AircraftDialog(const std::optional<Aircraft>& initial, const QLi
     m_range = mkSpin(12000, " NM", 50);
     m_minRwy = mkSpin(15000, " ft", 50);
 
-    pg->addWidget(new QLabel("Max PAX:", this), 0, 0);
+    pg->addWidget(new QLabel(tl("Max PAX:"), this), 0, 0);
     pg->addWidget(m_maxPax, 0, 1);
-    pg->addWidget(new QLabel("Max Payload:", this), 0, 2);
+    pg->addWidget(new QLabel(tl("Max Payload:"), this), 0, 2);
     pg->addWidget(m_maxPayload, 0, 3);
 
-    pg->addWidget(new QLabel("Cruise Speed:", this), 1, 0);
+    pg->addWidget(new QLabel(tl("Cruise Speed:"), this), 1, 0);
     pg->addWidget(m_cruise, 1, 1);
-    pg->addWidget(new QLabel("Max Range:", this), 1, 2);
+    pg->addWidget(new QLabel(tl("Max Range:"), this), 1, 2);
     pg->addWidget(m_range, 1, 3);
 
-    pg->addWidget(new QLabel("Min Runway:", this), 2, 0);
+    pg->addWidget(new QLabel(tl("Min Runway:"), this), 2, 0);
     pg->addWidget(m_minRwy, 2, 1);
     root->addWidget(perfGroup);
 
-    auto* moneyGroup = new QGroupBox("Money", this);
+    auto* moneyGroup = new QGroupBox(tl("Money"), this);
     auto* mg = new QGridLayout(moneyGroup);
     mg->setSpacing(6);
-    m_charterPrice = mkSpin(1000000, " an hour", 100);
-    m_charterPrice->setToolTip("What a customer pays for a block hour, unless the mission has a price of its own");
-    m_hourlyCost = mkSpin(1000000, " an hour", 50);
-    m_hourlyCost->setToolTip("Maintenance, insurance and lease for a block hour, without fuel and crew");
-    for (QSpinBox* spin : {m_charterPrice, m_hourlyCost}) spin->setSpecialValueText("Not set");
-    mg->addWidget(new QLabel("Charter Price:", this), 0, 0);
+    m_charterPrice = mkSpin(1000000, tl(" an hour"), 100);
+    m_charterPrice->setToolTip(tl("What a customer pays for a block hour, unless the mission has a price of its own"));
+    m_hourlyCost = mkSpin(1000000, tl(" an hour"), 50);
+    m_hourlyCost->setToolTip(tl("Maintenance, insurance and lease for a block hour, without fuel and crew"));
+    for (QSpinBox* spin : {m_charterPrice, m_hourlyCost}) spin->setSpecialValueText(tl("Not set"));
+    mg->addWidget(new QLabel(tl("Charter Price:"), this), 0, 0);
     mg->addWidget(m_charterPrice, 0, 1);
-    mg->addWidget(new QLabel("Operating Cost:", this), 0, 2);
+    mg->addWidget(new QLabel(tl("Operating Cost:"), this), 0, 2);
     mg->addWidget(m_hourlyCost, 0, 3);
     root->addWidget(moneyGroup);
 
     // Fuel: from the aircraft file only. Without one (or without its climb, cruise and descent tables) the plan
     // uses typical figures for the category, and this says so in red.
-    auto* fuelGroup = new QGroupBox("Fuel && Burn", this);
+    auto* fuelGroup = new QGroupBox(tl("Fuel && Burn"), this);
     auto* fl = new QVBoxLayout(fuelGroup);
     m_fuelInfo = new QLabel(fuelGroup);
     m_fuelInfo->setWordWrap(true);
@@ -161,40 +162,40 @@ AircraftDialog::AircraftDialog(const std::optional<Aircraft>& initial, const QLi
     m_burnCorrection = new QSpinBox(fuelGroup);
     m_burnCorrection->setRange(BurnHistory::kLowestPct, BurnHistory::kHighestPct);
     m_burnCorrection->setSuffix(" %");
-    m_burnCorrection->setToolTip("For all fuel of this tail but the taxi: 5 % for an aircraft that burns 5 % more than the figures above.\n"
-                                 "Flights already flown keep the plan they were flown with.");
-    burnRow->addWidget(new QLabel("Burn Correction:", fuelGroup));
+    m_burnCorrection->setToolTip(tl("For all fuel of this tail but the taxi: 5 % for an aircraft that burns 5 % more than the figures above.\n"
+                                 "Flights already flown keep the plan they were flown with."));
+    burnRow->addWidget(new QLabel(tl("Burn Correction:"), fuelGroup));
     burnRow->addWidget(m_burnCorrection);
     auto* history = new QLabel(fuelGroup);
     history->setWordWrap(true);
     history->setText(burn.enough() ? describeBurn(burn)
-                                   : QString("After %1 recorded flights, this says what the aircraft really burns (%2 so far).")
+                                   : tl("After %1 recorded flights, this says what the aircraft really burns (%2 so far).")
                                          .arg(BurnHistory::kFewest).arg(burn.flights.size()));
     QStringList flown;
     for (const BurnSample& s : burn.flights) {
-        flown << QString("%1: planned %2 lb, burned %3 lb, %4").arg(s.missionCode).arg(s.plannedLbs).arg(s.burnedLbs).arg(signedPercent(s.correctionPct));
+        flown << tl("%1: planned %2 lb, burned %3 lb, %4").arg(s.missionCode).arg(s.plannedLbs).arg(s.burnedLbs).arg(signedPercent(s.correctionPct));
     }
     history->setToolTip(flown.join('\n'));
     burnRow->addWidget(history, 1);
     if (burn.enough()) {
-        auto* use = new QPushButton("Use " + signedPercent(burn.measuredPct), fuelGroup);
+        auto* use = new QPushButton(tl("Use ") + signedPercent(burn.measuredPct), fuelGroup);
         connect(use, &QPushButton::clicked, this, [this, burn]() { m_burnCorrection->setValue(burn.measuredPct); });
         burnRow->addWidget(use);
     }
     fl->addLayout(burnRow);
     root->addWidget(fuelGroup);
 
-    auto* noteGroup = new QGroupBox("Remarks / Flight Planning Notes", this);
+    auto* noteGroup = new QGroupBox(tl("Remarks / Flight Planning Notes"), this);
     auto* noteLay = new QVBoxLayout(noteGroup);
     m_notes = new QPlainTextEdit(this);
     m_notes->setMinimumHeight(60);
     noteLay->addWidget(m_notes);
     root->addWidget(noteGroup, 1);
 
-    tabs->addTab(generalPage, "General && Fuel");
-    tabs->addTab(buildWeightBalancePage(), "Weight && Balance");
-    tabs->addTab(buildLimitsMaintenancePage(), "Limits && Maintenance");
-    tabs->addTab(buildChecklistPage(), "Checklists");
+    tabs->addTab(generalPage, tl("General && Fuel"));
+    tabs->addTab(buildWeightBalancePage(), tl("Weight && Balance"));
+    tabs->addTab(buildLimitsMaintenancePage(), tl("Limits && Maintenance"));
+    tabs->addTab(buildChecklistPage(), tl("Checklists"));
 
     if (initial) {
         applyAircraftToFields(*initial);
@@ -240,8 +241,8 @@ QString num(double v, int decimals = 1) {
 
 QHBoxLayout* addRemoveRow(QWidget* parent, QTableWidget* table, const std::function<void()>& onAdd) {
     auto* row = new QHBoxLayout();
-    auto* add = new QPushButton("+ Add Row", parent);
-    auto* del = new QPushButton("Remove Selected", parent);
+    auto* add = new QPushButton(tl("+ Add Row"), parent);
+    auto* del = new QPushButton(tl("Remove Selected"), parent);
     QObject::connect(add, &QPushButton::clicked, parent, [onAdd]() { onAdd(); });
     QObject::connect(del, &QPushButton::clicked, parent, [table]() {
         const int r = table->currentRow();
@@ -258,19 +259,19 @@ QWidget* AircraftDialog::buildWeightBalancePage() {
     auto* page = new QWidget(this);
     auto* root = new QVBoxLayout(page);
 
-    auto* note = new QLabel("Weights in lb, arms in inches aft of datum. A weight left at 0 comes from the aircraft "
-                            "file. Leave arms at 0 to check weights only.", page);
+    auto* note = new QLabel(tl("Weights in lb, arms in inches aft of datum. A weight left at 0 comes from the aircraft "
+                            "file. Leave arms at 0 to check weights only."), page);
     note->setWordWrap(true);
     root->addWidget(note);
 
-    auto* wBox = new QGroupBox("Weights && Limits", page);
+    auto* wBox = new QGroupBox(tl("Weights && Limits"), page);
     auto* g = new QGridLayout(wBox);
     auto mkW = [&](QWidget* p) {
         auto* s = new QSpinBox(p);
         s->setRange(0, 1000000);
         s->setSingleStep(10);
         s->setSuffix(" lb");
-        s->setSpecialValueText("not set");
+        s->setSpecialValueText(tl("not set"));
         return s;
     };
     auto mkArm = [&](QWidget* p) {
@@ -278,7 +279,7 @@ QWidget* AircraftDialog::buildWeightBalancePage() {
         s->setRange(0.0, 2000.0);
         s->setDecimals(1);
         s->setSuffix(" in");
-        s->setSpecialValueText("not set");
+        s->setSpecialValueText(tl("not set"));
         return s;
     };
     m_bow = mkW(wBox);
@@ -288,22 +289,22 @@ QWidget* AircraftDialog::buildWeightBalancePage() {
     m_mlw = mkW(wBox);
     m_mzfw = mkW(wBox);
     m_fuelArm = mkArm(wBox);
-    g->addWidget(new QLabel("Basic Operating Wt (incl. crew):", wBox), 0, 0);
+    g->addWidget(new QLabel(tl("Basic Operating Wt (incl. crew):"), wBox), 0, 0);
     g->addWidget(m_bow, 0, 1);
-    g->addWidget(new QLabel("BOW Arm:", wBox), 0, 2);
+    g->addWidget(new QLabel(tl("BOW Arm:"), wBox), 0, 2);
     g->addWidget(m_bowArm, 0, 3);
-    g->addWidget(new QLabel("Max Ramp Weight:", wBox), 1, 0);
+    g->addWidget(new QLabel(tl("Max Ramp Weight:"), wBox), 1, 0);
     g->addWidget(m_maxRamp, 1, 1);
-    g->addWidget(new QLabel("Max Takeoff Weight:", wBox), 1, 2);
+    g->addWidget(new QLabel(tl("Max Takeoff Weight:"), wBox), 1, 2);
     g->addWidget(m_mtow, 1, 3);
-    g->addWidget(new QLabel("Max Landing Weight:", wBox), 2, 0);
+    g->addWidget(new QLabel(tl("Max Landing Weight:"), wBox), 2, 0);
     g->addWidget(m_mlw, 2, 1);
-    g->addWidget(new QLabel("Max Zero Fuel Weight:", wBox), 2, 2);
+    g->addWidget(new QLabel(tl("Max Zero Fuel Weight:"), wBox), 2, 2);
     g->addWidget(m_mzfw, 2, 3);
-    g->addWidget(new QLabel("Fuel Arm:", wBox), 3, 0);
+    g->addWidget(new QLabel(tl("Fuel Arm:"), wBox), 3, 0);
     g->addWidget(m_fuelArm, 3, 1);
-    m_fromSim = new QPushButton("From X-Plane", wBox);
-    m_fromSim->setToolTip("BOW and MTOW of the aircraft that is loaded in X-Plane");
+    m_fromSim = new QPushButton(tl("From X-Plane"), wBox);
+    m_fromSim->setToolTip(tl("BOW and MTOW of the aircraft that is loaded in X-Plane"));
     connect(m_fromSim, &QPushButton::clicked, this, &AircraftDialog::takeFromSim);
     m_simNote = new QLabel(wBox);
     m_simNote->setWordWrap(true);
@@ -314,9 +315,9 @@ QWidget* AircraftDialog::buildWeightBalancePage() {
     m_simNote->hide();
     root->addWidget(wBox);
 
-    auto* sBox = new QGroupBox("Loading Stations (passengers fill Pax rows in order; baggage/cargo fill their compartments)", page);
+    auto* sBox = new QGroupBox(tl("Loading Stations (passengers fill Pax rows in order; baggage/cargo fill their compartments)"), page);
     auto* sl = new QVBoxLayout(sBox);
-    m_stations = makeEditTable(sBox, {"Name", "Kind (Pax/Baggage/Cargo)", "Arm (in)", "Max (lb)", "Seats"});
+    m_stations = makeEditTable(sBox, {tl("Name"), tl("Kind (Pax/Baggage/Cargo)"), tl("Arm (in)"), "Max (lb)", tl("Seats")});
     m_stations->setMinimumHeight(120);
     sl->addWidget(m_stations);
     sl->addLayout(addRemoveRow(sBox, m_stations, [this]() {
@@ -327,9 +328,9 @@ QWidget* AircraftDialog::buildWeightBalancePage() {
     }));
     root->addWidget(sBox, 1);
 
-    auto* eBox = new QGroupBox("CG Envelope (forward / aft limit at each gross weight)", page);
+    auto* eBox = new QGroupBox(tl("CG Envelope (forward / aft limit at each gross weight)"), page);
     auto* el = new QVBoxLayout(eBox);
-    m_envelope = makeEditTable(eBox, {"Gross Weight (lb)", "Fwd Limit (in)", "Aft Limit (in)"});
+    m_envelope = makeEditTable(eBox, {tl("Gross Weight (lb)"), tl("Fwd Limit (in)"), tl("Aft Limit (in)")});
     m_envelope->setMinimumHeight(100);
     auto* limitsRow = new QHBoxLayout();
     limitsRow->addWidget(m_envelope, 1);
@@ -351,7 +352,7 @@ QWidget* AircraftDialog::buildLimitsMaintenancePage() {
     auto* page = new QWidget(this);
     auto* root = new QVBoxLayout(page);
 
-    auto* limBox = new QGroupBox("Wind Limits", page);
+    auto* limBox = new QGroupBox(tl("Wind Limits"), page);
     auto* lf = new QFormLayout(limBox);
     m_maxXwind = new QSpinBox(limBox);
     m_maxXwind->setRange(0, 60);
@@ -359,11 +360,11 @@ QWidget* AircraftDialog::buildLimitsMaintenancePage() {
     m_maxTwind = new QSpinBox(limBox);
     m_maxTwind->setRange(0, 30);
     m_maxTwind->setSuffix(" kt");
-    lf->addRow("Max Demonstrated Crosswind:", m_maxXwind);
-    lf->addRow("Max Tailwind:", m_maxTwind);
+    lf->addRow(tl("Max Demonstrated Crosswind:"), m_maxXwind);
+    lf->addRow(tl("Max Tailwind:"), m_maxTwind);
     root->addWidget(limBox);
 
-    auto* afBox = new QGroupBox("Airframe Totals Before Tracking", page);
+    auto* afBox = new QGroupBox(tl("Airframe Totals Before Tracking"), page);
     auto* af = new QFormLayout(afBox);
     m_baseHours = new QDoubleSpinBox(afBox);
     m_baseHours->setRange(0.0, 200000.0);
@@ -371,23 +372,23 @@ QWidget* AircraftDialog::buildLimitsMaintenancePage() {
     m_baseHours->setSuffix(" h");
     m_baseCycles = new QSpinBox(afBox);
     m_baseCycles->setRange(0, 1000000);
-    af->addRow("Airframe Hours:", m_baseHours);
-    af->addRow("Cycles (landings):", m_baseCycles);
-    auto* afNote = new QLabel("Completed flights with post-flight records are added on top of these values.", afBox);
+    af->addRow(tl("Airframe Hours:"), m_baseHours);
+    af->addRow(tl("Cycles (landings):"), m_baseCycles);
+    auto* afNote = new QLabel(tl("Completed flights with post-flight records are added on top of these values."), afBox);
     afNote->setWordWrap(true);
     af->addRow(afNote);
     root->addWidget(afBox);
 
-    auto* mBox = new QGroupBox("Maintenance Items (leave an interval empty when it does not apply)", page);
+    auto* mBox = new QGroupBox(tl("Maintenance Items (leave an interval empty when it does not apply)"), page);
     auto* ml = new QVBoxLayout(mBox);
-    m_maintTable = makeEditTable(mBox, {"Item", "Every (h)", "Every (cyc)", "Every (days)",
-                                        "Last Done (h)", "Last Done (cyc)", "Last Done (yyyy-MM-dd)", "Notes"});
+    m_maintTable = makeEditTable(mBox, {tl("Item"), tl("Every (h)"), tl("Every (cyc)"), tl("Every (days)"),
+                                        tl("Last Done (h)"), tl("Last Done (cyc)"), tl("Last Done (yyyy-MM-dd)"), "Notes"});
     m_maintTable->setMinimumHeight(160);
     ml->addWidget(m_maintTable);
     ml->addLayout(addRemoveRow(mBox, m_maintTable, [this]() {
         const int r = m_maintTable->rowCount();
         m_maintTable->insertRow(r);
-        setCell(m_maintTable, r, 0, "New inspection");
+        setCell(m_maintTable, r, 0, tl("New inspection"));
         setCell(m_maintTable, r, 6, QDate::currentDate().toString(Qt::ISODate));
     }));
     root->addWidget(mBox, 1);
@@ -397,23 +398,23 @@ QWidget* AircraftDialog::buildLimitsMaintenancePage() {
 QWidget* AircraftDialog::buildChecklistPage() {
     auto* page = new QWidget(this);
     auto* root = new QVBoxLayout(page);
-    auto* how = new QLabel("For the Checklists page of the iPad view. One item in a line, its answer after three dots: "
+    auto* how = new QLabel(tl("For the Checklists page of the iPad view. One item in a line, its answer after three dots: "
                            "<b>Parking brake ... SET</b>. A line that starts with <b>#</b> begins a new list. Left empty, the checklists of "
-                           "another aircraft of this type are used, else standard ones.", page);
+                           "another aircraft of this type are used, else standard ones."), page);
     how->setWordWrap(true);
     root->addWidget(how);
     m_checklists = new QPlainTextEdit(page);
     m_checklists->setFont(monoFont(10));
-    m_checklists->setPlaceholderText("# Before start\nParking brake ... SET\nFuel on board ... {FUEL}");
+    m_checklists->setPlaceholderText(tl("# Before start\nParking brake ... SET\nFuel on board ... {FUEL}"));
     root->addWidget(m_checklists, 1);
-    auto* figures = new QLabel("Filled in from the mission: " + checklistFigures().join("  "), page);
+    auto* figures = new QLabel(tl("Filled in from the mission: ") + checklistFigures().join("  "), page);
     figures->setWordWrap(true);
     figures->setTextFormat(Qt::PlainText);
     figures->setTextInteractionFlags(Qt::TextSelectableByMouse);
     root->addWidget(figures);
 
     auto* bar = new QHBoxLayout();
-    auto* standard = new QPushButton("Start from Standard Checklists", page);
+    auto* standard = new QPushButton(tl("Start from Standard Checklists"), page);
     auto* count = new QLabel(page);
     bar->addWidget(standard);
     bar->addWidget(count, 1, Qt::AlignRight);
@@ -424,7 +425,7 @@ QWidget* AircraftDialog::buildChecklistPage() {
         qsizetype items = 0;
         const QList<Checklist> lists = parseChecklists(text);
         for (const Checklist& list : lists) items += list.items.size();
-        count->setText(lists.isEmpty() ? QString() : QString("%1 lists, %2 items").arg(lists.size()).arg(items));
+        count->setText(lists.isEmpty() ? QString() : tl("%1 lists, %2 items").arg(lists.size()).arg(items));
         standard->setEnabled(text.trimmed().isEmpty()); // never over what was written
     };
     connect(m_checklists, &QPlainTextEdit::textChanged, this, changed);
@@ -453,31 +454,31 @@ void AircraftDialog::refreshFileHints() {
     const ResolvedAircraft file = resolveAircraft(typed, t); // every figure of typed is 0: the file's, else estimates
     const Aircraft& f = file.aircraft;
     const AircraftSources& s = file.sources;
-    const QLocale loc(QLocale::English);
+    const QLocale loc = textLocale();
 
     if (t) {
         const QString how = !typed.icaoType.isEmpty() && t->icaoTypes.contains(typed.icaoType, Qt::CaseInsensitive)
-                                ? QString("matched by ICAO type %1").arg(typed.icaoType.toUpper())
-                                : QString("matched by model name");
-        m_fileStatus->setText(themed("<b>Aircraft file:</b> %1 <span style='color:#555'>(%2, %3)</span>")
+                                ? tl("matched by ICAO type %1").arg(typed.icaoType.toUpper())
+                                : tl("matched by model name");
+        m_fileStatus->setText(themed(tl("<b>Aircraft file:</b> %1 <span style='color:#555'>(%2, %3)</span>"))
                                   .arg(t->name.toHtmlEscaped(), t->fileName.toHtmlEscaped(), how));
     } else {
-        m_fileStatus->setText("<b>Aircraft file:</b> none for this type. Values left at 0 are estimates for the "
-                              "category: enter them here, or add an aircraft file for the type.");
+        m_fileStatus->setText(tl("<b>Aircraft file:</b> none for this type. Values left at 0 are estimates for the "
+                              "category: enter them here, or add an aircraft file for the type."));
     }
     m_btnReset->setEnabled(t != nullptr);
 
     // The text shown at 0, and a mark on a value of the tail that differs from the file.
     const auto hint = [&](QSpinBox* spin, int fileValue, ValueSource source, const QString& unit,
-                          const QString& ifNone = "not set") {
+                          const QString& ifNone = tl("not set")) {
         QString text;
-        if (source == ValueSource::File) text = QString("From file: %1%2").arg(loc.toString(fileValue), unit);
-        else if (source == ValueSource::Estimate) text = QString("Estimate: %1%2").arg(loc.toString(fileValue), unit);
+        if (source == ValueSource::File) text = tl("From file: %1%2").arg(loc.toString(fileValue), unit);
+        else if (source == ValueSource::Estimate) text = tl("Estimate: %1%2").arg(loc.toString(fileValue), unit);
         else text = ifNone;
         spin->setSpecialValueText(text);
         const bool differs = source == ValueSource::File && spin->value() != 0 && spin->value() != fileValue;
         spin->setStyleSheet(themed(differs ? "QSpinBox { font-weight: bold; color: #8a4b00; }" : QString()));
-        spin->setToolTip(differs ? QString("Entered for this tail: differs from the aircraft file (%1%2). "
+        spin->setToolTip(differs ? tl("Entered for this tail: differs from the aircraft file (%1%2). "
                                            "Set 0 to use the file.").arg(loc.toString(fileValue), unit)
                                  : QString());
     };
@@ -492,28 +493,28 @@ void AircraftDialog::refreshFileHints() {
     hint(m_mlw, f.wb.mlwLbs, s.mlwLbs, " lb");
     hint(m_mzfw, f.wb.mzfwLbs, s.mzfwLbs, " lb");
     hint(m_maxXwind, f.limits.maxCrosswindKts, s.maxCrosswindKts, " kt",
-         QString("default (%1 kt)").arg(kDefaultMaxCrosswindKts));
+         tl("default (%1 kt)").arg(kDefaultMaxCrosswindKts));
     hint(m_maxTwind, f.limits.maxTailwindKts, s.maxTailwindKts, " kt",
-         QString("default (%1 kt)").arg(kDefaultMaxTailwindKts));
+         tl("default (%1 kt)").arg(kDefaultMaxTailwindKts));
 
-    const QString category = f.category.isEmpty() ? QString("aircraft") : f.category;
+    const QString category = f.category.isEmpty() ? tl("aircraft") : tl(f.category);
     const CategoryFuel est = categoryFuel(f.category);
     const QString red = themed("<span style='color:#c00000; font-weight:bold'>%1</span>");
     if (t) {
-        QString text = QString("From the aircraft file: usable %1 lb, taxi %2 lb, contingency %3 %, alternate %4 KTAS "
+        QString text = tl("From the aircraft file: usable %1 lb, taxi %2 lb, contingency %3 %, alternate %4 KTAS "
                                "at %5 lb/h, %6.")
                            .arg(loc.toString(t->usableFuelLbs), loc.toString(t->taxiFuelLbs))
                            .arg(t->contingencyPercent, 0, 'f', 0)
                            .arg(loc.toString(static_cast<int>(t->alternateKtas)),
                                 loc.toString(static_cast<int>(t->alternateFuelFlowLph)),
                                 t->avgas() ? QString("avgas") : QString("Jet A-1"));
-        if (t->hasProfile()) text += " Trip fuel and the 45 min reserve come from its climb, cruise and descent tables.";
-        else text += "<br>" + red.arg(QString("The aircraft file has no climb, cruise and descent tables: trip fuel and "
+        if (t->hasProfile()) text += tl(" Trip fuel and the 45 min reserve come from its climb, cruise and descent tables.");
+        else text += "<br>" + red.arg(tl("The aircraft file has no climb, cruise and descent tables: trip fuel and "
                                               "reserve are estimates for a %1 (%2 lb/h).")
                                           .arg(category.toHtmlEscaped(), loc.toString(static_cast<int>(est.burnLph))));
         m_fuelInfo->setText(text);
     } else {
-        m_fuelInfo->setText(red.arg(QString("No aircraft file: fuel is an estimate for a %1 (burn %2 lb/h, usable %3 lb, "
+        m_fuelInfo->setText(red.arg(tl("No aircraft file: fuel is an estimate for a %1 (burn %2 lb/h, usable %3 lb, "
                                             "taxi %4 lb, Jet A-1). Add an aircraft file for real figures.")
                                         .arg(category.toHtmlEscaped(), loc.toString(static_cast<int>(est.burnLph)),
                                              loc.toString(est.usableLbs), loc.toString(est.taxiLbs))));
@@ -521,8 +522,8 @@ void AircraftDialog::refreshFileHints() {
 
     const ResolvedAircraft fromFile = aircraftFileDefaults(typed, t);
     m_category->setItemText(0, fromFile.sources.category == ValueSource::File
-                                   ? QString("From file (%1)").arg(fromFile.aircraft.category)
-                                   : QString("Not set"));
+                                   ? tl("From file (%1)").arg(tl(fromFile.aircraft.category))
+                                   : tl("Not set"));
 }
 
 void AircraftDialog::resetToAircraftFile() {
@@ -540,13 +541,13 @@ void AircraftDialog::takeFromSim() {
     const QString type = m_icaoType->text().trimmed().toUpper();
     m_simNote->show();
     if (!m_sim.type.isEmpty() && !type.isEmpty() && m_sim.type != type) {
-        m_simNote->setText(QString("X-Plane has a %1 loaded, this aircraft is a %2: nothing was changed.").arg(m_sim.type, type));
+        m_simNote->setText(tl("X-Plane has a %1 loaded, this aircraft is a %2: nothing was changed.").arg(m_sim.type, type));
         return;
     }
     const int pilot = kgToLbs(kStandardPaxWeightKg);
     m_bow->setValue(m_sim.emptyLbs + pilot);
     if (m_sim.maxLbs > 0) m_mtow->setValue(m_sim.maxLbs);
-    m_simNote->setText(QString("BOW is %1 lb, empty in X-Plane, and %2 lb for one pilot. Add a second pilot, bags and catering if you carry them.")
+    m_simNote->setText(tl("BOW is %1 lb, empty in X-Plane, and %2 lb for one pilot. Add a second pilot, bags and catering if you carry them.")
                            .arg(m_sim.emptyLbs).arg(pilot));
 }
 
@@ -557,7 +558,7 @@ void AircraftDialog::showEnvelope() {
     const double sharp = devicePixelRatioF();
     QPixmap picture = QPixmap::fromImage(loadingGraph(limits, QSize(360, 170), sharp));
     picture.setDevicePixelRatio(sharp);
-    if (picture.isNull()) m_envelopeGraph->setText("Two limits or more show the graph.");
+    if (picture.isNull()) m_envelopeGraph->setText(tl("Two limits or more show the graph."));
     else m_envelopeGraph->setPixmap(picture);
 }
 
@@ -575,7 +576,7 @@ WeightBalanceSpec AircraftDialog::weightSpecFromFields() const {
         st.name = cellText(m_stations, r, 0);
         if (st.name.isEmpty()) continue;
         const QString kind = cellText(m_stations, r, 1).toLower();
-        st.kind = kind.startsWith("bag") ? "Baggage" : (kind.startsWith("car") ? "Cargo" : "Pax");
+        st.kind = kind.startsWith("bag") ? "Baggage" : (kind.startsWith("car") || kind.startsWith("fret") ? "Cargo" : "Pax");
         st.armIn = cellText(m_stations, r, 2).toDouble();
         st.maxLbs = cellText(m_stations, r, 3).toInt();
         st.seats = st.kind == "Pax" ? std::max(0, cellText(m_stations, r, 4).toInt()) : 0;
@@ -647,7 +648,7 @@ void AircraftDialog::applyAircraftToFields(const Aircraft& ac) {
             const int r = m_stations->rowCount();
             m_stations->insertRow(r);
             setCell(m_stations, r, 0, st.name);
-            setCell(m_stations, r, 1, st.kind);
+            setCell(m_stations, r, 1, tl(st.kind));
             setCell(m_stations, r, 2, num(st.armIn));
             setCell(m_stations, r, 3, st.maxLbs > 0 ? QString::number(st.maxLbs) : QString());
             setCell(m_stations, r, 4, st.seats > 0 ? QString::number(st.seats) : QString());
@@ -684,23 +685,23 @@ void AircraftDialog::applyAircraftToFields(const Aircraft& ac) {
 
 void AircraftDialog::onAccept() {
     if (m_tail->text().trimmed().isEmpty() || m_model->text().trimmed().isEmpty()) {
-        QMessageBox::warning(this, "Validation Error", "Tail number and aircraft model are required.");
+        QMessageBox::warning(this, tl("Validation Error"), tl("Tail number and aircraft model are required."));
         return;
     }
     // Checked with the weights the tail will be planned with: its own, completed by the aircraft file.
     const WeightBalanceSpec w = effectiveWeightSpec(resultAircraft(), matchingTables());
     QStringList problems;
-    if (w.mtowLbs > 0 && w.bowLbs >= w.mtowLbs) problems << "Basic operating weight must be below MTOW.";
-    if (w.mlwLbs > 0 && w.mtowLbs > 0 && w.mlwLbs > w.mtowLbs) problems << "MLW cannot exceed MTOW.";
-    if (w.maxRampLbs > 0 && w.mtowLbs > 0 && w.maxRampLbs < w.mtowLbs) problems << "Max ramp weight cannot be below MTOW.";
-    if (w.mzfwLbs > 0 && w.bowLbs > 0 && w.mzfwLbs <= w.bowLbs) problems << "MZFW must be above the basic operating weight.";
+    if (w.mtowLbs > 0 && w.bowLbs >= w.mtowLbs) problems << tl("Basic operating weight must be below MTOW.");
+    if (w.mlwLbs > 0 && w.mtowLbs > 0 && w.mlwLbs > w.mtowLbs) problems << tl("MLW cannot exceed MTOW.");
+    if (w.maxRampLbs > 0 && w.mtowLbs > 0 && w.maxRampLbs < w.mtowLbs) problems << tl("Max ramp weight cannot be below MTOW.");
+    if (w.mzfwLbs > 0 && w.bowLbs > 0 && w.mzfwLbs <= w.bowLbs) problems << tl("MZFW must be above the basic operating weight.");
     for (const MaintenanceItem& it : maintenanceFromTable()) {
         if (!it.lastDoneDate.isEmpty() && !QDate::fromString(it.lastDoneDate, Qt::ISODate).isValid()) {
-            problems << QString("Maintenance item '%1': last done date must be yyyy-MM-dd.").arg(it.name);
+            problems << tl("Maintenance item '%1': last done date must be yyyy-MM-dd.").arg(it.name);
         }
     }
     if (!problems.isEmpty()) {
-        QMessageBox::warning(this, "Validation Error", problems.join("\n"));
+        QMessageBox::warning(this, tl("Validation Error"), problems.join("\n"));
         return;
     }
     accept();

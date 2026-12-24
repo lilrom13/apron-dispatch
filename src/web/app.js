@@ -11,6 +11,20 @@ const RADAR_REACH_DEG = 2;      // X-Plane's scan: 120 NM each way
 const RADAR_CELL_DEG = 1 / 60;  // one cell per NM
 const FORECAST_RAIN_MIN = 0.2;  // mm/h
 
+// The French texts come with texts.js; without one the English text itself is shown. %1, %2: the values
+const tl = (text, ...values) => (TEXTS[text] || text).replace(/%(\d)/g, (_, n) => values[n - 1]);
+document.documentElement.lang = LANGUAGE;
+{
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    const text = texts.currentNode.data.trim();
+    if (text) texts.currentNode.data = texts.currentNode.data.replace(text, () => tl(text));
+  }
+  for (const name of ['aria-label', 'alt']) {
+    for (const e of document.querySelectorAll(`[${name}]`)) e.setAttribute(name, tl(e.getAttribute(name)));
+  }
+}
+
 const storage = {
   get(key) { try { return localStorage.getItem('apron.' + key); } catch { return null; } },
   set(key, value) { try { localStorage.setItem('apron.' + key, value); } catch { /* private browsing */ } },
@@ -438,7 +452,7 @@ function drawTop(ctx) {
     ctx.strokeRect(box.l, box.t, box.r - box.l, box.b - box.t);
     ctx.setLineDash([]);
     ctx.font = FONT;
-    if (box.r - box.l > 100) ctx.fillText('Live radar', box.l + 6, box.t + 17);
+    if (box.r - box.l > 100) ctx.fillText(tl('Live radar'), box.l + 6, box.t + 17);
   }
 
   const { route, alternate } = state;
@@ -577,7 +591,7 @@ function drawTop(ctx) {
 // ---- Text -----------------------------------------------------------------------------------------
 
 const has = (v) => v !== null && v !== undefined;
-const feet = (v) => `${Math.round(v).toLocaleString('en-US')} ft`;
+const feet = (v) => `${Math.round(v).toLocaleString(LANGUAGE === 'fr' ? 'fr-FR' : 'en-US')} ft`;
 const altitude = (ft) => (ft >= 18000 ? `FL${String(Math.round(ft / 100)).padStart(3, '0')}` : feet(ft));
 const degrees = (d) => String(Math.round(d) % 360 || 360).padStart(3, '0');
 const percent = (r) => `${Math.round(r * 100)}%`;
@@ -602,41 +616,41 @@ function fill(list, rows) {
 
 function updatePanel() {
   const { mission, aircraft: a, weather: w, progress: p } = state;
-  $('mission').textContent = mission ? mission.code : 'No mission selected';
-  $('route-label').textContent = mission ? `${mission.dep} to ${mission.arr}${mission.alt ? `, alternate ${mission.alt}` : ''}` : '';
-  $('link').textContent = state.live ? 'X-Plane live' : 'X-Plane not connected';
+  $('mission').textContent = mission ? mission.code : tl('No mission selected');
+  $('route-label').textContent = mission ? tl('%1 to %2', mission.dep, mission.arr) + (mission.alt ? tl(', alternate %1', mission.alt) : '') : '';
+  $('link').textContent = state.live ? tl('X-Plane live') : tl('X-Plane not connected');
   $('link').className = state.live ? 'badge live' : 'badge';
 
   $('flight-box').hidden = !a;
   if (a) {
-    const phase = p ? p.phase[0] + p.phase.slice(1).toLowerCase() : 'Flight';
-    $('phase').textContent = (state.live ? '' : 'Last known: ') + phase + (a.replay ? ' (replay)' : a.paused ? ' (paused)' : '');
-    const rows = [['Altitude', altitude(a.altFt)], ['Ground speed', `${a.gsKts} kt`], ['Vertical speed', `${a.vsFpm} ft/min`]];
+    const phase = p ? p.phase[0] + p.phase.slice(1).toLowerCase() : tl('Flight');
+    $('phase').textContent = (state.live ? '' : tl('Last known: ')) + phase + (a.replay ? tl(' (replay)') : a.paused ? tl(' (paused)') : '');
+    const rows = [[tl('Altitude'), altitude(a.altFt)], [tl('Ground speed'), `${a.gsKts} kt`], [tl('Vertical speed'), `${a.vsFpm} ft/min`]];
     if (p) {
-      rows.push(['To go', `${Math.round(p.remainingNm)} of ${Math.round(p.totalNm)} NM`]);
-      if (p.eteMin > 0) rows.push(['Time to go', hours(p.eteMin) + (p.eta ? `, at ${p.eta}Z` : '')]);
-      if (state.onTime) rows.push(['Arrival', state.onTime.delay]);
-      if (state.onTime && state.onTime.next) rows.push(['Next flight', state.onTime.next]);
-      if (state.fuel) rows.push(['Fuel', state.fuel]);
-      if (state.arrival && state.arrival.descent) rows.push(['Descent', state.arrival.descent]);
-      if (state.arrival && state.arrival.landing) rows.push(['Landing', state.arrival.landing]);
+      rows.push([tl('To go'), tl('%1 of %2 NM', Math.round(p.remainingNm), Math.round(p.totalNm))]);
+      if (p.eteMin > 0) rows.push([tl('Time to go'), hours(p.eteMin) + (p.eta ? tl(', at %1Z', p.eta) : '')]);
+      if (state.onTime) rows.push([tl('Arrival'), state.onTime.delay]);
+      if (state.onTime && state.onTime.next) rows.push([tl('Next flight'), state.onTime.next]);
+      if (state.fuel) rows.push([tl('Fuel'), state.fuel]);
+      if (state.arrival && state.arrival.descent) rows.push([tl('Descent'), state.arrival.descent]);
+      if (state.arrival && state.arrival.landing) rows.push([tl('Landing'), state.arrival.landing]);
     }
-    if (state.departure) rows.push(['Before takeoff', state.departure.length ? state.departure.join(' ') : 'All as planned']);
+    if (state.departure) rows.push([tl('Before takeoff'), state.departure.length ? state.departure.join(' ') : tl('All as planned')]);
     fill($('flight-values'), rows);
   }
   $('here-box').hidden = !w;
   if (w) {
-    const clouds = w.clouds.map((c) => `${percent(c.cover)} ${feet(c.baseFt)} to ${feet(c.topFt)}`);
+    const clouds = w.clouds.map((c) => tl('%1 %2 to %3', percent(c.cover), feet(c.baseFt), feet(c.topFt)));
     fill($('here-values'), [
-      ['Wind', w.windKts ? `${degrees(w.windDir)} / ${w.windKts} kt` : 'calm'],
-      ['Temperature', `${w.tempC} °C`],
+      [tl('Wind'), w.windKts ? `${degrees(w.windDir)} / ${w.windKts} kt` : tl('calm')],
+      [tl('Temperature'), `${w.tempC} °C`],
       ['QNH', `${Math.round(w.qnh)} hPa`],
-      ['Visibility', `${w.visibilitySm} SM`],
-      ['Clouds', clouds.length ? clouds.join(', ') : 'none'],
-      ['Precipitation', percent(w.precipitation)],
-      ['Turbulence', `felt ${w.turbulence || 'not measured'}` +
-        (w.turbulenceForecast ? `, forecast ${w.turbulenceForecast}` : '')],
-      ['Icing', percent(w.icing)],
+      [tl('Visibility'), `${w.visibilitySm} SM`],
+      [tl('Clouds'), clouds.length ? clouds.join(', ') : tl('none')],
+      [tl('Precipitation'), percent(w.precipitation)],
+      [tl('Turbulence'), tl('felt %1', w.turbulence || tl('not measured')) +
+        (w.turbulenceForecast ? tl(', forecast %1', w.turbulenceForecast) : '')],
+      [tl('Icing'), percent(w.icing)],
     ]);
   }
   updateNearest(state.nearest || []);
@@ -660,13 +674,13 @@ function updateNearest(list) {
       li.append(e);
     };
     line('strong', a.icao);
-    line('span', a.category || 'No report', `cat ${CATEGORY[a.category] ? a.category : ''}`);
+    line('span', a.category || tl('No report'), `cat ${CATEGORY[a.category] ? a.category : ''}`);
     line('span', a.name, 'line');
-    const facts = [`${String(a.course).padStart(3, '0')}° true`, `${a.nm} NM`];
+    const facts = [tl('%1° true', String(a.course).padStart(3, '0')), `${a.nm} NM`];
     if (has(a.minutes)) facts.push(`${a.minutes} min`);
-    facts.push(`runway ${feet(a.runwayFt)}`);
+    facts.push(tl('runway %1', feet(a.runwayFt)));
     line('span', facts.join(', '), 'line');
-    if (has(a.fuelLeft)) line('span', a.fuelLeft ? `${a.fuelLeft} of fuel left` : 'Not enough fuel', a.fuelLeft ? 'line' : 'line bad');
+    if (has(a.fuelLeft)) line('span', a.fuelLeft ? tl('%1 of fuel left', a.fuelLeft) : tl('Not enough fuel'), a.fuelLeft ? 'line' : 'line bad');
     if (a.metar) line('span', a.metar, 'line muted');
     return li;
   }));
@@ -677,12 +691,12 @@ function updateLayer() {
   const l = layer();
   let text = '';
   if (l && state.forecast) {
-    text = l.field && fieldMissing === fieldKey() ? `No file from X-Plane for ${l.name.toLowerCase()}`
-      : l.field && !fieldReady() ? `Loading ${l.name.toLowerCase()}`
-      : `${layerName(l)}: real-world forecast from X-Plane for ${timeZ(state.forecast.valid)}`;
-    if (state.forecastNote) text += '. Not used by the simulator, its real weather is off.';
+    text = l.field && fieldMissing === fieldKey() ? tl('No file from X-Plane for %1', l.name.toLowerCase())
+      : l.field && !fieldReady() ? tl('Loading %1', l.name.toLowerCase())
+      : tl('%1: real-world forecast from X-Plane for %2', layerName(l), timeZ(state.forecast.valid));
+    if (state.forecastNote) text += tl('. Not used by the simulator, its real weather is off.');
   } else if (l) {
-    text = 'No forecast file from X-Plane for this time';
+    text = tl('No forecast file from X-Plane for this time');
   }
   $('forecast-time').textContent = text;
   if (layerShown === show.layer) return;
@@ -701,7 +715,9 @@ function updateLayer() {
   }
 }
 
-const ROLE = { DEP: 'Departure', ARR: 'Arrival', ALT: 'Alternate', CORRIDOR: 'Near route', ROUTE: 'On route', 'NEAR ACFT': 'Near aircraft' };
+const ROLE = {
+  DEP: tl('Departure'), ARR: tl('Arrival'), ALT: tl('Alternate'), CORRIDOR: tl('Near route'), ROUTE: tl('On route'), 'NEAR ACFT': tl('Near aircraft'),
+};
 let stationsShown = '';
 function updateStations() {
   const briefing = state.briefing ? state.briefing.stations : [];
@@ -727,11 +743,11 @@ function updateStations() {
     const open = s.icao === selected;
     button.setAttribute('aria-expanded', open);
     button.append(el('strong', '', s.icao), el('span', 'role', [ROLE[s.role] || s.role, s.name].filter(Boolean).join(', ')));
-    const cat = w.category || 'No data';
+    const cat = w.category || tl('No data');
     button.append(el('span', `cat ${CATEGORY[cat] ? cat : ''}`, cat));
     const facts = [wind(w)];
     if (w.visibility) facts.push(`${w.visibility} SM`);
-    facts.push(has(w.ceilingFt) ? `ceiling ${feet(w.ceilingFt)}` : 'no ceiling');
+    facts.push(has(w.ceilingFt) ? tl('ceiling %1', feet(w.ceilingFt)) : tl('no ceiling'));
     if (has(w.tempC)) facts.push(`${Math.round(w.tempC)} °C`);
     if (has(w.qnh)) facts.push(`Q${Math.round(w.qnh)}`);
     button.append(el('span', 'line', w.category || w.metar ? facts.join(', ') : ''));
@@ -744,13 +760,13 @@ function updateStations() {
       const b = briefing.find((x) => x.icao === s.icao);
       const bare = (metar) => (metar || '').replace(/^(METAR|SPECI) /, '');
       const same = !b || b === w || !b.metar || bare(b.metar) === bare(w.metar);
-      add(same ? 'METAR' : 'METAR in X-Plane', w.metar, w.metarWords);
-      if (!same) add('METAR in the briefing', b.metar, b.metarWords);
+      add(same ? 'METAR' : tl('METAR in X-Plane'), w.metar, w.metarWords);
+      if (!same) add(tl('METAR in the briefing'), b.metar, b.metarWords);
       const taf = b && b.taf ? b : w;
       add('TAF', taf.taf, taf.tafWords);
-      if (!reports.childElementCount) reports.append(el('p', '', 'No report for this airport.'));
+      if (!reports.childElementCount) reports.append(el('p', '', tl('No report for this airport.')));
       else {
-        const change = el('button', 'words-button', inWords ? 'Show the code' : 'In plain words');
+        const change = el('button', 'words-button', inWords ? tl('Show the code') : tl('In plain words'));
         change.onclick = () => { storage.set('words', inWords ? 'no' : 'yes'); updateStations(); };
         reports.append(change);
       }
@@ -782,22 +798,22 @@ function describeField(at) {
   const hundreds = (ft) => feet(Math.round(Math.max(0, ft) / 100) * 100);
   switch (show.layer) {
     case 'tops':
-    case 'base': return Number.isNaN(v) ? 'No cloud' : hundreds(v);
+    case 'base': return Number.isNaN(v) ? tl('No cloud') : hundreds(v);
     case 'storms': {
-      if (Number.isNaN(v)) return 'None';
+      if (Number.isNaN(v)) return tl('None');
       const base = nearestValue(field.base, row, col);
       const cover = nearestValue(field.cover, row, col);
-      return `Top ${hundreds(v)}${Number.isNaN(base) ? '' : `\nBase ${hundreds(base)}`}` +
-        `${Number.isNaN(cover) ? '' : `\n${Math.round(cover)}% of the area`}`;
+      return tl('Top %1', hundreds(v)) + (Number.isNaN(base) ? '' : '\n' + tl('Base %1', hundreds(base))) +
+        (Number.isNaN(cover) ? '' : '\n' + tl('%1% of the area', Math.round(cover)));
     }
     case 'turbulence':
-      return `${v >= 0.45 ? 'Severe, ' : v >= 0.2 ? 'Moderate, ' : v >= 0.15 ? 'Light, ' : ''}EDR ${v.toFixed(2)}`;
+      return `${v >= 0.45 ? tl('Severe, ') : v >= 0.2 ? tl('Moderate, ') : v >= 0.15 ? tl('Light, ') : ''}EDR ${v.toFixed(2)}`;
     case 'cover': return `${Math.round(v)}%`;
     case 'visibility': return v >= 10 ? '10+ SM' : `${v.toFixed(1)} SM`;
     case 'temperature': return `${Math.round(v)} °C`;
     case 'wind': {
       const { from, speed } = windAt(at.lat, at.lon);
-      return speed < 1 ? 'Calm' : `${degrees(Math.round(from) || 360)} / ${Math.round(speed)} kt`;
+      return speed < 1 ? tl('Calm') : `${degrees(Math.round(from) || 360)} / ${Math.round(speed)} kt`;
     }
     default: return '';
   }
@@ -809,23 +825,23 @@ function probe(px, py) {
   const box = radarBox();
   let text = '';
   if (box && px > box.l && px < box.r && py > box.t && py < box.b) {
-    text = 'Live radar: clear';
+    text = tl('Live radar: clear');
     const halfLon = RADAR_CELL_DEG / 2 / Math.cos(at.lat * RAD);
     for (let i = 0; radar && i < radar.count; ++i) {
       if (Math.abs(radar.lat[i] - at.lat) > RADAR_CELL_DEG / 2 || Math.abs(radar.lon[i] - at.lon) > halfLon) continue;
-      text = `Live radar\nPrecipitation ${percent(radar.rain[i])}\nCloud ${percent(radar.cloud[i])}`;
-      if (radar.cloud[i] >= 0.03) text += `, ${feet(radar.base[i])} to ${feet(radar.top[i])}`;
+      text = [tl('Live radar'), tl('Precipitation %1', percent(radar.rain[i])), tl('Cloud %1', percent(radar.cloud[i]))].join('\n');
+      if (radar.cloud[i] >= 0.03) text += tl(', %1 to %2', feet(radar.base[i]), feet(radar.top[i]));
       break;
     }
   } else if (layer() && layer().field) {
-    if (fieldReady()) text = `${layerName(layer())}\nForecast for ${timeZ(state.forecast.valid)}\n${describeField(at)}`;
+    if (fieldReady()) text = [layerName(layer()), tl('Forecast for %1', timeZ(state.forecast.valid)), describeField(at)].join('\n');
   } else if (layer() && forecast && state.forecast) {
     const row = gridRow(forecast.cloudGrid, at.lat);
     const col = gridColumn(forecast.cloudGrid, at.lon);
     const pct = (v) => `${Math.round(gridValue(v, row, col))}%`;
     const rain = gridValue(forecast.rain, gridRow(forecast.rainGrid, at.lat), gridColumn(forecast.rainGrid, at.lon)) / 10;
-    text = `Forecast for ${timeZ(state.forecast.valid)}\nRain ${rain.toFixed(1)} mm/h\n` +
-      `Clouds low ${pct(forecast.low)}, middle ${pct(forecast.mid)}, high ${pct(forecast.high)}`;
+    text = [tl('Forecast for %1', timeZ(state.forecast.valid)), tl('Rain %1 mm/h', rain.toFixed(1)),
+      tl('Clouds low %1, middle %2, high %3', pct(forecast.low), pct(forecast.mid), pct(forecast.high))].join('\n');
   }
   const bubble = $('probe');
   bubble.hidden = !text;
@@ -943,7 +959,7 @@ for (const [id, key] of [['show-radar', 'radar'], ['show-stations', 'stations'],
 $('map').classList.toggle('dark', show.dark);
 
 function fillPickers() {
-  $('layer').replaceChildren(...wxLayers.map((l) => new Option(l.name, l.id)), new Option('Off', 'off'));
+  $('layer').replaceChildren(...wxLayers.map((l) => new Option(l.name, l.id)), new Option(tl('Off'), 'off'));
   if (!layer() && show.layer !== 'off') show.layer = 'overview';
   $('layer').value = show.layer;
   fillLevels();
@@ -1006,11 +1022,11 @@ async function loadSide() {
     sideUrl = URL.createObjectURL(new Blob([r.body], { type: 'image/png' }));
     $('side-picture').src = sideUrl;
     $('side-picture').hidden = false;
-    $('side-note').textContent = `X-Plane's forecast for ${timeZ(r.valid)} along the route`;
+    $('side-note').textContent = tl('Forecast from X-Plane for %1 along the route', timeZ(r.valid));
   } catch (e) {
     if (!e.missing) { sideAt = 0; return; } // the next poll tries again
     $('side-picture').hidden = true;
-    $('side-note').textContent = 'No forecast from X-Plane for this route. Its files are there when X-Plane has used real weather within the last hours.';
+    $('side-note').textContent = tl('No forecast from X-Plane for this route. Its files are there when X-Plane has used real weather within the last hours.');
   }
 }
 
@@ -1036,7 +1052,7 @@ async function loadKneeboard() {
     return li;
   }));
   $('plan-charts').hidden = !(board.charts || []).length;
-  $('plan-charts').replaceChildren('Charts: ', ...(board.charts || []).map(([icao, page]) => {
+  $('plan-charts').replaceChildren(tl('Charts: '), ...(board.charts || []).map(([icao, page]) => {
     const link = document.createElement('a');
     link.textContent = icao;
     link.href = page;
@@ -1060,7 +1076,7 @@ async function loadKneeboard() {
     return box;
   }));
   checklists = board.checklists || [];
-  $('check-note').textContent = checklists.length ? board.checklistNote || '' : 'No mission yet. Select one in Apron Dispatch, on the live map.';
+  $('check-note').textContent = checklists.length ? board.checklistNote || '' : tl('No mission yet. Select one in Apron Dispatch, on the live map.');
   drawChecklists();
   $('plan-sheet-box').hidden = !board.sheet;
   $('plan-sheet').textContent = board.sheet || '';
@@ -1091,7 +1107,7 @@ function drawChecklists() {
   $('check-tabs').replaceChildren(...checklists.map((each) => {
     const tab = document.createElement('button');
     const count = document.createElement('small');
-    count.textContent = isDone(each) ? 'complete' : `${ticksIn(each)} / ${each.items.length}`;
+    count.textContent = isDone(each) ? tl('complete') : `${ticksIn(each)} / ${each.items.length}`;
     tab.setAttribute('role', 'tab');
     tab.setAttribute('aria-selected', each === list);
     tab.className = isDone(each) ? 'done' : '';
@@ -1099,13 +1115,13 @@ function drawChecklists() {
     tab.onclick = () => showChecklist(each.title);
     return tab;
   }));
-  $('check-title').textContent = list ? list.title : 'Checklists';
-  $('check-count').textContent = list ? `${ticksIn(list)} of ${list.items.length} done` : '';
+  $('check-title').textContent = list ? list.title : tl('Checklists');
+  $('check-count').textContent = list ? tl('%1 of %2 done', ticksIn(list), list.items.length) : '';
   $('check-reset').disabled = !checklists.some(ticksIn);
   const after = list && isDone(list) ? checklists.slice(checklists.indexOf(list) + 1).find((l) => !isDone(l)) : null;
   $('check-next').hidden = !after;
   if (after) {
-    $('check-next').textContent = `Next: ${after.title}`;
+    $('check-next').textContent = tl('Next: %1', after.title);
     $('check-next').onclick = () => showChecklist(after.title);
   }
   if (!list) {
@@ -1139,7 +1155,7 @@ function drawChecklists() {
   }));
 }
 $('check-reset').onclick = () => {
-  if (!confirm('Untick every item of this mission?')) return;
+  if (!confirm(tl('Untick every item of this mission?'))) return;
   ticked.clear();
   storage.set(`check.${notesOf}`, '[]');
   if (checklists.length) showChecklist(checklists[0].title);
@@ -1152,7 +1168,7 @@ let line = null;
 function openNotes(mission) {
   if (notesOf === mission) return;
   notesOf = mission;
-  $('notes-title').textContent = state.mission ? `Notes for ${state.mission.code}` : 'Notes';
+  $('notes-title').textContent = state.mission ? tl('Notes for %1', state.mission.code) : tl('Notes');
   $('note-text').value = storage.get(`notes.${mission}`) || '';
   try { ink = JSON.parse(storage.get(`ink.${mission}`)) || []; } catch { ink = []; }
   drawInk();
@@ -1181,7 +1197,7 @@ function drawNoteForm(ctx, width, height) {
       ctx.fillRect(c * w, y, w, head);
       ctx.fillStyle = '#4a4636';
       ctx.font = `700 ${small}px system-ui`;
-      ctx.fillText(title, c * w + small * 0.6, y + small * 0.5);
+      ctx.fillText(tl(title), c * w + small * 0.6, y + small * 0.5);
       y += head;
       for (const line of lines) {
         ctx.font = `600 ${small * 0.9}px system-ui`;
@@ -1189,7 +1205,7 @@ function drawNoteForm(ctx, width, height) {
           ctx.strokeStyle = '#cfc8ae';
           ctx.strokeRect(c * w + i * w / line.length, y, w / line.length, row);
           ctx.fillStyle = '#6b654e';
-          ctx.fillText(name, c * w + i * w / line.length + small * 0.6, y + small * 0.4);
+          ctx.fillText(tl(name), c * w + i * w / line.length + small * 0.6, y + small * 0.4);
         });
         y += row;
       }
@@ -1251,7 +1267,7 @@ for (const type of ['pointerup', 'pointercancel']) $('ink').addEventListener(typ
 });
 $('undo-ink').onclick = () => { ink.pop(); saveInk(); drawInk(); };
 $('clear-ink').onclick = () => {
-  if (!ink.length || !confirm('Clear the drawing of this mission?')) return;
+  if (!ink.length || !confirm(tl('Clear the drawing of this mission?'))) return;
   ink = [];
   saveInk();
   drawInk();
@@ -1275,8 +1291,8 @@ async function request(path, query = '') {
 }
 
 function askForCode(status) {
-  $('code-error').textContent = status === 429 ? 'Too many wrong codes. Wait a minute and try again.'
-    : code ? 'That code is not right. Check it in Apron Dispatch.' : '';
+  $('code-error').textContent = status === 429 ? tl('Too many wrong codes. Wait a minute and try again.')
+    : code ? tl('That code is not right. Check it in Apron Dispatch.') : '';
   $('code-form').hidden = false;
 }
 $('code-form').onsubmit = (e) => {
@@ -1430,9 +1446,9 @@ async function poll() {
       return askForCode(e.denied);
     }
     if (++failures >= 3) {
-      $('notice').textContent = 'No answer from the PC. Check that Apron Dispatch is open and its web view is on.';
+      $('notice').textContent = tl('No answer from the PC. Check that Apron Dispatch is open and its web view is on.');
       $('notice').hidden = false;
-      $('link').textContent = 'Connection lost';
+      $('link').textContent = tl('Connection lost');
       $('link').className = 'badge lost';
     }
   }

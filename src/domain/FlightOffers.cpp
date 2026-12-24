@@ -1,6 +1,7 @@
 #include "FlightOffers.h"
 #include "PostFlight.h"
 #include "RandomPassenger.h"
+#include "Language.h"
 
 #include <QTimeZone>
 #include <algorithm>
@@ -87,9 +88,9 @@ std::optional<Mission> makeOffer(const AppData& data, const Aircraft& aircraft, 
     const Airport& to = *inReach[random.bounded(static_cast<int>(inReach.size()))];
     const Customer& customer = kCustomers[random.bounded(static_cast<int>(std::size(kCustomers)))];
     Mission m;
-    m.title = customer.title;
+    m.title = tl(customer.title);
     m.flightType = customer.type;
-    m.operationalNotes = customer.notes;
+    m.operationalNotes = tl(customer.notes);
     m.aircraftId = aircraft.id;
     m.departureAirportId = place.airport->id;
     m.arrivalAirportId = to.id;
@@ -109,7 +110,7 @@ std::optional<Mission> makeOffer(const AppData& data, const Aircraft& aircraft, 
     }
     if (*customer.cargo && room >= 20) {
         m.payload.hasPayload = true;
-        m.payload.description = customer.cargo;
+        m.payload.description = tl(customer.cargo);
         m.payload.weightKg = 10 + random.bounded(static_cast<int>(std::min(room, 300.0)) - 9);
     }
     // Soon, as the weather is for today, but with time for the planning

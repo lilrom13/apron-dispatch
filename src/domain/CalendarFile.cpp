@@ -1,5 +1,6 @@
 #include "CalendarFile.h"
 #include "MissionStatus.h"
+#include "Language.h"
 
 namespace apron {
 namespace {
@@ -36,11 +37,11 @@ QByteArray calendarFile(const QList<CalendarFlight>& flights, const QString& air
     for (const CalendarFlight& f : flights) {
         if (!f.departure.isValid() || !f.arrival.isValid()) continue;
         const Mission& m = f.mission;
-        QStringList text{QString("%1 to %2").arg(f.from, f.to), "Aircraft: " + (f.aircraft.isEmpty() ? QString("not chosen") : f.aircraft)};
+        QStringList text{tl("%1 to %2").arg(f.from, f.to), tl("Aircraft: ") + (f.aircraft.isEmpty() ? tl("not chosen") : f.aircraft)};
         QStringList crew{m.captainName.trimmed(), m.firstOfficerName.trimmed()};
         crew.removeAll(QString());
-        if (!crew.isEmpty()) text << "Crew: " + crew.join(", ");
-        text << QString("Passengers: %1").arg(m.passengers.size()) << "Status: " + toString(m.status);
+        if (!crew.isEmpty()) text << tl("Crew: ") + crew.join(", ");
+        text << tl("Passengers: %1").arg(m.passengers.size()) << tl("Status: ") + statusText(m.status);
         out += line("BEGIN:VEVENT") + line("UID:" + m.id + "@apron-dispatch") + line("DTSTAMP:" + stamp(nowUtc)) +
                line("DTSTART:" + stamp(f.departure)) + line("DTEND:" + stamp(f.arrival)) +
                line("SUMMARY:" + escaped(QString("%1 %2-%3").arg(m.missionCode, f.departureIcao, f.arrivalIcao))) +

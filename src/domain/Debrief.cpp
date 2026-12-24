@@ -1,6 +1,7 @@
 #include "Debrief.h"
 #include "Geo.h"
 #include "PostFlight.h"
+#include "Language.h"
 
 #include <QTimeZone>
 #include <algorithm>
@@ -68,7 +69,7 @@ QString duration(const std::optional<int>& minutes) { return minutes ? formatDur
 DebriefTone delayTone(int minutes) { return minutes > Debrief::kOnTimeMinutes ? DebriefTone::Bad : DebriefTone::Good; }
 
 DebriefSection punctuality(const Times& t, const Mission& mission, const MissionMetrics& plan, Debrief& out) {
-    DebriefSection s{"ON TIME", {}, {}};
+    DebriefSection s{tl("ON TIME"), {}, {}};
     const QDateTime etd = parseUtcDateTime(mission.departureDateTimeUtc);
     const auto taxiOut = t.minutes(OffBlock, Takeoff), flight = t.minutes(Takeoff, Landing), taxiIn = t.minutes(Landing, OnBlock);
 
@@ -84,30 +85,30 @@ DebriefSection punctuality(const Times& t, const Mission& mission, const Mission
         s.rows << DebriefRow{item, clock(planned), clock(flown), delay ? lateOrEarly(*delay) : QString(),
                              delay ? delayTone(*delay) : DebriefTone::Plain};
     };
-    delayRow("Off block", etd, t.at[OffBlock], out.departureDelayMin);
-    s.rows << DebriefRow{"Takeoff", {}, clock(t.at[Takeoff]), taxiOut ? QString("TAXI OUT %1 MIN").arg(*taxiOut) : QString()};
-    delayRow("Landing", plan.etaUtc, t.at[Landing], out.arrivalDelayMin);
-    s.rows << DebriefRow{"On block", {}, clock(t.at[OnBlock]), taxiIn ? QString("TAXI IN %1 MIN").arg(*taxiIn) : QString()};
-    s.rows << DebriefRow{"Flight time", duration(plan.estimatedMinutes > 0 ? std::optional(plan.estimatedMinutes) : std::nullopt),
+    delayRow(tl("Off block"), etd, t.at[OffBlock], out.departureDelayMin);
+    s.rows << DebriefRow{tl("Takeoff"), {}, clock(t.at[Takeoff]), taxiOut ? tl("TAXI OUT %1 MIN").arg(*taxiOut) : QString()};
+    delayRow(tl("Landing"), plan.etaUtc, t.at[Landing], out.arrivalDelayMin);
+    s.rows << DebriefRow{tl("On block"), {}, clock(t.at[OnBlock]), taxiIn ? tl("TAXI IN %1 MIN").arg(*taxiIn) : QString()};
+    s.rows << DebriefRow{tl("Flight time"), duration(plan.estimatedMinutes > 0 ? std::optional(plan.estimatedMinutes) : std::nullopt),
                          duration(flight), flight && plan.estimatedMinutes > 0 ? signedText(*flight - plan.estimatedMinutes, "MIN") : QString()};
-    s.rows << DebriefRow{"Block time", {}, duration(t.minutes(OffBlock, OnBlock)), {}};
+    s.rows << DebriefRow{tl("Block time"), {}, duration(t.minutes(OffBlock, OnBlock)), {}};
 
     QStringList notes;
     if (late && !comparable) {
-        notes << "Flown at another time than planned, so not counted as late or early.";
+        notes << tl("Flown at another time than planned, so not counted as late or early.");
     } else if (out.arrivalDelayMin && taxiOut && flight) {
         // The rest of the sum after the other two, so that it always adds up.
         const int inFlight = *out.arrivalDelayMin - *late - *taxiOut;
-        notes << QString("The landing time comes from: departure %1, taxi out %2, flight %3 min against the plan. The ETA has no taxi time.")
+        notes << tl("The landing time comes from: departure %1, taxi out %2, flight %3 min against the plan. The ETA has no taxi time.")
                      .arg(signedText(*late, {}).trimmed(), signedText(*taxiOut, {}).trimmed(), signedText(inFlight, {}).trimmed());
     }
-    if (t.simulatorClock) notes << "Times of X-Plane's clock.";
+    if (t.simulatorClock) notes << tl("Times of X-Plane's clock.");
     s.note = notes.join(' ');
     return s;
 }
 
 DebriefSection fuelSection(const Times& t, const Mission& mission, const MissionMetrics& plan, const FlightLog& log) {
-    DebriefSection s{"FUEL", {}, {}};
+    DebriefSection s{tl("FUEL"), {}, {}};
     const FuelPlan& f = plan.fuel;
     const PostFlightRecord& r = mission.postFlight;
     const auto row = [&](const QString& item, std::optional<int> planned, std::optional<int> flown, bool lessIsGood) {
@@ -127,25 +128,25 @@ DebriefSection fuelSection(const Times& t, const Mission& mission, const Mission
     };
     const auto off = r.fuelOutLbs > 0 ? std::optional(r.fuelOutLbs) : std::nullopt;
     const auto takeoff = fuelAt(log.takeoff), landing = log.landingEstimated ? std::nullopt : fuelAt(log.landing);
-    row("At off block", planned(f.totalRequiredLbs), off, false);
+    row(tl("At off block"), planned(f.totalRequiredLbs), off, false);
     if (s.rows.last().tone == DebriefTone::Good) s.rows.last().tone = DebriefTone::Plain; // more than needed is weight to carry
-    if (takeoff) row("Taxi out", planned(f.taxiFuelLbs), used(off, takeoff), true);
-    if (landing) row("Takeoff to landing", planned(f.tripFuelLbs), used(takeoff, landing), true);
-    if (landing) row("Left at landing", planned(f.totalRequiredLbs - f.taxiFuelLbs - f.tripFuelLbs), landing, false);
-    row("Left on block", {}, r.fuelInLbs > 0 ? std::optional(r.fuelInLbs) : std::nullopt, false);
-    row("Used in all", planned(f.taxiFuelLbs + f.tripFuelLbs), off ? std::optional(fuelUsedLbs(r)) : std::nullopt, true);
+    if (takeoff) row(tl("Taxi out"), planned(f.taxiFuelLbs), used(off, takeoff), true);
+    if (landing) row(tl("Takeoff to landing"), planned(f.tripFuelLbs), used(takeoff, landing), true);
+    if (landing) row(tl("Left at landing"), planned(f.totalRequiredLbs - f.taxiFuelLbs - f.tripFuelLbs), landing, false);
+    row(tl("Left on block"), {}, r.fuelInLbs > 0 ? std::optional(r.fuelInLbs) : std::nullopt, false);
+    row(tl("Used in all"), planned(f.taxiFuelLbs + f.tripFuelLbs), off ? std::optional(fuelUsedLbs(r)) : std::nullopt, true);
 
     const auto left = landing ? landing : (r.fuelInLbs > 0 ? std::optional(r.fuelInLbs) : std::nullopt);
     if (f.available && f.reserveFuelLbs > 0 && left) {
         const int over = *left - f.reserveFuelLbs;
-        s.rows << DebriefRow{"Final reserve", lbs(f.reserveFuelLbs), over >= 0 ? "KEPT" : "USED", signedWeight(over).toUpper(),
+        s.rows << DebriefRow{tl("Final reserve"), lbs(f.reserveFuelLbs), over >= 0 ? tl("KEPT") : tl("USED"), signedWeight(over).toUpper(),
                              over >= 0 ? DebriefTone::Good : DebriefTone::Bad};
     }
     const auto trip = used(takeoff, landing);
     const auto minutes = t.minutes(Takeoff, Landing);
     if (trip && minutes && *minutes > 0) {
         const auto plannedFlow = f.available && plan.estimatedMinutes > 0 ? std::optional(f.tripFuelLbs * 60 / plan.estimatedMinutes) : std::nullopt;
-        s.rows << DebriefRow{"Average flow", plannedFlow ? flowText(*plannedFlow).toUpper() : QString(),
+        s.rows << DebriefRow{tl("Average flow"), plannedFlow ? flowText(*plannedFlow).toUpper() : QString(),
                              flowText(*trip * 60 / *minutes).toUpper(), {}};
     }
     return s;
@@ -163,26 +164,26 @@ QString runwayUsed(const Airport* airport, double heading, const QString& planne
         if (off < kSameDirectionDeg && off <= nearest + 3.0) found << e.ident;
     }
     if (found.contains(planned)) return planned;
-    return found.isEmpty() ? QString("HEADING %1").arg(qRound(heading) % 360, 3, 10, QChar('0')) : found.join(" or ");
+    return found.isEmpty() ? tl("HEADING %1").arg(qRound(heading) % 360, 3, 10, QChar('0')) : found.join(tl(" or "));
 }
 
 void addRunwayRow(DebriefSection& s, const Airport* airport, const FlightMoment& m, const RunwayPlan& plan) {
     const QString planned = plan.end ? plan.end->ident : QString();
     const QString used = runwayUsed(airport, m.headingTrueDeg, planned);
-    s.rows << DebriefRow{"Runway", planned, used, !planned.isEmpty() && used != planned ? "OTHER THAN PLANNED" : QString()};
+    s.rows << DebriefRow{tl("Runway"), planned, used, !planned.isEmpty() && used != planned ? tl("OTHER THAN PLANNED") : QString()};
 }
 
 QString windText(const FlightMoment& m) {
     const WindComponents w = windComponents(m.headingTrueDeg, qRound(m.windDirDeg), qRound(m.windKts));
-    return QString("%1 %2 / XW %3%4").arg(w.isTailwind() ? "TW" : "HW").arg(std::abs(w.headwindKts)).arg(w.crosswindKts)
-        .arg(w.crosswindKts == 0 ? "" : w.fromRight ? "R" : "L");
+    return tl("%1 %2 / XW %3%4").arg(w.isTailwind() ? tl("TW") : tl("HW")).arg(std::abs(w.headwindKts)).arg(w.crosswindKts)
+        .arg(w.crosswindKts == 0 ? QString() : w.fromRight ? tl("R", "side") : tl("L", "side"));
 }
 
 DebriefRow weightRow(const FlightMoment& m, const WbCondition& planned) {
     const int limit = planned.limitLbs, weight = qRound(m.weightLbs);
     const bool over = limit > 0 && weight > limit;
-    return {"Weight", planned.weightLbs > 0 ? lbs(planned.weightLbs) : QString(), lbs(weight),
-            over ? QString("%1 OVER THE LIMIT").arg(weightText(weight - limit).toUpper()) : planned.weightLbs > 0 ? signedWeight(weight - planned.weightLbs).toUpper() : QString(),
+    return {tl("Weight"), planned.weightLbs > 0 ? lbs(planned.weightLbs) : QString(), lbs(weight),
+            over ? tl("%1 OVER THE LIMIT").arg(weightText(weight - limit).toUpper()) : planned.weightLbs > 0 ? signedWeight(weight - planned.weightLbs).toUpper() : QString(),
             over ? DebriefTone::Bad : DebriefTone::Plain};
 }
 
@@ -197,35 +198,35 @@ DebriefRow speedRow(const QString& item, int plannedKias, double flownKias, int 
 }
 
 DebriefSection takeoffSection(const FlightLog& log, const MissionMetrics& plan, const Airport* airport) {
-    DebriefSection s{"TAKEOFF", {}, {}};
+    DebriefSection s{tl("TAKEOFF"), {}, {}};
     const FlightMoment& m = log.takeoff;
     addRunwayRow(s, airport, m, plan.depRunway);
     if (m.weightLbs > 0.0) s.rows << weightRow(m, plan.wb.takeoff);
-    s.rows << speedRow("Lift-off speed (VR)", plan.takeoff && plan.takeoff->valid ? plan.takeoff->vrKias : 0, m.iasKts, 3, 20);
-    s.rows << DebriefRow{"Wind", plan.depRunway.wind ? formatWindComponents(plan.depRunway) : QString(), windText(m), {}};
+    s.rows << speedRow(tl("Lift-off speed (VR)"), plan.takeoff && plan.takeoff->valid ? plan.takeoff->vrKias : 0, m.iasKts, 3, 20);
+    s.rows << DebriefRow{tl("Wind"), plan.depRunway.wind ? formatWindComponents(plan.depRunway) : QString(), windText(m), {}};
     return s;
 }
 
 DebriefSection landingSection(const FlightLog& log, const MissionMetrics& plan, const Airport* airport, bool diverted) {
     const RunwayPlan planned = diverted ? RunwayPlan{} : plan.arrRunway;
-    DebriefSection s{"LANDING", {}, {}};
+    DebriefSection s{tl("LANDING"), {}, {}};
     const FlightMoment& m = log.landing;
     const TouchdownReading& td = log.touchdown;
     const bool heavy = plan.wb.landing.limitLbs > 0 && m.weightLbs > plan.wb.landing.limitLbs;
     if (td.contacts > 0) {
         const QString verdict = describeLanding(td.rateFpm, heavy);
-        s.rows << DebriefRow{"Landing rate", {}, QString("%1 FPM").arg(qRound(td.rateFpm)), verdict,
-                             verdict == "HARD" ? DebriefTone::Bad : verdict == "FIRM" ? DebriefTone::Plain : DebriefTone::Good};
-        s.rows << DebriefRow{"G at touchdown", {}, QString("%1 G").arg(td.peakG, 0, 'f', 2), {}};
-        s.rows << DebriefRow{"Bounces", {}, td.contacts > 1 ? QString::number(td.contacts - 1) : "NONE", {},
+        s.rows << DebriefRow{tl("Landing rate"), {}, QString("%1 FPM").arg(qRound(td.rateFpm)), verdict,
+                             verdict == tl("HARD", "landing") ? DebriefTone::Bad : verdict == tl("FIRM", "landing") ? DebriefTone::Plain : DebriefTone::Good};
+        s.rows << DebriefRow{tl("G at touchdown"), {}, QString("%1 G").arg(td.peakG, 0, 'f', 2), {}};
+        s.rows << DebriefRow{tl("Bounces"), {}, td.contacts > 1 ? QString::number(td.contacts - 1) : tl("NONE"), {},
                              td.contacts > 1 ? DebriefTone::Bad : DebriefTone::Good};
     }
     const int vref = plan.landing && plan.landing->hasFigures() ? plan.landing->vrefKias : 0;
-    if (log.iasAt50FtKts > 0.0) s.rows << speedRow("Speed at 50 ft (VREF)", vref, log.iasAt50FtKts, 5, 15);
-    s.rows << DebriefRow{"Touchdown speed", {}, QString("%1 KT").arg(qRound(m.iasKts)), QString("GROUND %1 KT").arg(qRound(m.groundSpeedKts))};
+    if (log.iasAt50FtKts > 0.0) s.rows << speedRow(tl("Speed at 50 ft (VREF)"), vref, log.iasAt50FtKts, 5, 15);
+    s.rows << DebriefRow{tl("Touchdown speed"), {}, QString("%1 KT").arg(qRound(m.iasKts)), tl("GROUND %1 KT").arg(qRound(m.groundSpeedKts))};
     addRunwayRow(s, airport, m, planned);
-    s.rows << DebriefRow{"Wind", planned.wind ? formatWindComponents(planned) : QString(), windText(m), {}};
-    s.rows << DebriefRow{"Pitch / bank", {}, QString("%1 / %2 DEG").arg(m.pitchDeg, 0, 'f', 1).arg(std::abs(m.rollDeg), 0, 'f', 1), {}};
+    s.rows << DebriefRow{tl("Wind"), planned.wind ? formatWindComponents(planned) : QString(), windText(m), {}};
+    s.rows << DebriefRow{tl("Pitch / bank"), {}, QString("%1 / %2 DEG").arg(m.pitchDeg, 0, 'f', 1).arg(std::abs(m.rollDeg), 0, 'f', 1), {}};
     if (m.weightLbs > 0.0) s.rows << weightRow(m, plan.wb.landing);
     return s;
 }
@@ -271,7 +272,7 @@ std::optional<int> averageHeadwind(const QList<TrackPoint>& track, qint64 fromSe
 }
 
 DebriefSection flightSection(const QList<TrackPoint>& track, const QList<DebriefPhase>& phases, const MissionMetrics& plan, const FlightLog& log) {
-    DebriefSection s{"FLIGHT", {}, {}};
+    DebriefSection s{tl("FLIGHT"), {}, {}};
     const int flownNm = qRound(trackNm(track, track.first().epochSec, track.last().epochSec));
     s.rows << DebriefRow{"Distance", plan.distanceNm > 0 ? QString("%1 NM").arg(plan.distanceNm) : QString(), QString("%1 NM").arg(flownNm),
                          plan.distanceNm > 0 ? signedText(flownNm - plan.distanceNm, "NM") : QString()};
@@ -281,20 +282,20 @@ DebriefSection flightSection(const QList<TrackPoint>& track, const QList<Debrief
         topKts = std::max(topKts, p.groundSpeedKts);
     }
     const int top = qRound(topFt / 100.0) * 100;
-    s.rows << DebriefRow{"Highest altitude", plan.cruiseAltitudeFt > 0 ? QString("%1 FT").arg(plan.cruiseAltitudeFt) : QString(),
+    s.rows << DebriefRow{tl("Highest altitude"), plan.cruiseAltitudeFt > 0 ? QString("%1 FT").arg(plan.cruiseAltitudeFt) : QString(),
                          QString("%1 FT").arg(top), plan.cruiseAltitudeFt > 0 && std::abs(top - plan.cruiseAltitudeFt) >= 300
                              ? signedText(top - plan.cruiseAltitudeFt, "FT") : QString()};
-    s.rows << DebriefRow{"Highest ground speed", {}, QString("%1 KT").arg(qRound(topKts)), {}};
-    const auto cruise = std::find_if(phases.cbegin(), phases.cend(), [](const DebriefPhase& p) { return p.name == "CRUISE"; });
+    s.rows << DebriefRow{tl("Highest ground speed"), {}, QString("%1 KT").arg(qRound(topKts)), {}};
+    const auto cruise = std::find_if(phases.cbegin(), phases.cend(), [](const DebriefPhase& p) { return p.name == tl("CRUISE"); });
     if (cruise != phases.cend()) {
-        const auto wind = [](int headwind) { return QString("%1 %2 KT").arg(headwind < 0 ? "TAILWIND" : "HEADWIND").arg(std::abs(headwind)); };
+        const auto wind = [](int headwind) { return QString("%1 %2 KT").arg(headwind < 0 ? tl("TAILWIND") : tl("HEADWIND")).arg(std::abs(headwind)); };
         if (const auto flown = averageHeadwind(track, cruise->fromSec, cruise->toSec)) {
-            s.rows << DebriefRow{"Wind in cruise", plan.cruiseWind ? wind(plan.cruiseWind->headwindKts) : QString(), wind(*flown), {}};
+            s.rows << DebriefRow{tl("Wind in cruise"), plan.cruiseWind ? wind(plan.cruiseWind->headwindKts) : QString(), wind(*flown), {}};
         }
     }
     if (log.known()) {
-        s.rows << DebriefRow{"Turbulence felt", {}, describeBumps(log.maxBumpG).toUpper(), {}};
-        s.rows << DebriefRow{"Ice on the aircraft", {}, log.maxIcing >= 0.01 ? QString("%1 %").arg(qRound(log.maxIcing * 100.0)) : "NONE", {}};
+        s.rows << DebriefRow{tl("Turbulence felt"), {}, describeBumps(log.maxBumpG).toUpper(), {}};
+        s.rows << DebriefRow{tl("Ice on the aircraft"), {}, log.maxIcing >= 0.01 ? QString("%1 %").arg(qRound(log.maxIcing * 100.0)) : tl("NONE"), {}};
     }
     return s;
 }
@@ -302,14 +303,14 @@ DebriefSection flightSection(const QList<TrackPoint>& track, const QList<Debrief
 } // namespace
 
 QString lateOrEarly(int minutes) {
-    if (minutes == 0) return "ON TIME";
-    return QString("%1 %2").arg(formatAgeMinutes(std::abs(minutes)), minutes > 0 ? "LATE" : "EARLY");
+    if (minutes == 0) return tl("ON TIME");
+    return QString("%1 %2").arg(formatAgeMinutes(std::abs(minutes)), minutes > 0 ? tl("LATE") : tl("EARLY"));
 }
 
 QString describeLanding(double rateFpm, bool overLandingWeight) {
     constexpr double kSmooth = 180.0;
-    if (rateFpm > (overLandingWeight ? kFirmLandingFpm : kHardLandingFpm)) return "HARD";
-    return rateFpm > kFirmLandingFpm ? "FIRM" : rateFpm > kSmooth ? "NORMAL" : "SMOOTH";
+    if (rateFpm > (overLandingWeight ? kFirmLandingFpm : kHardLandingFpm)) return tl("HARD", "landing");
+    return rateFpm > kFirmLandingFpm ? "FIRM" : rateFpm > kSmooth ? tl("NORMAL") : tl("SMOOTH");
 }
 
 QList<DebriefPhase> flightPhases(const QList<TrackPoint>& track, qint64 takeoffSec, qint64 landingSec) {
@@ -343,9 +344,9 @@ QList<DebriefPhase> flightPhases(const QList<TrackPoint>& track, qint64 takeoffS
         ++i;
     }
     if (topOfClimb == 0) topOfClimb = topOfDescent = highest->epochSec;
-    QList<DebriefPhase> out{makePhase("CLIMB", track, takeoffSec, topOfClimb)};
-    if (topOfDescent > topOfClimb) out << makePhase("CRUISE", track, topOfClimb, topOfDescent);
-    out << makePhase("DESCENT", track, topOfDescent, landingSec);
+    QList<DebriefPhase> out{makePhase(tl("CLIMB"), track, takeoffSec, topOfClimb)};
+    if (topOfDescent > topOfClimb) out << makePhase(tl("CRUISE"), track, topOfClimb, topOfDescent);
+    out << makePhase(tl("DESCENT"), track, topOfDescent, landingSec);
     return out;
 }
 
@@ -353,7 +354,7 @@ namespace {
 QString stars(double points) { return QString::number(std::round(points / 2.0) / 10.0, 'f', 1); } // 20 points each
 } // namespace
 
-QString starsText(double points) { return stars(points) + " of 5"; }
+QString starsText(double points) { return stars(points) + tl(" of 5"); }
 
 std::optional<PassengerRating> ratePassengers(const Mission& mission, const FlightLog& log, std::optional<int> arrivalDelayMin, bool diverted) {
     if (mission.passengers.isEmpty() || log.touchdown.contacts <= 0 || log.landingEstimated) return std::nullopt;
@@ -363,16 +364,16 @@ std::optional<PassengerRating> ratePassengers(const Mission& mission, const Flig
         r.remarks << PassengerRating::Remark{what, how, points};
         r.points += points;
     };
-    if (diverted) remark("Destination", "ANOTHER AIRPORT", -40);
+    if (diverted) remark(tl("Destination"), tl("ANOTHER AIRPORT"), -40);
     else if (arrivalDelayMin) {
         const int late = *arrivalDelayMin;
-        if (late > Debrief::kOnTimeMinutes) remark("Arrival", lateOrEarly(late), -std::min(40, 5 + (late - Debrief::kOnTimeMinutes) / 2));
-        else remark("Arrival", late > 0 ? lateOrEarly(late) : QString("PUNCTUAL"), late > 5 ? 0 : 5);
+        if (late > Debrief::kOnTimeMinutes) remark(tl("Arrival"), lateOrEarly(late), -std::min(40, 5 + (late - Debrief::kOnTimeMinutes) / 2));
+        else remark(tl("Arrival"), late > 0 ? lateOrEarly(late) : tl("PUNCTUAL"), late > 5 ? 0 : 5);
     }
     const double fpm = log.touchdown.rateFpm;
     const QString landing = describeLanding(fpm);
-    remark("Landing", landing, fpm > kHardLandingFpm ? -35 : fpm > kFirmLandingFpm ? -15 : landing == "SMOOTH" ? 5 : 0);
-    if (const int bounces = log.touchdown.contacts - 1; bounces > 0) remark("Bounces", QString::number(bounces), -std::min(15, 5 * bounces));
+    remark(tl("Landing"), landing, fpm > kHardLandingFpm ? -35 : fpm > kFirmLandingFpm ? -15 : landing == tl("SMOOTH") ? 5 : 0);
+    if (const int bounces = log.touchdown.contacts - 1; bounces > 0) remark(tl("Bounces"), QString::number(bounces), -std::min(15, 5 * bounces));
     if (log.maxBumpG >= 0.5) remark("Turbulence", describeBumps(log.maxBumpG).toUpper(), log.maxBumpG >= 1.0 ? -20 : -8);
     r.points = std::clamp(r.points, 0, 100);
     return r;
@@ -401,10 +402,10 @@ Debrief buildDebrief(const Mission& mission, const MissionMetrics& plan, const A
         if (!d.phases.isEmpty()) {
             const auto simMinutes = t.minutes(Takeoff, Landing);
             if (t.simulatorClock && simMinutes && std::abs(*simMinutes - static_cast<int>((down - up) / 60)) > 2) {
-                d.phaseNote = "The phases are timed by the PC's clock: a pause or faster simulation makes them differ from the flight time.";
+                d.phaseNote = tl("The phases are timed by the PC's clock: a pause or faster simulation makes them differ from the flight time.");
             }
-            if (off > 0 && off < up) d.phases.prepend(makePhase("TAXI OUT", track, off, up));
-            if (on > down) d.phases.append(makePhase("TAXI IN", track, down, on));
+            if (off > 0 && off < up) d.phases.prepend(makePhase(tl("TAXI OUT"), track, off, up));
+            if (on > down) d.phases.append(makePhase(tl("TAXI IN"), track, down, on));
         }
     }
 
@@ -416,9 +417,9 @@ Debrief buildDebrief(const Mission& mission, const MissionMetrics& plan, const A
 
     d.passengers = ratePassengers(mission, log, d.arrivalDelayMin, diverted);
     if (d.passengers) {
-        DebriefSection s{"PASSENGERS", {}, {}};
+        DebriefSection s{tl("PASSENGERS"), {}, {}};
         const int points = d.passengers->points;
-        s.rows << DebriefRow{"Rating", {}, starsText(points).toUpper(), {}, points >= 80 ? DebriefTone::Good : points < 60 ? DebriefTone::Bad : DebriefTone::Plain};
+        s.rows << DebriefRow{tl("Rating"), {}, starsText(points).toUpper(), {}, points >= 80 ? DebriefTone::Good : points < 60 ? DebriefTone::Bad : DebriefTone::Plain};
         for (const PassengerRating::Remark& x : d.passengers->remarks) {
             s.rows << DebriefRow{x.what, {}, x.how, x.points == 0 ? QString() : (x.points > 0 ? "+" : "") + stars(x.points),
                                  x.points < 0 ? DebriefTone::Bad : x.points > 0 ? DebriefTone::Good : DebriefTone::Plain};
@@ -428,36 +429,36 @@ Debrief buildDebrief(const Mission& mission, const MissionMetrics& plan, const A
 
     QStringList head{QString("%1  %2 -> %3").arg(mission.missionCode, departure ? departure->icao : "----", arrival ? arrival->icao : "----")};
     if (diverted) {
-        head << "DIVERTED FROM " + plannedArrivalIcao;
-        d.sections.first().note = (QString("Diverted: the plan is the one to %1. ").arg(plannedArrivalIcao) + d.sections.first().note).trimmed();
+        head << tl("DIVERTED FROM ") + plannedArrivalIcao;
+        d.sections.first().note = (tl("Diverted: the plan is the one to %1. ").arg(plannedArrivalIcao) + d.sections.first().note).trimmed();
     }
-    if (d.departureDelayMin) head << "DEPARTED " + lateOrEarly(*d.departureDelayMin);
-    if (d.arrivalDelayMin) head << "LANDED " + lateOrEarly(*d.arrivalDelayMin);
-    if (const auto block = t.minutes(OffBlock, OnBlock)) head << "BLOCK " + formatDuration(*block);
-    head << QString("FUEL USED %1").arg(weightText(fuelUsedLbs(r)).toUpper());
+    if (d.departureDelayMin) head << tl("DEPARTED ") + lateOrEarly(*d.departureDelayMin);
+    if (d.arrivalDelayMin) head << tl("LANDED ") + lateOrEarly(*d.arrivalDelayMin);
+    if (const auto block = t.minutes(OffBlock, OnBlock)) head << tl("BLOCK ") + formatDuration(*block);
+    head << tl("FUEL USED %1").arg(weightText(fuelUsedLbs(r)).toUpper());
     if (log.touchdown.contacts > 0 && !log.landingEstimated) {
         d.landingFpm = qRound(log.touchdown.rateFpm);
         const bool heavy = plan.wb.landing.limitLbs > 0 && log.landing.weightLbs > plan.wb.landing.limitLbs;
-        head << QString("LANDING %1 FPM, %2").arg(qRound(log.touchdown.rateFpm)).arg(describeLanding(log.touchdown.rateFpm, heavy));
+        head << tl("LANDING %1 FPM, %2").arg(qRound(log.touchdown.rateFpm)).arg(describeLanding(log.touchdown.rateFpm, heavy));
     }
     d.headline = head.join("  |  ");
     return d;
 }
 
 QString debriefText(const Debrief& d) {
-    QStringList lines{"FLIGHT DEBRIEF", d.headline};
+    QStringList lines{tl("FLIGHT DEBRIEF"), d.headline};
     const auto cells = [](const QString& a, const QString& b, const QString& c, const QString& e) {
         QString line = a.leftJustified(24) + b.leftJustified(18) + c.leftJustified(22) + e;
         while (line.endsWith(' ')) line.chop(1);
         return line;
     };
     for (const DebriefSection& s : d.sections) {
-        lines << "" << cells(s.title, "PLANNED", "FLOWN", "");
+        lines << "" << cells(s.title, tl("PLANNED"), tl("FLOWN"), "");
         for (const DebriefRow& r : s.rows) lines << cells(r.item, r.planned.isEmpty() ? "--" : r.planned, r.flown, r.difference);
         if (!s.note.isEmpty()) lines << s.note;
     }
     if (!d.phases.isEmpty()) {
-        lines << "" << cells("PHASE", "TIME", "DISTANCE", "FUEL");
+        lines << "" << cells("PHASE", tl("TIME"), "DISTANCE", tl("FUEL"));
         for (const DebriefPhase& p : d.phases) {
             lines << cells(p.name, formatDuration(p.minutes()), QString("%1 NM").arg(p.nm, 0, 'f', p.nm < 10.0 ? 1 : 0), p.fuelLbs ? lbs(*p.fuelLbs) : "--");
         }

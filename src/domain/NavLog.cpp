@@ -1,5 +1,6 @@
 #include "NavLog.h"
 #include "Geo.h"
+#include "Language.h"
 
 #include <algorithm>
 #include <cmath>
@@ -158,7 +159,7 @@ QList<FlownPoint> followNavLog(const QList<NavLogRow>& log, const QList<RouteNod
 
 DebriefSection navLogSection(const QList<NavLogRow>& log, const QList<FlownPoint>& flown) {
     DebriefSection s;
-    s.title = "NAV LOG (SINCE TAKEOFF)";
+    s.title = tl("NAV LOG (SINCE TAKEOFF)");
     if (log.size() != flown.size()) return s;
     for (qsizetype i = 1; i < log.size(); ++i) {
         const NavLogRow& r = log[i];
@@ -195,7 +196,7 @@ std::optional<FuelOutlook> fuelOutlook(const MissionMetrics& plan, const RoutePr
 }
 
 QString describeFuelOutlook(const FuelOutlook& o) {
-    return QString("%1 to plan, %2 at landing (needs %3)").arg(signedWeight(o.againstPlanLbs), weightText(std::max(0, o.atLandingLbs))).arg(shownWeight(o.minimumLbs));
+    return tl("%1 to plan, %2 at landing (needs %3)").arg(signedWeight(o.againstPlanLbs), weightText(std::max(0, o.atLandingLbs))).arg(shownWeight(o.minimumLbs));
 }
 
 QStringList cockpitFlightLines(const RouteProgress& progress, const QList<NavLogRow>& log, const QList<FlownPoint>& flown,
@@ -204,16 +205,16 @@ QStringList cockpitFlightLines(const RouteProgress& progress, const QList<NavLog
     QStringList lines;
     const qsizetype next = progress.activeLegIndex + 1;
     if (!progress.toIdent.isEmpty()) {
-        QString line = QString("Next %1: %2 NM").arg(progress.toIdent).arg(std::lround(progress.distToNextNm));
+        QString line = tl("Next %1: %2 NM").arg(progress.toIdent).arg(std::lround(progress.distToNextNm));
         if (state.groundSpeedKts > 50.0) line += QString(", %1 min").arg(std::lround(progress.distToNextNm / state.groundSpeedKts * 60.0));
         if (flown.size() == log.size() && next < log.size() && !flown[next].passed && !flown[next].skipped) {
             const int late = flown[next].minutes - log[next].minutes;
-            line += late == 0 ? QString(" (on time)") : QString(" (%1 min %2)").arg(std::abs(late)).arg(late > 0 ? "late" : "early");
+            line += late == 0 ? tl(" (on time)") : QString(" (%1 min %2)").arg(std::abs(late)).arg(late > 0 ? tl("late") : tl("early"));
         }
-        if (next + 1 < log.size()) line += "   |   Then " + log[next + 1].ident;
+        if (next + 1 < log.size()) line += tl("   |   Then ") + log[next + 1].ident;
         lines << line;
     }
-    if (fuel) lines << QString("Fuel %1: ").arg(weightText(std::lround(state.fuelTotalLbs))) + describeFuelOutlook(*fuel);
+    if (fuel) lines << tl("Fuel %1: ").arg(weightText(std::lround(state.fuelTotalLbs))) + describeFuelOutlook(*fuel);
     return lines;
 }
 

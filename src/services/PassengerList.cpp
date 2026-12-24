@@ -1,6 +1,7 @@
 #include "PassengerList.h"
 #include "RunwayDatabase.h"
 #include "domain/Units.h"
+#include "domain/Language.h"
 
 #include <QHash>
 #include <QRegularExpression>
@@ -18,13 +19,13 @@ enum Field { Name, FirstName, LastName, RoleName, Document, Baggage, Weight, Not
 
 Field fieldOf(const QString& header) {
     const QString h = header.trimmed().toLower().remove('"');
-    if (h.startsWith("first") || h == "given name" || h == "forename") return FirstName;
-    if (h.startsWith("last") || h == "surname" || h == "family name") return LastName;
-    if (h == "name" || h == "full name" || h == "fullname" || h == "passenger" || h == "passenger name") return Name;
-    if (h == "role" || h == "type") return RoleName;
-    if (h.startsWith("doc") || h.startsWith("passport") || h == "id") return Document;
+    if (h.startsWith("first") || h == "given name" || h == "forename" || h.startsWith("pr\u00e9nom") || h.startsWith("prenom")) return FirstName;
+    if (h.startsWith("last") || h == "surname" || h == "family name" || h == "nom de famille") return LastName;
+    if (h == "name" || h == "full name" || h == "fullname" || h == "passenger" || h == "passenger name" || h == "nom" || h == "nom complet" || h == "passager") return Name;
+    if (h == "role" || h == "type" || h == "r\u00f4le") return RoleName;
+    if (h.startsWith("doc") || h.startsWith("passport") || h.startsWith("passeport") || h == "id") return Document;
     if (h.startsWith("bag") || h.startsWith("luggage")) return Baggage;
-    if (h.startsWith("weight") || h.startsWith("body")) return Weight;
+    if (h.startsWith("weight") || h.startsWith("body") || h.startsWith("poids") || h.startsWith("masse")) return Weight;
     if (h.startsWith("note") || h.startsWith("remark") || h.startsWith("comment")) return Notes;
     return Unknown;
 }
@@ -94,11 +95,11 @@ QList<Passenger> parsePassengerCsv(const QByteArray& csv, QString* error) {
         if (error) *error = why;
         return QList<Passenger>{};
     };
-    if (csv.size() > kMaxBytes) return fail("The file is too large for a passenger list.");
+    if (csv.size() > kMaxBytes) return fail(tl("The file is too large for a passenger list."));
     QStringList lines = decode(csv).split('\n');
     for (QString& line : lines) line = line.trimmed();
     lines.removeAll(QString());
-    if (lines.isEmpty()) return fail("The file is empty.");
+    if (lines.isEmpty()) return fail(tl("The file is empty."));
 
     const QChar separator = separatorOf(lines.first());
     QList<Field> columns;
@@ -118,17 +119,19 @@ QList<Passenger> parsePassengerCsv(const QByteArray& csv, QString* error) {
         Passenger p;
         p.fullName = columns.contains(Name) ? value(Name) : QString("%1 %2").arg(value(FirstName), value(LastName)).trimmed();
         if (p.fullName.isEmpty()) continue;
-        const auto role = std::find_if(roles.begin(), roles.end(), [&](const QString& r) { return r.compare(value(RoleName), Qt::CaseInsensitive) == 0; });
+        const auto role = std::find_if(roles.begin(), roles.end(), [&](const QString& r) {
+            return r.compare(value(RoleName), Qt::CaseInsensitive) == 0 || tl(r).compare(value(RoleName), Qt::CaseInsensitive) == 0;
+        });
         p.role = role != roles.end() ? *role : QString("Guest");
         p.documentRef = value(Document);
         p.baggageKg = kilograms(value(Baggage), headings.value(columns.indexOf(Baggage)), 0, 150, p.baggageKg);
         p.hasCarryOn = p.baggageKg > 0;
         p.weightKg = kilograms(value(Weight), headings.value(columns.indexOf(Weight)), 1, 250, p.weightKg);
         p.notes = value(Notes);
-        if (out.size() >= kMaxPassengers) return fail(QString("The file has more than %1 passengers.").arg(kMaxPassengers));
+        if (out.size() >= kMaxPassengers) return fail(tl("The file has more than %1 passengers.").arg(kMaxPassengers));
         out << p;
     }
-    if (out.isEmpty()) return fail("No passenger was found in the file.");
+    if (out.isEmpty()) return fail(tl("No passenger was found in the file."));
     return out;
 }
 

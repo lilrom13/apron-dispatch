@@ -1,6 +1,7 @@
 #include "PostFlight.h"
 #include "Daylight.h"
 #include "AviationCalc.h"
+#include "Language.h"
 
 #include <QHash>
 #include <algorithm>
@@ -43,33 +44,33 @@ const QString& endAirportId(const Mission& m) { return isDiverted(m) ? m.postFli
 QStringList validatePostFlight(const PostFlightRecord& rec) {
     QStringList errors;
     const QList<std::pair<QString, QString>> times = {
-        {"Off-block", rec.offBlockUtc},
-        {"Takeoff", rec.takeoffUtc},
-        {"Landing", rec.landingUtc},
-        {"On-block", rec.onBlockUtc},
+        {tl("Off-block", "moment"), rec.offBlockUtc},
+        {tl("Takeoff", "moment"), rec.takeoffUtc},
+        {tl("Landing", "moment"), rec.landingUtc},
+        {tl("On-block", "moment"), rec.onBlockUtc},
     };
     QDateTime prev;
     QString prevName;
     for (const auto& [name, text] : times) {
         const QDateTime t = parseUtcDateTime(text);
         if (!t.isValid()) {
-            errors << QString("%1 time is missing or invalid.").arg(name);
+            errors << tl("%1 time is missing or invalid.").arg(name);
             continue;
         }
         if (prev.isValid() && t < prev) {
-            errors << QString("%1 time is before %2 time.").arg(name, prevName.toLower());
+            errors << tl("%1 time is before %2 time.").arg(name, prevName.toLower());
         }
         prev = t;
         prevName = name;
     }
     if (errors.isEmpty()) {
         if (auto b = blockMinutes(rec); !b.has_value()) {
-            errors << "Block time is longer than 24 hours.";
+            errors << tl("Block time is longer than 24 hours.");
         }
     }
-    if (rec.fuelInLbs > rec.fuelOutLbs) errors << "Fuel remaining at on-block exceeds fuel at off-block.";
-    if (rec.landings < 1) errors << "At least one landing must be logged.";
-    if (rec.actualPic.trimmed().isEmpty()) errors << "Pilot in command is required.";
+    if (rec.fuelInLbs > rec.fuelOutLbs) errors << tl("Fuel remaining at on-block exceeds fuel at off-block.");
+    if (rec.landings < 1) errors << tl("At least one landing must be logged.");
+    if (rec.actualPic.trimmed().isEmpty()) errors << tl("Pilot in command is required.");
     return errors;
 }
 
@@ -184,11 +185,11 @@ AirframeTotals airframeTotals(const Aircraft& ac, const QList<Mission>& missions
 QString toString(MaintenanceState state) {
     switch (state) {
         case MaintenanceState::Ok: return "OK";
-        case MaintenanceState::DueSoon: return "DUE SOON";
-        case MaintenanceState::Overdue: return "OVERDUE";
-        case MaintenanceState::NotTracked: return "NOT TRACKED";
+        case MaintenanceState::DueSoon: return tl("DUE SOON");
+        case MaintenanceState::Overdue: return tl("OVERDUE");
+        case MaintenanceState::NotTracked: return tl("NOT TRACKED");
     }
-    return "NOT TRACKED";
+    return tl("NOT TRACKED");
 }
 
 MaintenanceStatus maintenanceStatus(const MaintenanceItem& item, const AirframeTotals& totals, const QDate& today) {
@@ -217,7 +218,7 @@ MaintenanceStatus maintenanceStatus(const MaintenanceItem& item, const AirframeT
         const int soon = std::min(10, std::max(1, static_cast<int>(std::lround(item.intervalCycles * 0.10))));
         if (rem < 0) overdue = true;
         else if (rem <= soon) dueSoon = true;
-        parts << QString("%1 cyc").arg(rem);
+        parts << tl("%1 cyc").arg(rem);
     }
     if (item.intervalDays > 0) {
         const QDate last = QDate::fromString(item.lastDoneDate, Qt::ISODate);
@@ -229,17 +230,17 @@ MaintenanceStatus maintenanceStatus(const MaintenanceItem& item, const AirframeT
             const int soon = std::min(30, std::max(1, static_cast<int>(std::lround(item.intervalDays * 0.10))));
             if (rem < 0) overdue = true;
             else if (rem <= soon) dueSoon = true;
-            parts << QString("%1 d").arg(rem);
+            parts << tl("%1 d").arg(rem);
         }
     }
 
     if (!tracked) {
         s.state = MaintenanceState::NotTracked;
-        s.summary = "No interval or last-done date";
+        s.summary = tl("No interval or last-done date");
         return s;
     }
     s.state = overdue ? MaintenanceState::Overdue : (dueSoon ? MaintenanceState::DueSoon : MaintenanceState::Ok);
-    s.summary = parts.join(" / ") + " remaining";
+    s.summary = parts.join(" / ") + tl(" remaining");
     return s;
 }
 

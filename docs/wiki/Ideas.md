@@ -28,7 +28,8 @@ New ideas, not sorted yet.
 
 ## Usability
 
-- French translation, with the language in the settings.
+- More languages, next to English and French. The texts of one language are in one file, `resources/lang/fr.json` for French.
+- The cockpit window of the X-Plane plugin in French.
 
 ## Technical
 

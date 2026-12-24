@@ -5,6 +5,7 @@
 #include "domain/MissionStatus.h"
 #include "domain/NavLog.h"
 #include "domain/WeatherWords.h"
+#include "domain/Language.h"
 
 #include <QBuffer>
 #include <QCryptographicHash>
@@ -44,10 +45,10 @@ constexpr qint64 kFailureLockMs = 60 * 1000;
 
 qint64 nowMs() { return QDateTime::currentMSecsSinceEpoch(); }
 
-HttpResponse plain(int status, const QByteArray& text) {
+HttpResponse plain(int status, const QString& text) {
     HttpResponse r;
     r.status = status;
-    r.body = text;
+    r.body = text.toUtf8();
     r.headers = {{"Cache-Control", "no-store"}};
     return r;
 }
@@ -278,7 +279,7 @@ bool WeatherWebServer::authorize(const HttpRequest& request, HttpResponse& denie
     const qint64 now = nowMs();
     if (now - peer.lastFailureMs > kFailureLockMs) peer.failures = 0;
     if (peer.failures >= kMaxFailures) {
-        denied = plain(429, "Too many wrong codes. Wait a minute.");
+        denied = plain(429, tl("Too many wrong codes. Wait a minute."));
         return false;
     }
     const QString code = request.query.queryItemValue("code");
@@ -291,13 +292,14 @@ bool WeatherWebServer::authorize(const HttpRequest& request, HttpResponse& denie
         ++peer.failures;
         peer.lastFailureMs = now;
     }
-    denied = plain(403, "Access code needed.");
+    denied = plain(403, tl("Access code needed."));
     return false;
 }
 
 void WeatherWebServer::handle(const HttpRequest& request, const LocalHttpServer::Reply& reply) {
     static const QHash<QString, QPair<QString, QByteArray>> pages = {
         {"/", {":/web/index.html", "text/html; charset=utf-8"}},
+        {"/texts.js", {":/web/fr.json", "text/javascript; charset=utf-8"}}, // see below
         {"/app.js", {":/web/app.js", "text/javascript; charset=utf-8"}},
         {"/style.css", {":/web/style.css", "text/css; charset=utf-8"}},
         {"/icon.png", {":/web/icon.png", "image/png"}},
@@ -305,8 +307,10 @@ void WeatherWebServer::handle(const HttpRequest& request, const LocalHttpServer:
     };
     if (const auto page = pages.constFind(request.path); page != pages.constEnd()) {
         QFile f(page->first);
-        if (!f.open(QIODevice::ReadOnly)) return reply(plain(404, "Not found."));
-        HttpResponse r = data(page->second, f.readAll());
+        if (!f.open(QIODevice::ReadOnly)) return reply(plain(404, tl("Not found.")));
+        const bool texts = request.path == "/texts.js";
+        HttpResponse r = data(page->second, texts && language() == Language::English ? QByteArray("{}") : f.readAll());
+        if (texts) r.body = "'use strict';\nconst LANGUAGE = '" + languageCode(language()).toLatin1() + "';\nconst TEXTS = " + r.body.trimmed() + ";\n";
         r.headers = {{"Cache-Control", "no-cache"}}; // may be kept, but asks each time whether it changed
         r.etag = hashOf(r.body);
         r.headers.emplaceBack("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; "
@@ -317,7 +321,7 @@ void WeatherWebServer::handle(const HttpRequest& request, const LocalHttpServer:
     }
 
     const bool tile = request.path.startsWith("/tiles/");
-    if (!tile && !request.path.startsWith("/api/")) return reply(plain(404, "Not found."));
+    if (!tile && !request.path.startsWith("/api/")) return reply(plain(404, tl("Not found.")));
     HttpResponse denied;
     if (!authorize(request, denied)) return reply(denied);
 
@@ -340,7 +344,7 @@ void WeatherWebServer::handle(const HttpRequest& request, const LocalHttpServer:
     if (request.path == "/api/field") return serveField(request, reply);
     if (request.path == "/api/forecast") {
         refreshWeather();
-        if (!m_forecast) return reply(plain(404, "No forecast."));
+        if (!m_forecast) return reply(plain(404, tl("No forecast.")));
         if (m_forecastOfBytes != m_forecast) {
             m_forecastBytes = deflate(forecastBytes(*m_forecast));
             m_forecastOfBytes = m_forecast;
@@ -350,14 +354,14 @@ void WeatherWebServer::handle(const HttpRequest& request, const LocalHttpServer:
         r.headers.emplaceBack("X-Forecast-Id", forecastId(*m_forecast).toLatin1());
         return reply(r);
     }
-    reply(plain(404, "Not found."));
+    reply(plain(404, tl("Not found.")));
 }
 
 // The weather along the route from the side, as large as the device asks for.
 void WeatherWebServer::serveProfile(const HttpRequest& request, const LocalHttpServer::Reply& reply) {
     const auto mission = m_controller->findMission(m_controller->trackedMissionId());
     const RouteCrossSection section = mission ? m_controller->routeCrossSection(*mission) : RouteCrossSection{};
-    if (!section.isValid()) return reply(plain(404, "No forecast for a route."));
+    if (!section.isValid()) return reply(plain(404, tl("No forecast for a route.")));
     const QSize size(std::clamp(request.query.queryItemValue("w").toInt(), 300, 2000), std::clamp(request.query.queryItemValue("h").toInt(), 200, 1200));
     const double scale = std::clamp(request.query.queryItemValue("scale").toDouble(), 1.0, 3.0);
     QImage image(size * scale, QImage::Format_RGB32);
@@ -387,9 +391,9 @@ void WeatherWebServer::serveField(const HttpRequest& request, const LocalHttpSer
     const int level = request.query.queryItemValue("level").toInt(&ok);
     const auto& layers = weatherLayers();
     const auto info = std::find_if(layers.cbegin(), layers.cend(), [&id](const WeatherLayerInfo& l) { return l.id == id; });
-    if (!ok || info == layers.cend()) return reply(plain(404, "No such layer."));
+    if (!ok || info == layers.cend()) return reply(plain(404, tl("No such layer.")));
     const WeatherFieldPtr field = m_controller->xplaneWeatherField(info->layer, level);
-    if (!field) return reply(plain(404, "No file from X-Plane for this layer."));
+    if (!field) return reply(plain(404, tl("No file from X-Plane for this layer.")));
 
     const bool altitude = info->layer == WeatherLayer::CloudTops || info->layer == WeatherLayer::CloudBase ||
                           info->layer == WeatherLayer::Storms;
@@ -420,7 +424,7 @@ void WeatherWebServer::serveTile(const QString& path, const LocalHttpServer::Rep
     const int x = m.captured(2).toInt();
     const int y = m.captured(3).toInt();
     if (!m.hasMatch() || z < mercator::kMinZoom || z > mercator::kMaxZoom || x >= (1 << z) || y >= (1 << z)) {
-        return reply(plain(404, "No such tile."));
+        return reply(plain(404, tl("No such tile.")));
     }
     const QString key = QString("%1/%2/%3").arg(z).arg(x).arg(y);
     const QByteArray cached = m_controller->osmTileProvider()->tileBytesOrRequest(z, x, y);
@@ -437,7 +441,7 @@ void WeatherWebServer::serveTile(const QString& path, const LocalHttpServer::Rep
         const LocalHttpServer::Reply reply = own->reply;
         waiting->erase(own);
         if (waiting->isEmpty()) m_waitingTiles.erase(waiting);
-        reply(plain(503, "Tile not available yet."));
+        reply(plain(503, tl("Tile not available yet.")));
     });
 }
 
@@ -470,7 +474,7 @@ QJsonObject WeatherWebServer::planJson(const std::optional<Mission>& mission) co
     if (mission) {
         root["mission"] = QJsonObject{{"id", mission->id},
                                       {"code", mission->missionCode},
-                                      {"status", toString(mission->status)},
+                                      {"status", statusText(mission->status)},
                                       {"dep", dep ? dep->icao : QString()},
                                       {"arr", arr ? arr->icao : QString()},
                                       {"alt", alt ? alt->icao : QString()},
@@ -543,7 +547,7 @@ QByteArray WeatherWebServer::kneeboardBytes() const {
         }
         root["charts"] = charts;
         root["code"] = mission->missionCode;
-        root["route"] = QString("%1 to %2").arg(in.dep ? in.dep->icao : "?", in.arr ? in.arr->icao : "?");
+        root["route"] = tl("%1 to %2").arg(in.dep ? in.dep->icao : "?", in.arr ? in.arr->icao : "?");
     }
     return QJsonDocument(root).toJson(QJsonDocument::Compact);
 }

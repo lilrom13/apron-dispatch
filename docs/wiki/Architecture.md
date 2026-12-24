@@ -23,6 +23,7 @@ Pure functions over plain structs; no I/O, no widgets, fully unit-tested.
 |---|---|
 | `Models.h` | `Airport`, `Runway`, `Aircraft` (performance, `WeightBalanceSpec`, `OperatingLimits`, `MaintenanceItem`), `Mission` (passengers, payload, route, weather, `PostFlightRecord`), `CrewMember`, `DispatchSettings`, `AppData`. |
 | `AppInfo.h` | The name of the program, in one place. |
+| `Language` | The language of the program: `tl("English text")` gives the French one from `resources/lang/fr.json`. See [below](#texts-in-two-languages). |
 | `MissionStatus` | The status enum, its JSON names and the allowed transitions. |
 | `Geo` | Great-circle distance and track, coordinates, pressure altitude, ISA. |
 | `RunwayPlanning` | Runway ends, ident normalisation, wind components, `selectRunway`. |
@@ -119,6 +120,16 @@ DispatchController::inputsFor(mission)      -> MissionInputs (airports, aircraft
 DispatchController::metricsFor(mission.id)  -> computeMissionMetrics(mission, inputs)  [cached]
 createBriefingDocument(mission, inputs, metrics)
 ```
+
+## Texts in two languages
+
+- Every text that the user reads goes through `tl("English text")`. Its French is in `resources/lang/fr.json`, with the English text as the key. A text without an entry is shown in English.
+- Two meanings of one English text: `tl("Surface", "level")` looks for `Surface @level` first.
+- Sentences are whole texts with `%1` for the values, never put together from words. Months, days and numbers in sentences use `textLocale()`.
+- What is **stored or sent** stays English: statuses, flight types, aircraft categories, runway surfaces, the logbook's CSV. Show it with `tl(value)`, and give a list to choose from with `addChoices()`, which keeps the English value as the data of the entry.
+- The iPad page has its own `tl('...')` in `app.js`, with the texts of `src/web/fr.json` and `{1}` for the values.
+- The setup file has its texts in `resources/setup.nsi`. It stores the choice where the program reads it (`ui/language` of `QSettings`).
+- `tst_language` fails when a text has no French, or when the values in it differ.
 
 ## Conventions
 

@@ -24,6 +24,7 @@ enum class MissionStatus {
     Cancelled
 };
 
+QString statusText(MissionStatus s); // in the language of the program
 QString toString(MissionStatus status);
 std::optional<MissionStatus> missionStatusFromString(const QString& text);
 QList<MissionStatus> allMissionStatuses();

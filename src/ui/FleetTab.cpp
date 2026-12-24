@@ -4,6 +4,7 @@
 #include "app/DispatchController.h"
 #include "app/FleetTableModel.h"
 #include "app/Theme.h"
+#include "domain/Language.h"
 
 #include <QMenu>
 #include <QHBoxLayout>
@@ -22,18 +23,18 @@ FleetTab::FleetTab(DispatchController* controller, QWidget* parent)
 
     auto* bar = new QHBoxLayout();
     bar->setSpacing(6);
-    m_countLabel = new QLabel("(0 aircraft)", this);
+    m_countLabel = new QLabel(tl("(0 aircraft)"), this);
     m_countLabel->setStyleSheet(themed("color:#444444;"));
 
     bar->addWidget(m_countLabel);
     bar->addStretch();
 
     auto* addMenu = new QMenu(this);
-    addMenu->addAction("New Aircraft...", this, &FleetTab::addAircraftRequested);
-    m_btnEdit = new QPushButton("Edit...", this);
-    m_btnDel = new QPushButton("Delete...", this);
+    addMenu->addAction(tl("New Aircraft..."), this, &FleetTab::addAircraftRequested);
+    m_btnEdit = new QPushButton(tl("Edit..."), this);
+    m_btnDel = new QPushButton(tl("Delete..."), this);
 
-    bar->addWidget(makeMenuButton("Add Aircraft", addMenu, this));
+    bar->addWidget(makeMenuButton(tl("Add Aircraft"), addMenu, this));
     bar->addWidget(m_btnEdit);
     bar->addWidget(m_btnDel);
     root->addLayout(bar);
@@ -53,7 +54,7 @@ FleetTab::FleetTab(DispatchController* controller, QWidget* parent)
     connect(m_btnDel, &QPushButton::clicked, this, [this]() { emit deleteAircraftRequested(m_table->selectedId()); });
 
     auto* refresh = new RefreshWhenShown(this, [this]() {
-        m_countLabel->setText(QString("%1 aircraft").arg(m_proxy->rowCount()));
+        m_countLabel->setText(tl("%1 aircraft").arg(m_proxy->rowCount()));
         m_table->fitColumns();
         updateButtons();
     });

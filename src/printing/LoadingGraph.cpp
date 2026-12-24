@@ -1,5 +1,6 @@
 #include "LoadingGraph.h"
 #include "domain/Units.h"
+#include "domain/Language.h"
 
 #include <QFont>
 #include <QPainter>
@@ -33,7 +34,7 @@ QImage loadingGraph(const WeightBalanceResult& wb, const QSize& size, double sca
     struct Mark { const WbCondition* at; QString name; };
     QList<Mark> marks;
     if (wb.cgComputed) {
-        for (const Mark& m : {Mark{&wb.zeroFuel, "ZFW"}, Mark{&wb.ramp, "RAMP"}, Mark{&wb.takeoff, "TOW"}, Mark{&wb.landing, "LDW"}}) {
+        for (const Mark& m : {Mark{&wb.zeroFuel, "ZFW"}, Mark{&wb.ramp, tl("RAMP")}, Mark{&wb.takeoff, "TOW"}, Mark{&wb.landing, "LDW"}}) {
             if (m.at->cgArmIn) marks << m;
         }
     }
@@ -80,7 +81,7 @@ QImage loadingGraph(const WeightBalanceResult& wb, const QSize& size, double sca
         p.setPen(kQuiet);
         p.drawText(QRectF(x(arm) - 25, plot.bottom() + 2, 50, 13), Qt::AlignCenter, QString::number(arm, 'f', armStep < 1.0 ? 1 : 0));
     }
-    p.drawText(QRectF(plot.left(), plot.bottom() + 15, plot.width(), 13), Qt::AlignCenter, "CG, INCHES AFT OF DATUM  (WEIGHT IN " + weightUnitName().toUpper() + ")");
+    p.drawText(QRectF(plot.left(), plot.bottom() + 15, plot.width(), 13), Qt::AlignCenter, tl("CG, INCHES AFT OF DATUM  (WEIGHT IN ") + weightUnitName().toUpper() + ")");
 
     QPolygonF area;
     for (const CgLimitPoint& l : limits) area << QPointF(x(l.fwdArmIn), y(l.weightLbs));
@@ -119,14 +120,14 @@ QImage loadingGraph(const WeightBalanceResult& wb, const QSize& size, double sca
     }
     p.setFont(graphFont(10, true));
     for (const Mark& m : marks) {
-        const bool ramp = m.name == "RAMP"; // beside the takeoff, a small mark without a name
+        const bool ramp = m.name == tl("RAMP"); // beside the takeoff, a small mark without a name
         const QPointF at(x(*m.at->cgArmIn), y(m.at->weightLbs));
         const bool bad = m.at->cgOutOfLimits() || m.at->overWeight();
         p.setPen(QPen(Qt::white, 1.5));
         p.setBrush(bad ? kBad : kInk);
         p.drawEllipse(at, ramp ? 2.8 : 4.5, ramp ? 2.8 : 4.5);
         if (ramp && !bad) continue;
-        const QString text = m.name + (bad ? " OUT" : "");
+        const QString text = m.name + (bad ? tl(" OUT") : "");
         const bool onTheLeft = at.x() + 60 > plot.right();
         const QRectF label(onTheLeft ? at.x() - 68 : at.x() + 8, at.y() - 7, 60, 14);
         p.setPen(bad ? kBad : kInk);

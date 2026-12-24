@@ -5,6 +5,7 @@
 #include "app/Theme.h"
 #include "domain/PostFlight.h"
 #include "services/TrackExport.h"
+#include "domain/Language.h"
 
 #include <QComboBox>
 #include <QFileDialog>
@@ -96,14 +97,14 @@ private:
 
 ReplayDialog::ReplayDialog(DispatchController* controller, const QString& missionId, QWidget* parent)
     : QDialog(parent), m_track(controller->savedTrack(missionId)) {
-    setWindowTitle("Replay Flight");
+    setWindowTitle(tl("Replay Flight"));
     resize(1080, 760);
     auto* root = new QVBoxLayout(this);
     m_values = new QLabel(this);
     m_values->setFont(monoFont(10, true));
     root->addWidget(m_values);
     if (m_track.size() < 2) {
-        m_values->setText("This flight has no recorded track.");
+        m_values->setText(tl("This flight has no recorded track."));
         return;
     }
 
@@ -113,10 +114,10 @@ ReplayDialog::ReplayDialog(DispatchController* controller, const QString& missio
         m_map->setMissionRoute(m->missionCode, ac ? ac->tailNumber : QString(),
                                buildRouteNodes(&*m, controller->findAirport(m->departureAirportId), controller->findAirport(m->arrivalAirportId)),
                                nullptr, RouteProgress{});
-        setWindowTitle("Replay Flight " + m->missionCode);
+        setWindowTitle(tl("Replay Flight ") + m->missionCode);
         const Airport *dep = controller->findAirport(m->departureAirportId), *arr = controller->findAirport(endAirportId(*m));
         m_name = m->missionCode;
-        m_description = QString("%1 to %2, %3%4").arg(dep ? dep->icao : "----", arr ? arr->icao : "----", m->departureDateTimeUtc.left(10), ac ? ", " + ac->tailNumber : "");
+        m_description = tl("%1 to %2, %3%4").arg(dep ? dep->icao : "----", arr ? arr->icao : "----", m->departureDateTimeUtc.left(10), ac ? ", " + ac->tailNumber : "");
     }
     m_map->setReplay(true);
     m_map->setShowForecast(false);
@@ -127,7 +128,7 @@ ReplayDialog::ReplayDialog(DispatchController* controller, const QString& missio
     root->addWidget(m_strip);
 
     auto* bar = new QHBoxLayout();
-    m_play = new QPushButton("Play", this);
+    m_play = new QPushButton(tl("Play"), this);
     m_play->setCheckable(true);
     m_play->setStyleSheet(themed("font-weight:bold;"));
     m_speed = new QComboBox(this);
@@ -135,9 +136,9 @@ ReplayDialog::ReplayDialog(DispatchController* controller, const QString& missio
     m_speed->setCurrentIndex(2);
     m_time = new QSlider(Qt::Horizontal, this);
     m_time->setRange(0, static_cast<int>(std::min<qint64>(m_track.last().epochSec - m_track.first().epochSec, 7 * 86400)));
-    auto* save = new QPushButton("Save Track...", this);
-    save->setToolTip("As a KML file for Google Earth, or as a GPX file for map programs");
-    auto* close = new QPushButton("Close", this);
+    auto* save = new QPushButton(tl("Save Track..."), this);
+    save->setToolTip(tl("As a KML file for Google Earth, or as a GPX file for map programs"));
+    auto* close = new QPushButton(tl("Close"), this);
     bar->addWidget(m_play);
     bar->addWidget(m_speed);
     bar->addWidget(m_time, 1);
@@ -157,13 +158,13 @@ ReplayDialog::ReplayDialog(DispatchController* controller, const QString& missio
 
 void ReplayDialog::saveTrack() {
     const QString docs = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-    const QString kml = "Google Earth (*.kml)", gpx = "GPX, for map programs (*.gpx)";
+    const QString kml = "Google Earth (*.kml)", gpx = tl("GPX, for map programs (*.gpx)");
     QString chosen = kml;
-    QString path = QFileDialog::getSaveFileName(this, "Save Track", docs + "/Track-" + m_name + ".kml", kml + ";;" + gpx, &chosen);
+    QString path = QFileDialog::getSaveFileName(this, tl("Save Track"), docs + "/Track-" + m_name + ".kml", kml + ";;" + gpx, &chosen);
     if (path.isEmpty()) return;
     if (chosen == gpx && path.endsWith(".kml", Qt::CaseInsensitive)) path = path.chopped(4) + ".gpx"; // the name was made for the other one
     QString error;
-    if (!exportTrack(path, m_track, m_name, m_description, &error)) QMessageBox::warning(this, "Track Not Saved", error);
+    if (!exportTrack(path, m_track, m_name, m_description, &error)) QMessageBox::warning(this, tl("Track Not Saved"), error);
 }
 
 void ReplayDialog::showTime(qint64 epochSec) {
@@ -177,14 +178,14 @@ void ReplayDialog::showTime(qint64 epochSec) {
     m_map->setFlightTrack(m_track.first(end - m_track.cbegin()));
     m_map->setAircraftState(state);
     m_strip->setTime(epochSec);
-    m_values->setText(QString("%1Z  |  %2 FT  |  %3 KT  |  %4 FPM  |  WIND %5/%6 KT")
+    m_values->setText(tl("%1Z  |  %2 FT  |  %3 KT  |  %4 FPM  |  WIND %5/%6 KT")
                           .arg(QDateTime::fromSecsSinceEpoch(epochSec, QTimeZone::utc()).toString("yyyy-MM-dd HH:mm:ss"))
                           .arg(qRound(state.altitudeMslFt)).arg(qRound(state.groundSpeedKts)).arg(qRound(state.verticalSpeedFpm / 100.0) * 100)
                           .arg(qRound(state.windDirTrueDeg), 3, 10, QChar('0')).arg(qRound(state.windSpeedKts)));
 }
 
 void ReplayDialog::play(bool on) {
-    m_play->setText(on ? "Pause" : "Play");
+    m_play->setText(on ? tl("Pause") : tl("Play"));
     if (!on) return m_timer.stop();
     if (m_time->value() >= m_time->maximum()) m_time->setValue(0);
     m_timer.start();

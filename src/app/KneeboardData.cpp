@@ -7,6 +7,7 @@
 #include "domain/MissionStatus.h"
 #include "domain/NavLog.h"
 #include "domain/RouteWeather.h"
+#include "domain/Language.h"
 
 #include <QJsonArray>
 
@@ -32,7 +33,7 @@ private:
 };
 
 QString runwayText(const RunwayPlan& runway, bool landing) {
-    if (!runway.end) return "not known";
+    if (!runway.end) return tl("not known");
     return runway.end->ident + ", " + feet(landing ? runway.end->landingDistanceFt : runway.end->lengthFt);
 }
 
@@ -41,69 +42,69 @@ QString surfaceText(const RunwayState& state, const RunwaySurfaceChoice& surface
 }
 
 QString airTemperature(const TakeoffConditions& c) {
-    return QString("%1 °C, pressure altitude %2 (%3)").arg(c.oatC).arg(feet(c.pressureAltFt), c.sourceLabel());
+    return tl("%1 °C, pressure altitude %2 (%3)").arg(c.oatC).arg(feet(c.pressureAltFt), c.sourceLabel());
 }
 
 QString notCountedText(const QStringList& what) {
-    return what.isEmpty() ? QString() : "Not counted, the aircraft file has no figures: " + what.join(", ") + ".";
+    return what.isEmpty() ? QString() : tl("Not counted, the aircraft file has no figures: ") + what.join(", ") + ".";
 }
 
 Card flightCard(const Mission& m, const MissionInputs& in, const MissionMetrics& met) {
-    Card c("Flight");
-    if (in.ac) c.row("Aircraft", in.ac->tailNumber + ", " + in.ac->model);
-    c.row("Departure", formatUtcDateTime(m.departureDateTimeUtc));
-    if (!m.departureParking.isEmpty()) c.row("Departure stand", m.departureParking);
-    if (!m.arrivalParking.isEmpty()) c.row("Arrival stand", m.arrivalParking);
-    c.row("Time", formatDuration(met.estimatedMinutes) + (met.etaUtc.isValid() ? ", arrival " + formatUtcTimeOnly(met.etaUtc) : QString()));
-    if (in.dep) c.row("Local at " + in.dep->icao, localTimesText(localTimes(*in.dep, parseUtcDateTime(m.departureDateTimeUtc))));
-    if (in.arr && met.etaUtc.isValid()) c.row("Local at " + in.arr->icao, localTimesText(localTimes(*in.arr, met.etaUtc)));
+    Card c(tl("Flight"));
+    if (in.ac) c.row(tl("Aircraft"), in.ac->tailNumber + ", " + in.ac->model);
+    c.row(tl("Departure"), formatUtcDateTime(m.departureDateTimeUtc));
+    if (!m.departureParking.isEmpty()) c.row(tl("Departure stand"), m.departureParking);
+    if (!m.arrivalParking.isEmpty()) c.row(tl("Arrival stand"), m.arrivalParking);
+    c.row(tl("Time", "clock"), formatDuration(met.estimatedMinutes) + (met.etaUtc.isValid() ? tl(", arrival ") + formatUtcTimeOnly(met.etaUtc) : QString()));
+    if (in.dep) c.row(tl("Local at ") + in.dep->icao, localTimesText(localTimes(*in.dep, parseUtcDateTime(m.departureDateTimeUtc))));
+    if (in.arr && met.etaUtc.isValid()) c.row(tl("Local at ") + in.arr->icao, localTimesText(localTimes(*in.arr, met.etaUtc)));
     c.row("Distance", QString("%1 NM").arg(met.distanceNm));
     if (met.flightProfile) {
         const FlightProfile& p = *met.flightProfile;
-        c.row("Cruise", QString("FL%1, %2 kt, %3").arg(p.cruiseAltitudeFt / 100, 3, 10, QChar('0')).arg(p.cruiseKtas).arg(flowText(p.cruiseFuelFlowLph)));
+        c.row(tl("Cruise"), QString("FL%1, %2 kt, %3").arg(p.cruiseAltitudeFt / 100, 3, 10, QChar('0')).arg(p.cruiseKtas).arg(flowText(p.cruiseFuelFlowLph)));
     }
-    if (m.antiIce) c.row("Anti-ice", "on");
-    if (in.alt) c.row("Alternate", QString("%1, %2 NM, %3").arg(in.alt->icao).arg(met.alternateDistanceNm).arg(formatDuration(met.alternateMinutes)));
+    if (m.antiIce) c.row(tl("Anti-ice"), tl("on"));
+    if (in.alt) c.row(tl("Alternate"), QString("%1, %2 NM, %3").arg(in.alt->icao).arg(met.alternateDistanceNm).arg(formatDuration(met.alternateMinutes)));
     return c;
 }
 
 Card fuelCard(const MissionMetrics& met) {
-    Card c("Fuel");
+    Card c(tl("Fuel"));
     const FuelPlan& f = met.fuel;
-    c.row("To load", weightText(f.totalRequiredLbs));
-    if (const QString uplift = describeUplift(f); !uplift.isEmpty()) c.row("Refuel", uplift);
-    c.row("Taxi", weightText(f.taxiFuelLbs));
-    c.row("Trip", weightText(f.tripFuelLbs));
-    c.row("Contingency", weightText(f.contingencyFuelLbs));
-    if (f.alternateFuelLbs > 0) c.row("Alternate", weightText(f.alternateFuelLbs));
-    c.row("Reserve", weightText(f.reserveFuelLbs));
-    if (f.extraFuelLbs > 0) c.row("Extra", weightText(f.extraFuelLbs));
-    if (f.usableFuelLbs > 0) c.row("Tanks", weightText(f.usableFuelLbs));
-    if (f.isCategoryEstimate) c.note("An estimate for the aircraft category.");
+    c.row(tl("To load"), weightText(f.totalRequiredLbs));
+    if (const QString uplift = describeUplift(f); !uplift.isEmpty()) c.row(tl("Refuel"), uplift);
+    c.row(tl("Taxi"), weightText(f.taxiFuelLbs));
+    c.row(tl("Trip"), weightText(f.tripFuelLbs));
+    c.row(tl("Contingency"), weightText(f.contingencyFuelLbs));
+    if (f.alternateFuelLbs > 0) c.row(tl("Alternate"), weightText(f.alternateFuelLbs));
+    c.row(tl("Reserve"), weightText(f.reserveFuelLbs));
+    if (f.extraFuelLbs > 0) c.row(tl("Extra"), weightText(f.extraFuelLbs));
+    if (f.usableFuelLbs > 0) c.row(tl("Tanks"), weightText(f.usableFuelLbs));
+    if (f.isCategoryEstimate) c.note(tl("An estimate for the aircraft category."));
     return c;
 }
 
 Card weightCard(const WeightBalanceResult& wb) {
-    Card c("Weights");
-    for (const auto& [name, w] : {std::pair("Zero fuel", &wb.zeroFuel), {"Takeoff", &wb.takeoff}, {"Landing", &wb.landing}}) {
-        c.row(name, weightText(w->weightLbs) + (w->limitLbs > 0 ? QString(" of %1").arg(shownWeight(w->limitLbs)) : QString()));
+    Card c(tl("Weights"));
+    for (const auto& [name, w] : {std::pair(tl("Zero fuel"), &wb.zeroFuel), {tl("Takeoff"), &wb.takeoff}, {tl("Landing"), &wb.landing}}) {
+        c.row(name, weightText(w->weightLbs) + (w->limitLbs > 0 ? tl(" of %1").arg(shownWeight(w->limitLbs)) : QString()));
     }
-    if (wb.cgComputed && wb.takeoff.cgArmIn) c.row("Takeoff CG", QString("%1 in").arg(*wb.takeoff.cgArmIn, 0, 'f', 1));
+    if (wb.cgComputed && wb.takeoff.cgArmIn) c.row(tl("Takeoff CG"), QString("%1 in").arg(*wb.takeoff.cgArmIn, 0, 'f', 1));
     return c;
 }
 
 Card tripCard(const QList<TripLeg>& trip, const QString& missionId) {
-    Card c("Trip");
+    Card c(tl("Trip"));
     for (const TripLeg& leg : trip) {
         c.row((leg.missionId == missionId ? "\u25B6 " : "") + leg.departureIcao + " - " + leg.arrivalIcao,
-              QString("%1, %2 to %3").arg(leg.from.toString("dd MMM"), formatUtcTimeOnly(leg.from), formatUtcTimeOnly(leg.to)));
+              tl("%1, %2 to %3").arg(textLocale().toString(leg.from, "dd MMM"), formatUtcTimeOnly(leg.from), formatUtcTimeOnly(leg.to)));
     }
     c.note(tripSummary(trip));
     return c;
 }
 
 Card navLogCard(const QList<NavLogRow>& log, bool withFuel, const QList<FlownPoint>& flown) {
-    Card c("Nav log");
+    Card c(tl("Nav log"));
     const bool live = flown.size() == log.size() && !log.isEmpty();
     for (qsizetype i = 0; i < log.size(); ++i) {
         const NavLogRow& r = log[i];
@@ -116,43 +117,43 @@ Card navLogCard(const QList<NavLogRow>& log, bool withFuel, const QList<FlownPoi
         }
         const FlownPoint& f = flown[i];
         if (f.skipped) {
-            c.row("\u2013 " + r.ident, "left out");
+            c.row("\u2013 " + r.ident, tl("left out"));
             continue;
         }
         parts << minutesSinceTakeoff(f.minutes) + QString(" (%1 min)").arg(signedNumber(f.minutes - r.minutes));
         if (withFuel && f.fuelLbs > 0) parts << weightText(f.fuelLbs) + QString(" (%1)").arg(signedNumber(shownWeight(f.fuelLbs) - shownWeight(r.fuelLbs)));
         c.row((f.passed ? "\u2713 " : "") + r.ident, parts.join(", "));
     }
-    c.note(live ? QString("Since takeoff. \u2713 as flown, the others as expected; in brackets against the plan.")
-                : QString("Planned times from the ETD without taxi") + (withFuel ? ", and the fuel on board." : "."));
+    c.note(live ? tl("Since takeoff. \u2713 as flown, the others as expected; in brackets against the plan.")
+                : tl("Planned times from the ETD without taxi") + (withFuel ? tl(", and the fuel on board.") : "."));
     return c;
 }
 
 Card takeoffCard(const Airport& dep, const MissionMetrics& met) {
     const TakeoffResult& to = *met.takeoff;
-    Card c("Takeoff " + dep.icao);
-    c.row("Runway", runwayText(met.depRunway, false));
-    c.row("Air", airTemperature(met.takeoffConditions));
-    c.row("Flaps", to.flaps + (to.antiIce ? ", anti-ice on" : ""));
+    Card c(tl("Takeoff ") + dep.icao);
+    c.row(tl("Runway"), runwayText(met.depRunway, false));
+    c.row(tl("Air"), airTemperature(met.takeoffConditions));
+    c.row(tl("Flaps"), to.flaps + (to.antiIce ? tl(", anti-ice on") : ""));
     if (to.exceedsLimit) {
-        c.row("No figures", to.limitReason);
+        c.row(tl("No figures"), to.limitReason);
     } else {
         c.row("V1 / VR / V2", QString("%1 / %2 / %3 kt").arg(to.v1Kias).arg(to.vrKias).arg(to.v2Kias));
-        if (to.enrouteClimbKias > 0) c.row("Enroute climb", QString("%1 kt").arg(to.enrouteClimbKias));
-        c.row("Field length", feet(to.fieldLengthFt));
-        if (to.returnVrefKias > 0) c.row("Return VREF", QString("%1 kt").arg(to.returnVrefKias));
+        if (to.enrouteClimbKias > 0) c.row(tl("Enroute climb"), QString("%1 kt").arg(to.enrouteClimbKias));
+        c.row(tl("Field length"), feet(to.fieldLengthFt));
+        if (to.returnVrefKias > 0) c.row(tl("Return VREF"), QString("%1 kt").arg(to.returnVrefKias));
     }
-    if (const QString state = surfaceText(to.runway, met.depSurface); !state.isEmpty()) c.row("Surface", state);
+    if (const QString state = surfaceText(to.runway, met.depSurface); !state.isEmpty()) c.row(tl("Surface"), state);
     if (!met.takeoffLimits.isEmpty()) {
-        c.row("Highest weight", weightText(met.takeoffLimits.first().lbs) + " (" + met.takeoffLimits.first().reason.toLower() + ")");
+        c.row(tl("Highest weight"), weightText(met.takeoffLimits.first().lbs) + " (" + met.takeoffLimits.first().reason.toLower() + ")");
     }
-    if (met.climbOutPercent) c.row("One engine climb", QString("%1 %").arg(*met.climbOutPercent, 0, 'f', 1));
+    if (met.climbOutPercent) c.row(tl("One engine climb"), QString("%1 %").arg(*met.climbOutPercent, 0, 'f', 1));
     c.note(notCountedText(to.notCounted));
     return c;
 }
 
 Card technicalLogCard(const QList<Defect>& defects, const QDate& on) {
-    Card c("Technical log");
+    Card c(tl("Technical log"));
     for (const Defect& d : defects) c.row(toString(defectState(d, on)).toLower(), defectText(d, on));
     return c;
 }
@@ -169,31 +170,31 @@ Card radioCard(const QList<AirportRadio>& radio) {
 }
 
 Card forecastCard(const MissionInputs& in, const MissionMetrics& met) {
-    Card c("Forecast");
+    Card c(tl("Forecast"));
     const struct { const Airport* airport; const std::optional<TafOutlook>& forecast; } all[] = {{in.dep, met.depForecast}, {in.arr, met.arrForecast}, {in.alt, met.altForecast}};
     for (const auto& a : all) {
         if (a.airport && a.forecast) c.row(a.airport->icao + " " + formatUtcTimeOnly(a.forecast->at), tafOutlookText(*a.forecast).replace("; ", "\n"));
     }
-    c.note("From the TAF, for the planned times.");
+    c.note(tl("From the TAF, for the planned times."));
     return c;
 }
 
 Card landingCard(const Airport& arr, const MissionMetrics& met) {
     const LandingResult& l = *met.landing;
-    Card c("Landing " + arr.icao);
-    c.row("Runway", runwayText(met.arrRunway, true));
-    c.row("Air", airTemperature(met.landingConditions));
-    c.row("Flaps", l.flaps);
+    Card c(tl("Landing ") + arr.icao);
+    c.row(tl("Runway"), runwayText(met.arrRunway, true));
+    c.row(tl("Air"), airTemperature(met.landingConditions));
+    c.row(tl("Flaps"), l.flaps);
     if (!l.hasFigures()) {
-        c.row("No figures", l.limitReason);
+        c.row(tl("No figures"), l.limitReason);
     } else {
         c.row("VAPP / VREF", QString("%1 / %2 kt").arg(l.vappKias).arg(l.vrefKias));
-        c.row("Landing distance", feet(l.distanceFt));
-        c.row("Plan with", feet(l.planningDistanceFt));
+        c.row(tl("Landing distance"), feet(l.distanceFt));
+        c.row(tl("Plan with"), feet(l.planningDistanceFt));
     }
-    if (const QString state = surfaceText(l.runway, met.arrSurface); !state.isEmpty()) c.row("Surface", state);
-    if (l.weightLimitLbs) c.row("Highest weight", weightText(*l.weightLimitLbs));
-    if (met.missedApproachPercent) c.row("One engine go-around", QString("%1 %").arg(*met.missedApproachPercent, 0, 'f', 1));
+    if (const QString state = surfaceText(l.runway, met.arrSurface); !state.isEmpty()) c.row(tl("Surface"), state);
+    if (l.weightLimitLbs) c.row(tl("Highest weight"), weightText(*l.weightLimitLbs));
+    if (met.missedApproachPercent) c.row(tl("One engine go-around"), QString("%1 %").arg(*met.missedApproachPercent, 0, 'f', 1));
     c.note(notCountedText(l.notCounted));
     return c;
 }
@@ -212,9 +213,9 @@ QJsonObject kneeboardJson(const Mission& mission, const MissionInputs& in, const
     if (met.depForecast || met.arrForecast || met.altForecast) cards.append(forecastCard(in, met).json());
     if (const QList<AirportRadio> radio = radioOf(in, met); !radio.isEmpty()) cards.append(radioCard(radio).json());
     for (const AirportNotices& a : noticesOf(in, mission)) {
-        Card c("Notices " + a.icao);
-        if (a.closed) c.row("Airport", "CLOSED");
-        for (const QString& line : noticeLines(a)) c.row(line.startsWith("CLOSED: ") ? "Closed" : "", line.startsWith("CLOSED: ") ? line.mid(8) : line);
+        Card c(tl("Notices ") + a.icao);
+        if (a.closed) c.row(tl("Airport"), tl("CLOSED"));
+        for (const QString& line : noticeLines(a)) c.row(line.startsWith(tl("CLOSED: ")) ? tl("Closed") : "", line.startsWith(tl("CLOSED: ")) ? line.mid(tl("CLOSED: ").size()) : line);
         cards.append(c.json());
     }
     if (met.fuel.available) cards.append(fuelCard(met).json());
@@ -224,7 +225,7 @@ QJsonObject kneeboardJson(const Mission& mission, const MissionInputs& in, const
 
     QJsonArray alerts;
     for (const MissionAlert& a : met.alerts) {
-        const char* level = a.level == AlertLevel::Danger ? "danger" : a.level == AlertLevel::Warning ? "warning" : "info";
+        const QString level = a.level == AlertLevel::Danger ? tl("danger") : a.level == AlertLevel::Warning ? tl("warning") : tl("info");
         alerts.append(QJsonArray{level, a.title, a.detail});
     }
     QJsonObject root{{"cards", cards}, {"alerts", alerts}};

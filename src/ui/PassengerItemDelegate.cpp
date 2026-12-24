@@ -2,6 +2,8 @@
 #include "app/PassengerTableModel.h"
 #include "domain/Models.h"
 #include "domain/Units.h"
+#include "UiHelpers.h"
+#include "domain/Language.h"
 
 #include <QComboBox>
 #include <QCompleter>
@@ -29,7 +31,7 @@ QWidget* PassengerItemDelegate::createEditor(
     }
     if (index.column() == PassengerTableModel::ColRole) {
         auto* combo = new QComboBox(parent);
-        combo->addItems(passengerRoleList());
+        addChoices(combo, passengerRoleList());
         return combo;
     }
     if (index.column() == PassengerTableModel::ColBaggage) {
@@ -42,7 +44,7 @@ QWidget* PassengerItemDelegate::createEditor(
         auto* spin = new QSpinBox(parent);
         spin->setRange(1, shownLoad(250));
         spin->setSuffix(" " + loadUnitName());
-        spin->setToolTip("Body weight for weight & balance (child / infant weights are allowed)");
+        spin->setToolTip(tl("Body weight for weight & balance (child / infant weights are allowed)"));
         return spin;
     }
     return QStyledItemDelegate::createEditor(parent, option, index);
@@ -51,7 +53,7 @@ QWidget* PassengerItemDelegate::createEditor(
 void PassengerItemDelegate::setEditorData(QWidget* editor, const QModelIndex& index) const {
     if (index.column() == PassengerTableModel::ColRole) {
         if (auto* combo = qobject_cast<QComboBox*>(editor)) {
-            combo->setCurrentText(index.data(Qt::EditRole).toString());
+            selectChoice(combo, index.data(Qt::EditRole).toString());
             return;
         }
     }
@@ -71,7 +73,7 @@ void PassengerItemDelegate::setModelData(
 ) const {
     if (index.column() == PassengerTableModel::ColRole) {
         if (auto* combo = qobject_cast<QComboBox*>(editor)) {
-            model->setData(index, combo->currentText(), Qt::EditRole);
+            model->setData(index, combo->currentData().toString(), Qt::EditRole);
             return;
         }
     }

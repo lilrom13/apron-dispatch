@@ -1,6 +1,7 @@
 #include "JsonDataStore.h"
 #include "domain/AviationCalc.h"
 #include "domain/WeightBalance.h"
+#include "domain/Language.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -501,7 +502,7 @@ QJsonObject JsonDataStore::serialize(const AppData& data) {
 
 bool JsonDataStore::deserialize(const QJsonObject& root, AppData& outData, QString* error) {
     if (!root.value("airports").isArray() || !root.value("missions").isArray()) {
-        if (error) *error = "missing 'airports' or 'missions' list";
+        if (error) *error = tl("missing 'airports' or 'missions' list");
         return false;
     }
 

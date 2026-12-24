@@ -1,4 +1,5 @@
 #include "AircraftTypeFile.h"
+#include "domain/Language.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -28,18 +29,18 @@ struct Place {
     const QString& section;
     int row = 0;
     const char* column = "";
-    operator QString() const { return QString("%1, row %2: %3").arg(section).arg(row).arg(QLatin1String(column)); }
+    operator QString() const { return tl("%1, row %2: %3").arg(section).arg(row).arg(QLatin1String(column)); }
 };
 
 template <typename Where>
 double checkedNumber(const QJsonValue& v, const Where& where, double min, double max, bool whole) {
-    if (!v.isDouble()) throw FileError{QString(where) + " must be a number."};
+    if (!v.isDouble()) throw FileError{QString(where) + tl(" must be a number.")};
     const double d = v.toDouble();
     if (d < min || d > max) {
-        throw FileError{QString("%1 is %2, expected %3 to %4.")
+        throw FileError{tl("%1 is %2, expected %3 to %4.")
                             .arg(QString(where), QString::number(d), QString::number(min, 'f', 0), QString::number(max, 'f', 0))};
     }
-    if (whole && d != std::floor(d)) throw FileError{QString("%1 is %2, expected a whole number.").arg(QString(where)).arg(d)};
+    if (whole && d != std::floor(d)) throw FileError{tl("%1 is %2, expected a whole number.").arg(QString(where)).arg(d)};
     return d;
 }
 
@@ -51,10 +52,10 @@ template <typename Field>
 Field readValue(const QJsonValue& v, const Place& where, double min, double max) {
     if constexpr (std::is_same_v<Field, QString>) {
         const QString text = v.toString().trimmed();
-        if (text.isEmpty()) throw FileError{QString(where) + " must be a text in quotes."};
+        if (text.isEmpty()) throw FileError{QString(where) + tl(" must be a text in quotes.")};
         return text;
     } else if constexpr (std::is_same_v<Field, bool>) {
-        if (!v.isBool()) throw FileError{QString(where) + " must be true or false."};
+        if (!v.isBool()) throw FileError{QString(where) + tl(" must be true or false.")};
         return v.toBool();
     } else {
         return static_cast<Field>(checkedNumber(v, where, min, max, std::is_same_v<Field, int>));
@@ -103,7 +104,7 @@ QList<Row> readTable(const Source& source, const QString& section, const QList<C
     const QJsonObject table = file.value(section).toObject();
     const QJsonArray names = table.value("columns").toArray();
     const QJsonArray rows = table.value("rows").toArray();
-    if (names.isEmpty() || rows.isEmpty()) throw FileError{section + " needs \"columns\" and \"rows\"."};
+    if (names.isEmpty() || rows.isEmpty()) throw FileError{section + tl(" needs \"columns\" and \"rows\".")};
 
     QList<const Column<Row>*> order;
     for (const QJsonValue& name : names) {
@@ -111,23 +112,23 @@ QList<Row> readTable(const Source& source, const QString& section, const QList<C
         for (const Column<Row>& col : known) {
             if (name.toString() == QLatin1String(col.name)) found = &col;
         }
-        if (!found) throw FileError{QString("%1: unknown column \"%2\".").arg(section, name.toString())};
-        if (order.contains(found)) throw FileError{QString("%1: column \"%2\" is there twice.").arg(section, name.toString())};
+        if (!found) throw FileError{tl("%1: unknown column \"%2\".").arg(section, name.toString())};
+        if (order.contains(found)) throw FileError{tl("%1: column \"%2\" is there twice.").arg(section, name.toString())};
         order << found;
     }
     for (const Column<Row>& col : known) {
         if (col.rule != Optional && col.rule != OptionalOrNull && !order.contains(&col)) {
-            throw FileError{QString("%1: the column \"%2\" is missing.").arg(section, QLatin1String(col.name))};
+            throw FileError{tl("%1: the column \"%2\" is missing.").arg(section, QLatin1String(col.name))};
         }
     }
 
     QList<Row> out;
     QSet<QString> seen;
     for (int i = 0; i < rows.size(); ++i) {
-        const auto where = [&] { return QString("%1, row %2").arg(section).arg(i + 1); };
+        const auto where = [&] { return tl("%1, row %2").arg(section).arg(i + 1); };
         const QJsonArray values = rows[i].toArray();
         if (values.size() != order.size()) {
-            throw FileError{QString("%1 has %2 values for %3 columns.").arg(where()).arg(values.size()).arg(order.size())};
+            throw FileError{tl("%1 has %2 values for %3 columns.").arg(where()).arg(values.size()).arg(order.size())};
         }
         Row row;
         QStringList conditions;
@@ -136,7 +137,7 @@ QList<Row> readTable(const Source& source, const QString& section, const QList<C
             if (order[c]->key) conditions << values[c].toVariant().toString();
         }
         const QString key = conditions.join('|');
-        if (seen.contains(key)) throw FileError{where() + " repeats the conditions of an earlier row."};
+        if (seen.contains(key)) throw FileError{where() + tl(" repeats the conditions of an earlier row.")};
         seen.insert(key);
         out << row;
     }
@@ -303,7 +304,7 @@ void checkTakeoffTable(const PerformanceTables& t) {
     QHash<QString, QSet<int>> chartWeights; // by flaps and anti-ice
     QHash<QString, QSet<int>> blockWeights; // by flaps, anti-ice, altitude and temperature
     const auto chartOf = [](const TakeoffRow& r) {
-        return QString("flaps %1, anti-ice %2%3").arg(r.flaps, r.antiIce ? "on" : "off", r.runway == kDryRunway ? "" : ", " + r.runway);
+        return tl("flaps %1, anti-ice %2%3").arg(r.flaps, r.antiIce ? tl("on") : tl("off"), r.runway == kDryRunway ? "" : ", " + r.runway);
     };
     const auto blockOf = [&](const TakeoffRow& r) {
         return QString("%1, %2 ft, %3 C").arg(chartOf(r)).arg(r.pressureAltFt).arg(r.oatC);
@@ -312,14 +313,14 @@ void checkTakeoffTable(const PerformanceTables& t) {
         const TakeoffRow& r = t.takeoff[i];
         const int figures = (r.v1Kias > 0) + (r.vrKias > 0) + (r.v2Kias > 0) + (r.fieldLengthFt > 0);
         if (figures != 0 && figures != 4) {
-            throw FileError{QString("takeoff, row %1: give all of v1, vr, v2 and fieldFt, or null for all four.").arg(i + 1)};
+            throw FileError{tl("takeoff, row %1: give all of v1, vr, v2 and fieldFt, or null for all four.").arg(i + 1)};
         }
         chartWeights[chartOf(r)].insert(r.weightLbs);
         blockWeights[blockOf(r)].insert(r.weightLbs);
     }
     for (const TakeoffRow& r : t.takeoff) {
         if (blockWeights[blockOf(r)].size() != chartWeights[chartOf(r)].size()) {
-            throw FileError{QString("takeoff: some weights are missing for %1. Use null where the chart gives no figure.")
+            throw FileError{tl("takeoff: some weights are missing for %1. Use null where the chart gives no figure.")
                                 .arg(blockOf(r))};
         }
     }
@@ -327,7 +328,7 @@ void checkTakeoffTable(const PerformanceTables& t) {
 
 void expectOneOf(const QString& section, int row, const QString& value, const QStringList& allowed) {
     if (allowed.contains(value)) return;
-    throw FileError{QString("%1, row %2: \"%3\" is not one of: %4.").arg(section).arg(row + 1).arg(value, allowed.join(", "))};
+    throw FileError{tl("%1, row %2: \"%3\" is not one of: %4.").arg(section).arg(row + 1).arg(value, allowed.join(", "))};
 }
 
 void checkRunwayTables(const PerformanceTables& t) {
@@ -345,7 +346,7 @@ void checkRunwayTables(const PerformanceTables& t) {
         const LandingRow& r = t.landing[i];
         const int figures = (r.vappKias > 0) + (r.vrefKias > 0) + (r.distanceFt > 0);
         if (figures != 0 && figures != 3) {
-            throw FileError{QString("landing, row %1: give all of vapp, vref and distanceFt, or null for all three.").arg(i + 1)};
+            throw FileError{tl("landing, row %1: give all of vapp, vref and distanceFt, or null for all three.").arg(i + 1)};
         }
     }
     const QStringList takeoffFlaps = t.flapSettings();
@@ -360,7 +361,7 @@ void checkAltitudeRule(const PerformanceTables& t) {
         const int below = t.altitudeForDistance[i].belowNm;
         const bool last = i + 1 == t.altitudeForDistance.size();
         if (last ? below != 0 : below <= previous) {
-            throw FileError{"altitudeForDistance: belowNm must rise from row to row and end with null (any distance)."};
+            throw FileError{tl("altitudeForDistance: belowNm must rise from row to row and end with null (any distance).")};
         }
         previous = below;
     }
@@ -373,11 +374,11 @@ struct Values {
     QJsonObject object;
 
     Values(const QJsonObject& file, const QString& name) : section(name), object(file.value(name).toObject()) {
-        if (object.isEmpty()) throw FileError{QString("The section \"%1\" is missing.").arg(name)};
+        if (object.isEmpty()) throw FileError{tl("The section \"%1\" is missing.").arg(name)};
     }
     bool has(const char* name) const { return object.contains(QLatin1String(name)); }
     double number(const char* name, double min, double max, bool whole = false) const {
-        if (!has(name)) throw FileError{QString("%1: \"%2\" is missing.").arg(section, QLatin1String(name))};
+        if (!has(name)) throw FileError{tl("%1: \"%2\" is missing.").arg(section, QLatin1String(name))};
         return checkedNumber(object.value(QLatin1String(name)), QString("%1: %2").arg(section, QLatin1String(name)),
                              min, max, whole);
     }
@@ -401,17 +402,17 @@ QStringList textList(const QJsonObject& file, const char* name) {
 
 PerformanceTables readFile(const QJsonObject& file) {
     if (file.value("format").toString() != "apron-aircraft-type") {
-        throw FileError{"This is not an aircraft file (\"format\" must be \"apron-aircraft-type\")."};
+        throw FileError{tl("This is not an aircraft file (\"format\" must be \"apron-aircraft-type\").")};
     }
     if (file.value("formatVersion").toInt() != 1) {
-        throw FileError{"This aircraft file was made for another version of the program (\"formatVersion\" must be 1)."};
+        throw FileError{tl("This aircraft file was made for another version of the program (\"formatVersion\" must be 1).")};
     }
 
     PerformanceTables t;
     t.name = file.value("name").toString().trimmed();
-    if (t.name.isEmpty()) throw FileError{"\"name\" is missing."};
+    if (t.name.isEmpty()) throw FileError{tl("\"name\" is missing.")};
     t.icaoTypes = textList(file, "icaoTypes");
-    if (t.icaoTypes.isEmpty()) throw FileError{"\"icaoTypes\" needs at least one type, for example [\"C25A\"]."};
+    if (t.icaoTypes.isEmpty()) throw FileError{tl("\"icaoTypes\" needs at least one type, for example [\"C25A\"].")};
     t.modelContains = textList(file, "modelContains");
     t.revision = file.value("revision").toString().trimmed();
     t.author = file.value("author").toString().trimmed();
@@ -433,7 +434,7 @@ PerformanceTables readFile(const QJsonObject& file) {
         if (aircraft.has("category")) {
             t.category = aircraft.object.value("category").toString().trimmed();
             if (!aircraftCategoryList().contains(t.category)) {
-                throw FileError{QString("aircraft: \"category\" must be one of: %1.").arg(aircraftCategoryList().join(", "))};
+                throw FileError{tl("aircraft: \"category\" must be one of: %1.").arg(aircraftCategoryList().join(", "))};
             }
         }
         t.maxPassengers = aircraft.wholeOr(0, "maxPassengers", 1, 500);
@@ -443,7 +444,7 @@ PerformanceTables readFile(const QJsonObject& file) {
         if (aircraft.has("fuelType")) {
             t.fuelType = aircraft.object.value("fuelType").toString().trimmed().toLower();
             if (t.fuelType != "jet" && t.fuelType != "avgas") {
-                throw FileError{"aircraft: \"fuelType\" must be \"jet\" or \"avgas\"."};
+                throw FileError{tl("aircraft: \"fuelType\" must be \"jet\" or \"avgas\".")};
             }
         }
     }
@@ -471,10 +472,10 @@ PerformanceTables readFile(const QJsonObject& file) {
     if (!t.cruise.isEmpty()) t.antiIceFuelFactor = Values(file, "cruise").numberOr(1, "antiIceFuelFactor", 1, 2);
 
     if (!t.hasProfile() && !(t.climb.isEmpty() && t.cruise.isEmpty() && t.descent.isEmpty())) {
-        throw FileError{"Climb, cruise and descent belong together: one of the three tables is missing."};
+        throw FileError{tl("Climb, cruise and descent belong together: one of the three tables is missing.")};
     }
     if (!t.hasTakeoff() && !t.hasProfile()) {
-        throw FileError{"The file needs a takeoff table, or climb, cruise and descent tables."};
+        throw FileError{tl("The file needs a takeoff table, or climb, cruise and descent tables.")};
     }
     checkRunwayTables(t);
     checkTakeoffTable(t);
@@ -501,12 +502,12 @@ std::optional<PerformanceTables> readAircraftType(const QByteArray& json, QStrin
         if (errorOut) *errorOut = why;
         return std::nullopt;
     };
-    if (json.size() > kMaxFileBytes) return fail("The file is too large for an aircraft file.");
+    if (json.size() > kMaxFileBytes) return fail(tl("The file is too large for an aircraft file."));
     QJsonParseError parseError;
     const QJsonDocument doc = QJsonDocument::fromJson(json, &parseError);
     if (parseError.error != QJsonParseError::NoError) {
         const int line = static_cast<int>(json.left(parseError.offset).count('\n')) + 1;
-        return fail(QString("The file is not valid JSON, line %1: %2.").arg(line).arg(parseError.errorString()));
+        return fail(tl("The file is not valid JSON, line %1: %2.").arg(line).arg(parseError.errorString()));
     }
     try {
         PerformanceTables tables = readFile(doc.object());
@@ -544,7 +545,7 @@ AircraftTypes loadAircraftTypes(const QStringList& folders) {
             for (qsizetype i = 0; i < out.types.size(); ++i) {
                 for (const QString& icao : type->icaoTypes) {
                     if (out.types[i].icaoTypes.contains(icao, Qt::CaseInsensitive)) {
-                        out.problems << QString("%1: not used for %2, which %3 already covers.").arg(label, icao, labels[i]);
+                        out.problems << tl("%1: not used for %2, which %3 already covers.").arg(label, icao, labels[i]);
                     }
                 }
             }

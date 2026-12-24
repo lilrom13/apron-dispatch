@@ -1,5 +1,7 @@
 #include "AircraftFileDialog.h"
 #include "app/Theme.h"
+#include "UiHelpers.h"
+#include "domain/Language.h"
 
 #include <QAbstractTableModel>
 #include <QApplication>
@@ -50,8 +52,8 @@ public:
         const AircraftFileColumn& c = m_table.columns[section];
         if (role == Qt::DisplayRole) return c.name + (c.needed ? " *" : "");
         if (role == Qt::ToolTipRole) {
-            const QString kind = c.kind == AircraftFileCell::Flag ? "yes or no" : c.kind == AircraftFileCell::Text ? "a text" : "a number";
-            return QString("%1: %2%3%4").arg(c.name, kind, c.needed ? "" : ", optional", c.mayBeEmpty ? ", empty where the chart has no figure" : "");
+            const QString kind = c.kind == AircraftFileCell::Flag ? tl("yes or no") : c.kind == AircraftFileCell::Text ? tl("a text") : tl("a number");
+            return QString("%1: %2%3%4").arg(c.name, kind, c.needed ? "" : tl(", optional"), c.mayBeEmpty ? tl(", empty where the chart has no figure") : "");
         }
         return {};
     }
@@ -157,11 +159,11 @@ std::optional<QJsonObject> AircraftFileDialog::readFile(const QString& path, QSt
     QJsonParseError error;
     const QJsonObject file = QJsonDocument::fromJson(json, &error).object();
     if (error.error != QJsonParseError::NoError) {
-        *errorOut = QString("Line %1: %2.").arg(json.left(error.offset).count('\n') + 1).arg(error.errorString());
+        *errorOut = tl("Line %1: %2.").arg(json.left(error.offset).count('\n') + 1).arg(error.errorString());
         return std::nullopt;
     }
     if (file.value("format").toString() != kFormat) {
-        *errorOut = "This is not an aircraft file.";
+        *errorOut = tl("This is not an aircraft file.");
         return std::nullopt;
     }
     return file;
@@ -181,12 +183,12 @@ AircraftFileDialog::AircraftFileDialog(DispatchController* controller, const QSt
 
     m_sections = new QListWidget(this);
     m_sections->setObjectName("sections");
-    m_sections->setFixedWidth(200);
-    m_sections->addItem("Type, weights, fuel, limits");
+    m_sections->setFixedWidth(language() == Language::French ? 290 : 200);
+    m_sections->addItem(tl("Type, weights, fuel, limits"));
 
     m_values = new QTableWidget(static_cast<int>(aircraftFileValues().size()), 2, this);
     m_values->setObjectName("values");
-    m_values->setHorizontalHeaderLabels({"WHAT (* = NEEDED)", "VALUE"});
+    m_values->setHorizontalHeaderLabels({tl("WHAT (* = NEEDED)"), tl("VALUE")});
     m_values->verticalHeader()->hide();
     m_values->setColumnWidth(0, 330);
     m_values->horizontalHeader()->setStretchLastSection(true);
@@ -196,13 +198,13 @@ AircraftFileDialog::AircraftFileDialog(DispatchController* controller, const QSt
     m_view = new QTableView(this);
     m_view->setObjectName("cells");
     m_view->verticalHeader()->setDefaultSectionSize(20);
-    auto* pasteRows = new QPushButton("Paste", this);
-    pasteRows->setToolTip("Rows from a spreadsheet, Ctrl+V. With the names of the columns in the first row they can be in any order.");
-    auto* copyTable = new QPushButton("Copy Table", this);
-    copyTable->setToolTip("The whole table with its column names, to be changed in a spreadsheet and pasted back");
-    auto* add = new QPushButton("Add Row", this);
-    add->setToolTip("Below the selected row, as a copy of it");
-    auto* remove = new QPushButton("Remove Rows", this);
+    auto* pasteRows = new QPushButton(tl("Paste"), this);
+    pasteRows->setToolTip(tl("Rows from a spreadsheet, Ctrl+V. With the names of the columns in the first row they can be in any order."));
+    auto* copyTable = new QPushButton(tl("Copy Table"), this);
+    copyTable->setToolTip(tl("The whole table with its column names, to be changed in a spreadsheet and pasted back"));
+    auto* add = new QPushButton(tl("Add Row"), this);
+    add->setToolTip(tl("Below the selected row, as a copy of it"));
+    auto* remove = new QPushButton(tl("Remove Rows"), this);
     auto* bar = new QHBoxLayout;
     for (QPushButton* b : {pasteRows, copyTable, add, remove}) {
         b->setAutoDefault(false);
@@ -223,11 +225,11 @@ AircraftFileDialog::AircraftFileDialog(DispatchController* controller, const QSt
     m_status = new QLabel(this);
     m_status->setObjectName("status");
     m_status->setWordWrap(true);
-    m_show = new QPushButton("Show", this);
+    m_show = new QPushButton(tl("Show"), this);
     m_show->setAutoDefault(false);
-    auto* save = new QPushButton("Save", this);
+    auto* save = new QPushButton(tl("Save"), this);
     save->setDefault(true);
-    auto* cancel = new QPushButton("Cancel", this);
+    auto* cancel = new QPushButton(tl("Cancel"), this);
     auto* bottom = new QHBoxLayout;
     bottom->addWidget(m_status, 1);
     bottom->addWidget(m_show);
@@ -296,7 +298,7 @@ void AircraftFileDialog::fillValues(const QJsonObject& file) {
         const AircraftFileValue& v = all[row];
         auto* what = new QTableWidgetItem(v.label + (v.needed ? " *" : ""));
         what->setFlags(Qt::ItemIsEnabled);
-        what->setToolTip(v.section.isEmpty() ? v.name : v.section + ": " + v.name);
+        what->setToolTip(v.section.isEmpty() ? v.name : v.section + tl(": ") + v.name);
         m_values->setItem(row, 0, what);
 
         const QJsonValue value = v.section.isEmpty() ? file.value(v.name) : file.value(v.section).toObject().value(v.name);
@@ -308,9 +310,9 @@ void AircraftFileDialog::fillValues(const QJsonObject& file) {
         }
         if (const QStringList choices = choicesOf(v); !choices.isEmpty()) {
             auto* box = new QComboBox(m_values);
-            box->addItems(choices);
-            if (box->findText(texts.first()) < 0) box->addItem(texts.first());
-            box->setCurrentText(texts.first());
+            addChoices(box, choices);
+            if (box->findData(texts.first()) < 0) box->addItem(texts.first(), texts.first());
+            selectChoice(box, texts.first());
             connect(box, &QComboBox::currentTextChanged, this, &AircraftFileDialog::changed);
             m_values->setCellWidget(row, kValueColumn, box);
         } else {
@@ -326,7 +328,7 @@ QJsonObject AircraftFileDialog::file() const {
         const AircraftFileValue& v = all[row];
         const auto* box = qobject_cast<QComboBox*>(m_values->cellWidget(row, kValueColumn));
         const QTableWidgetItem* item = m_values->item(row, kValueColumn);
-        const QString text = box ? box->currentText() : item ? item->text() : QString();
+        const QString text = box ? box->currentData().toString() : item ? item->text() : QString();
         QJsonValue value = cellValue(text, v.kind);
         if (v.list && !value.isNull()) {
             QJsonArray list;
@@ -379,14 +381,14 @@ void AircraftFileDialog::updateTitles() {
         m_sections->item(i + 1)->setText(titleOfTable(m_tables[i]->table().section) + (rows > 0 ? QString(" (%1)").arg(rows) : QString()));
     }
     const QString name = m_file.value("name").toString();
-    setWindowTitle(m_path.isEmpty() ? QString("New Aircraft File") : "Aircraft File " + QFileInfo(m_path).fileName() + (name.isEmpty() ? "" : " - " + name));
+    setWindowTitle(m_path.isEmpty() ? tl("New Aircraft File") : tl("Aircraft File ") + QFileInfo(m_path).fileName() + (name.isEmpty() ? "" : " - " + name));
 }
 
 void AircraftFileDialog::check() {
     m_checkSoon->stop();
     m_problem.clear();
     const auto tables = readAircraftType(aircraftFileText(file()), &m_problem);
-    m_status->setText(tables ? QString("The file is in order: %1 for %2.").arg(tables->name, tables->icaoTypes.join(", ")) : "NOT COMPLETE: " + m_problem);
+    m_status->setText(tables ? tl("The file is in order: %1 for %2.").arg(tables->name, tables->icaoTypes.join(", ")) : tl("NOT COMPLETE: ") + m_problem);
     m_status->setStyleSheet(themed(tables ? "color:#006400;" : "color:#a00000; font-weight:bold;"));
     static const QRegularExpression place("^(\\w+), row (\\d+)");
     m_show->setVisible(place.match(m_problem).hasMatch());
@@ -410,7 +412,7 @@ void AircraftFileDialog::paste(const QString& text) {
     if (!t) return;
     const PastedCells pasted = readPastedCells(text, t->table());
     if (!pasted.problem.isEmpty()) {
-        QMessageBox::warning(this, "Paste", pasted.problem);
+        QMessageBox::warning(this, tl("Paste"), pasted.problem);
         return;
     }
     if (pasted.columns.isEmpty()) {
@@ -427,10 +429,10 @@ void AircraftFileDialog::paste(const QString& text) {
         rows << row;
     }
     if (t->rowCount() > 0) {
-        QMessageBox ask(QMessageBox::Question, "Paste", QString("The table has %1 rows. Replace them with the %2 pasted ones?").arg(t->rowCount()).arg(rows.size()),
+        QMessageBox ask(QMessageBox::Question, tl("Paste"), tl("The table has %1 rows. Replace them with the %2 pasted ones?").arg(t->rowCount()).arg(rows.size()),
                         QMessageBox::Cancel, this);
-        QPushButton* replace = ask.addButton("Replace", QMessageBox::AcceptRole);
-        QPushButton* append = ask.addButton("Add Below", QMessageBox::ActionRole);
+        QPushButton* replace = ask.addButton(tl("Replace"), QMessageBox::AcceptRole);
+        QPushButton* append = ask.addButton(tl("Add Below"), QMessageBox::ActionRole);
         ask.exec();
         if (ask.clickedButton() == append) rows = t->rows() + rows;
         else if (ask.clickedButton() != replace) return;
@@ -450,7 +452,7 @@ void AircraftFileDialog::accept() {
     check();
     const QJsonObject now = file();
     if (!m_problem.isEmpty() &&
-        QMessageBox::question(this, "Save Aircraft File", QString("The file is not complete:\n\n%1\n\nSave it all the same? It is not used until that is put right.").arg(m_problem)) !=
+        QMessageBox::question(this, tl("Save Aircraft File"), tl("The file is not complete:\n\n%1\n\nSave it all the same? It is not used until that is put right.").arg(m_problem)) !=
             QMessageBox::Yes) {
         return;
     }
@@ -458,19 +460,19 @@ void AircraftFileDialog::accept() {
     if (path.isEmpty()) {
         const QString name = fileNameOf(now.value("name").toString());
         if (name.isEmpty()) {
-            QMessageBox::warning(this, "Save Aircraft File", "Enter a name first: the file is named after it.");
+            QMessageBox::warning(this, tl("Save Aircraft File"), tl("Enter a name first: the file is named after it."));
             m_sections->setCurrentRow(0);
             return;
         }
         path = m_controller->aircraftFileTarget(m_controller->aircraftFilesFolder() + "/" + name + ".json");
         if (QFileInfo::exists(path) &&
-            QMessageBox::question(this, "Save Aircraft File", QString("There is already an aircraft file named %1. Replace it?").arg(QFileInfo(path).fileName())) != QMessageBox::Yes) {
+            QMessageBox::question(this, tl("Save Aircraft File"), tl("There is already an aircraft file named %1. Replace it?").arg(QFileInfo(path).fileName())) != QMessageBox::Yes) {
             return;
         }
     }
     QString error;
     if (!m_controller->saveAircraftFile(path, aircraftFileText(now), &error)) {
-        QMessageBox::warning(this, "Aircraft File Not Saved", error);
+        QMessageBox::warning(this, tl("Aircraft File Not Saved"), error);
         return;
     }
     QDialog::accept();
@@ -478,7 +480,7 @@ void AircraftFileDialog::accept() {
 
 void AircraftFileDialog::reject() {
     if (aircraftFileText(file()) != m_saved &&
-        QMessageBox::question(this, "Aircraft File", "Close without saving the changes?") != QMessageBox::Yes) {
+        QMessageBox::question(this, tl("Aircraft File"), tl("Close without saving the changes?")) != QMessageBox::Yes) {
         return;
     }
     QDialog::reject();

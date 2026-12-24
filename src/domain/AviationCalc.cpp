@@ -1,5 +1,6 @@
 #include "AviationCalc.h"
 #include "Geo.h"
+#include "Language.h"
 
 #include <QCryptographicHash>
 #include <QTimeZone>
@@ -90,21 +91,21 @@ QDateTime parseUtcDateTime(const QString& isoStr) {
 
 QString formatUtcDateTime(const QString& isoStr) {
     const QDateTime dt = parseUtcDateTime(isoStr);
-    if (!dt.isValid()) return isoStr.isEmpty() ? "TBD" : isoStr;
+    if (!dt.isValid()) return isoStr.isEmpty() ? tl("TBD") : isoStr;
     return dt.toString("yyyy-MM-dd HH:mm") + "Z";
 }
 
 QString formatAgeMinutes(qint64 minutes) {
-    if (minutes < 1) return "JUST NOW";
+    if (minutes < 1) return tl("JUST NOW");
     if (minutes < 60) return QString("%1 MIN").arg(minutes);
     if (minutes < 48 * 60) {
         return QString("%1 H %2 MIN").arg(minutes / 60).arg(minutes % 60, 2, 10, QChar('0'));
     }
-    return QString("%1 DAYS").arg(minutes / (24 * 60));
+    return tl("%1 DAYS").arg(minutes / (24 * 60));
 }
 
 QString formatAgeAgo(qint64 minutes) {
-    return minutes < 1 ? formatAgeMinutes(minutes) : formatAgeMinutes(minutes) + " AGO";
+    return minutes < 1 ? formatAgeMinutes(minutes) : tl("%1 AGO").arg(formatAgeMinutes(minutes));
 }
 
 std::optional<qint64> weatherAgeMinutes(const WeatherBriefing& wx, const QDateTime& nowUtc) {
@@ -120,18 +121,18 @@ bool isWeatherStale(const WeatherBriefing& wx, const QDateTime& nowUtc) {
 }
 
 QString weatherFetchStamp(const WeatherBriefing& wx, const QDateTime& nowUtc) {
-    if (wx.stations.isEmpty()) return "NOT FETCHED";
+    if (wx.stations.isEmpty()) return tl("NOT FETCHED");
     const auto age = weatherAgeMinutes(wx, nowUtc);
-    if (!age.has_value()) return "FETCHED (TIME UNKNOWN)";
-    return QString("FETCHED %1 (%2)").arg(formatUtcDateTime(wx.fetchedAtUtc), formatAgeAgo(*age)) +
-           (wx.source.isEmpty() ? QString() : " FROM " + wx.source.toUpper());
+    if (!age.has_value()) return tl("FETCHED (TIME UNKNOWN)");
+    return tl("FETCHED %1 (%2)").arg(formatUtcDateTime(wx.fetchedAtUtc), formatAgeAgo(*age)) +
+           (wx.source.isEmpty() ? QString() : tl(" FROM ") + wx.source.toUpper());
 }
 
 QString weatherFetchShort(const WeatherBriefing& wx, const QDateTime& nowUtc) {
-    if (wx.stations.isEmpty()) return "NOT FETCHED";
+    if (wx.stations.isEmpty()) return tl("NOT FETCHED");
     const QDateTime fetched = parseUtcDateTime(wx.fetchedAtUtc);
     const auto age = weatherAgeMinutes(wx, nowUtc);
-    if (!fetched.isValid() || !age.has_value()) return "FETCHED (TIME UNKNOWN)";
+    if (!fetched.isValid() || !age.has_value()) return tl("FETCHED (TIME UNKNOWN)");
     const QDateTime f = fetched.toUTC();
     const QString when = f.date() == nowUtc.toUTC().date() ? f.toString("HH:mm") + "Z"
                                                            : f.toString("yyyy-MM-dd HH:mm") + "Z";
@@ -154,7 +155,7 @@ QString formatWind(const StationWeather& wx) {
         return QString("VRB%1%2KT").arg(wx.windSpeedKts, 2, 10, QChar('0')).arg(gust);
     }
     if (!wx.windDirDegTrue.has_value()) return "N/A";
-    if (wx.windSpeedKts == 0) return "CALM";
+    if (wx.windSpeedKts == 0) return tl("CALM");
     return QString("%1/%2%3KT")
         .arg(*wx.windDirDegTrue, 3, 10, QChar('0'))
         .arg(wx.windSpeedKts, 2, 10, QChar('0'))
@@ -163,17 +164,17 @@ QString formatWind(const StationWeather& wx) {
 
 QString formatWindComponents(const RunwayPlan& rwy) {
     if (!rwy.windKnown || !rwy.wind.has_value()) {
-        if (rwy.windVariable) return QString("VARIABLE %1 KT").arg(rwy.windSpeedKts);
+        if (rwy.windVariable) return tl("VARIABLE %1 KT").arg(rwy.windSpeedKts);
         return "N/A";
     }
     auto describe = [](const WindComponents& w) {
-        const QString along = w.headwindKts >= 0 ? QString("HW %1").arg(w.headwindKts)
-                                                 : QString("TW %1").arg(w.tailwindKts());
-        const QString side = w.crosswindKts == 0 ? "" : (w.fromRight ? "R" : "L");
-        return QString("%1 / XW %2%3").arg(along).arg(w.crosswindKts).arg(side);
+        const QString along = w.headwindKts >= 0 ? tl("HW %1").arg(w.headwindKts)
+                                                 : tl("TW %1").arg(w.tailwindKts());
+        const QString side = w.crosswindKts == 0 ? QString() : (w.fromRight ? tl("R", "side") : tl("L", "side"));
+        return tl("%1 / XW %2%3").arg(along).arg(w.crosswindKts).arg(side);
     };
     QString s = describe(*rwy.wind);
-    if (rwy.gustWind.has_value()) s += " (GUST " + describe(*rwy.gustWind) + ")";
+    if (rwy.gustWind.has_value()) s += tl(" (GUST ") + describe(*rwy.gustWind) + ")";
     return s;
 }
 
@@ -183,8 +184,8 @@ QString RunwayPlan::label() const {
     if (end.has_value()) {
         return QString("%1 [%2]").arg(end->ident, toString(source));
     }
-    if (availableFt > 0) return QString("LONGEST %1 FT").arg(availableFt);
-    return "NO RUNWAY DATA";
+    if (availableFt > 0) return tl("LONGEST %1 FT").arg(availableFt);
+    return tl("NO RUNWAY DATA");
 }
 
 QString TakeoffConditions::sourceLabel() const {
@@ -270,13 +271,13 @@ TakeoffConditions takeoffConditions(const Airport* dep, const RunwayPlan& rwy, c
 SignOffBlock signOffBlock(const Mission& mission, const QString& issuedUtc) {
     SignOffBlock b;
     b.isSigned = isSignedStatus(mission.status) || !mission.briefedAtUtc.isEmpty();
-    b.dispatcher = mission.dispatcherName.isEmpty() ? "NOT RECORDED" : mission.dispatcherName;
-    b.license = mission.dispatcherLicense.isEmpty() ? "NO LICENCE REF" : mission.dispatcherLicense;
+    b.dispatcher = mission.dispatcherName.isEmpty() ? tl("NOT RECORDED") : mission.dispatcherName;
+    b.license = mission.dispatcherLicense.isEmpty() ? tl("NO LICENCE REF") : mission.dispatcherLicense;
     b.pic = !mission.picSignature.isEmpty()
         ? mission.picSignature
-        : (mission.captainName.isEmpty() ? "NOT RECORDED" : mission.captainName);
+        : (mission.captainName.isEmpty() ? tl("NOT RECORDED") : mission.captainName);
     b.stampUtc = mission.briefedAtUtc.isEmpty() ? issuedUtc : mission.briefedAtUtc;
-    b.releaseCode = mission.dispatchReleaseCode.isEmpty() ? "NOT ISSUED" : mission.dispatchReleaseCode;
+    b.releaseCode = mission.dispatchReleaseCode.isEmpty() ? tl("NOT ISSUED") : mission.dispatchReleaseCode;
     return b;
 }
 
@@ -313,7 +314,7 @@ QString dispatchFingerprint(const Mission& m) {
 
 QString tripPlace(const QList<TripLeg>& trip, const QString& missionId) {
     for (int i = 0; i < trip.size(); ++i) {
-        if (trip[i].missionId == missionId) return QString("LEG %1 OF %2").arg(i + 1).arg(trip.size());
+        if (trip[i].missionId == missionId) return tl("LEG %1 OF %2").arg(i + 1).arg(trip.size());
     }
     return {};
 }
@@ -324,7 +325,7 @@ QString tripSummary(const QList<TripLeg>& trip) {
     for (const TripLeg& leg : trip) seconds += leg.from.secsTo(leg.to);
     const QDateTime end = trip.last().to;
     const bool sameDay = trip.first().from.date() == end.date();
-    return QString("%1 legs, %2 of flight, %3Z to %4Z")
+    return tl("%1 legs, %2 of flight, %3Z to %4Z")
         .arg(trip.size()).arg(formatDuration(static_cast<int>(seconds / 60)), trip.first().from.toString("yyyy-MM-dd HH:mm"),
                               end.toString(sameDay ? "HH:mm" : "yyyy-MM-dd HH:mm"));
 }

@@ -1,6 +1,7 @@
 #include "domain/ArrivalBrief.h"
 
 #include "domain/PerformanceTables.h"
+#include "Language.h"
 
 #include <algorithm>
 #include <cmath>
@@ -63,31 +64,31 @@ std::optional<ArrivalBrief> arrivalBrief(const Mission& mission, const MissionIn
 
 QString describeDescent(const ArrivalBrief& b) {
     if (!b.descendInNm) return {};
-    if (b.descending) return QString("Descent: %1 ft/min down to the airport").arg(b.descentFpm);
-    if (*b.descendInNm < 1.0) return QString("Descend now, %1 ft/min").arg(b.descentFpm);
-    return QString("Descend in %1 NM (%2 min), %3 ft/min").arg(std::lround(*b.descendInNm)).arg(b.descendInMin).arg(b.descentFpm);
+    if (b.descending) return tl("Descent: %1 ft/min down to the airport").arg(b.descentFpm);
+    if (*b.descendInNm < 1.0) return tl("Descend now, %1 ft/min").arg(b.descentFpm);
+    return tl("Descend in %1 NM (%2 min), %3 ft/min").arg(std::lround(*b.descendInNm)).arg(b.descendInMin).arg(b.descentFpm);
 }
 
 QString describeLanding(const ArrivalBrief& b) {
     QStringList parts;
     if (b.landing) {
         const LandingResult& l = *b.landing;
-        if (!l.hasFigures()) parts << "no landing figures";
+        if (!l.hasFigures()) parts << tl("no landing figures");
         else {
             parts << QString("VREF %1").arg(l.vrefKias) << QString("VAPP %1").arg(l.vappKias);
-            QString needs = QString("needs %1").arg(l.planningDistanceFt);
-            if (l.runwayAvailableFt > 0) needs += QString(" of %1").arg(l.runwayAvailableFt);
-            parts << needs + " ft" + (l.tooLong() || l.overPlanning() ? " - TOO SHORT" : "");
+            QString needs = tl("needs %1").arg(l.planningDistanceFt);
+            if (l.runwayAvailableFt > 0) needs += tl(" of %1").arg(l.runwayAvailableFt);
+            parts << needs + " ft" + (l.tooLong() || l.overPlanning() ? tl(" - TOO SHORT") : "");
         }
     }
     if (b.runway.wind) {
         const WindComponents& w = *b.runway.wind;
-        parts << QString("%1 %2 kt").arg(w.isTailwind() ? "tailwind" : "headwind").arg(std::abs(w.headwindKts));
-        if (w.crosswindKts >= 5) parts << QString("crosswind %1").arg(w.crosswindKts);
+        parts << QString("%1 %2 kt").arg(w.isTailwind() ? tl("tailwind") : tl("headwind")).arg(std::abs(w.headwindKts));
+        if (w.crosswindKts >= 5) parts << tl("crosswind %1").arg(w.crosswindKts);
     }
-    if (!b.betterRunway.isEmpty()) parts << "wind favours " + b.betterRunway;
+    if (!b.betterRunway.isEmpty()) parts << tl("wind favours ") + b.betterRunway;
     if (parts.isEmpty()) return {};
-    return b.runway.airportIcao + (b.runway.end ? " " + b.runway.end->ident : QString()) + ": " + parts.join(", ");
+    return b.runway.airportIcao + (b.runway.end ? " " + b.runway.end->ident : QString()) + tl(": ") + parts.join(", ");
 }
 
 } // namespace apron

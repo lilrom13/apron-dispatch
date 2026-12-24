@@ -2,6 +2,7 @@
 #include "UiHelpers.h"
 #include "app/Theme.h"
 #include "domain/RouteWeather.h"
+#include "domain/Language.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -29,8 +30,8 @@ const QString kNavy = "#0a246a";
 const QString kRed = "#900000";
 
 QString signedNumber(int v) { return (v >= 0 ? "+" : "") + QString::number(v); }
-QString windText(int kts) { return kts == 0 ? QString("-") : QString("%1 %2 KT").arg(kts < 0 ? "TW" : "HW").arg(std::abs(kts)); }
-QString onOff(bool on) { return on ? "ON" : "OFF"; }
+QString windText(int kts) { return kts == 0 ? QString("-") : QString("%1 %2 KT").arg(kts < 0 ? tl("TW") : tl("HW")).arg(std::abs(kts)); }
+QString onOff(bool on) { return on ? tl("ON") : tl("OFF"); }
 QString numberOrDash(double v, int decimals = 0) { return v > 0 ? QString::number(v, 'f', decimals) : QString("-"); }
 QString levelLabel(int altitudeFt) {
     return altitudeFt >= 10000 ? QString("FL%1 (%2 ft)").arg(altitudeFt / 100).arg(altitudeFt) : QString("%1 ft").arg(altitudeFt);
@@ -56,7 +57,7 @@ QList<RunwayEnd> runwaysOf(const Airport& airport) {
     QList<RunwayEnd> ends = runwayEnds(airport);
     if (ends.isEmpty() && longestRunwayFt(airport).value_or(0) > 0) {
         RunwayEnd longest;
-        longest.ident = "LONGEST";
+        longest.ident = tl("LONGEST");
         longest.lengthFt = longest.landingDistanceFt = *longestRunwayFt(airport);
         ends << longest;
     }
@@ -65,7 +66,7 @@ QList<RunwayEnd> runwaysOf(const Airport& airport) {
 
 // Without a direction there is no wind along the runway.
 RunwayState stateOn(const Airport& airport, const RunwayEnd& end, const StationWeather* weather, const QString& surface) {
-    return runwayStateFor(airport, end, end.oppositeIdent.isEmpty() && end.ident == "LONGEST" ? nullptr : weather, surface);
+    return runwayStateFor(airport, end, end.oppositeIdent.isEmpty() && end.ident == tl("LONGEST") ? nullptr : weather, surface);
 }
 
 struct TableLine {
@@ -112,8 +113,8 @@ PerformanceTablesDialog::PerformanceTablesDialog(
     m_altFuelLbs = met.fuel.alternateFuelLbs;
     m_extraFuelLbs = met.fuel.extraFuelLbs;
     m_fromRoute = met.distanceFromRoute;
-    m_depRunwayLabel = met.depRunway.end ? met.depRunway.end->ident : QString("LONGEST");
-    m_arrRunwayLabel = met.arrRunway.end ? met.arrRunway.end->ident : QString("LONGEST");
+    m_depRunwayLabel = met.depRunway.end ? met.depRunway.end->ident : tl("LONGEST");
+    m_arrRunwayLabel = met.arrRunway.end ? met.arrRunway.end->ident : tl("LONGEST");
     m_depIcao = inputs.dep ? inputs.dep->icao : QString("DEP");
     m_arrIcao = inputs.arr ? inputs.arr->icao : QString("ARR");
     m_altIcao = inputs.alt ? inputs.alt->icao : QString{};
@@ -122,7 +123,7 @@ PerformanceTablesDialog::PerformanceTablesDialog(
                               .arg(m_distanceNm)
                               .arg(m_altIcao.isEmpty() ? "" : QString(" | ALT %1 +%2 NM").arg(m_altIcao).arg(m_altDistanceNm));
 
-    setWindowTitle(QString("Performance Tables - %1 - %2 [%3]")
+    setWindowTitle(tl("Performance Tables - %1 - %2 [%3]")
                        .arg(m_perf.name, mission.missionCode.isEmpty() ? "MISSION" : mission.missionCode, route));
     resize(1250, 820);
 
@@ -130,7 +131,7 @@ PerformanceTablesDialog::PerformanceTablesDialog(
     root->setContentsMargins(8, 8, 8, 8);
     root->setSpacing(8);
 
-    auto* banner = new QLabel(QString("%1  |  %2 (%3)  |  ROUTE: %4  |  EST LOAD: %5")
+    auto* banner = new QLabel(tl("%1  |  %2 (%3)  |  ROUTE: %4  |  EST LOAD: %5")
                                   .arg(m_perf.name.toUpper(), m_aircraft.tailNumber, m_aircraft.model, route)
                                   .arg(loadInBothUnits(met.totalLoadKg).toUpper()),
                               this);
@@ -141,10 +142,10 @@ PerformanceTablesDialog::PerformanceTablesDialog(
 
     const TakeoffConditions& tc = met.takeoffConditions;
     auto* conditions = new QLabel(
-        "TAKEOFF CONDITIONS " +
-            (tc.qnhHpa ? QString("%1: ELEV %2 ft, QNH %3 hPa -> PA %4 ft, OAT %5 C")
+        tl("TAKEOFF CONDITIONS ") +
+            (tc.qnhHpa ? tl("%1: ELEV %2 ft, QNH %3 hPa -> PA %4 ft, OAT %5 C")
                              .arg(tc.sourceLabel()).arg(tc.elevationFt).arg(*tc.qnhHpa, 0, 'f', 0).arg(tc.pressureAltFt).arg(tc.oatC)
-                       : QString("%1: ELEV %2 ft -> PA %3 ft, OAT %4 C (fetch weather for actual conditions)")
+                       : tl("%1: ELEV %2 ft -> PA %3 ft, OAT %4 C (fetch weather for actual conditions)")
                              .arg(tc.sourceLabel()).arg(tc.elevationFt).arg(tc.pressureAltFt).arg(tc.oatC)),
         this);
     conditions->setStyleSheet(themed("font-family:'Courier New',monospace; font-size:11px; color:#0a246a; font-weight:bold;"));
@@ -157,14 +158,14 @@ PerformanceTablesDialog::PerformanceTablesDialog(
 
     auto* footer = new QHBoxLayout();
     QStringList about;
-    if (!m_perf.source.isEmpty()) about << "Source: " + m_perf.source;
-    if (!m_perf.author.isEmpty()) about << "File by " + m_perf.author;
-    about << m_perf.identity();
-    about << "For flight simulation only";
+    if (!m_perf.source.isEmpty()) about << tl("Source: ") + m_perf.source;
+    if (!m_perf.author.isEmpty()) about << tl("File by ") + m_perf.author;
+    about << shownAircraftFile(m_perf.identity());
+    about << tl("For flight simulation only");
     auto* aboutLabel = new QLabel(about.join("  |  "), this);
     aboutLabel->setTextFormat(Qt::PlainText);
     aboutLabel->setWordWrap(true);
-    auto* btnClose = new QPushButton("Close", this);
+    auto* btnClose = new QPushButton(tl("Close"), this);
     btnClose->setStyleSheet(themed("font-weight:bold;"));
     connect(btnClose, &QPushButton::clicked, this, &QDialog::accept);
     footer->addWidget(aboutLabel, 1);
@@ -187,27 +188,27 @@ PerformanceTablesDialog::RunwayFields PerformanceTablesDialog::runwayFields(
     f.wind->setRange(-30, 60);
     f.wind->setSuffix(" kt");
     f.wind->setValue(std::min(0, countedHeadwind(plan.wind, plan.gustWind)));
-    f.wind->setToolTip("Headwind along the runway, negative = tailwind. A mission counts a tailwind but not a headwind.");
+    f.wind->setToolTip(tl("Headwind along the runway, negative = tailwind. A mission counts a tailwind but not a headwind."));
     f.slope = new QDoubleSpinBox(box);
     f.slope->setRange(-5.0, 5.0);
     f.slope->setDecimals(1);
     f.slope->setSingleStep(0.1);
     f.slope->setSuffix(" %");
-    f.slope->setToolTip("Positive = uphill in the direction of the takeoff or landing.");
+    f.slope->setToolTip(tl("Positive = uphill in the direction of the takeoff or landing."));
     if (airport && plan.end) f.slope->setValue(runwaySlopePercent(*airport, *plan.end).value_or(0.0));
     f.surface = new QComboBox(box);
-    for (const QString& name : m_perf.runwaySurfaces(phase)) f.surface->addItem(name.left(1).toUpper() + name.mid(1), name);
-    if (f.surface->findData(surface) < 0) f.surface->addItem(surface, surface);
+    for (const QString& name : m_perf.runwaySurfaces(phase)) f.surface->addItem(shownSurface(name), name);
+    if (f.surface->findData(surface) < 0) f.surface->addItem(shownSurface(surface), surface);
     f.surface->setCurrentIndex(f.surface->findData(surface));
 
     const auto put = [&](int row, int col, const QString& label, QWidget* field) {
         grid->addWidget(new QLabel(label, box), firstRow + row, col * 2);
         grid->addWidget(field, firstRow + row, col * 2 + 1);
     };
-    put(0, 0, "Runway:", f.length);
-    put(0, 1, "Surface:", f.surface);
-    put(1, 0, "Headwind:", f.wind);
-    put(1, 1, "Slope:", f.slope);
+    put(0, 0, tl("Runway:"), f.length);
+    put(0, 1, tl("Surface:"), f.surface);
+    put(1, 0, tl("Headwind:"), f.wind);
+    put(1, 1, tl("Slope:"), f.slope);
     return f;
 }
 
@@ -248,36 +249,36 @@ QWidget* PerformanceTablesDialog::buildControls(const Mission& mission, const Mi
                            : met.fuel.estimatedTowLbs > 0                  ? met.fuel.estimatedTowLbs
                                                                            : m_perf.typicalTakeoffLbs;
 
-    const auto [dep, depGrid] = group("Takeoff at " + m_depIcao);
+    const auto [dep, depGrid] = group(tl("Takeoff at ") + m_depIcao);
     m_towSpin = weightSpin(dep, takeoffLbs);
     m_flapsCombo = new QComboBox(dep);
     m_flapsCombo->addItems(m_perf.flapSettings());
     m_flapsCombo->setCurrentIndex(std::max(0, static_cast<int>(m_perf.flapSettings().indexOf(mission.takeoffFlaps))));
     m_depPaSpin = spin(dep, -1000, 16000, 500, "ft", met.takeoffConditions.pressureAltFt);
     m_oatSpin = spin(dep, -60, 55, 5, "C", met.takeoffConditions.oatC);
-    put(dep, depGrid, 0, 0, "Weight:", m_towSpin);
-    put(dep, depGrid, 0, 1, "Flaps:", m_flapsCombo);
-    put(dep, depGrid, 1, 0, "Pressure Alt:", m_depPaSpin);
-    put(dep, depGrid, 1, 1, "OAT:", m_oatSpin);
-    for (QSpinBox* s : {m_towSpin, m_depPaSpin, m_oatSpin}) s->setToolTip("Values above the takeoff chart are reported as outside the chart.");
+    put(dep, depGrid, 0, 0, tl("Weight:"), m_towSpin);
+    put(dep, depGrid, 0, 1, tl("Flaps:"), m_flapsCombo);
+    put(dep, depGrid, 1, 0, tl("Pressure Alt:"), m_depPaSpin);
+    put(dep, depGrid, 1, 1, tl("OAT:"), m_oatSpin);
+    for (QSpinBox* s : {m_towSpin, m_depPaSpin, m_oatSpin}) s->setToolTip(tl("Values above the takeoff chart are reported as outside the chart."));
     if (m_perf.hasTakeoff()) m_depFields = runwayFields(dep, depGrid, 2, "takeoff", met.depRunway, m_dep, met.depSurface.surface);
 
     if (!m_perf.landing.isEmpty()) {
-        const auto [arr, arrGrid] = group("Landing at " + m_arrIcao);
+        const auto [arr, arrGrid] = group(tl("Landing at ") + m_arrIcao);
         m_ldwSpin = weightSpin(arr, met.landing ? met.landing->inputWeightLbs : takeoffLbs - met.fuel.tripFuelLbs);
         m_landingFlaps = new QComboBox(arr);
         m_landingFlaps->addItems(m_perf.landingFlapSettings());
         m_landingFlaps->setCurrentIndex(std::max(0, static_cast<int>(m_perf.landingFlapSettings().indexOf(mission.landingFlaps))));
         m_arrPaSpin = spin(arr, -1000, 16000, 500, "ft", met.landingConditions.pressureAltFt);
         m_arrOatSpin = spin(arr, -60, 55, 5, "C", met.landingConditions.oatC);
-        put(arr, arrGrid, 0, 0, "Weight:", m_ldwSpin);
-        put(arr, arrGrid, 0, 1, "Flaps:", m_landingFlaps);
-        put(arr, arrGrid, 1, 0, "Pressure Alt:", m_arrPaSpin);
-        put(arr, arrGrid, 1, 1, "OAT:", m_arrOatSpin);
+        put(arr, arrGrid, 0, 0, tl("Weight:"), m_ldwSpin);
+        put(arr, arrGrid, 0, 1, tl("Flaps:"), m_landingFlaps);
+        put(arr, arrGrid, 1, 0, tl("Pressure Alt:"), m_arrPaSpin);
+        put(arr, arrGrid, 1, 1, tl("OAT:"), m_arrOatSpin);
         m_arrFields = runwayFields(arr, arrGrid, 2, "landing", met.arrRunway, m_arr, met.arrSurface.surface);
     }
 
-    const auto [flight, flightGrid] = group("Flight (ISA)");
+    const auto [flight, flightGrid] = group(tl("Flight (ISA)"));
     m_altCombo = new QComboBox(flight);
     const bool planned = routeFitsAirports(mission.proposedRoute, m_dep ? &*m_dep : nullptr, m_arr ? &*m_arr : nullptr) && mission.proposedRoute.cruisingAltFt > 0;
     const int missionAlt = planned ? mission.proposedRoute.cruisingAltFt : m_perf.defaultCruiseAltitude(m_distanceNm);
@@ -285,7 +286,7 @@ QWidget* PerformanceTablesDialog::buildControls(const Mission& mission, const Mi
     if (!altitudes.isEmpty() && !altitudes.contains(missionAlt)) altitudes << missionAlt;
     std::sort(altitudes.begin(), altitudes.end());
     for (int alt : altitudes) {
-        m_altCombo->addItem(levelLabel(alt) + (planned && alt == missionAlt ? " [LNM Plan]" : ""), alt);
+        m_altCombo->addItem(levelLabel(alt) + (planned && alt == missionAlt ? tl(" [LNM Plan]") : ""), alt);
     }
     m_altCombo->setCurrentIndex(std::max(0, m_altCombo->findData(missionAlt)));
     m_cruiseMode = new QComboBox(flight);
@@ -294,13 +295,13 @@ QWidget* PerformanceTablesDialog::buildControls(const Mission& mission, const Mi
     m_descentMode->addItems(m_perf.descentModes());
     m_forecast = met.cruiseWind ? mission.weather.route : RouteForecast{};
     m_enrouteWind = spin(flight, -200, 200, 10, "kt", met.cruiseWind ? met.cruiseWind->headwindKts : 0);
-    m_enrouteWind->setToolTip("Average headwind on the way, negative = tailwind. From the route forecast when the mission has one.");
-    m_antiIce = new QCheckBox("Anti-Ice ON", flight);
+    m_enrouteWind->setToolTip(tl("Average headwind on the way, negative = tailwind. From the route forecast when the mission has one."));
+    m_antiIce = new QCheckBox(tl("Anti-Ice ON"), flight);
     m_antiIce->setChecked(mission.antiIce);
-    put(flight, flightGrid, 0, 0, "Cruise Level:", m_altCombo);
-    put(flight, flightGrid, 1, 0, "Cruise Power:", m_cruiseMode);
-    put(flight, flightGrid, 2, 0, "Descent:", m_descentMode);
-    put(flight, flightGrid, 3, 0, "Headwind:", m_enrouteWind);
+    put(flight, flightGrid, 0, 0, tl("Cruise Level:"), m_altCombo);
+    put(flight, flightGrid, 1, 0, tl("Cruise Power:"), m_cruiseMode);
+    put(flight, flightGrid, 2, 0, tl("Descent:"), m_descentMode);
+    put(flight, flightGrid, 3, 0, tl("Headwind:"), m_enrouteWind);
     flightGrid->addWidget(m_antiIce, 3, 2);
 
     for (QComboBox* c : {m_altCombo, m_cruiseMode, m_descentMode, m_flapsCombo}) c->setEnabled(c->count() > 0);
@@ -321,7 +322,7 @@ QWidget* PerformanceTablesDialog::buildControls(const Mission& mission, const Mi
 }
 
 QGroupBox* PerformanceTablesDialog::buildSummary() {
-    auto* box = new QGroupBox("Results", this);
+    auto* box = new QGroupBox(tl("Results"), this);
     auto* lay = new QVBoxLayout(box);
     lay->setSpacing(3);
     for (QLabel** label : {&m_summaryTakeoff, &m_summaryLimits, &m_summaryLanding, &m_summaryLine1, &m_summaryLine2,
@@ -347,35 +348,35 @@ void PerformanceTablesDialog::buildTables() {
         return t;
     };
     if (m_perf.hasTakeoff()) {
-        m_runwayTable = add("Runway Analysis", {"RUNWAY", "FOR", "LENGTH (FT)", "WIND", "SLOPE", "FLAPS", "SPEEDS (KIAS)", "NEEDED (FT)",
-                                                "MARGIN (FT)", "MAX WEIGHT (LB)", "LIMITED BY"});
-        m_runwayTable->setToolTip("Every runway for the weather of the mission and the weight, temperature, surface and anti-ice chosen "
-                                  "above. A headwind from the METAR is counted here.");
+        m_runwayTable = add(tl("Runway Analysis"), {tl("RUNWAY"), tl("FOR"), tl("LENGTH (FT)"), tl("WIND"), tl("SLOPE"), tl("FLAPS"), tl("SPEEDS (KIAS)"), tl("NEEDED (FT)"),
+                                                tl("MARGIN (FT)"), tl("MAX WEIGHT (LB)"), tl("LIMITED BY")});
+        m_runwayTable->setToolTip(tl("Every runway for the weather of the mission and the weight, temperature, surface and anti-ice chosen "
+                                  "above. A headwind from the METAR is counted here."));
     }
     if (m_perf.hasProfile()) {
-        m_levelTable = add("Cruise Levels", {"LEVEL", "TIME", "TRIP FUEL (LB)", "CRUISE (NM)", "KTAS", "WIND", "GROUND SPEED (KT)", "CLIMB AT TOP (FPM)",
-                                             "RANGE WITH THIS LOAD (NM)", "BEST FOR"});
+        m_levelTable = add(tl("Cruise Levels"), {tl("LEVEL"), tl("TIME"), tl("TRIP FUEL (LB)"), tl("CRUISE (NM)"), "KTAS", tl("WIND"), tl("GROUND SPEED (KT)"), tl("CLIMB AT TOP (FPM)"),
+                                             tl("RANGE WITH THIS LOAD (NM)"), tl("BEST FOR")});
     }
     if (!m_perf.climbGradients.isEmpty()) {
-        m_gradientTable = add("One Engine", {"CLIMB", "FLAPS", "ALTITUDE (FT)", "OAT (C)", "WEIGHT (LB)", "GRADIENT", "FT PER NM"});
+        m_gradientTable = add(tl("One Engine"), {tl("CLIMB"), tl("FLAPS"), tl("ALTITUDE (FT)"), "OAT (C)", tl("WEIGHT (LB)"), tl("GRADIENT"), tl("FT PER NM")});
     }
     if (m_perf.hasTakeoff()) {
-        m_takeoffTable = add("Takeoff (V1 / VR / V2)", {"PA (FT)", "OAT (C)", "WT (LB)", "V1 (KIAS)", "VR (KIAS)", "V2 (KIAS)",
-                                                        "T/O FIELD (FT)", "TAILWIND 10", "HEADWIND 10", "HEADWIND 20", "HEADWIND 30", "FLAPS", "ANTI-ICE", "RUNWAY"});
+        m_takeoffTable = add(tl("Takeoff (V1 / VR / V2)"), {"PA (FT)", "OAT (C)", tl("WT (LB)"), "V1 (KIAS)", "VR (KIAS)", "V2 (KIAS)",
+                                                        tl("T/O FIELD (FT)"), tl("TAILWIND 10"), tl("HEADWIND 10"), tl("HEADWIND 20"), tl("HEADWIND 30"), tl("FLAPS"), tl("ANTI-ICE"), tl("RUNWAY")});
     }
     if (!m_perf.landing.isEmpty()) {
-        m_landingTable = add("Landing (VAPP / VREF)", {"PA (FT)", "OAT (C)", "WT (LB)", "VAPP (KIAS)", "VREF (KIAS)", "DISTANCE (FT)",
-                                                       "TAILWIND 10", "HEADWIND 10", "HEADWIND 20", "HEADWIND 30", "FLAPS"});
+        m_landingTable = add(tl("Landing (VAPP / VREF)"), {"PA (FT)", "OAT (C)", tl("WT (LB)"), "VAPP (KIAS)", "VREF (KIAS)", "DISTANCE (FT)",
+                                                       tl("TAILWIND 10"), tl("HEADWIND 10"), tl("HEADWIND 20"), tl("HEADWIND 30"), tl("FLAPS")});
     }
     if (m_perf.hasProfile()) {
-        m_climbTable = add(m_perf.climbSchedule.isEmpty() ? QString("Climb") : "Climb (" + m_perf.climbSchedule + ")",
-                           {"ALT (FT)", "CLIMB KIAS", "T.O. WT (LB)", "TIME (MIN)", "DIST (NM)", "FUEL (LB)", "RATE (FPM)", "ANTI-ICE"});
-        m_cruiseTable = add("Cruise", {"ALT (FT)", "WT (LB)", "POWER", "% N1", "FUEL FLOW (LB/H)", "KIAS", "MACH", "KTAS",
-                                       "NM/100LB (-50KT)", "NM/100LB (0 WIND)", "NM/100LB (+50KT)"});
-        m_descentTable = add("Descent", {"ALT (FT)", "START KIAS", "DESCENT", "WT (LB)", "TIME (MIN)", "DIST (NM)", "FUEL (LB)", "ANTI-ICE"});
+        m_climbTable = add(m_perf.climbSchedule.isEmpty() ? tl("Climb") : tl("Climb (") + m_perf.climbSchedule + ")",
+                           {"ALT (FT)", tl("CLIMB KIAS"), tl("T.O. WT (LB)"), tl("TIME (MIN)"), "DIST (NM)", tl("FUEL (LB)"), tl("RATE (FPM)"), tl("ANTI-ICE")});
+        m_cruiseTable = add(tl("Cruise"), {"ALT (FT)", tl("WT (LB)"), tl("POWER"), "% N1", tl("FUEL FLOW (LB/H)"), "KIAS", "MACH", "KTAS",
+                                       tl("NM/100LB (-50KT)"), tl("NM/100LB (0 WIND)"), tl("NM/100LB (+50KT)")});
+        m_descentTable = add(tl("Descent"), {"ALT (FT)", tl("START KIAS"), tl("DESCENT"), tl("WT (LB)"), tl("TIME (MIN)"), "DIST (NM)", tl("FUEL (LB)"), tl("ANTI-ICE")});
     }
     if (!m_perf.holding.isEmpty()) {
-        m_holdingTable = add("Holding", {"ALT (FT)", "WT (LB)", "HOLD KIAS", "FUEL FLOW (LB/H)", "ANTI-ICE"});
+        m_holdingTable = add(tl("Holding"), {"ALT (FT)", tl("WT (LB)"), tl("HOLD KIAS"), tl("FUEL FLOW (LB/H)"), tl("ANTI-ICE")});
     }
 }
 
@@ -415,27 +416,27 @@ void PerformanceTablesDialog::showTakeoff() {
     for (const WeightLimit& l : takeoffWeightLimits(m_perf, m_weights, m_depPaSpin->value(), m_oatSpin->value(), runwayFt,
                                                     trip.tripFuelLbs + routingAllowance(trip, m_distanceNm, m_fromRoute, m_enrouteWind->value()).fuelLbs,
                                                     landingLimit, m_flapsCombo->currentText(), ice, takeoffState())) {
-        limits << (limits.isEmpty() ? QString("MAX TAKEOFF WEIGHT: %1 lb (%2)") : QString("%2 %1")).arg(l.lbs).arg(l.reason);
+        limits << (limits.isEmpty() ? tl("MAX TAKEOFF WEIGHT: %1 lb (%2)") : QString("%2 %1")).arg(l.lbs).arg(l.reason);
     }
     const auto climb = climbGradientPercent(m_perf, "second", m_depPaSpin->value(), m_oatSpin->value(), m_towSpin->value(), ice, to.flaps);
-    if (climb) limits << QString("CLIMB-OUT WITH ONE ENGINE %1 % = %2 ft/NM").arg(*climb, 0, 'f', 1).arg(gradientFtPerNm(*climb));
-    if (!to.notCounted.isEmpty()) limits << "NOT COUNTED: " + to.notCounted.join(", ").toUpper();
+    if (climb) limits << tl("CLIMB-OUT WITH ONE ENGINE %1 % = %2 ft/NM").arg(*climb, 0, 'f', 1).arg(gradientFtPerNm(*climb));
+    if (!to.notCounted.isEmpty()) limits << tl("NOT COUNTED: ") + to.notCounted.join(", ").toUpper();
     m_summaryLimits->setText(limits.join("  |  "));
-    const QString setting = QString("FLAPS %1 | A/I %2").arg(to.flaps.toUpper(), onOff(ice));
+    const QString setting = tl("FLAPS %1 | A/I %2").arg(to.flaps.toUpper(), onOff(ice));
     if (!to.valid || to.exceedsLimit) {
-        m_summaryTakeoff->setText(QString("TAKEOFF [%1]: %2").arg(
-            setting, to.valid ? to.limitReason.toUpper() : QString("THE AIRCRAFT FILE HAS NO FIGURES FOR THIS")));
+        m_summaryTakeoff->setText(tl("TAKEOFF [%1]: %2").arg(
+            setting, to.valid ? to.limitReason.toUpper() : tl("THE AIRCRAFT FILE HAS NO FIGURES FOR THIS")));
         m_summaryTakeoff->setStyleSheet(themed("color:" + kRed));
         return;
     }
-    QString text = QString("TAKEOFF [%1]: V1 %2 | VR %3 | V2 %4").arg(setting).arg(to.v1Kias).arg(to.vrKias).arg(to.v2Kias);
+    QString text = tl("TAKEOFF [%1]: V1 %2 | VR %3 | V2 %4").arg(setting).arg(to.v1Kias).arg(to.vrKias).arg(to.v2Kias);
     if (to.enrouteClimbKias > 0) text += QString(" | VENR %1").arg(to.enrouteClimbKias);
-    text += QString(" KIAS  |  T/O FIELD: %1 ft").arg(to.fieldLengthFt);
+    text += tl(" KIAS  |  T/O FIELD: %1 ft").arg(to.fieldLengthFt);
     if (runwayFt > 0) {
-        text += QString(" (%1 RWY %2 %3 ft, MGN %4 ft)")
+        text += tl(" (%1 RWY %2 %3 ft, MGN %4 ft)")
                     .arg(m_depIcao, m_depRunwayLabel).arg(runwayFt).arg(signedNumber(to.runwayMarginFt));
     }
-    if (to.returnVrefKias > 0) text += QString("  |  RET VAPP/VREF: %1/%2").arg(to.returnVappKias).arg(to.returnVrefKias);
+    if (to.returnVrefKias > 0) text += tl("  |  RET VAPP/VREF: %1/%2").arg(to.returnVappKias).arg(to.returnVrefKias);
     m_summaryTakeoff->setText(text);
     m_summaryTakeoff->setStyleSheet(themed("color:" + (to.runwayMarginFt < 0 ? kRed : kNavy)));
 }
@@ -443,21 +444,21 @@ void PerformanceTablesDialog::showTakeoff() {
 void PerformanceTablesDialog::showLanding() {
     const LandingResult ld = computeLanding(m_perf, m_ldwSpin->value(), m_arrPaSpin->value(), m_arrOatSpin->value(),
                                             m_landingFlaps->currentText(), landingState(), m_arrFields.length->value(), m_landingFactor);
-    QString text = QString("LANDING [FLAPS %1]: ").arg(ld.flaps.toUpper());
+    QString text = tl("LANDING [FLAPS %1]: ").arg(ld.flaps.toUpper());
     if (!ld.hasFigures()) {
-        text += ld.valid ? ld.limitReason.toUpper() : QString("THE AIRCRAFT FILE HAS NO FIGURES FOR THIS");
+        text += ld.valid ? ld.limitReason.toUpper() : tl("THE AIRCRAFT FILE HAS NO FIGURES FOR THIS");
     } else {
-        text += QString("VAPP %1 | VREF %2 KIAS  |  DISTANCE: %3 ft | PLAN WITH: %4 ft")
+        text += tl("VAPP %1 | VREF %2 KIAS  |  DISTANCE: %3 ft | PLAN WITH: %4 ft")
                     .arg(ld.vappKias).arg(ld.vrefKias).arg(ld.distanceFt).arg(ld.planningDistanceFt);
         if (ld.runwayAvailableFt > 0) {
-            text += QString(" (%1 RWY %2 %3 ft, MGN %4 ft)").arg(m_arrIcao, m_arrRunwayLabel).arg(ld.runwayAvailableFt)
+            text += tl(" (%1 RWY %2 %3 ft, MGN %4 ft)").arg(m_arrIcao, m_arrRunwayLabel).arg(ld.runwayAvailableFt)
                         .arg(signedNumber(ld.runwayAvailableFt - ld.planningDistanceFt));
         }
     }
     if (ld.weightLimitLbs) text += QString("  |  MAX LDW %1 lb").arg(*ld.weightLimitLbs);
     const auto climb = climbGradientPercent(m_perf, "approach", m_arrPaSpin->value(), m_arrOatSpin->value(), m_ldwSpin->value(), m_antiIce->isChecked());
-    if (climb) text += QString("  |  GO-AROUND WITH ONE ENGINE %1 %").arg(*climb, 0, 'f', 1);
-    if (!ld.notCounted.isEmpty()) text += "  |  NOT COUNTED: " + ld.notCounted.join(", ").toUpper();
+    if (climb) text += tl("  |  GO-AROUND WITH ONE ENGINE %1 %").arg(*climb, 0, 'f', 1);
+    if (!ld.notCounted.isEmpty()) text += tl("  |  NOT COUNTED: ") + ld.notCounted.join(", ").toUpper();
     m_summaryLanding->setText(text);
     const bool bad = !ld.hasFigures() || ld.overPlanning() || (ld.weightLimitLbs && ld.inputWeightLbs > *ld.weightLimitLbs);
     m_summaryLanding->setStyleSheet(themed("color:" + (bad ? kRed : kNavy)));
@@ -471,9 +472,9 @@ void PerformanceTablesDialog::showProfile() {
     m_summaryLine2->setVisible(p.valid);
     m_summaryLine3->setVisible(p.valid);
     if (!p.valid) {
-        m_summaryLine1->setText(!m_perf.hasProfile()  ? "The aircraft file has no climb, cruise and descent tables."
-                                : m_distanceNm <= 0 ? "Choose a departure and an arrival to work out the flight profile."
-                                                    : "The aircraft file has no figures for these conditions.");
+        m_summaryLine1->setText(!m_perf.hasProfile()  ? tl("The aircraft file has no climb, cruise and descent tables.")
+                                : m_distanceNm <= 0 ? tl("Choose a departure and an arrival to work out the flight profile.")
+                                                    : tl("The aircraft file has no figures for these conditions."));
         return;
     }
 
@@ -486,34 +487,34 @@ void PerformanceTablesDialog::showProfile() {
     const int margin = usable - required;
 
     m_summaryLine1->setText(
-        QString("CLIMB TO FL%1: %2 min | %3 NM | %4 lb | TOC %5 fpm    "
+        tl("CLIMB TO FL%1: %2 min | %3 NM | %4 lb | TOC %5 fpm    "
                 "CRUISE: %6 min | %7 NM | %8 lb (%9 KTAS / M%10 / %11 KIAS / %12% N1 / %13 lb/h)")
             .arg(altFt / 100).arg(p.climbMin).arg(p.climbNm).arg(p.climbFuelLbs).arg(p.climbTopFpm)
             .arg(p.cruiseMin).arg(p.cruiseNm).arg(p.cruiseFuelLbs)
             .arg(p.cruiseKtas).arg(p.cruiseMach, 0, 'f', 2).arg(p.cruiseKias)
             .arg(p.cruiseN1, 0, 'f', 1).arg(p.cruiseFuelFlowLph));
     m_summaryLine2->setText(
-        QString("DESCENT (%1): %2 min | %3 NM | %4 lb (@ %5 KIAS)    HOLDING %6 FT: %7 lb/h (%8m = %9 lb)%10")
+        tl("DESCENT (%1): %2 min | %3 NM | %4 lb (@ %5 KIAS)    HOLDING %6 FT: %7 lb/h (%8m = %9 lb)%10")
             .arg(p.descentMode.toUpper())
             .arg(p.descentMin, 0, 'f', 1).arg(p.descentNm).arg(p.descentFuelLbs).arg(p.descentStartKias)
             .arg(kHoldingReserveAltitudeFt).arg(p.holdingLph).arg(kHoldingReserveMinutes).arg(p.holdingReserveLbs)
-            .arg(m_altIcao.isEmpty() ? "" : QString("    ALT %1 (+%2 NM): %3 lb").arg(m_altIcao).arg(m_altDistanceNm).arg(m_altFuelLbs)));
+            .arg(m_altIcao.isEmpty() ? "" : tl("    ALT %1 (+%2 NM): %3 lb").arg(m_altIcao).arg(m_altDistanceNm).arg(m_altFuelLbs)));
     m_summaryLine3->setText(
-        QString("TOTAL ETE: %1 (%2 min)  |  TRIP %3 (ROUTING %12) + TAXI %4 + CONT %5%6 + RES %7 = REQ %8 lb (%9 kg)  |  USABLE %10 lb (MARGIN %11 lb)")
+        tl("TOTAL ETE: %1 (%2 min)  |  TRIP %3 (ROUTING %12) + TAXI %4 + CONT %5%6 + RES %7 = REQ %8 lb (%9 kg)  |  USABLE %10 lb (MARGIN %11 lb)")
             .arg(formatDuration(minutes)).arg(minutes)
             .arg(trip).arg(taxi).arg(contingency)
-            .arg((m_altFuelLbs > 0 ? QString(" + ALT %1").arg(m_altFuelLbs) : QString()) +
-                 (m_extraFuelLbs > 0 ? QString(" + EXTRA %1").arg(m_extraFuelLbs) : QString()))
+            .arg((m_altFuelLbs > 0 ? tl(" + ALT %1").arg(m_altFuelLbs) : QString()) +
+                 (m_extraFuelLbs > 0 ? tl(" + EXTRA %1").arg(m_extraFuelLbs) : QString()))
             .arg(p.holdingReserveLbs).arg(required).arg(lbsToKg(required)).arg(usable).arg(signedNumber(margin)).arg(routing.fuelLbs));
     const int wind = m_enrouteWind->value();
     const DecisionPoints points = decisionPoints(p, m_distanceNm, usable - taxi - p.holdingReserveLbs, wind);
     QStringList more;
-    more << QString("EQUAL TIME POINT: %1 NM / %2").arg(points.equalTimeNm).arg(formatDuration(points.equalTimeMin));
+    more << tl("EQUAL TIME POINT: %1 NM / %2").arg(points.equalTimeNm).arg(formatDuration(points.equalTimeMin));
     more << (points.safeReturnNm >= m_distanceNm
-                 ? QString("SAFE RETURN WITH FULL TANKS: FROM ANYWHERE ON THE ROUTE")
-                 : QString("SAFE RETURN WITH FULL TANKS: UP TO %1 NM / %2").arg(points.safeReturnNm).arg(formatDuration(points.safeReturnMin)));
+                 ? tl("SAFE RETURN WITH FULL TANKS: FROM ANYWHERE ON THE ROUTE")
+                 : tl("SAFE RETURN WITH FULL TANKS: UP TO %1 NM / %2").arg(points.safeReturnNm).arg(formatDuration(points.safeReturnMin)));
     const int ceiling = oneEngineCeilingFt(m_perf, m_towSpin->value() - p.climbFuelLbs, 0, m_antiIce->isChecked());
-    if (ceiling > 0) more << QString("CEILING WITH ONE ENGINE: %1 ft (ISA)").arg(ceiling);
+    if (ceiling > 0) more << tl("CEILING WITH ONE ENGINE: %1 ft (ISA)").arg(ceiling);
     m_summaryPoints->setText(more.join("  |  "));
     m_summaryLine3->setStyleSheet(themed(margin < 0 ? "color:" + kRed : QString("color:#005c1c")));
 }
@@ -536,7 +537,7 @@ void PerformanceTablesDialog::fillRunwayTable() {
                 const auto limits = takeoffWeightLimits(m_perf, m_weights, m_depPaSpin->value(), m_oatSpin->value(), end.lengthFt, 0, 0, flaps, ice, state);
                 const bool ok = !to.exceedsLimit;
                 if (end.ident == m_depRunwayLabel && flaps == m_flapsCombo->currentText()) marked = lines.size();
-                lines << TableLine{{m_depIcao + " " + end.ident, "TAKEOFF", QString::number(end.lengthFt), windText(state.headwindKts),
+                lines << TableLine{{m_depIcao + " " + end.ident, tl("TAKEOFF"), QString::number(end.lengthFt), windText(state.headwindKts),
                                     slopeText(state.slopePercent), flaps,
                                     ok ? QString("V1 %1  VR %2  V2 %3").arg(to.v1Kias).arg(to.vrKias).arg(to.v2Kias) : QString("--"),
                                     ok ? QString::number(to.fieldLengthFt) : QString("--"), ok ? signedNumber(to.runwayMarginFt) : QString("--"),
@@ -556,15 +557,15 @@ void PerformanceTablesDialog::fillRunwayTable() {
                 const LandingResult ld = computeLanding(m_perf, m_ldwSpin->value(), pa, oat, flaps, state, end.landingDistanceFt, m_landingFactor);
                 if (!ld.valid) continue;
                 QList<WeightLimit> limits;
-                if (m_weights.mlwLbs > 0) limits << WeightLimit{"STRUCTURE", m_weights.mlwLbs};
-                if (ld.weightLimitLbs) limits << WeightLimit{"CLIMB / BRAKES", *ld.weightLimitLbs};
-                if (const auto lbs = landingRunwayLimitLbs(m_perf, pa, oat, end.landingDistanceFt, flaps, state, m_landingFactor)) limits << WeightLimit{"RUNWAY", *lbs};
+                if (m_weights.mlwLbs > 0) limits << WeightLimit{tl("STRUCTURE"), m_weights.mlwLbs};
+                if (ld.weightLimitLbs) limits << WeightLimit{tl("CLIMB / BRAKES"), *ld.weightLimitLbs};
+                if (const auto lbs = landingRunwayLimitLbs(m_perf, pa, oat, end.landingDistanceFt, flaps, state, m_landingFactor)) limits << WeightLimit{tl("RUNWAY"), *lbs};
                 const auto lowest = std::min_element(limits.begin(), limits.end(), [](const WeightLimit& a, const WeightLimit& b) { return a.lbs < b.lbs; });
                 const bool ok = ld.hasFigures();
-                lines << TableLine{{m_arrIcao + " " + end.ident, "LANDING", QString::number(end.landingDistanceFt), windText(state.headwindKts),
+                lines << TableLine{{m_arrIcao + " " + end.ident, tl("LANDING"), QString::number(end.landingDistanceFt), windText(state.headwindKts),
                                     slopeText(state.slopePercent), flaps,
                                     ok ? QString("VAPP %1  VREF %2").arg(ld.vappKias).arg(ld.vrefKias) : QString("--"),
-                                    ok ? QString("%1 (PLAN %2)").arg(ld.distanceFt).arg(ld.planningDistanceFt) : QString("--"),
+                                    ok ? tl("%1 (PLAN %2)").arg(ld.distanceFt).arg(ld.planningDistanceFt) : QString("--"),
                                     ok ? signedNumber(end.landingDistanceFt - ld.planningDistanceFt) : QString("--"),
                                     lowest == limits.end() || !lowest->lbs ? QString("--") : QString::number(lowest->lbs),
                                     lowest == limits.end() ? QString("--") : lowest->reason},
@@ -596,9 +597,9 @@ void PerformanceTablesDialog::fillLevelTable() {
     for (const CruiseLevelOption& o : compareCruiseLevels(m_perf, m_distanceNm, m_towSpin->value(), std::max(0, tripFuel), m_cruiseMode->currentText(),
                                                           m_descentMode->currentText(), m_antiIce->isChecked(), windAt)) {
         QStringList best;
-        if (o.leastFuel) best << "FUEL";
-        if (o.leastTime) best << "TIME";
-        if (o.profile.cruiseNm <= 0) best << "TOO HIGH FOR THIS DISTANCE";
+        if (o.leastFuel) best << tl("FUEL");
+        if (o.leastTime) best << tl("TIME");
+        if (o.profile.cruiseNm <= 0) best << tl("TOO HIGH FOR THIS DISTANCE");
         if (o.altitudeFt == m_altCombo->currentData().toInt()) marked = lines.size();
         lines << TableLine{{levelLabel(o.altitudeFt), formatDuration(o.profile.totalFlightMin), QString::number(o.profile.tripFuelLbs),
                             QString::number(o.profile.cruiseNm), QString::number(o.profile.cruiseKtas), windText(o.headwindKts),
@@ -614,21 +615,21 @@ void PerformanceTablesDialog::fillGradientTable() {
     const auto add = [&](const QString& name, const QString& segment, const QString& flaps, int altitudeFt, int oatC, int weightLbs) {
         const auto percent = climbGradientPercent(m_perf, segment, altitudeFt, oatC, weightLbs, ice, flaps);
         lines << TableLine{{name, flaps.isEmpty() ? QString("-") : flaps, QString::number(altitudeFt), QString::number(oatC), QString::number(weightLbs),
-                            percent ? QString("%1 %").arg(*percent, 0, 'f', 1) : QString("no figure"),
+                            percent ? QString("%1 %").arg(*percent, 0, 'f', 1) : tl("no figure"),
                             percent ? QString::number(gradientFtPerNm(*percent)) : QString("--")}, !percent || *percent < 0.0};
     };
     for (const QString& flaps : m_perf.flapSettings()) {
-        add("AFTER TAKEOFF", "second", flaps, m_depPaSpin->value(), m_oatSpin->value(), m_towSpin->value());
+        add(tl("AFTER TAKEOFF"), "second", flaps, m_depPaSpin->value(), m_oatSpin->value(), m_towSpin->value());
     }
     const FlightProfile p = computeFlightProfile(m_perf, std::max(1, m_distanceNm), m_altCombo->currentData().toInt(), m_towSpin->value(),
                                                  m_cruiseMode->currentText(), m_descentMode->currentText(), ice);
     const int enrouteLbs = m_towSpin->value() - p.climbFuelLbs;
     for (int altitude = 5000; altitude <= m_altCombo->currentData().toInt() + 4000; altitude += 5000) {
         if (climbGradientPercent(m_perf, "enroute", altitude, isaTemperatureC(altitude), enrouteLbs, ice)) {
-            add("ENROUTE (ISA)", "enroute", {}, altitude, isaTemperatureC(altitude), enrouteLbs);
+            add(tl("ENROUTE (ISA)"), "enroute", {}, altitude, isaTemperatureC(altitude), enrouteLbs);
         }
     }
-    if (m_ldwSpin) add("GO-AROUND", "approach", {}, m_arrPaSpin->value(), m_arrOatSpin->value(), m_ldwSpin->value());
+    if (m_ldwSpin) add(tl("GO-AROUND"), "approach", {}, m_arrPaSpin->value(), m_arrOatSpin->value(), m_ldwSpin->value());
     showLines(m_gradientTable, lines, {0, 5}, -1);
 }
 
@@ -655,7 +656,7 @@ void PerformanceTablesDialog::fillTakeoffTable() {
         rows << r;
         const bool none = r.fieldLengthFt <= 0;
         const auto figure = [](int v) { return v <= 0 ? QString("--") : QString::number(v); };
-        lines << TableLine{{r.pressureAltFt == 0 ? "SL (0)" : QString::number(r.pressureAltFt), QString("%1 C").arg(r.oatC),
+        lines << TableLine{{r.pressureAltFt == 0 ? tl("SL (0)") : QString::number(r.pressureAltFt), QString("%1 C").arg(r.oatC),
                             QString::number(r.weightLbs), figure(r.v1Kias), figure(r.vrKias), figure(r.v2Kias),
                             figure(r.fieldLengthFt), figure(r.fieldTw10Ft), figure(r.fieldHw10Ft), figure(r.fieldHw20Ft), figure(r.fieldHw30Ft),
                             r.flaps, onOff(r.antiIce), r.runway.toUpper()}, none};
@@ -680,7 +681,7 @@ void PerformanceTablesDialog::fillLandingTable() {
         if (r.pressureAltFt != altitude || r.flaps != m_landingFlaps->currentText()) continue;
         rows << r;
         const auto figure = [](int v) { return v <= 0 ? QString("--") : QString::number(v); };
-        lines << TableLine{{r.pressureAltFt == 0 ? "SL (0)" : QString::number(r.pressureAltFt), QString("%1 C").arg(r.oatC),
+        lines << TableLine{{r.pressureAltFt == 0 ? tl("SL (0)") : QString::number(r.pressureAltFt), QString("%1 C").arg(r.oatC),
                             QString::number(r.weightLbs), figure(r.vappKias), figure(r.vrefKias), figure(r.distanceFt), figure(r.distanceTw10Ft),
                             figure(r.distanceHw10Ft), figure(r.distanceHw20Ft), figure(r.distanceHw30Ft), r.flaps}, r.distanceFt <= 0};
     }
@@ -744,7 +745,7 @@ void PerformanceTablesDialog::fillHoldingTable() {
     for (const HoldingRow& r : m_perf.holding) {
         if (r.antiIce != m_antiIce->isChecked()) continue;
         rows << r;
-        lines << TableLine{{r.altitudeFt == 0 ? "SL (0)" : QString::number(r.altitudeFt), QString::number(r.weightLbs),
+        lines << TableLine{{r.altitudeFt == 0 ? tl("SL (0)") : QString::number(r.altitudeFt), QString::number(r.weightLbs),
                             QString::number(r.kias), QString::number(r.fuelFlowLph), onOff(r.antiIce)}};
     }
     const int weight = m_towSpin->value() - m_perf.typicalLoadLbs / 2;

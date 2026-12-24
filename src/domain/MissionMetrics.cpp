@@ -6,6 +6,7 @@
 #include "TechnicalLog.h"
 #include "Visibility.h"
 #include "OpeningHours.h"
+#include "Language.h"
 
 #include <algorithm>
 #include <cmath>
@@ -18,7 +19,7 @@ namespace {
 
 // After a limit that no one entered: neither the tail nor its aircraft file gives it.
 QString estimateNote(ValueSource source) {
-    return source == ValueSource::Estimate ? QStringLiteral(", estimate -- set it in Fleet Registry or the aircraft file")
+    return source == ValueSource::Estimate ? tl(", estimate -- set it in Fleet Registry or the aircraft file")
                                            : QString();
 }
 
@@ -28,16 +29,16 @@ void addRunwayLengthAlert(MissionMetrics& m, const RunwayPlan& rp, const Airport
     if (rp.end.has_value()) {
         m.alerts.append({
             AlertLevel::Warning,
-            QString("SHORT %1 RUNWAY (%2 %3)").arg(kind, apt->icao, rp.end->ident),
-            QString("%1 runway %2 %3 is %4 ft; %5 requires %6 ft.")
-                .arg(apt->icao, rp.end->ident, landing ? "landing distance" : "length")
+            tl("SHORT %1 RUNWAY (%2 %3)").arg(kind, apt->icao, rp.end->ident),
+            tl("%1 runway %2 %3 is %4 ft; %5 requires %6 ft.")
+                .arg(apt->icao, rp.end->ident, landing ? tl("landing distance") : tl("length"))
                 .arg(rp.availableFt).arg(ac.model).arg(ac.minRunwayFt)
         });
     } else {
         m.alerts.append({
             AlertLevel::Warning,
-            QString("SHORT %1 RUNWAY (%2)").arg(kind, apt->icao),
-            QString("%1 max runway is %2 ft; %3 requires %4 ft.")
+            tl("SHORT %1 RUNWAY (%2)").arg(kind, apt->icao),
+            tl("%1 max runway is %2 ft; %3 requires %4 ft.")
                 .arg(apt->icao).arg(rp.availableFt).arg(ac.model).arg(ac.minRunwayFt)
         });
     }
@@ -49,15 +50,15 @@ void addPlannedRunwayAlert(MissionMetrics& m, const RunwayPlan& rp, const Airpor
     if (rp.hasRunwayData) {
         m.alerts.append({
             AlertLevel::Warning,
-            QString("UNKNOWN %1 RUNWAY (%2)").arg(kind, apt->icao),
-            QString("Planned runway %1 does not exist at %2 or is closed; using %3.")
+            tl("UNKNOWN %1 RUNWAY (%2)").arg(kind, apt->icao),
+            tl("Planned runway %1 does not exist at %2 or is closed; using %3.")
                 .arg(normalizeRunwayIdent(planned), apt->icao, rp.label())
         });
     } else {
         m.alerts.append({
             AlertLevel::Info,
-            QString("NO RUNWAY DATA (%1)").arg(apt->icao),
-            QString("Runway %1 is planned but %2 has no runway list. Import OurAirports runways "
+            tl("NO RUNWAY DATA (%1)").arg(apt->icao),
+            tl("Runway %1 is planned but %2 has no runway list. Import OurAirports runways "
                     "(Airports Directory) for length and wind checks.")
                 .arg(normalizeRunwayIdent(planned), apt->icao)
         });
@@ -74,7 +75,7 @@ void addWindAlerts(MissionMetrics& m, const RunwayPlan& rp, const Aircraft& ac, 
     const bool twDefault = ownTw <= 0;
     const int maxXw = xwDefault ? kDefaultMaxCrosswindKts : ownXw;
     const int maxTw = twDefault ? kDefaultMaxTailwindKts : ownTw;
-    const QString defaultNote = " (default planning limit -- set the aircraft's own limit in Fleet Registry)";
+    const QString defaultNote = tl(" (default planning limit -- set the aircraft's own limit in Fleet Registry)");
 
     if (rp.windKnown && rp.wind.has_value() && rp.end.has_value()) {
         const int xw = std::max(rp.wind->crosswindKts, rp.gustWind ? rp.gustWind->crosswindKts : 0);
@@ -83,31 +84,31 @@ void addWindAlerts(MissionMetrics& m, const RunwayPlan& rp, const Aircraft& ac, 
         if (xw > maxXw) {
             m.alerts.append({
                 AlertLevel::Danger,
-                QString("%1 CROSSWIND LIMIT (%2)").arg(kind, where),
-                QString("Crosswind %1 kt exceeds %2 limit %3 kt%4.")
+                tl("%1 CROSSWIND LIMIT (%2)").arg(kind, where),
+                tl("Crosswind %1 kt exceeds %2 limit %3 kt%4.")
                     .arg(xw).arg(ac.tailNumber).arg(maxXw).arg(xwDefault ? defaultNote : "")
             });
         }
         if (tw > maxTw) {
             m.alerts.append({
                 AlertLevel::Danger,
-                QString("%1 TAILWIND LIMIT (%2)").arg(kind, where),
-                QString("Tailwind %1 kt exceeds %2 limit %3 kt%4. Choose another runway.")
+                tl("%1 TAILWIND LIMIT (%2)").arg(kind, where),
+                tl("Tailwind %1 kt exceeds %2 limit %3 kt%4. Choose another runway.")
                     .arg(tw).arg(ac.tailNumber).arg(maxTw).arg(twDefault ? defaultNote : "")
             });
         } else if (tw > 0) {
             m.alerts.append({
                 AlertLevel::Warning,
-                QString("%1 TAILWIND (%2)").arg(kind, where),
-                QString("%1 kt tailwind component.%2")
+                tl("%1 TAILWIND (%2)").arg(kind, where),
+                tl("%1 kt tailwind component.%2")
                     .arg(tw).arg(tailwindNote.isEmpty() ? QString() : " " + tailwindNote)
             });
         }
     } else if (rp.windVariable && rp.windSpeedKts > maxXw && rp.end.has_value()) {
         m.alerts.append({
             AlertLevel::Warning,
-            QString("%1 VARIABLE WIND (%2)").arg(kind, rp.airportIcao),
-            QString("Variable wind %1 kt may exceed the %2 kt crosswind limit on any runway.")
+            tl("%1 VARIABLE WIND (%2)").arg(kind, rp.airportIcao),
+            tl("Variable wind %1 kt may exceed the %2 kt crosswind limit on any runway.")
                 .arg(rp.windSpeedKts).arg(maxXw)
         });
     }
@@ -119,45 +120,45 @@ void addWeightBalanceAlerts(MissionMetrics& m, const Aircraft& ac) {
     if (wb.zeroFuel.overWeight()) {
         m.alerts.append({
             AlertLevel::Danger,
-            "MZFW EXCEEDED",
-            QString("Zero-fuel weight %1 (BOW %2 + payload %3) exceeds %4 MZFW %5 by %6. Reduce payload.").arg(weightText(wb.zeroFuel.weightLbs)).arg(shownWeight(wb.spec.bowLbs)).arg(shownWeight(wb.payloadLbs)).arg(ac.tailNumber).arg(weightText(wb.zeroFuel.limitLbs)).arg(weightText(-wb.zeroFuel.marginLbs()))
+            tl("MZFW EXCEEDED"),
+            tl("Zero-fuel weight %1 (BOW %2 + payload %3) exceeds %4 MZFW %5 by %6. Reduce payload.").arg(weightText(wb.zeroFuel.weightLbs)).arg(shownWeight(wb.spec.bowLbs)).arg(shownWeight(wb.payloadLbs)).arg(ac.tailNumber).arg(weightText(wb.zeroFuel.limitLbs)).arg(weightText(-wb.zeroFuel.marginLbs()))
         });
     }
     if (wb.ramp.overWeight()) {
         m.alerts.append({
             AlertLevel::Danger,
-            "MAX RAMP WEIGHT EXCEEDED",
-            QString("Ramp weight %1 exceeds %2 max ramp %3.").arg(weightText(wb.ramp.weightLbs)).arg(ac.tailNumber).arg(weightText(wb.ramp.limitLbs))
+            tl("MAX RAMP WEIGHT EXCEEDED"),
+            tl("Ramp weight %1 exceeds %2 max ramp %3.").arg(weightText(wb.ramp.weightLbs)).arg(ac.tailNumber).arg(weightText(wb.ramp.limitLbs))
         });
     }
     if (wb.takeoff.overWeight()) {
         m.alerts.append({
             AlertLevel::Danger,
-            "EST. MTOW EXCEEDED",
-            QString("Est. TOW %1 (BOW %2 + Load %3 + Fuel %4) exceeds %5 MTOW (%6). Reduce PAX/baggage or fuel.").arg(weightText(wb.takeoff.weightLbs)).arg(shownWeight(wb.spec.bowLbs)).arg(shownWeight(wb.payloadLbs)).arg(wb.takeoff.weightLbs - wb.zeroFuel.weightLbs).arg(ac.tailNumber).arg(weightText(wb.takeoff.limitLbs))
+            tl("EST. MTOW EXCEEDED"),
+            tl("Est. TOW %1 (BOW %2 + Load %3 + Fuel %4) exceeds %5 MTOW (%6). Reduce PAX/baggage or fuel.").arg(weightText(wb.takeoff.weightLbs)).arg(shownWeight(wb.spec.bowLbs)).arg(shownWeight(wb.payloadLbs)).arg(wb.takeoff.weightLbs - wb.zeroFuel.weightLbs).arg(ac.tailNumber).arg(weightText(wb.takeoff.limitLbs))
         });
     }
     if (wb.landing.overWeight()) {
         m.alerts.append({
             AlertLevel::Danger,
-            "MLW EXCEEDED",
-            QString("Est. landing weight %1 (TOW %2 - trip fuel %3) exceeds %4 MLW %5 by %6. "
+            tl("MLW EXCEEDED"),
+            tl("Est. landing weight %1 (TOW %2 - trip fuel %3) exceeds %4 MLW %5 by %6. "
                     "Reduce payload or fuel, or plan a shorter sector.").arg(weightText(wb.landing.weightLbs)).arg(wb.takeoff.weightLbs).arg(shownWeight(wb.takeoff.weightLbs - wb.landing.weightLbs)).arg(ac.tailNumber).arg(weightText(wb.landing.limitLbs)).arg(weightText(-wb.landing.marginLbs()))
         });
     }
     for (const WbCondition* c : {&wb.zeroFuel, &wb.takeoff, &wb.landing}) {
         if (!c->cgOutOfLimits()) continue;
         const QString detail = (c->fwdLimitIn.has_value() && c->aftLimitIn.has_value())
-            ? QString("CG %1 in is outside %2 - %3 in at %4.").arg(*c->cgArmIn, 0, 'f', 1).arg(*c->fwdLimitIn, 0, 'f', 1).arg(*c->aftLimitIn, 0, 'f', 1).arg(weightText(c->weightLbs))
-            : QString("Weight %1 is outside the weight range of the CG envelope.").arg(weightText(c->weightLbs));
-        m.alerts.append({AlertLevel::Danger, QString("CG OUT OF LIMITS (%1)").arg(c->label), detail});
+            ? tl("CG %1 in is outside %2 - %3 in at %4.").arg(*c->cgArmIn, 0, 'f', 1).arg(*c->fwdLimitIn, 0, 'f', 1).arg(*c->aftLimitIn, 0, 'f', 1).arg(weightText(c->weightLbs))
+            : tl("Weight %1 is outside the weight range of the CG envelope.").arg(weightText(c->weightLbs));
+        m.alerts.append({AlertLevel::Danger, tl("CG OUT OF LIMITS (%1)").arg(c->label), detail});
     }
     for (const auto& load : wb.loads) {
         if (!load.overloaded()) continue;
         m.alerts.append({
             AlertLevel::Warning,
-            QString("COMPARTMENT LIMIT (%1)").arg(load.name.toUpper()),
-            QString("%1 holds %2; structural limit is %3.").arg(load.name).arg(weightText(load.lbs)).arg(weightText(load.maxLbs))
+            tl("COMPARTMENT LIMIT (%1)").arg(load.name.toUpper()),
+            tl("%1 holds %2; structural limit is %3.").arg(load.name).arg(weightText(load.lbs)).arg(weightText(load.maxLbs))
         });
     }
 }
@@ -197,67 +198,67 @@ PlannedWeather plannedWeather(const StationWeather* wx, const std::optional<TafO
 void addMinimumsAlert(MissionMetrics& m, const WeatherMinimums& least, const PlannedWeather& p, const QString& place) {
     QStringList broken;
     if (least.ceilingFt > 0 && p.ceilingFt && *p.ceilingFt < least.ceilingFt) {
-        broken << QString("the ceiling is %1 ft, the airline wants %2 ft").arg(*p.ceilingFt).arg(least.ceilingFt);
+        broken << tl("the ceiling is %1 ft, the airline wants %2 ft").arg(*p.ceilingFt).arg(least.ceilingFt);
     }
     if (least.visibilitySm > 0.0 && p.visibility && *p.visibility < least.visibilitySm - 0.01) {
-        broken << QString("the visibility is %1 SM, the airline wants %2 SM").arg(*p.visibility, 0, 'g', 2).arg(least.visibilitySm, 0, 'g', 2);
+        broken << tl("the visibility is %1 SM, the airline wants %2 SM").arg(*p.visibility, 0, 'g', 2).arg(least.visibilitySm, 0, 'g', 2);
     }
     if (least.maxWindKts > 0 && p.windKts > least.maxWindKts) {
-        broken << QString("the wind reaches %1 kt, the airline flies up to %2 kt").arg(p.windKts).arg(least.maxWindKts);
+        broken << tl("the wind reaches %1 kt, the airline flies up to %2 kt").arg(p.windKts).arg(least.maxWindKts);
     }
     if (broken.isEmpty()) return;
-    m.alerts.append({AlertLevel::Warning, QString("BELOW THE AIRLINE'S WEATHER MINIMUMS (%1 %2)").arg(place, p.icao),
-                     QString("%1: %2.").arg(p.forecast ? "In the TAF" : "In the METAR", broken.join("; "))});
+    m.alerts.append({AlertLevel::Warning, tl("BELOW THE AIRLINE'S WEATHER MINIMUMS (%1 %2)").arg(place, p.icao),
+                     tl("%1: %2.").arg(p.forecast ? tl("In the TAF") : tl("In the METAR"), broken.join("; "))});
 }
 
 void addWeatherAlerts(MissionMetrics& m, const PlannedWeather& depWx, const PlannedWeather& arrWx, const PlannedWeather& altWx, bool hasAlternate) {
-    const auto kind = [](const PlannedWeather& p) { return p.forecast ? QString("FORECAST ") : QString(); };
+    const auto kind = [](const PlannedWeather& p) { return p.forecast ? tl("FORECAST ") : QString(); };
     if (depWx.category == "LIFR") {
         m.alerts.append({
             AlertLevel::Warning,
-            QString("%1LIFR AT DEP (%2)").arg(kind(depWx), depWx.icao),
-            "Departure below 500 ft ceiling or 1 SM visibility. Check takeoff minima and a takeoff alternate."
+            tl("%1LIFR AT DEP (%2)").arg(kind(depWx), depWx.icao),
+            tl("Departure below 500 ft ceiling or 1 SM visibility. Check takeoff minima and a takeoff alternate.")
         });
     }
     const QString cat = arrWx.category, altCat = altWx.category;
     if (cat == "LIFR") {
         m.alerts.append({
             AlertLevel::Warning,
-            QString("%1LIFR AT ARR (%2)").arg(kind(arrWx), arrWx.icao),
-            QString("Destination below 500 ft ceiling or 1 SM visibility. Check approach minima%1.").arg(arrWx.forecast ? "" : " and the TAF")
+            tl("%1LIFR AT ARR (%2)").arg(kind(arrWx), arrWx.icao),
+            tl("Destination below 500 ft ceiling or 1 SM visibility. Check approach minima%1.").arg(arrWx.forecast ? "" : tl(" and the TAF"))
         });
     }
     if ((cat == "IFR" || cat == "LIFR") && !hasAlternate) {
         m.alerts.append({
             AlertLevel::Warning,
-            QString("%1IMC AT ARR WITHOUT ALTERNATE (%2)").arg(kind(arrWx), arrWx.icao),
-            "Destination is IFR/LIFR and no alternate is planned."
+            tl("%1IMC AT ARR WITHOUT ALTERNATE (%2)").arg(kind(arrWx), arrWx.icao),
+            tl("Destination is IFR/LIFR and no alternate is planned.")
         });
     } else if (!hasAlternate && m.arrForecast && m.arrForecast->alternateNeeded()) {
         m.alerts.append({
             AlertLevel::Warning,
-            QString("ALTERNATE NEEDED (%1)").arg(m.arrForecast->icao),
-            QString("The TAF has a ceiling below 2,000 ft or less than 3 SM around the arrival: %1.").arg(tafOutlookText(*m.arrForecast))
+            tl("ALTERNATE NEEDED (%1)").arg(m.arrForecast->icao),
+            tl("The TAF has a ceiling below 2,000 ft or less than 3 SM around the arrival: %1.").arg(tafOutlookText(*m.arrForecast))
         });
     }
     if (altCat == "LIFR") {
         m.alerts.append({
             AlertLevel::Warning,
-            QString("%1LIFR AT ALT (%2)").arg(kind(altWx), altWx.icao),
-            QString("Alternate below 500 ft ceiling or 1 SM visibility. Choose another alternate, or check its minima%1.").arg(altWx.forecast ? "" : " and the TAF")
+            tl("%1LIFR AT ALT (%2)").arg(kind(altWx), altWx.icao),
+            tl("Alternate below 500 ft ceiling or 1 SM visibility. Choose another alternate, or check its minima%1.").arg(altWx.forecast ? "" : tl(" and the TAF"))
         });
     } else if (altCat == "IFR" && (cat == "IFR" || cat == "LIFR")) {
         m.alerts.append({
             AlertLevel::Warning,
-            QString("%1IMC AT ARR AND ALT (%2, %3)").arg(arrWx.forecast && altWx.forecast ? "FORECAST " : "", arrWx.icao, altWx.icao),
-            "Destination and alternate are both IFR. Choose an alternate with better weather, or check the minima and the TAF."
+            tl("%1IMC AT ARR AND ALT (%2, %3)").arg(arrWx.forecast && altWx.forecast ? tl("FORECAST ") : "", arrWx.icao, altWx.icao),
+            tl("Destination and alternate are both IFR. Choose an alternate with better weather, or check the minima and the TAF.")
         });
     }
     const struct { const char* place; const std::optional<TafOutlook>& forecast; } ends[] = {{"DEP", m.depForecast}, {"ARR", m.arrForecast}};
     for (const auto& end : ends) {
         if (!end.forecast || !(end.forecast->expected.thunderstorm || end.forecast->possible.thunderstorm)) continue;
-        m.alerts.append({AlertLevel::Warning, QString("THUNDERSTORMS FORECAST AT %1 (%2)").arg(end.place, end.forecast->icao),
-                         QString("TAF for %1: %2.").arg(formatUtcTimeOnly(end.forecast->at), tafOutlookText(*end.forecast))});
+        m.alerts.append({AlertLevel::Warning, tl("THUNDERSTORMS FORECAST AT %1 (%2)").arg(end.place, end.forecast->icao),
+                         tl("TAF for %1: %2.").arg(formatUtcTimeOnly(end.forecast->at), tafOutlookText(*end.forecast))});
     }
 }
 
@@ -286,11 +287,11 @@ void addForecastWindAlert(MissionMetrics& m, const RunwayPlan& rp, const Airport
         }
     }
     if (most <= then.headwindKts) better.clear();
-    m.alerts.append({AlertLevel::Warning, QString("FORECAST %1 AT %2 (%3 %4)").arg(cross ? "CROSSWIND" : "TAILWIND", place, rp.airportIcao, rp.end->ident),
-                     QString("TAF for %1: wind %2 at %3 kt, %4 kt %5.%6")
+    m.alerts.append({AlertLevel::Warning, tl("FORECAST %1 AT %2 (%3 %4)").arg(cross ? tl("CROSSWIND") : tl("TAILWIND"), place, rp.airportIcao, rp.end->ident),
+                     tl("TAF for %1: wind %2 at %3 kt, %4 kt %5.%6")
                          .arg(formatUtcTimeOnly(forecast->at)).arg(direction, 3, 10, QChar('0')).arg(speed)
-                         .arg(cross ? then.crosswindKts : then.tailwindKts()).arg(cross ? "across" : "from behind",
-                              better.isEmpty() ? QString() : " Runway " + better + " fits better.")});
+                         .arg(cross ? then.crosswindKts : then.tailwindKts()).arg(cross ? tl("across") : tl("from behind"),
+                              better.isEmpty() ? QString() : tl(" Runway ") + better + tl(" fits better."))});
 }
 
 constexpr int kCloseToClosingMin = 30;
@@ -543,8 +544,8 @@ void MetricsBuilder::assignmentAlerts() {
         const auto end = [](const QString& ident, const auto& waypoint) { return ident.isEmpty() ? waypoint() : ident; };
         m.alerts.append({
             AlertLevel::Danger,
-            "ROUTE IS FOR OTHER AIRPORTS",
-            QString("The attached route goes from %1 to %2, this mission from %3 to %4. It is not used: attach a new one, or clear it.")
+            tl("ROUTE IS FOR OTHER AIRPORTS"),
+            tl("The attached route goes from %1 to %2, this mission from %3 to %4. It is not used: attach a new one, or clear it.")
                 .arg(end(route.departureIdent, [&] { return route.waypoints.isEmpty() ? QString("?") : route.waypoints.first().ident; }),
                      end(route.destinationIdent, [&] { return route.waypoints.isEmpty() ? QString("?") : route.waypoints.last().ident; }),
                      dep ? dep->icao : QString("?"), arr ? arr->icao : QString("?"))
@@ -553,18 +554,18 @@ void MetricsBuilder::assignmentAlerts() {
     if (dep && arr && dep->id == arr->id) {
         m.alerts.append({
             AlertLevel::Warning,
-            "SAME DEPARTURE & ARRIVAL",
+            tl("SAME DEPARTURE & ARRIVAL"),
             m.distanceNm <= 0 && m.estimatedMinutes <= 0
-                ? "Local flight: enter the flight time for the fuel and the weights."
-                : "Departure and arrival airfield are identical (local / round-robin flight)."
+                ? tl("Local flight: enter the flight time for the fuel and the weights.")
+                : tl("Departure and arrival airfield are identical (local / round-robin flight).")
         });
     }
 
     if (!ac) {
         m.alerts.append({
             AlertLevel::Info,
-            "NO AIRCRAFT ASSIGNED",
-            "Assign an aircraft to run range, runway, PAX, and payload weight checks."
+            tl("NO AIRCRAFT ASSIGNED"),
+            tl("Assign an aircraft to run range, runway, PAX, and payload weight checks.")
         });
         return;
     }
@@ -574,16 +575,16 @@ void MetricsBuilder::capacityAlerts() {
     if (m.distanceNm > ac->maxRangeNm) {
         m.alerts.append({
             AlertLevel::Danger,
-            "EXCEEDS AIRCRAFT RANGE",
-            QString("Route is %1 NM; %2 (%3) max range is %4 NM%5. A fuel stop is needed: More > Plan Fuel Stop.")
+            tl("EXCEEDS AIRCRAFT RANGE"),
+            tl("Route is %1 NM; %2 (%3) max range is %4 NM%5. A fuel stop is needed: More > Plan Fuel Stop.")
                 .arg(m.distanceNm).arg(ac->tailNumber, ac->model).arg(ac->maxRangeNm).arg(estimateNote(resolved->sources.maxRangeNm))
         });
     } else if (m.distanceNm > static_cast<int>(ac->maxRangeNm * 0.88)) {
         const int pct = ac->maxRangeNm > 0 ? (m.distanceNm * 100 / ac->maxRangeNm) : 100;
         m.alerts.append({
             AlertLevel::Warning,
-            "NEAR MAXIMUM RANGE",
-            QString("Route uses %1% of %2 nominal range. Verify headwinds & reserves.")
+            tl("NEAR MAXIMUM RANGE"),
+            tl("Route uses %1% of %2 nominal range. Verify headwinds & reserves.")
                 .arg(pct).arg(ac->tailNumber)
         });
     }
@@ -591,8 +592,8 @@ void MetricsBuilder::capacityAlerts() {
     if (m.paxCount > ac->maxPassengers) {
         m.alerts.append({
             AlertLevel::Danger,
-            "PAX CAPACITY EXCEEDED",
-            QString("%1 PAX scheduled; %2 max cabin capacity is %3 PAX%4.")
+            tl("PAX CAPACITY EXCEEDED"),
+            tl("%1 PAX scheduled; %2 max cabin capacity is %3 PAX%4.")
                 .arg(m.paxCount).arg(ac->tailNumber).arg(ac->maxPassengers).arg(estimateNote(resolved->sources.maxPassengers))
         });
     }
@@ -600,8 +601,8 @@ void MetricsBuilder::capacityAlerts() {
     if (shownLoad(m.totalLoadKg) > shownLoad(ac->maxPayloadKg)) {
         m.alerts.append({
             AlertLevel::Danger,
-            "MAX PAYLOAD EXCEEDED",
-            QString("Est. total load %1 (PAX + baggage + cargo) exceeds %2 limit (%3%4).")
+            tl("MAX PAYLOAD EXCEEDED"),
+            tl("Est. total load %1 (PAX + baggage + cargo) exceeds %2 limit (%3%4).")
                 .arg(loadText(m.totalLoadKg), ac->tailNumber, loadText(ac->maxPayloadKg), estimateNote(resolved->sources.maxPayloadKg))
         });
     }
@@ -613,7 +614,7 @@ void MetricsBuilder::noticeAlerts() {
         QStringList closures;
         for (const AirportNotice& n : a.notices) if (!n.closes.isEmpty()) closures << noticeText(n);
         if (closures.isEmpty()) continue;
-        m.alerts.append({a.closed ? AlertLevel::Danger : AlertLevel::Warning, QString(a.closed ? "%1 AIRPORT CLOSED (%2)" : "RUNWAY CLOSED AT %1 (%2)").arg(a.place, a.icao),
+        m.alerts.append({a.closed ? AlertLevel::Danger : AlertLevel::Warning, QString(a.closed ? tl("%1 AIRPORT CLOSED (%2)") : tl("RUNWAY CLOSED AT %1 (%2)")).arg(a.place, a.icao),
                          closures.join("\n")});
     }
 }
@@ -625,18 +626,18 @@ void MetricsBuilder::openingHoursAlerts() {
         if (!airport) return;
         const OpenState state = openState(*airport, when);
         if (!state.known) return;
-        const QString zone = state.guessedZone ? " Its time zone is a guess: check it in the airport directory." : "";
-        const QString hours = QString("%1 is open %2 (local time).").arg(airport->icao, airport->openingHours.trimmed());
+        const QString zone = state.guessedZone ? tl(" Its time zone is a guess: check it in the airport directory.") : "";
+        const QString hours = tl("%1 is open %2 (local time).").arg(airport->icao, airport->openingHours.trimmed());
         if (!state.open) {
-            QString text = QString("%1 The flight is there at %2.").arg(hours, openTimeText(*airport, when));
+            QString text = tl("%1 The flight is there at %2.").arg(hours, openTimeText(*airport, when));
             if (state.nextOpen.isValid()) {
-                text += " It opens on " + openTimeText(*airport, state.nextOpen) + ".";
-                if (place == "ARR" && etd.isValid()) text += QString(" Leave at %1Z or later to land then.").arg(state.nextOpen.addSecs(-etd.secsTo(when)).toString("dd MMM HH:mm"));
+                text += tl(" It opens on ") + openTimeText(*airport, state.nextOpen) + ".";
+                if (place == "ARR" && etd.isValid()) text += tl(" Leave at %1Z or later to land then.").arg(textLocale().toString(state.nextOpen.addSecs(-etd.secsTo(when)), "dd MMM HH:mm"));
             }
-            m.alerts.append({AlertLevel::Warning, QString("AIRPORT NOT OPEN AT THAT TIME (%1 %2)").arg(place, airport->icao), text + zone});
+            m.alerts.append({AlertLevel::Warning, tl("AIRPORT NOT OPEN AT THAT TIME (%1 %2)").arg(place, airport->icao), text + zone});
         } else if (state.closes.isValid() && when.secsTo(state.closes) < kCloseToClosingMin * 60) {
-            m.alerts.append({AlertLevel::Info, QString("%1 CLOSES %2 MIN AFTER THE %3").arg(airport->icao).arg(when.secsTo(state.closes) / 60).arg(arriving ? "ARRIVAL" : "DEPARTURE"),
-                             QString("%1 It closes on %2: a delay does not fit.%3").arg(hours, openTimeText(*airport, state.closes), zone)});
+            m.alerts.append({AlertLevel::Info, tl("%1 CLOSES %2 MIN AFTER THE %3").arg(airport->icao).arg(when.secsTo(state.closes) / 60).arg(arriving ? tl("ARRIVAL") : tl("DEPARTURE")),
+                             tl("%1 It closes on %2: a delay does not fit.%3").arg(hours, openTimeText(*airport, state.closes), zone)});
         }
     };
     check(dep, etd, "DEP", false);
@@ -654,10 +655,10 @@ void MetricsBuilder::lightsAlert(const RunwayPlan& runway, const Airport* airpor
     if (it == all.cend() || it->lighted) return;
     QStringList lit;
     for (const Runway& r : all) if (r.lighted && !r.closed) lit << r.leIdent + "/" + r.heIdent;
-    m.alerts.append({AlertLevel::Warning, QString("NIGHT, AND NO RUNWAY LIGHTS (%1 %2)").arg(kind, airport->icao),
-                     QString("It is dark there at %1, and runway %2 has no lights in the runway list. %3")
+    m.alerts.append({AlertLevel::Warning, tl("NIGHT, AND NO RUNWAY LIGHTS (%1 %2)").arg(kind, airport->icao),
+                     tl("It is dark there at %1, and runway %2 has no lights in the runway list. %3")
                          .arg(formatUtcTimeOnly(when), runway.end->ident,
-                              lit.isEmpty() ? QString("No runway there has.") : "Lit: " + lit.join(", ") + ".")});
+                              lit.isEmpty() ? tl("No runway there has.") : tl("Lit: ") + lit.join(", ") + ".")});
 }
 
 void MetricsBuilder::runwayAlerts() {
@@ -674,8 +675,8 @@ void MetricsBuilder::runwayAlerts() {
         if (altLongest.has_value() && *altLongest < ac->minRunwayFt) {
             m.alerts.append({
                 AlertLevel::Warning,
-                QString("SHORT ALT RUNWAY (%1)").arg(alt->icao),
-                QString("Alternate %1 max runway is %2 ft; %3 requires %4 ft.")
+                tl("SHORT ALT RUNWAY (%1)").arg(alt->icao),
+                tl("Alternate %1 max runway is %2 ft; %3 requires %4 ft.")
                     .arg(alt->icao).arg(*altLongest).arg(ac->model).arg(ac->minRunwayFt)
             });
         }
@@ -705,30 +706,30 @@ void MetricsBuilder::fuelAndBalance() {
         if (fp.isCategoryEstimate) {
             m.alerts.append({
                 AlertLevel::Warning,
-                "FUEL IS A CATEGORY ESTIMATE",
-                tables ? QString("The aircraft file %1 has no climb, cruise and descent tables for this flight: trip fuel "
+                tl("FUEL IS A CATEGORY ESTIMATE"),
+                tables ? tl("The aircraft file %1 has no climb, cruise and descent tables for this flight: trip fuel "
                                  "and reserve are typical figures for a %2. Check them before flight.")
-                             .arg(tables->name, ac->category.isEmpty() ? QString("aircraft of this size") : ac->category)
-                       : QString("No aircraft file for %1: fuel is a typical figure for a %2. Add an aircraft file for the "
+                             .arg(tables->name, ac->category.isEmpty() ? tl("aircraft of this size") : ac->category)
+                       : tl("No aircraft file for %1: fuel is a typical figure for a %2. Add an aircraft file for the "
                                  "type for real figures.")
                              .arg(ac->icaoType.isEmpty() ? ac->model : ac->icaoType,
-                                  ac->category.isEmpty() ? QString("aircraft of this size") : ac->category)
+                                  ac->category.isEmpty() ? tl("aircraft of this size") : ac->category)
             });
         }
 
         if (!m.distanceFromRoute && m.distanceNm > 0 && (routeFits || !mission.proposedRoute.hasRoute)) { // else it has its own alert
             m.alerts.append({
                 AlertLevel::Warning,
-                "FUEL WITHOUT A ROUTE",
-                QString("No route is attached: the fuel is for the straight line of %1 NM and %2 % more. Find a route in the "
+                tl("FUEL WITHOUT A ROUTE"),
+                tl("No route is attached: the fuel is for the straight line of %1 NM and %2 % more. Find a route in the "
                         "second step of the mission form for the real distance.").arg(m.distanceNm).arg(kDirectExtraPercent, 0, 'f', 0)
             });
         }
         if (fp.usableFuelLbs > 0 && fp.totalRequiredLbs > fp.usableFuelLbs) {
             m.alerts.append({
                 AlertLevel::Danger,
-                "INSUFFICIENT FUEL",
-                QString("Required fuel %1 exceeds %2 usable capacity %3.").arg(weightInBothUnits(fp.totalRequiredLbs)).arg(ac->tailNumber).arg(weightInBothUnits(fp.usableFuelLbs))
+                tl("INSUFFICIENT FUEL"),
+                tl("Required fuel %1 exceeds %2 usable capacity %3.").arg(weightInBothUnits(fp.totalRequiredLbs)).arg(ac->tailNumber).arg(weightInBothUnits(fp.usableFuelLbs))
             });
         }
         addWeightBalanceAlerts(m, *ac);
@@ -742,9 +743,9 @@ void MetricsBuilder::antiIceFuelAlert() {
     if (profileCounts && tables->antiIceFuelFactor > 1.0) return;
     m.alerts.append({
         AlertLevel::Warning,
-        profileCounts ? "CRUISE FUEL WITHOUT ANTI-ICE" : "FUEL WITHOUT ANTI-ICE",
-        profileCounts ? "Anti-ice is on, but the aircraft file has no factor for the fuel flow in the cruise. Add fuel for it."
-                      : "Anti-ice is on, but there are no climb and descent figures for it. Add fuel for it."
+        profileCounts ? tl("CRUISE FUEL WITHOUT ANTI-ICE") : tl("FUEL WITHOUT ANTI-ICE"),
+        profileCounts ? tl("Anti-ice is on, but the aircraft file has no factor for the fuel flow in the cruise. Add fuel for it.")
+                      : tl("Anti-ice is on, but there are no climb and descent figures for it. Add fuel for it.")
     });
 }
 
@@ -763,20 +764,20 @@ void MetricsBuilder::notInFileAlert(const QString& what, const Airport& airport,
                                     const RunwayState& state, const QStringList& notCounted) {
     constexpr double kWorthMentioningPercent = 1.0;
     QStringList missing = notCounted;
-    missing.removeAll("tailwind"); // has its own alert
-    if (std::abs(state.slopePercent) < kWorthMentioningPercent) missing.removeIf([](const QString& s) { return s.endsWith("slope"); });
+    missing.removeAll(tl("tailwind")); // has its own alert
+    if (std::abs(state.slopePercent) < kWorthMentioningPercent) missing.removeIf([](const QString& s) { return s == tl("uphill slope") || s == tl("downhill slope"); });
     if (!missing.isEmpty()) {
         m.alerts.append({
             AlertLevel::Warning,
-            QString("%1 FIGURE INCOMPLETE (%2)").arg(what.toUpper(), airport.icao),
-            QString("The aircraft file has no figures for: %1. The %2 distance is for a dry, level runway; add a margin.")
+            tl("%1 FIGURE INCOMPLETE (%2)").arg(what.toUpper(), airport.icao),
+            tl("The aircraft file has no figures for: %1. The %2 distance is for a dry, level runway; add a margin.")
                 .arg(missing.join(", "), what)
         });
     } else if (surface.snowOrIce && !tables->runwayConditions.isEmpty()) {
         m.alerts.append({
             AlertLevel::Warning,
-            QString("RUNWAY MAY BE COVERED (%1)").arg(airport.icao),
-            QString("Snow or ice is reported. The %1 distance is for a wet runway; choose the surface from the runway report in the mission.")
+            tl("RUNWAY MAY BE COVERED (%1)").arg(airport.icao),
+            tl("Snow or ice is reported. The %1 distance is for a wet runway; choose the surface from the runway report in the mission.")
                 .arg(what)
         });
     }
@@ -795,8 +796,8 @@ void MetricsBuilder::landing() {
     if (!ld.valid) {
         m.alerts.append({
             AlertLevel::Danger,
-            QString("NO LANDING FIGURE (%1)").arg(arr->icao),
-            QString("The aircraft file has no landing figures for flaps %1. Choose another setting in the mission.").arg(ld.flaps)
+            tl("NO LANDING FIGURE (%1)").arg(arr->icao),
+            tl("The aircraft file has no landing figures for flaps %1. Choose another setting in the mission.").arg(ld.flaps)
         });
         return;
     }
@@ -805,20 +806,20 @@ void MetricsBuilder::landing() {
     if (!ld.hasFigures()) {
         m.alerts.append({
             AlertLevel::Danger,
-            QString("NO LANDING FIGURE (%1)").arg(arr->icao),
-            ld.limitReason + ". Do not dispatch on these figures."
+            tl("NO LANDING FIGURE (%1)").arg(arr->icao),
+            ld.limitReason + tl(". Do not dispatch on these figures.")
         });
     } else if (ld.tooLong()) {
         m.alerts.append({
             AlertLevel::Danger,
-            QString("LANDING DISTANCE (%1)").arg(arr->icao),
-            QString("Landing distance %1 ft at %2 exceeds the %3 ft available%4.").arg(ld.distanceFt).arg(weightText(weightLbs)).arg(runwayFt).arg(runwayName)
+            tl("LANDING DISTANCE (%1)").arg(arr->icao),
+            tl("Landing distance %1 ft at %2 exceeds the %3 ft available%4.").arg(ld.distanceFt).arg(weightText(weightLbs)).arg(runwayFt).arg(runwayName)
         });
     } else if (ld.overPlanning()) {
         m.alerts.append({
             AlertLevel::Warning,
-            QString("LANDING MARGIN (%1)").arg(arr->icao),
-            QString("The planning rule asks for %1 ft of runway and %2 ft are available%3. The landing distance itself is %4 ft.")
+            tl("LANDING MARGIN (%1)").arg(arr->icao),
+            tl("The planning rule asks for %1 ft of runway and %2 ft are available%3. The landing distance itself is %4 ft.")
                 .arg(ld.planningDistanceFt).arg(runwayFt).arg(runwayName).arg(ld.distanceFt)
         });
     }
@@ -827,11 +828,11 @@ void MetricsBuilder::landing() {
     if (ld.weightLimitLbs && weightLbs > *ld.weightLimitLbs && belowStructure) {
         m.alerts.append({
             AlertLevel::Danger,
-            QString("LANDING WEIGHT LIMIT (%1)").arg(arr->icao),
-            QString("Landing weight %1 exceeds %2 for the missed approach climb and the brakes at PA %3 ft / %4 C.").arg(weightText(weightLbs)).arg(*ld.weightLimitLbs > 0 ? QString("the %1 allowed").arg(weightText(*ld.weightLimitLbs)) : QString("what the chart covers")).arg(lc.pressureAltFt).arg(lc.oatC)
+            tl("LANDING WEIGHT LIMIT (%1)").arg(arr->icao),
+            tl("Landing weight %1 exceeds %2 for the missed approach climb and the brakes at PA %3 ft / %4 C.").arg(weightText(weightLbs)).arg(*ld.weightLimitLbs > 0 ? tl("the %1 allowed").arg(weightText(*ld.weightLimitLbs)) : tl("what the chart covers")).arg(lc.pressureAltFt).arg(lc.oatC)
         });
     }
-    notInFileAlert("landing", *arr, m.arrSurface, state, ld.notCounted);
+    notInFileAlert(tl("landing"), *arr, m.arrSurface, state, ld.notCounted);
 }
 
 void MetricsBuilder::altitudeLimits() {
@@ -841,8 +842,8 @@ void MetricsBuilder::altitudeLimits() {
             if (!airport || conditions->pressureAltFt <= tables->maxAirportAltitudeFt) continue;
             m.alerts.append({
                 AlertLevel::Danger,
-                QString("AIRPORT TOO HIGH (%1)").arg(airport->icao),
-                QString("Pressure altitude %1 ft is above the %2 ft limit of the %3 for takeoff and landing.")
+                tl("AIRPORT TOO HIGH (%1)").arg(airport->icao),
+                tl("Pressure altitude %1 ft is above the %2 ft limit of the %3 for takeoff and landing.")
                     .arg(conditions->pressureAltFt).arg(tables->maxAirportAltitudeFt).arg(tables->name)
             });
         }
@@ -851,8 +852,8 @@ void MetricsBuilder::altitudeLimits() {
     if (tables->maxAltitudeFt > 0 && cruiseFt > tables->maxAltitudeFt) {
         m.alerts.append({
             AlertLevel::Danger,
-            "CRUISE LEVEL TOO HIGH",
-            QString("The flight plan cruises at %1 ft; the %2 is limited to %3 ft.").arg(cruiseFt).arg(tables->name).arg(tables->maxAltitudeFt)
+            tl("CRUISE LEVEL TOO HIGH"),
+            tl("The flight plan cruises at %1 ft; the %2 is limited to %3 ft.").arg(cruiseFt).arg(tables->name).arg(tables->maxAltitudeFt)
         });
     }
 }
@@ -870,16 +871,16 @@ void MetricsBuilder::takeoff() {
     if (!mission.antiIce && depWx && icingOnGround(*depWx)) {
         m.alerts.append({
             AlertLevel::Warning,
-            QString("ICING AT DEP, ANTI-ICE OFF (%1)").arg(dep->icao),
-            "Rain, snow or fog at 10 C or colder. The takeoff, climb and fuel figures are without anti-ice; switch it on in the mission."
+            tl("ICING AT DEP, ANTI-ICE OFF (%1)").arg(dep->icao),
+            tl("Rain, snow or fog at 10 C or colder. The takeoff, climb and fuel figures are without anti-ice; switch it on in the mission.")
         });
     }
     if (!to.valid) {
         m.alerts.append({
             AlertLevel::Danger,
-            QString("NO TAKEOFF FIGURE (%1)").arg(dep->icao),
-            QString("The aircraft file has no takeoff figures for flaps %1 %2 anti-ice. Choose another setting in the mission.")
-                .arg(to.flaps, mission.antiIce ? "with" : "without")
+            tl("NO TAKEOFF FIGURE (%1)").arg(dep->icao),
+            tl("The aircraft file has no takeoff figures for flaps %1 %2 anti-ice. Choose another setting in the mission.")
+                .arg(to.flaps, mission.antiIce ? tl("with") : tl("without"))
         });
         return;
     }
@@ -893,20 +894,20 @@ void MetricsBuilder::takeoff() {
     if (to.outOfChart) {
         m.alerts.append({
             AlertLevel::Danger,
-            QString("T/O OUTSIDE CHART (%1)").arg(dep->icao),
-            to.limitReason + ". There is no takeoff data for this; do not dispatch on these figures."
+            tl("T/O OUTSIDE CHART (%1)").arg(dep->icao),
+            to.limitReason + tl(". There is no takeoff data for this; do not dispatch on these figures.")
         });
     } else if (to.exceedsLimit) {
         m.alerts.append({
             AlertLevel::Danger,
-            "TAKEOFF WAT LIMIT",
-            QString("TOW %1 at PA %2 ft / %3 C exceeds the takeoff chart limit.").arg(weightText(to.inputWeightLbs)).arg(tc.pressureAltFt).arg(tc.oatC)
+            tl("TAKEOFF WAT LIMIT"),
+            tl("TOW %1 at PA %2 ft / %3 C exceeds the takeoff chart limit.").arg(weightText(to.inputWeightLbs)).arg(tc.pressureAltFt).arg(tc.oatC)
         });
     } else if (to.valid && runwayFt > 0 && to.fieldLengthFt > runwayFt) {
         m.alerts.append({
             AlertLevel::Danger,
-            QString("T/O FIELD LENGTH (%1)").arg(dep->icao),
-            QString("Required flaps %1 T/O field length %2 ft exceeds available runway %3 ft%4.")
+            tl("T/O FIELD LENGTH (%1)").arg(dep->icao),
+            tl("Required flaps %1 T/O field length %2 ft exceeds available runway %3 ft%4.")
                 .arg(to.flaps).arg(to.fieldLengthFt).arg(runwayFt)
                 .arg(m.depRunway.end ? " (RWY " + m.depRunway.end->ident + ")" : "")
         });
@@ -915,32 +916,32 @@ void MetricsBuilder::takeoff() {
     if (!climb && !tables->takeoffLimits.isEmpty()) {
         m.alerts.append({
             AlertLevel::Warning,
-            QString("CLIMB LIMIT NOT KNOWN (%1)").arg(dep->icao),
-            QString("The aircraft file has climb limits for the takeoff weight, but not for flaps %1 %2 anti-ice.")
-                .arg(to.flaps, to.antiIce ? "with" : "without")
+            tl("CLIMB LIMIT NOT KNOWN (%1)").arg(dep->icao),
+            tl("The aircraft file has climb limits for the takeoff weight, but not for flaps %1 %2 anti-ice.")
+                .arg(to.flaps, to.antiIce ? tl("with") : tl("without"))
         });
     }
     const bool belowStructure = spec.mtowLbs <= 0 || weightLbs <= spec.mtowLbs;
     if (climb && weightLbs > *climb && !to.exceedsLimit && belowStructure) {
         m.alerts.append({
             AlertLevel::Danger,
-            QString("TAKEOFF CLIMB LIMIT (%1)").arg(dep->icao),
-            (*climb > 0 ? QString("TOW %1 exceeds the %2 that still climb well enough with one engine at PA %3 ft / %4 C.")
+            tl("TAKEOFF CLIMB LIMIT (%1)").arg(dep->icao),
+            (*climb > 0 ? tl("TOW %1 exceeds the %2 that still climb well enough with one engine at PA %3 ft / %4 C.")
                               .arg(weightText(weightLbs), weightText(*climb))
-                        : QString("TOW %1: the climb with one engine allows no takeoff at PA %2 ft / %3 C.").arg(weightText(weightLbs)))
+                        : tl("TOW %1: the climb with one engine allows no takeoff at PA %2 ft / %3 C.").arg(weightText(weightLbs)))
                 .arg(tc.pressureAltFt).arg(tc.oatC)
         });
     }
-    notInFileAlert("takeoff", *dep, m.depSurface, state, to.notCounted);
+    notInFileAlert(tl("takeoff"), *dep, m.depSurface, state, to.notCounted);
 }
 
 void MetricsBuilder::weatherAlerts() {
     const auto note = [](const QStringList& notCounted, const QString& distance) {
-        return notCounted.contains("tailwind") ? QString("The %1 is a zero-wind figure; add a tailwind margin.").arg(distance)
-                                               : QString("It is counted in the %1.").arg(distance);
+        return notCounted.contains(tl("tailwind")) ? tl("The %1 is a zero-wind figure; add a tailwind margin.").arg(distance)
+                                               : tl("It is counted in the %1.").arg(distance);
     };
-    addWindAlerts(m, m.depRunway, *ac, tables, "DEP", m.takeoff && m.takeoff->valid ? note(m.takeoff->notCounted, "takeoff field length") : QString());
-    addWindAlerts(m, m.arrRunway, *ac, tables, "ARR", m.landing && m.landing->valid ? note(m.landing->notCounted, "landing distance") : QString());
+    addWindAlerts(m, m.depRunway, *ac, tables, "DEP", m.takeoff && m.takeoff->valid ? note(m.takeoff->notCounted, tl("takeoff field length")) : QString());
+    addWindAlerts(m, m.arrRunway, *ac, tables, "ARR", m.landing && m.landing->valid ? note(m.landing->notCounted, tl("landing distance")) : QString());
     const StationWeather* altWx = hasOtherAlternate() ? mission.weather.find(alt->icao) : nullptr;
     const PlannedWeather atDep = plannedWeather(depWx, m.depForecast), atArr = plannedWeather(arrWx, m.arrForecast), atAlt = plannedWeather(altWx, m.altForecast);
     addWeatherAlerts(m, atDep, atArr, atAlt, hasOtherAlternate());
@@ -950,15 +951,15 @@ void MetricsBuilder::weatherAlerts() {
     addForecastWindAlert(m, m.depRunway, dep, m.depForecast, *ac, tables, "DEP");
     addForecastWindAlert(m, m.arrRunway, arr, m.arrForecast, *ac, tables, "ARR");
     if (!isActiveStatus(mission.status)) return;
-    const QString file = tables ? tables->identity() : "none";
+    const QString file = tables ? tables->identity() : QString("none");
     if (!mission.signedAircraftFile.isEmpty() && mission.signedAircraftFile != file && mission.status != MissionStatus::InFlight) {
-        m.alerts.append({AlertLevel::Warning, "AIRCRAFT FILE CHANGED",
-                         QString("Signed with: %1. Now: %2. Check the figures and sign again.").arg(mission.signedAircraftFile, file)});
+        m.alerts.append({AlertLevel::Warning, tl("AIRCRAFT FILE CHANGED"),
+                         tl("Signed with: %1. Now: %2. Check the figures and sign again.").arg(shownAircraftFile(mission.signedAircraftFile), shownAircraftFile(file))});
     }
     for (const RouteHazard& h : m.routeHazards) {
         const bool storm = h.kind == RouteHazard::kStorm;
         m.alerts.append({storm || h.severe ? AlertLevel::Warning : AlertLevel::Info,
-                         storm ? "STORMS ON THE ROUTE" : "TURBULENCE ON THE ROUTE", hazardText(h)});
+                         storm ? tl("STORMS ON THE ROUTE") : tl("TURBULENCE ON THE ROUTE"), hazardText(h)});
     }
 }
 
@@ -977,11 +978,11 @@ void MetricsBuilder::defectAlerts() {
         const DefectState state = defectState(d, landingDay);
         const QString text = defectText(d, landingDay) + ".";
         if (isOnTheGround(state)) {
-            m.alerts.append({AlertLevel::Danger, QString("DEFECT %1 (%2)").arg(toString(state), ac->tailNumber), text});
+            m.alerts.append({AlertLevel::Danger, tl("DEFECT %1 (%2)").arg(toString(state), ac->tailNumber), text});
         } else if (d.maxFlightLevel > 0 && m.cruiseAltitudeFt > d.maxFlightLevel * 100) {
-            m.alerts.append({AlertLevel::Danger, QString("CRUISE ABOVE THE LIMIT OF A DEFECT (%1)").arg(ac->tailNumber), text});
+            m.alerts.append({AlertLevel::Danger, tl("CRUISE ABOVE THE LIMIT OF A DEFECT (%1)").arg(ac->tailNumber), text});
         } else {
-            m.alerts.append({d.restriction.isEmpty() ? AlertLevel::Info : AlertLevel::Warning, QString("DEFERRED DEFECT (%1)").arg(ac->tailNumber), text});
+            m.alerts.append({d.restriction.isEmpty() ? AlertLevel::Info : AlertLevel::Warning, tl("DEFERRED DEFECT (%1)").arg(ac->tailNumber), text});
         }
     }
 }
@@ -992,23 +993,23 @@ void MetricsBuilder::maintenanceAlerts() {
             if (st.state == MaintenanceState::Overdue) {
                 m.alerts.append({
                     AlertLevel::Danger,
-                    QString("MAINTENANCE OVERDUE (%1)").arg(ac->tailNumber),
-                    QString("%1: %2.").arg(st.name, st.summary)
+                    tl("MAINTENANCE OVERDUE (%1)").arg(ac->tailNumber),
+                    tl("%1: %2.").arg(st.name, st.summary)
                 });
             } else if (fallsDueOnFlight(st)) {
                 m.alerts.append({
                     AlertLevel::Danger,
-                    QString("MAINTENANCE DUE BEFORE ARRIVAL (%1)").arg(ac->tailNumber),
+                    tl("MAINTENANCE DUE BEFORE ARRIVAL (%1)").arg(ac->tailNumber),
                     usedBefore.flights == 0
-                        ? QString("%1: %2 today, not enough for this flight.").arg(st.name, st.summary)
-                        : QString("%1: %2 today, and %3 planned flight(s) of the aircraft before this one take %4.")
+                        ? tl("%1: %2 today, not enough for this flight.").arg(st.name, st.summary)
+                        : tl("%1: %2 today, and %3 planned flight(s) of the aircraft before this one take %4.")
                               .arg(st.name, st.summary).arg(usedBefore.flights).arg(formatDuration(usedBefore.minutes))
                 });
             } else if (st.state == MaintenanceState::DueSoon) {
                 m.alerts.append({
                     AlertLevel::Warning,
-                    QString("MAINTENANCE DUE SOON (%1)").arg(ac->tailNumber),
-                    QString("%1: %2.").arg(st.name, st.summary)
+                    tl("MAINTENANCE DUE SOON (%1)").arg(ac->tailNumber),
+                    tl("%1: %2.").arg(st.name, st.summary)
                 });
             }
         }
@@ -1039,10 +1040,10 @@ QString runwayStateLabel(const RunwayState& state, const RunwaySurfaceChoice& su
     QStringList parts;
     if (surface.surface != kDryRunway) parts << surface.label();
     if (state.headwindKts != 0) {
-        parts << QString("%1 %2 KT").arg(state.headwindKts < 0 ? "TAILWIND" : "HEADWIND").arg(std::abs(state.headwindKts));
+        parts << QString("%1 %2 KT").arg(state.headwindKts < 0 ? tl("TAILWIND") : tl("HEADWIND")).arg(std::abs(state.headwindKts));
     }
     if (std::abs(state.slopePercent) >= 0.05) {
-        parts << QString("%1 % %2").arg(std::abs(state.slopePercent), 0, 'f', 1).arg(state.slopePercent < 0 ? "DOWNHILL" : "UPHILL");
+        parts << QString("%1 % %2").arg(std::abs(state.slopePercent), 0, 'f', 1).arg(state.slopePercent < 0 ? tl("DOWNHILL") : tl("UPHILL"));
     }
     return parts.join(" | ");
 }
@@ -1069,7 +1070,7 @@ MissionMetrics computeMissionMetrics(
 
 QStringList MissionMetrics::forecastLines(const QString& icao) const {
     QStringList out;
-    const struct { const char* when; const std::optional<TafOutlook>& forecast; } all[] = {{"AT ETD", depForecast}, {"AT ETA", arrForecast}, {"IF DIVERTED", altForecast}};
+    const struct { QString when; const std::optional<TafOutlook>& forecast; } all[] = {{tl("AT ETD"), depForecast}, {tl("AT ETA"), arrForecast}, {tl("IF DIVERTED"), altForecast}};
     for (const auto& a : all) {
         if (a.forecast && a.forecast->icao == icao) out << QString("%1 %2  %3").arg(a.when, formatUtcTimeOnly(a.forecast->at), tafOutlookText(*a.forecast));
     }

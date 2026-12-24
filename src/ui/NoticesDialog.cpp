@@ -1,5 +1,6 @@
 #include "NoticesDialog.h"
 #include "UiHelpers.h"
+#include "domain/Language.h"
 
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
@@ -22,14 +23,14 @@ enum Column { ColAirport, ColNumber, ColFrom, ColUntil, ColCloses, ColText, ColC
 NoticesDialog::NoticesDialog(const QList<Airport>& airports, QWidget* parent) : QDialog(parent) {
     for (const Airport& a : airports) m_icaos << a.icao;
     m_icaos.removeDuplicates();
-    setWindowTitle("Airport Notices (NOTAM) - " + m_icaos.join(", "));
+    setWindowTitle(tl("Airport Notices (NOTAM) - ") + m_icaos.join(", "));
     resize(980, 420);
     auto* root = new QVBoxLayout(this);
-    auto* hint = new QLabel("What a notice closes is left out of the planning of the flights at that time: a runway such as 09/27, or AIRPORT. "
-                            "Times are UTC, as 2026-12-25 18:00; leave them empty for no limit.", this);
+    auto* hint = new QLabel(tl("What a notice closes is left out of the planning of the flights at that time: a runway such as 09/27, or AIRPORT. "
+                            "Times are UTC, as 2026-12-25 18:00; leave them empty for no limit."), this);
     hint->setWordWrap(true);
     root->addWidget(hint);
-    m_table = makeRecordTable(this, {"Airport", "Number", "From (UTC)", "Until (UTC)", "Closes", "Text"});
+    m_table = makeRecordTable(this, {tl("Airport"), tl("Number"), tl("From (UTC)"), tl("Until (UTC)"), tl("Closes"), tl("Text")});
     m_table->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed | QAbstractItemView::AnyKeyPressed);
     m_table->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_table->setWordWrap(true);
@@ -44,9 +45,9 @@ NoticesDialog::NoticesDialog(const QList<Airport>& airports, QWidget* parent) : 
     m_table->resizeRowsToContents();
 
     auto* row = new QHBoxLayout;
-    auto* btnPaste = new QPushButton("Paste NOTAMs...", this);
-    auto* btnAdd = new QPushButton("Add", this);
-    auto* btnRemove = new QPushButton("Remove", this);
+    auto* btnPaste = new QPushButton(tl("Paste NOTAMs..."), this);
+    auto* btnAdd = new QPushButton(tl("Add"), this);
+    auto* btnRemove = new QPushButton(tl("Remove"), this);
     for (QPushButton* b : {btnPaste, btnAdd, btnRemove}) {
         b->setAutoDefault(false);
         row->addWidget(b);
@@ -114,16 +115,16 @@ int NoticesDialog::addPasted(const QString& text) {
     others.removeDuplicates();
     m_table->resizeColumnsToContents();
     m_table->resizeRowsToContents();
-    QString info = all.isEmpty() ? QString("No NOTAM found in the text. It needs the lines A), B), C) and E).")
-                                 : QString("%1 of %2 added.").arg(added).arg(all.size());
-    if (!others.isEmpty()) info += " Not of these airports: " + others.join(", ") + ".";
+    QString info = all.isEmpty() ? tl("No NOTAM found in the text. It needs the lines A), B), C) and E).")
+                                 : tl("%1 of %2 added.").arg(added).arg(all.size());
+    if (!others.isEmpty()) info += tl(" Not of these airports: ") + others.join(", ") + ".";
     m_info->setText(info);
     return added;
 }
 
 void NoticesDialog::paste() {
     bool ok = false;
-    const QString text = QInputDialog::getMultiLineText(this, "Paste NOTAMs", "One or many, in the usual form with A), B), C) and E):", {}, &ok);
+    const QString text = QInputDialog::getMultiLineText(this, tl("Paste NOTAMs"), tl("One or many, in the usual form with A), B), C) and E):"), {}, &ok);
     if (ok && !text.trimmed().isEmpty()) addPasted(text);
 }
 
@@ -131,13 +132,13 @@ void NoticesDialog::check() {
     for (int r = 0; r < m_table->rowCount(); ++r) {
         const auto text = [&](int c) { return m_table->item(r, c) ? m_table->item(r, c)->text().simplified() : QString(); };
         QString wrong;
-        if (!m_icaos.contains(text(ColAirport).toUpper())) wrong = "The airport is one of " + m_icaos.join(", ") + ".";
+        if (!m_icaos.contains(text(ColAirport).toUpper())) wrong = tl("The airport is one of ") + m_icaos.join(", ") + ".";
         for (int c : {ColFrom, ColUntil}) {
-            if (!text(c).isEmpty() && noticeTime(text(c)).isEmpty()) wrong = QString("\"%1\" is no time. Write it as 2026-12-25 18:00.").arg(text(c));
+            if (!text(c).isEmpty() && noticeTime(text(c)).isEmpty()) wrong = tl("\"%1\" is no time. Write it as 2026-12-25 18:00.").arg(text(c));
         }
         if (wrong.isEmpty()) continue;
         m_table->selectRow(r);
-        QMessageBox::warning(this, "Airport Notices", QString("Line %1: %2").arg(r + 1).arg(wrong));
+        QMessageBox::warning(this, tl("Airport Notices"), tl("Line %1: %2").arg(r + 1).arg(wrong));
         return;
     }
     accept();

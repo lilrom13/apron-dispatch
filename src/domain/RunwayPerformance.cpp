@@ -1,5 +1,6 @@
 #include "RunwayPerformance.h"
 #include "Units.h"
+#include "Language.h"
 
 #include <algorithm>
 #include <cmath>
@@ -39,7 +40,7 @@ QList<const Row*> chartBlock(const QList<Row>& rows, int pressureAltFt, int oatC
     const auto atAltitude = [&](const Row& r) { return r.pressureAltFt == *alt && pass(r); };
     const int oat = *nextUp(rows, &Row::oatC, oatC, atAltitude); // a high airport may stop at a lower temperature
     if (pressureAltFt > *alt) beyond << QString("PA %1 ft > %2 ft").arg(pressureAltFt).arg(*alt);
-    if (oatC > oat) beyond << QString("OAT %1 C > %2 C at PA %3 ft%4").arg(oatC).arg(oat).arg(*alt).arg(setting);
+    if (oatC > oat) beyond << tl("OAT %1 C > %2 C at PA %3 ft%4").arg(oatC).arg(oat).arg(*alt).arg(setting);
     QList<const Row*> out;
     for (const Row& r : rows) {
         if (r.oatC == oat && atAltitude(r)) out << &r;
@@ -155,7 +156,7 @@ QString standardFlaps(const QStringList& settings, const QString& flaps) {
 }
 
 QString slopeText(double percent) {
-    return QString("%1 % %2").arg(std::abs(percent), 0, 'f', 1).arg(percent < 0 ? "downhill" : "uphill");
+    return QString("%1 % %2").arg(std::abs(percent), 0, 'f', 1).arg(percent < 0 ? tl("downhill") : tl("uphill"));
 }
 
 // The highest weight that passes, rounded down to 10 lb; 0 when the lightest does not.
@@ -185,7 +186,7 @@ TakeoffChart::TakeoffChart(const PerformanceTables& tables, int pressureAltFt, i
       m_flaps(flaps.isEmpty() && tables.hasTakeoff() ? tables.takeoff.first().flaps : flaps),
       m_antiIce(antiIce),
       m_runway(runway) {
-    const QString setting = antiIce ? " with anti-ice" : "";
+    const QString setting = antiIce ? tl(" with anti-ice") : "";
     const auto readRows = [&](const QString& surface) {
         m_chartRunway = surface;
         m_rows = chartBlock(tables.takeoff, pressureAltFt, oatC, [&](const TakeoffRow& r) {
@@ -204,18 +205,18 @@ TakeoffChart::TakeoffChart(const PerformanceTables& tables, int pressureAltFt, i
         return r->fieldTw10Ft > 0 || r->fieldHw10Ft > 0;
     });
     if (runway.headwindKts < 0 && !windColumns) {
-        m_notCounted << "tailwind";
+        m_notCounted << tl("tailwind");
         m_runway.headwindKts = 0;
     } else if (runway.headwindKts < -kTableTailwindKts) {
-        m_beyond << QString("tailwind %1 kt > %2 kt").arg(-runway.headwindKts).arg(kTableTailwindKts);
+        m_beyond << tl("tailwind %1 kt > %2 kt").arg(-runway.headwindKts).arg(kTableTailwindKts);
     }
     double probe = 0.0; // only to see whether the file has the table
     if (applySlope(tables, "takeoff", m_flaps, antiIce, m_chartRunway, m_runway.slopePercent, probe) == Counted::NotInFile) {
-        m_notCounted << "uphill slope";
+        m_notCounted << tl("uphill slope");
         m_runway.slopePercent = 0.0;
     }
     if (m_useCondition && applyCondition(tables, "takeoff", m_flaps, runway.surface, probe) == Counted::NotInFile) {
-        m_notCounted << runway.surface.toLower() + " runway";
+        m_notCounted << tl("%1 runway").arg(tl(runway.surface).toLower());
         m_useCondition = false;
     }
 }
@@ -232,8 +233,8 @@ TakeoffChart::Figures TakeoffChart::at(int weightLbs) const {
     };
     // Reading the edge of the chart instead would give a field length that is too short.
     QStringList beyond = m_beyond;
-    if (weightLbs > maxWeightLbs()) beyond << QString("weight %1 > %2").arg(weightText(weightLbs)).arg(weightText(maxWeightLbs()));
-    if (!beyond.isEmpty()) return noFigure("Outside the takeoff chart: " + beyond.join(", "), true);
+    if (weightLbs > maxWeightLbs()) beyond << tl("weight %1 > %2").arg(weightText(weightLbs)).arg(weightText(maxWeightLbs()));
+    if (!beyond.isEmpty()) return noFigure(tl("Outside the takeoff chart: ") + beyond.join(", "), true);
 
     const auto [lo, hi] = aroundWeight(m_rows, weightLbs);
     const auto fieldOf = [this](const TakeoffRow& r) {
@@ -242,16 +243,16 @@ TakeoffChart::Figures TakeoffChart::at(int weightLbs) const {
     const double fieldLo = fieldOf(*lo);
     const double fieldHi = fieldOf(*hi);
     if (fieldLo <= 0.0 || fieldHi <= 0.0) {
-        return noFigure("The takeoff chart shows no field length (WAT limit) -- reduce weight", false);
+        return noFigure(tl("The takeoff chart shows no field length (WAT limit) -- reduce weight"), false);
     }
     const double t = weightShare(lo, hi, weightLbs);
     double field = roundInt((fieldLo + (fieldHi - fieldLo) * t) / 10.0) * 10;
     if (applySlope(m_tables, "takeoff", m_flaps, m_antiIce, m_chartRunway, m_runway.slopePercent, field) == Counted::BeyondTable) {
-        return noFigure(QString("The aircraft file has no takeoff figure for a slope of %1 with %2 ft on a level runway")
+        return noFigure(tl("The aircraft file has no takeoff figure for a slope of %1 with %2 ft on a level runway")
                             .arg(slopeText(m_runway.slopePercent)).arg(roundUpTo10(field)), true);
     }
     if (m_useCondition && applyCondition(m_tables, "takeoff", m_flaps, m_runway.surface, field) == Counted::BeyondTable) {
-        return noFigure(QString("The aircraft file has no takeoff figure for \"%1\" with %2 ft on a dry runway")
+        return noFigure(tl("The aircraft file has no takeoff figure for \"%1\" with %2 ft on a dry runway")
                             .arg(m_runway.surface).arg(roundUpTo10(field)), true);
     }
     const auto v1Of = [this](const TakeoffRow& r) {
@@ -293,14 +294,14 @@ QList<WeightLimit> takeoffWeightLimits(const PerformanceTables& tables, const We
                                        int oatC, int availableFt, int tripFuelLbs, int landingLimitLbs,
                                        const QString& flaps, bool antiIce, const RunwayState& runway) {
     QList<WeightLimit> out;
-    if (weights.mtowLbs > 0) out << WeightLimit{"STRUCTURE", weights.mtowLbs};
-    if (const auto lbs = takeoffClimbLimitLbs(tables, pressureAltFt, oatC, flaps, antiIce)) out << WeightLimit{"CLIMB", *lbs};
+    if (weights.mtowLbs > 0) out << WeightLimit{tl("STRUCTURE"), weights.mtowLbs};
+    if (const auto lbs = takeoffClimbLimitLbs(tables, pressureAltFt, oatC, flaps, antiIce)) out << WeightLimit{tl("CLIMB"), *lbs};
     if (const auto lbs = takeoffRunwayLimitLbs(tables, pressureAltFt, oatC, availableFt, flaps, antiIce, runway)) {
-        out << WeightLimit{"RUNWAY", *lbs};
+        out << WeightLimit{tl("RUNWAY"), *lbs};
     }
     int landing = weights.mlwLbs;
     if (landingLimitLbs > 0) landing = landing > 0 ? std::min(landing, landingLimitLbs) : landingLimitLbs;
-    if (landing > 0 && tripFuelLbs > 0) out << WeightLimit{"LANDING WEIGHT", landing + tripFuelLbs};
+    if (landing > 0 && tripFuelLbs > 0) out << WeightLimit{tl("LANDING WEIGHT"), landing + tripFuelLbs};
     std::stable_sort(out.begin(), out.end(), [](const WeightLimit& a, const WeightLimit& b) { return a.lbs < b.lbs; });
     return out;
 }
@@ -370,12 +371,12 @@ LandingResult computeLanding(const PerformanceTables& tables, int weightLbs, int
     }
     int wind = runway.headwindKts;
     if (wind < 0 && !windColumns) {
-        res.notCounted << "tailwind";
+        res.notCounted << tl("tailwind");
         wind = 0;
     }
-    if (wind < -kTableTailwindKts) beyond << QString("tailwind %1 kt > %2 kt").arg(-wind).arg(kTableTailwindKts);
-    if (weightLbs > maxWeight) beyond << QString("weight %1 > %2").arg(weightText(weightLbs)).arg(weightText(maxWeight));
-    if (!beyond.isEmpty()) return noFigure("Outside the landing chart: " + beyond.join(", "));
+    if (wind < -kTableTailwindKts) beyond << tl("tailwind %1 kt > %2 kt").arg(-wind).arg(kTableTailwindKts);
+    if (weightLbs > maxWeight) beyond << tl("weight %1 > %2").arg(weightText(weightLbs)).arg(weightText(maxWeight));
+    if (!beyond.isEmpty()) return noFigure(tl("Outside the landing chart: ") + beyond.join(", "));
 
     const auto [lo, hi] = aroundWeight(rows, weightLbs);
     const auto distanceOf = [wind](const LandingRow& r) {
@@ -383,7 +384,7 @@ LandingResult computeLanding(const PerformanceTables& tables, int weightLbs, int
     };
     const double distLo = distanceOf(*lo);
     const double distHi = distanceOf(*hi);
-    if (distLo <= 0.0 || distHi <= 0.0) return noFigure("The landing chart shows no distance here -- reduce weight", false);
+    if (distLo <= 0.0 || distHi <= 0.0) return noFigure(tl("The landing chart shows no distance here -- reduce weight"), false);
     const double t = weightShare(lo, hi, weightLbs);
     res.vrefKias = lerpInt(lo->vrefKias, hi->vrefKias, t);
     res.vappKias = lerpInt(lo->vappKias, hi->vappKias, t);
@@ -391,9 +392,9 @@ LandingResult computeLanding(const PerformanceTables& tables, int weightLbs, int
 
     switch (applySlope(tables, "landing", res.flaps, false, kDryRunway, runway.slopePercent, distance)) {
     case Counted::Yes: break;
-    case Counted::NotInFile: res.notCounted << "downhill slope"; break;
+    case Counted::NotInFile: res.notCounted << tl("downhill slope"); break;
     case Counted::BeyondTable:
-        return noFigure("The aircraft file has no landing figure for a slope of " + slopeText(runway.slopePercent));
+        return noFigure(tl("The aircraft file has no landing figure for a slope of ") + slopeText(runway.slopePercent));
     }
     res.dryDistanceFt = roundUpTo10(distance);
     res.distanceFt = res.dryDistanceFt;
@@ -405,13 +406,13 @@ LandingResult computeLanding(const PerformanceTables& tables, int weightLbs, int
     switch (applyCondition(tables, "landing", res.flaps, runway.surface, distance, &tailwindFactor)) {
     case Counted::Yes:
         if (wind < 0 && tailwindFactor <= 0.0) {
-            return noFigure(QString("The aircraft file has no landing figure for \"%1\" with a tailwind").arg(runway.surface));
+            return noFigure(tl("The aircraft file has no landing figure for \"%1\" with a tailwind").arg(runway.surface));
         }
         if (wind < 0) distance *= tailwindFactor;
         break;
-    case Counted::NotInFile: res.notCounted << runway.surface.toLower() + " runway"; break;
+    case Counted::NotInFile: res.notCounted << tl("%1 runway").arg(tl(runway.surface).toLower()); break;
     case Counted::BeyondTable:
-        return noFigure(QString("The aircraft file has no landing figure for \"%1\" with %2 ft on a dry runway")
+        return noFigure(tl("The aircraft file has no landing figure for \"%1\" with %2 ft on a dry runway")
                             .arg(runway.surface).arg(res.dryDistanceFt));
     }
     res.distanceFt = roundUpTo10(distance);

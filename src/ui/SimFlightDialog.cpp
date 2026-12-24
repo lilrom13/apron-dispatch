@@ -4,6 +4,7 @@
 #include "domain/RunwayPlanning.h"
 #include "services/FmsPlanWriter.h"
 #include "services/XPlaneWeatherReader.h"
+#include "domain/Language.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -31,20 +32,20 @@ SimFlightDialog::SimFlightDialog(DispatchController* controller, const QString& 
     : QDialog(parent), m_controller(controller), m_missionId(missionId),
       m_folder(XPlaneWeatherReader::detectXPlaneFolder(controller->data().settings.xplaneFolder)), m_starter(new SimFlightStarter(this, xplanePort)) {
     const auto mission = controller->findMission(missionId);
-    setWindowTitle("Set Up in X-Plane" + (mission ? " - " + mission->missionCode : QString()));
+    setWindowTitle(tl("Set Up in X-Plane") + (mission ? " - " + mission->missionCode : QString()));
     resize(640, 0);
     m_aircraft = new QComboBox(this);
     m_aircraft->setObjectName("aircraft");
     m_place = new QComboBox(this);
     m_place->setObjectName("place");
     m_missionTime = new QRadioButton(this);
-    m_realTime = new QRadioButton("The real time of now", this);
-    m_route = new QCheckBox("Send the route to X-Plane too, to load it in the FMC or GPS", this);
+    m_realTime = new QRadioButton(tl("The real time of now"), this);
+    m_route = new QCheckBox(tl("Send the route to X-Plane too, to load it in the FMC or GPS"), this);
     m_state = new QLabel(this);
     m_state->setWordWrap(true);
     m_start = new QPushButton(this);
     m_start->setDefault(true);
-    auto* close = new QPushButton("Close", this);
+    auto* close = new QPushButton(tl("Close"), this);
     if (mission) {
         fillAircraft(controller->findAircraft(mission->aircraftId));
         if (const Airport* from = controller->findAirport(mission->departureAirportId)) {
@@ -53,12 +54,12 @@ SimFlightDialog::SimFlightDialog(DispatchController* controller, const QString& 
         }
         if (const QDateTime etd = parseUtcDateTime(mission->departureDateTimeUtc); etd.isValid()) {
             m_atStand = etd.addSecs(-kMinutesAtStand * 60);
-            m_missionTime->setText(QString("%1 local, %2 minutes before the departure")
-                                       .arg(QLocale::c().toString(airportClock(m_from, m_atStand), "d MMM HH:mm")).arg(kMinutesAtStand));
+            m_missionTime->setText(tl("%1 local, %2 minutes before the departure")
+                                       .arg(textLocale().toString(airportClock(m_from, m_atStand), "d MMM HH:mm")).arg(kMinutesAtStand));
             const bool now = std::abs(QDateTime::currentDateTimeUtc().secsTo(etd)) < kNowIsTheMissionMin * 60;
             (now ? m_realTime : m_missionTime)->setChecked(true);
         } else {
-            m_missionTime->setText("The mission has no departure time");
+            m_missionTime->setText(tl("The mission has no departure time"));
             m_missionTime->setEnabled(false);
             m_realTime->setChecked(true);
         }
@@ -70,11 +71,11 @@ SimFlightDialog::SimFlightDialog(DispatchController* controller, const QString& 
     times->addWidget(m_missionTime);
     times->addWidget(m_realTime);
     auto* form = new QFormLayout;
-    form->addRow("Aircraft:", m_aircraft);
-    form->addRow("From:", m_place);
-    form->addRow("Time:", times);
+    form->addRow(tl("Aircraft:"), m_aircraft);
+    form->addRow(tl("From:"), m_place);
+    form->addRow(tl("Time:"), times);
     form->addRow("", m_route);
-    auto* note = new QLabel("X-Plane chooses the fuel and the load. When the flight is ready, <b>APPLY LOAD</b> in the cockpit window of Apron Dispatch loads those of the mission.", this);
+    auto* note = new QLabel(tl("X-Plane chooses the fuel and the load. When the flight is ready, <b>APPLY LOAD</b> in the cockpit window of Apron Dispatch loads those of the mission."), this);
     note->setWordWrap(true);
     auto* bottom = new QHBoxLayout;
     bottom->addStretch(1);
@@ -93,7 +94,7 @@ SimFlightDialog::SimFlightDialog(DispatchController* controller, const QString& 
     connect(m_starter, &SimFlightStarter::notRunning, this, [this]() { showSim(Sim::NotRunning); });
     connect(m_starter, &SimFlightStarter::started, this, &QDialog::accept);
     connect(m_starter, &SimFlightStarter::failed, this, [this](const QString& error) {
-        QMessageBox::warning(this, "Flight Not Started", error);
+        QMessageBox::warning(this, tl("Flight Not Started"), error);
         showSim(Sim::Asking);
         m_starter->look();
     });
@@ -113,15 +114,15 @@ void SimFlightDialog::fillAircraft(const Aircraft* own) {
         else if (chosen < 0 && !type.isEmpty() && a.icaoType == type) chosen = 0;
     }
     m_aircraft->setCurrentIndex(chosen);
-    m_aircraft->setPlaceholderText(all.isEmpty() ? "No aircraft found: choose the X-Plane folder in File > Settings" : "Choose the aircraft to fly");
+    m_aircraft->setPlaceholderText(all.isEmpty() ? tl("No aircraft found: choose the X-Plane folder in File > Settings") : tl("Choose the aircraft to fly"));
 }
 
 void SimFlightDialog::fillPlaces(const Mission& mission, const Airport& from) {
-    for (const ParkingSpot& p : from.parkingSpots) m_place->addItem(QString("%1, stand %2").arg(from.icao, p.name), kStand + p.name);
+    for (const ParkingSpot& p : from.parkingSpots) m_place->addItem(tl("%1, stand %2").arg(from.icao, p.name), kStand + p.name);
     for (const Runway& r : from.runways) {
         if (r.closed) continue;
         for (const QString& end : {r.leIdent, r.heIdent}) {
-            if (const QString ident = normalizeRunwayIdent(end); !ident.isEmpty()) m_place->addItem(QString("%1, runway %2").arg(from.icao, ident), kRunway + ident);
+            if (const QString ident = normalizeRunwayIdent(end); !ident.isEmpty()) m_place->addItem(tl("%1, runway %2").arg(from.icao, ident), kRunway + ident);
         }
     }
     int at = -1;
@@ -129,7 +130,7 @@ void SimFlightDialog::fillPlaces(const Mission& mission, const Airport& from) {
     const auto& best = m_controller->computeMetrics(mission).depRunway.end; // the planned runway, else the one into the wind
     if (at < 0 && best) at = m_place->findData(kRunway + best->ident);
     m_place->setCurrentIndex(at);
-    m_place->setPlaceholderText(m_place->count() == 0 ? "No stand or runway is known at " + from.icao : QString("Choose where to start"));
+    m_place->setPlaceholderText(m_place->count() == 0 ? tl("No stand or runway is known at ") + from.icao : tl("Choose where to start"));
 }
 
 void SimFlightDialog::showSim(Sim sim, const QString& version) {
@@ -137,17 +138,17 @@ void SimFlightDialog::showSim(Sim sim, const QString& version) {
     const QString name = version.isEmpty() ? QString("X-Plane") : "X-Plane " + version;
     const bool program = !SimFlightStarter::programIn(m_folder).isEmpty();
     switch (sim) {
-    case Sim::Asking: m_state->setText("Looking for X-Plane on this computer ..."); break;
-    case Sim::Ready: m_state->setText(name + " is running. <b>This ends the flight that is loaded there.</b>"); break;
-    case Sim::TooOld: m_state->setText(name + " is running, but this needs X-Plane 12.4 or newer. Choose the aircraft and the stand there by hand."); break;
+    case Sim::Asking: m_state->setText(tl("Looking for X-Plane on this computer ...")); break;
+    case Sim::Ready: m_state->setText(name + tl(" is running. <b>This ends the flight that is loaded there.</b>")); break;
+    case Sim::TooOld: m_state->setText(name + tl(" is running, but this needs X-Plane 12.4 or newer. Choose the aircraft and the stand there by hand.")); break;
     case Sim::NotRunning:
-        m_state->setText(program ? "X-Plane is not running on this computer: it will be started with this flight. This needs X-Plane 12.4 or newer."
-                                 : "X-Plane is not running, and it was not found on this computer. Choose its folder in File > Settings.");
+        m_state->setText(program ? tl("X-Plane is not running on this computer: it will be started with this flight. This needs X-Plane 12.4 or newer.")
+                                 : tl("X-Plane is not running, and it was not found on this computer. Choose its folder in File > Settings."));
         break;
-    case Sim::Busy: m_state->setText("X-Plane is loading the flight. This takes a minute or more; you can close this window."); break;
+    case Sim::Busy: m_state->setText(tl("X-Plane is loading the flight. This takes a minute or more; you can close this window.")); break;
     }
     m_state->setStyleSheet(themed(sim == Sim::TooOld || (sim == Sim::NotRunning && !program) ? "color:#900000;" : "color:#444444;"));
-    m_start->setText(sim == Sim::NotRunning ? "Start X-Plane" : "Start This Flight");
+    m_start->setText(sim == Sim::NotRunning ? tl("Start X-Plane") : tl("Start This Flight"));
     m_start->setEnabled(sim == Sim::Ready || (sim == Sim::NotRunning && program));
 }
 
@@ -175,18 +176,18 @@ void SimFlightDialog::keepAircraftFile() {
 void SimFlightDialog::begin() {
     const SimFlight f = flight();
     if (f.aircraftFile.isEmpty() || (f.stand.isEmpty() && f.runway.isEmpty())) {
-        QMessageBox::information(this, "Set Up in X-Plane", f.aircraftFile.isEmpty() ? "Choose the aircraft first." : "Choose a stand or a runway first.");
+        QMessageBox::information(this, tl("Set Up in X-Plane"), f.aircraftFile.isEmpty() ? tl("Choose the aircraft first.") : tl("Choose a stand or a runway first."));
         return;
     }
     keepAircraftFile();
     if (const auto mission = m_controller->findMission(m_missionId); mission && m_route->isChecked()) {
         QString error;
-        if (!writeFmsPlan(*mission, m_controller->data().settings.xplaneFolder, &error)) QMessageBox::warning(this, "Route Not Sent", error);
+        if (!writeFmsPlan(*mission, m_controller->data().settings.xplaneFolder, &error)) QMessageBox::warning(this, tl("Route Not Sent"), error);
     }
     if (m_sim == Sim::NotRunning) {
         QString error;
         if (SimFlightStarter::startProgram(m_folder, simFlightJson(f), &error)) accept();
-        else QMessageBox::warning(this, "X-Plane Not Started", error);
+        else QMessageBox::warning(this, tl("X-Plane Not Started"), error);
         return;
     }
     showSim(Sim::Busy);

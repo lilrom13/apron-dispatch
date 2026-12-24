@@ -2,6 +2,7 @@
 #include "domain/AppInfo.h"
 #include "domain/AviationCalc.h"
 #include "domain/Geo.h"
+#include "domain/Language.h"
 
 #include <QDateTime>
 #include <QJsonArray>
@@ -132,7 +133,7 @@ QString SimBriefPlan::summary() const {
     weight("BLOCK", blockFuelLbs);
     weight("ZFW", zeroFuelLbs);
     weight("TOW", takeoffLbs);
-    return QString("SIMBRIEF%1: %2").arg(flightNumber.isEmpty() ? QString() : " " + flightNumber, parts.isEmpty() ? "NO FIGURES" : parts.join(", "));
+    return QString("SIMBRIEF%1: %2").arg(flightNumber.isEmpty() ? QString() : " " + flightNumber, parts.isEmpty() ? tl("NO FIGURES") : parts.join(", "));
 }
 
 std::optional<SimBriefPlan> parseSimBriefPlan(const QByteArray& json, QString* error) {
@@ -141,7 +142,7 @@ std::optional<SimBriefPlan> parseSimBriefPlan(const QByteArray& json, QString* e
         return std::nullopt;
     };
     const QJsonObject root = QJsonDocument::fromJson(json).object();
-    if (root.isEmpty()) return fail("The answer is not a SimBrief flight plan.");
+    if (root.isEmpty()) return fail(tl("The answer is not a SimBrief flight plan."));
     if (const QString status = text(root.value("fetch").toObject(), "status"); !status.isEmpty() && status.compare("Success", Qt::CaseInsensitive) != 0) {
         return fail("SimBrief: " + status.left(200));
     }
@@ -152,7 +153,7 @@ std::optional<SimBriefPlan> parseSimBriefPlan(const QByteArray& json, QString* e
     SimBriefPlan out;
     out.plan.departureAirport = airport(origin);
     out.plan.destinationAirport = airport(destination);
-    if (!out.plan.departureAirport || !out.plan.destinationAirport) return fail("The SimBrief flight plan has no departure or destination.");
+    if (!out.plan.departureAirport || !out.plan.destinationAirport) return fail(tl("The SimBrief flight plan has no departure or destination."));
     const QJsonArray alternates = listOf(root.value("alternate"));
     if (!alternates.isEmpty()) out.plan.alternateAirport = airport(alternates.first().toObject());
 
@@ -221,7 +222,7 @@ void SimBriefClient::fetch(const QString& pilot, std::function<void(const std::o
         // An unknown pilot is answered with status 400 and a short XML or JSON text.
         static const QRegularExpression kStatus("<status>([^<]{1,200})</status>");
         if (const auto m = kStatus.match(QString::fromUtf8(body.left(4000))); m.hasMatch()) error = "SimBrief: " + m.captured(1);
-        else if (reply->error() != QNetworkReply::NoError && !error.startsWith("SimBrief: ")) error = "SimBrief did not answer: " + reply->errorString();
+        else if (reply->error() != QNetworkReply::NoError && !error.startsWith("SimBrief: ")) error = tl("SimBrief did not answer: ") + reply->errorString();
         done(std::nullopt, error);
     });
 }

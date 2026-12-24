@@ -1,5 +1,6 @@
 #include "UpdateChecker.h"
 #include "domain/AppInfo.h"
+#include "domain/Language.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -43,7 +44,7 @@ bool isNewerVersion(const QString& version, const QString& than) {
 std::optional<ReleaseInfo> newerRelease(const QByteArray& gitHubReleases, const QString& running, QString* error) {
     const QJsonDocument doc = QJsonDocument::fromJson(gitHubReleases);
     if (!doc.isArray()) {
-        if (error) *error = "The answer of GitHub cannot be read.";
+        if (error) *error = tl("The answer of GitHub cannot be read.");
         return std::nullopt;
     }
     std::optional<ReleaseInfo> newest, newestFinal;

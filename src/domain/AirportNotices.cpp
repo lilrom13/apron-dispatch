@@ -1,6 +1,7 @@
 #include "AirportNotices.h"
 #include "AviationCalc.h"
 #include "MissionStatus.h"
+#include "Language.h"
 
 #include <QRegularExpression>
 #include <QTimeZone>
@@ -188,8 +189,8 @@ QList<AirportNotice> mergeNotices(const QList<AirportNotice>& known, const QList
 QString noticeText(const AirportNotice& notice) {
     QStringList head;
     if (!notice.number.isEmpty()) head << notice.number;
-    if (const QDateTime until = timeOf(notice.untilUtc); until.isValid()) head << "until " + until.toString("dd MMM HH:mm").toUpper() + "Z";
-    return head.isEmpty() ? notice.text : head.join(", ") + ": " + notice.text;
+    if (const QDateTime until = timeOf(notice.untilUtc); until.isValid()) head << tl("until ") + textLocale().toString(until, "dd MMM HH:mm").toUpper() + "Z";
+    return head.isEmpty() ? notice.text : head.join(", ") + tl(": ") + notice.text;
 }
 
 void applyNotices(MissionInputs& in, const Mission& mission) {
@@ -216,9 +217,9 @@ QList<AirportNotices> noticesOf(const MissionInputs& in, const Mission& mission)
     QList<AirportNotices> out;
     const QDateTime etd = timeOf(mission.departureDateTimeUtc);
     const QDateTime eta = in.arrivalGuessUtc.isValid() ? in.arrivalGuessUtc : etd;
-    const struct { const Airport* airport; QString place; QDateTime when; } all[] = {{in.dep, "DEPARTURE", etd}, {in.arr, "ARRIVAL", eta}, {in.alt, "ALTERNATE", eta}};
+    const struct { const Airport* airport; QString place; QDateTime when; } all[] = {{in.dep, tl("DEPARTURE"), etd}, {in.arr, tl("ARRIVAL"), eta}, {in.alt, tl("ALTERNATE"), eta}};
     for (const auto& a : all) {
-        if (!a.airport || (a.airport == in.arr && in.dep && in.dep->id == in.arr->id && a.place == "ARRIVAL")) continue;
+        if (!a.airport || (a.airport == in.arr && in.dep && in.dep->id == in.arr->id && a.place == tl("ARRIVAL"))) continue;
         const QList<AirportNotice> now = noticesAt(*a.airport, a.when);
         if (!now.isEmpty()) out << AirportNotices{a.airport->icao, a.place, isClosedAt(*a.airport, a.when), now};
     }
@@ -228,8 +229,8 @@ QList<AirportNotices> noticesOf(const MissionInputs& in, const Mission& mission)
 QStringList noticeLines(const AirportNotices& airport) {
     constexpr qsizetype kMost = 12;
     QStringList out;
-    for (const AirportNotice& n : airport.notices.mid(0, kMost)) out << (n.closes.isEmpty() ? QString() : QString("CLOSED: ")) + noticeText(n);
-    if (airport.notices.size() > kMost) out << QString("and %1 more").arg(airport.notices.size() - kMost);
+    for (const AirportNotice& n : airport.notices.mid(0, kMost)) out << (n.closes.isEmpty() ? QString() : tl("CLOSED: ")) + noticeText(n);
+    if (airport.notices.size() > kMost) out << tl("and %1 more").arg(airport.notices.size() - kMost);
     return out;
 }
 

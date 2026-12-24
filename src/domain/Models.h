@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Language.h"
 #include "MissionStatus.h"
 
 #include <QDateTime>
@@ -38,7 +39,7 @@ inline QString airportTypeLabel(const QString& type) {
     QString label = type;
     label.replace('_', ' ');
     if (!label.isEmpty()) label[0] = label[0].toUpper();
-    return label;
+    return tl(label);
 }
 
 inline QStringList continentCodeList() {

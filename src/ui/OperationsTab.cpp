@@ -9,6 +9,7 @@
 #include "app/Theme.h"
 #include "domain/AviationCalc.h"
 #include "domain/NextStep.h"
+#include "domain/Language.h"
 
 #include <QComboBox>
 #include <QDateTime>
@@ -53,19 +54,19 @@ OperationsTab::OperationsTab(DispatchController* controller, QWidget* parent)
         topBar->addWidget(frame);
     };
 
-    addStat("ACTIVE MISSIONS:", &m_statActive);
-    addStat("SCHEDULED PAX:", &m_statPax);
-    addStat("PAYLOAD FLIGHTS:", &m_statPayload);
-    addStat("AIRPORTS:", &m_statAirports);
-    addStat("FLEET:", &m_statFleet);
-    addStat("ALERTS:", &m_statAlerts);
-    addStat("MX DUE:", &m_statMaint);
-    m_statAlerts->setToolTip("Danger / warning alerts on active missions");
-    m_statMaint->setToolTip("Maintenance items overdue or due soon across the fleet");
+    addStat(tl("ACTIVE MISSIONS:"), &m_statActive);
+    addStat(tl("SCHEDULED PAX:"), &m_statPax);
+    addStat(tl("PAYLOAD FLIGHTS:"), &m_statPayload);
+    addStat(tl("AIRPORTS:"), &m_statAirports);
+    addStat(tl("FLEET:"), &m_statFleet);
+    addStat(tl("ALERTS:"), &m_statAlerts);
+    addStat(tl("MX DUE:"), &m_statMaint);
+    m_statAlerts->setToolTip(tl("Danger / warning alerts on active missions"));
+    m_statMaint->setToolTip(tl("Maintenance items overdue or due soon across the fleet"));
     topBar->addStretch();
-    auto* weekMode = new QPushButton("Week View", this);
+    auto* weekMode = new QPushButton(tl("Week View"), this);
     weekMode->setCheckable(true);
-    weekMode->setToolTip("Shows a week of the fleet instead of the list.");
+    weekMode->setToolTip(tl("Shows a week of the fleet instead of the list."));
     topBar->addWidget(weekMode);
 
     root->addLayout(topBar);
@@ -86,13 +87,13 @@ OperationsTab::OperationsTab(DispatchController* controller, QWidget* parent)
     connect(m_table, &RecordTable::recordOpened, m_actions, &MissionActions::openBriefingRequested);
 
     // Selected Mission Inspector Pane (pure Qt widgets, zero HTML)
-    auto* inspBox = new QGroupBox("Selected Mission Summary", this);
+    auto* inspBox = new QGroupBox(tl("Selected Mission Summary"), this);
     auto* inspLay = new QVBoxLayout(inspBox);
     inspLay->setContentsMargins(8, 6, 8, 6);
     inspLay->setSpacing(6);
 
     auto* inspTop = new QHBoxLayout();
-    m_inspHeader = new QLabel("No mission selected.", inspBox);
+    m_inspHeader = new QLabel(tl("No mission selected."), inspBox);
     m_inspHeader->setStyleSheet(themed("color:#0a246a; font-family:'Courier New',monospace; font-weight:bold;"));
     auto* more = new QMenu(inspBox);
     more->addActions({m_actions->nextLeg, m_actions->duplicate, m_actions->repeat, m_actions->departureTimes, m_actions->fuelStop, m_actions->atcPlan, m_actions->setUpInSim, m_actions->routeWeather, m_actions->performanceTables});
@@ -103,7 +104,7 @@ OperationsTab::OperationsTab(DispatchController* controller, QWidget* parent)
     inspTop->addStretch();
     inspTop->addWidget(makeButton(m_actions->briefing, inspBox, "font-weight:bold;"));
     inspTop->addWidget(makeButton(m_actions->edit, inspBox));
-    inspTop->addWidget(makeMenuButton("More", more, inspBox));
+    inspTop->addWidget(makeMenuButton(tl("More"), more, inspBox));
     inspLay->addLayout(inspTop);
 
     auto* next = new QHBoxLayout();
@@ -146,19 +147,19 @@ OperationsTab::OperationsTab(DispatchController* controller, QWidget* parent)
     makeColForm(&f2);
     makeColForm(&f3);
 
-    addField(f1, "Departure:", &m_inspDep);
-    addField(f1, "Arrival:", &m_inspArr);
-    addField(f1, "Crew:", &m_inspCrew);
+    addField(f1, tl("Departure:"), &m_inspDep);
+    addField(f1, tl("Arrival:"), &m_inspArr);
+    addField(f1, tl("Crew:"), &m_inspCrew);
 
-    addField(f2, "Aircraft:", &m_inspAircraft);
-    addField(f2, "Passengers:", &m_inspPax);
-    addField(f2, "Payload:", &m_inspPayload);
+    addField(f2, tl("Aircraft:"), &m_inspAircraft);
+    addField(f2, tl("Passengers:"), &m_inspPax);
+    addField(f2, tl("Payload:"), &m_inspPayload);
 
-    addField(f3, "Dep FBO:", &m_inspDepFbo);
-    addField(f3, "Arr FBO:", &m_inspArrFbo);
-    addField(f3, "Ops Notes:", &m_inspNotes);
-    addField(f1, "Weather:", &m_inspWeather);
-    addField(f2, "Alerts:", &m_inspAlerts);
+    addField(f3, tl("Dep FBO:"), &m_inspDepFbo);
+    addField(f3, tl("Arr FBO:"), &m_inspArrFbo);
+    addField(f3, tl("Ops Notes:"), &m_inspNotes);
+    addField(f1, tl("Weather:"), &m_inspWeather);
+    addField(f2, tl("Alerts:"), &m_inspAlerts);
 
     inspLay->addLayout(cols);
     root->addWidget(inspBox);
@@ -175,20 +176,20 @@ QWidget* OperationsTab::buildWeekView() {
     m_schedule = new FleetScheduleWidget(m_controller);
 
     auto* bar = new QHBoxLayout();
-    auto* earlier = new QPushButton("< Earlier", week);
-    auto* now = new QPushButton("This Week", week);
-    auto* later = new QPushButton("Later >", week);
+    auto* earlier = new QPushButton(tl("< Earlier"), week);
+    auto* now = new QPushButton(tl("This Week"), week);
+    auto* later = new QPushButton(tl("Later >"), week);
     connect(earlier, &QPushButton::clicked, m_schedule, [this]() { m_schedule->setFirstDay(m_schedule->firstDay().addDays(-7)); });
     connect(now, &QPushButton::clicked, m_schedule, &FleetScheduleWidget::showThisWeek);
     connect(later, &QPushButton::clicked, m_schedule, [this]() { m_schedule->setFirstDay(m_schedule->firstDay().addDays(7)); });
     for (QPushButton* b : {earlier, now, later}) bar->addWidget(b);
     bar->addSpacing(12);
     auto* rows = new QComboBox(week);
-    rows->addItems({"By Aircraft", "By Pilot"});
+    rows->addItems({tl("By Aircraft"), tl("By Pilot")});
     connect(rows, &QComboBox::currentIndexChanged, m_schedule, [this](int i) { m_schedule->setByPilot(i == 1); });
     bar->addWidget(rows);
     bar->addSpacing(12);
-    auto* help = new QLabel("Drag a draft or a scheduled mission to another time or aircraft. Red frame: danger alert. Dashed frame: draft.", week);
+    auto* help = new QLabel(tl("Drag a draft or a scheduled mission to another time or aircraft. Red frame: danger alert. Dashed frame: draft."), week);
     help->setMinimumWidth(80); // may be cut on a narrow window
     bar->addWidget(help);
     bar->addStretch();
@@ -215,12 +216,12 @@ void OperationsTab::moveMission(const QString& missionId, const QString& aircraf
     m->departureDateTimeUtc = departureUtc.toString("yyyy-MM-ddTHH:mm");
     QString error;
     if (!m_controller->saveMission(*m, &error)) {
-        QMessageBox::warning(this, "Mission Not Moved", error);
+        QMessageBox::warning(this, tl("Mission Not Moved"), error);
         return;
     }
     const Aircraft* ac = m_controller->findAircraft(aircraftId);
-    emit m_controller->statusMessage(QString("MISSION %1 MOVED: %2, %3. CTRL+Z BRINGS IT BACK.")
-                                         .arg(m->missionCode, formatUtcDateTime(m->departureDateTimeUtc), ac ? ac->tailNumber : QString("no aircraft")));
+    emit m_controller->statusMessage(tl("MISSION %1 MOVED: %2, %3. CTRL+Z BRINGS IT BACK.")
+                                         .arg(m->missionCode, formatUtcDateTime(m->departureDateTimeUtc), ac ? ac->tailNumber : tl("no aircraft")));
     emit missionRescheduled(before, *m);
 }
 
@@ -265,7 +266,7 @@ void OperationsTab::updateInspector() {
     m_schedule->setSelected(m_table->selectedId());
     const auto sel = m_controller->findMission(m_table->selectedId());
     if (!sel) {
-        m_inspHeader->setText("No mission selected.");
+        m_inspHeader->setText(tl("No mission selected."));
         for (auto* lbl : {m_inspDep, m_inspArr, m_inspCrew, m_inspAircraft, m_inspPax, m_inspPayload,
                           m_inspDepFbo, m_inspArrFbo, m_inspNotes, m_inspAlerts, m_inspWeather}) {
             lbl->setText("-");
@@ -283,65 +284,65 @@ void OperationsTab::updateInspector() {
     const MissionMetrics met = cached ? *cached : m_controller->computeMetrics(*sel);
 
     const NextStep step = nextStepOf(*sel, m_controller->inputsFor(*sel), met, QDateTime::currentDateTimeUtc());
-    m_nextStep->setText("Next: " + step.text);
+    m_nextStep->setText(tl("Next: ") + step.text);
     m_btnNextStep->setText(step.button);
     m_btnNextStep->setVisible(step.action != NextStep::Nothing);
 
     m_inspHeader->setText(
-        QString("MISSION %1  (%2 -> %3%4)  |  %5 NM  |  ETE %6  |  FUEL: %7")
+        tl("MISSION %1  (%2 -> %3%4)  |  %5 NM  |  ETE %6  |  FUEL: %7")
             .arg(sel->missionCode, dep ? dep->icao : "----", arr ? arr->icao : "----",
-                 alt ? QString(" / ALT %1").arg(alt->icao) : "")
+                 alt ? tl(" / ALT %1").arg(alt->icao) : "")
             .arg(met.distanceNm)
             .arg(formatDuration(met.estimatedMinutes))
-            .arg(met.fuel.available ? weightText(met.fuel.totalRequiredLbs) : "TBD"));
+            .arg(met.fuel.available ? weightText(met.fuel.totalRequiredLbs) : tl("TBD")));
 
-    m_inspDep->setText(dep ? QString("%1 - %2 (%3)").arg(dep->icao, dep->name, dep->city) : "Unassigned");
+    m_inspDep->setText(dep ? QString("%1 - %2 (%3)").arg(dep->icao, dep->name, dep->city) : tl("Unassigned"));
     m_inspArr->setText(
         arr ? QString("%1 - %2 (%3)%4")
                   .arg(arr->icao, arr->name, arr->city,
-                       alt ? QString(" | ALT: %1 (+%2 NM)").arg(alt->icao).arg(met.alternateDistanceNm) : "")
-            : "Unassigned");
+                       alt ? tl(" | ALT: %1 (+%2 NM)").arg(alt->icao).arg(met.alternateDistanceNm) : "")
+            : tl("Unassigned"));
     m_inspCrew->setText(sel->firstOfficerName.isEmpty()
-                            ? QString("PIC %1 (Single-Pilot)")
-                                  .arg(sel->captainName.isEmpty() ? "TBD" : sel->captainName)
-                            : QString("PIC %1 / SIC %2")
-                                  .arg(sel->captainName.isEmpty() ? "TBD" : sel->captainName,
+                            ? tl("PIC %1 (Single-Pilot)")
+                                  .arg(sel->captainName.isEmpty() ? tl("TBD") : sel->captainName)
+                            : tl("PIC %1 / SIC %2")
+                                  .arg(sel->captainName.isEmpty() ? tl("TBD") : sel->captainName,
                                        sel->firstOfficerName));
 
-    m_inspAircraft->setText(ac ? QString("%1 (%2)").arg(ac->tailNumber, ac->model) : "Unassigned");
+    m_inspAircraft->setText(ac ? QString("%1 (%2)").arg(ac->tailNumber, ac->model) : tl("Unassigned"));
 
     QStringList paxNames;
     for (const auto& p : sel->passengers) paxNames << p.fullName;
     m_inspPax->setText(paxNames.isEmpty()
-                           ? "0 PAX (Ferry / Cargo)"
+                           ? tl("0 PAX (Ferry / Cargo)")
                            : QString("%1 PAX (%2)").arg(paxNames.size()).arg(paxNames.join(", ")));
 
     m_inspPayload->setText(sel->payload.hasPayload
                                ? QString("%1 (%2)")
-                                     .arg(sel->payload.description.isEmpty() ? "Cargo" : sel->payload.description)
+                                     .arg(sel->payload.description.isEmpty() ? tl("Cargo") : sel->payload.description)
                                      .arg(loadText(met.cargoWeightKg))
-                               : QString("None (Baggage: %1)").arg(loadText(met.baggageWeightKg)));
+                               : tl("None (Baggage: %1)").arg(loadText(met.baggageWeightKg)));
 
     const QString depFbo = !sel->departureFbo.isEmpty() ? sel->departureFbo : (dep ? dep->fboName : "");
     const QString arrFbo = !sel->arrivalFbo.isEmpty() ? sel->arrivalFbo : (arr ? arr->fboName : "");
-    m_inspDepFbo->setText(depFbo.isEmpty() ? "TBD" : depFbo);
-    m_inspArrFbo->setText(arrFbo.isEmpty() ? "TBD" : arrFbo);
+    m_inspDepFbo->setText(depFbo.isEmpty() ? tl("TBD") : depFbo);
+    m_inspArrFbo->setText(arrFbo.isEmpty() ? tl("TBD") : arrFbo);
     const QString routePrefix = routeFitsAirports(sel->proposedRoute, dep, arr) && !sel->proposedRoute.routeString.trimmed().isEmpty()
-        ? QString("[ROUTE: %1] ").arg(sel->proposedRoute.routeString)
+        ? tl("[ROUTE: %1] ").arg(sel->proposedRoute.routeString)
         : "";
     m_inspNotes->setText(routePrefix + (sel->operationalNotes.isEmpty() ? "-" : sel->operationalNotes));
 
     QStringList alertLines;
     for (const auto& a : met.alerts) {
         if (a.level == AlertLevel::Info) continue;
-        alertLines << QString("%1 %2").arg(a.level == AlertLevel::Danger ? "[DANGER]" : "[WARN]", a.title);
+        alertLines << QString("%1 %2").arg(a.level == AlertLevel::Danger ? "[DANGER]" : tl("[WARN]"), a.title);
     }
-    m_inspAlerts->setText(alertLines.isEmpty() ? "None" : alertLines.join("\n"));
+    m_inspAlerts->setText(alertLines.isEmpty() ? tl("None") : alertLines.join("\n"));
     m_inspAlerts->setStyleSheet(themed(met.countAlerts(AlertLevel::Danger) > 0 ? "color:#a80000; font-weight:bold;"
                                 : (alertLines.isEmpty() ? "color:#005c1c;" : "color:#8a5a00;")));
 
     if (sel->weather.stations.isEmpty()) {
-        m_inspWeather->setText("Not fetched (Edit > Weather)");
+        m_inspWeather->setText(tl("Not fetched (Edit > Weather)"));
     } else {
         QStringList wx;
         for (const auto& st : sel->weather.stations) {
@@ -351,10 +352,10 @@ void OperationsTab::updateInspector() {
         const auto age = weatherAgeMinutes(sel->weather, now);
         m_inspWeather->setText(wx.join(" | ") +
                                (age.has_value()
-                                    ? QString("  --  fetched %1, %2%3%4")
+                                    ? tl("  --  fetched %1, %2%3%4")
                                           .arg(formatUtcDateTime(sel->weather.fetchedAtUtc),
                                                formatAgeAgo(*age).toLower(),
-                                               isWeatherStale(sel->weather, now) ? " (stale)" : "",
+                                               isWeatherStale(sel->weather, now) ? tl(" (stale)") : "",
                                                sel->weather.source.isEmpty() ? QString() : ", " + sel->weather.source)
                                     : QString()));
     }

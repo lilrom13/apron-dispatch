@@ -1,5 +1,6 @@
 #include "RunwayPlanning.h"
 #include "Geo.h"
+#include "Language.h"
 
 #include <QRegularExpression>
 #include <algorithm>
@@ -10,13 +11,13 @@ namespace apron {
 
 QString toString(RunwaySource source) {
     switch (source) {
-        case RunwaySource::None: return "NONE";
-        case RunwaySource::Planned: return "PLANNED";
+        case RunwaySource::None: return tl("NONE", "runway");
+        case RunwaySource::Planned: return tl("PLANNED", "runway");
         case RunwaySource::FlightPlan: return "ROUTE";
-        case RunwaySource::BestWind: return "BEST WIND";
-        case RunwaySource::Longest: return "LONGEST";
+        case RunwaySource::BestWind: return tl("BEST WIND", "runway");
+        case RunwaySource::Longest: return tl("LONGEST", "runway");
     }
-    return "NONE";
+    return tl("NONE", "runway");
 }
 
 QString normalizeRunwayIdent(const QString& ident) {

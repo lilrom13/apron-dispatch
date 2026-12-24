@@ -15,6 +15,7 @@
 #include "domain/AppInfo.h"
 #include "printing/Colours.h"
 #include "services/XPlaneClient.h"
+#include "domain/Language.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -80,12 +81,12 @@ MainWindow::MainWindow(DispatchController* controller, QWidget* parent)
     const QString warning = m_controller->loadWarning();
     if (!warning.isEmpty()) {
         QTimer::singleShot(0, this, [this, warning]() {
-            QMessageBox::warning(this, "Data File Warning", warning);
+            QMessageBox::warning(this, tl("Data File Warning"), warning);
         });
     } else if (!m_controller->aircraftFiles().problems.isEmpty()) {
         QTimer::singleShot(0, this, &MainWindow::showAircraftFileProblems);
     } else if (m_controller->data().settings.dispatcherName.isEmpty()) {
-        setStatusMsg("NO DISPATCHER SET - FILE > SETTINGS BEFORE BRIEFING MISSIONS.");
+        setStatusMsg(tl("NO DISPATCHER SET - FILE > SETTINGS BEFORE BRIEFING MISSIONS."));
     }
 }
 
@@ -111,7 +112,7 @@ QWidget* MainWindow::buildBanner(QWidget* parent) {
         "font-weight:bold; font-size:12px; padding:2px 6px; border:1px solid #000000;"));
     m_airline = new QLabel(banner);
     m_airline->setTextFormat(Qt::PlainText);
-    auto* sub = new QLabel("FLIGHT DISPATCH & MISSION BRIEFING", banner);
+    auto* sub = new QLabel(tl("FLIGHT DISPATCH & MISSION BRIEFING"), banner);
     m_bannerText = sub;
     colourBanner({});
 
@@ -157,14 +158,14 @@ QWidget* MainWindow::buildTabs(QWidget* parent) {
     m_logbookTab = new LogbookTab(m_controller, m_tabs);
     m_maintenanceTab = new MaintenanceTab(m_controller, m_tabs);
 
-    m_tabs->addTab(m_opsTab, "Operations Board");
+    m_tabs->addTab(m_opsTab, tl("Operations Board"));
     m_tabs->addTab(m_missionsTab, "Missions");
-    m_tabs->addTab(m_briefingTab, "Mission Briefing");
-    m_tabs->addTab(m_trackerTab, "Live Flight && WX Map"); // && shows one &
-    m_tabs->addTab(m_airportsTab, "Airports Directory");
-    m_tabs->addTab(m_fleetTab, "Fleet Registry");
-    m_tabs->addTab(m_logbookTab, "Pilot Logbook");
-    m_tabs->addTab(m_maintenanceTab, "Maintenance");
+    m_tabs->addTab(m_briefingTab, tl("Mission Briefing"));
+    m_tabs->addTab(m_trackerTab, tl("Live Flight && WX Map")); // && shows one &
+    m_tabs->addTab(m_airportsTab, tl("Airports Directory"));
+    m_tabs->addTab(m_fleetTab, tl("Fleet Registry"));
+    m_tabs->addTab(m_logbookTab, tl("Pilot Logbook"));
+    m_tabs->addTab(m_maintenanceTab, tl("Maintenance"));
     lay->addWidget(m_tabs);
     return wrap;
 }
@@ -177,8 +178,8 @@ void MainWindow::buildStatusBar() {
         return lbl;
     };
     const bool readOnly = m_controller->isReadOnly();
-    m_statusMsg = makePanel("READY");
-    m_statusStore = makePanel("STORE: " + m_controller->backendName() + (readOnly ? " [READ-ONLY]" : ""),
+    m_statusMsg = makePanel(tl("READY"));
+    m_statusStore = makePanel(tl("STORE: ") + m_controller->backendName() + (readOnly ? tl(" [READ-ONLY]") : ""),
                               readOnly ? "color:#ffffff; background:#a80000;" : "color:#000000;");
     m_statusStore->setToolTip(m_controller->storageLocation());
     m_statusCounts = makePanel("");
@@ -196,8 +197,8 @@ void MainWindow::connectController() {
     connect(m_controller, &DispatchController::statusMessage, this, &MainWindow::setStatusMsg);
     connect(m_controller, &DispatchController::aircraftFilesChanged, this, &MainWindow::showAircraftFileProblems);
     connect(m_controller, &DispatchController::storageError, this, [this](const QString& msg) {
-        setStatusMsg("STORAGE ERROR: " + msg);
-        QMessageBox::critical(this, "Data Not Saved", msg);
+        setStatusMsg(tl("STORAGE ERROR: ") + msg);
+        QMessageBox::critical(this, tl("Data Not Saved"), msg);
     });
     // Queued: the mission dialog runs its own event loop.
     connect(m_controller, &DispatchController::simBriefReady, this, [this](const SimBriefPlan& plan) {
@@ -208,15 +209,15 @@ void MainWindow::connectController() {
         QMessageBox::warning(this, "SimBrief", error);
     }, Qt::QueuedConnection);
     connect(m_controller, &DispatchController::weatherFailed, this, [this](const QString&, const QString& err) {
-        setStatusMsg("WEATHER FETCH FAILED: " + err);
-        QMessageBox::warning(this, "Weather Fetch Failed", err);
+        setStatusMsg(tl("WEATHER FETCH FAILED: ") + err);
+        QMessageBox::warning(this, tl("Weather Fetch Failed"), err);
     });
     if (PluginLinkServer* link = m_controller->pluginLinkServer()) {
         connect(link, &PluginLinkServer::protocolMismatch, this, [this](int) {
-            setStatusMsg("X-PLANE PLUGIN OUT OF DATE: PLEASE UPDATE THE PLUGIN IN FILE > SETTINGS.");
-            QMessageBox::warning(this, "Update X-Plane Plugin",
-                                 "The installed X-Plane cockpit plugin uses a different protocol version.\n\n"
-                                 "Please update the X-Plane plugin from File > Settings.");
+            setStatusMsg(tl("X-PLANE PLUGIN OUT OF DATE: PLEASE UPDATE THE PLUGIN IN FILE > SETTINGS."));
+            QMessageBox::warning(this, tl("Update X-Plane Plugin"),
+                                 tl("The installed X-Plane cockpit plugin uses a different protocol version.\n\n"
+                                 "Please update the X-Plane plugin from File > Settings."));
         });
     }
     connect(m_controller, &DispatchController::runwayDownloadProgress, this, [this](qint64 rec, qint64 total) {
@@ -225,7 +226,7 @@ void MainWindow::connectController() {
             m_runwayProgress->setMaximum(static_cast<int>(total / 1024));
             m_runwayProgress->setValue(static_cast<int>(rec / 1024));
         }
-        m_runwayProgress->setLabelText(QString("Downloading OurAirports runways.csv... %1 KB").arg(rec / 1024));
+        m_runwayProgress->setLabelText(tl("Downloading OurAirports runways.csv... %1 KB").arg(rec / 1024));
     });
     connect(m_controller, &DispatchController::runwayDownloadFinished, this, [this](const RunwayImportResult& res) {
         if (m_runwayProgress) {
@@ -299,7 +300,7 @@ void MainWindow::applyUiFontSize(qreal pt, bool persist) {
     qApp->setFont(f);
     if (persist) {
         QSettings().setValue("ui/fontPointSize", pt);
-        setStatusMsg(QString("UI TEXT SIZE SET TO %1 PT.").arg(pt, 0, 'f', 1));
+        setStatusMsg(tl("UI TEXT SIZE SET TO %1 PT.").arg(pt, 0, 'f', 1));
     }
 }
 
@@ -308,80 +309,80 @@ void MainWindow::openDataFolder() {
 }
 
 void MainWindow::buildMenus() {
-    auto* file = menuBar()->addMenu("&File");
-    file->addAction("&Back Up Data...", this, &MainWindow::onExportBackup);
-    file->addAction("&Restore Backup...", this, &MainWindow::onImportBackup);
-    file->addAction("Export &Calendar...", this, &MainWindow::onExportCalendar);
-    file->addAction("Open &Data Folder", this, &MainWindow::openDataFolder);
+    auto* file = menuBar()->addMenu(tl("&File"));
+    file->addAction(tl("&Back Up Data..."), this, &MainWindow::onExportBackup);
+    file->addAction(tl("&Restore Backup..."), this, &MainWindow::onImportBackup);
+    file->addAction(tl("Export &Calendar..."), this, &MainWindow::onExportCalendar);
+    file->addAction(tl("Open &Data Folder"), this, &MainWindow::openDataFolder);
     file->addSeparator();
-    file->addAction("&Settings...", this, &MainWindow::onSettings);
+    file->addAction(tl("&Settings..."), this, &MainWindow::onSettings);
     file->addSeparator();
-    file->addAction("E&xit", QKeySequence::Quit, this, &QWidget::close);
+    file->addAction(tl("E&xit"), QKeySequence::Quit, this, &QWidget::close);
 
-    auto* edit = menuBar()->addMenu("&Edit");
-    auto* undo = edit->addAction("&Undo", QKeySequence::Undo, m_controller, &DispatchController::undo);
-    auto* redo = edit->addAction("&Redo", QKeySequence("Ctrl+Y"), m_controller, &DispatchController::redo);
+    auto* edit = menuBar()->addMenu(tl("&Edit"));
+    auto* undo = edit->addAction(tl("&Undo"), QKeySequence::Undo, m_controller, &DispatchController::undo);
+    auto* redo = edit->addAction(tl("&Redo"), QKeySequence("Ctrl+Y"), m_controller, &DispatchController::redo);
     const auto updateEdit = [this, undo, redo]() {
         const auto show = [](QAction* action, const QString& name, const QString& change) {
             action->setText(change.isEmpty() ? name : name + " \"" + QString(change).replace('&', "&&") + "\"");
             action->setEnabled(!change.isEmpty());
         };
-        show(undo, "&Undo", m_controller->undoText());
-        show(redo, "&Redo", m_controller->redoText());
+        show(undo, tl("&Undo"), m_controller->undoText());
+        show(redo, tl("&Redo"), m_controller->redoText());
     };
     connect(m_controller, &DispatchController::dataChanged, this, updateEdit);
     updateEdit();
     edit->addSeparator();
-    edit->addAction("&Go To...", QKeySequence("Ctrl+K"), this, &MainWindow::onGoTo);
+    edit->addAction(tl("&Go To..."), QKeySequence("Ctrl+K"), this, &MainWindow::onGoTo);
 
-    auto* mission = menuBar()->addMenu("&Mission");
-    m_newMission = mission->addAction("&New Mission...", QKeySequence("Ctrl+N"), this, &MainWindow::onNewMission);
-    mission->addAction("&Find a Flight...", QKeySequence("Ctrl+F"), this, &MainWindow::onFindFlight);
-    mission->addAction("New &Trip...", QKeySequence("Ctrl+T"), this, &MainWindow::onNewTrip);
-    m_openPlan = mission->addAction("Open Little Navmap &Flight Plan...", QKeySequence("Ctrl+O"), this,
+    auto* mission = menuBar()->addMenu(tl("&Mission"));
+    m_newMission = mission->addAction(tl("&New Mission..."), QKeySequence("Ctrl+N"), this, &MainWindow::onNewMission);
+    mission->addAction(tl("&Find a Flight..."), QKeySequence("Ctrl+F"), this, &MainWindow::onFindFlight);
+    mission->addAction(tl("New &Trip..."), QKeySequence("Ctrl+T"), this, &MainWindow::onNewTrip);
+    m_openPlan = mission->addAction(tl("Open Little Navmap &Flight Plan..."), QKeySequence("Ctrl+O"), this,
                                     &MainWindow::onNewMissionFromLnmPlan);
-    m_openPlan->setToolTip("Start a mission from a .lnmpln file");
-    mission->addAction("Import from &SimBrief...", this, &MainWindow::onNewMissionFromSimBrief);
+    m_openPlan->setToolTip(tl("Start a mission from a .lnmpln file"));
+    mission->addAction(tl("Import from &SimBrief..."), this, &MainWindow::onNewMissionFromSimBrief);
     mission->addSeparator();
-    mission->addAction("&Print Briefing...", QKeySequence::Print, this, [this]() {
+    mission->addAction(tl("&Print Briefing..."), QKeySequence::Print, this, [this]() {
         m_tabs->setCurrentWidget(m_briefingTab);
         m_briefingTab->triggerPrint();
     });
-    mission->addAction("&Export Briefing as PDF...", this, [this]() {
+    mission->addAction(tl("&Export Briefing as PDF..."), this, [this]() {
         m_tabs->setCurrentWidget(m_briefingTab);
         m_briefingTab->triggerExportPdf();
     });
 
-    auto* airports = menuBar()->addMenu("&Airports");
-    airports->addAction("&Look Up Online...", QKeySequence("Ctrl+L"), this, &MainWindow::onLookupOnlineAirports);
-    airports->addAction("&Add by Hand...", this, &MainWindow::onAddAirport);
+    auto* airports = menuBar()->addMenu(tl("&Airports"));
+    airports->addAction(tl("&Look Up Online..."), QKeySequence("Ctrl+L"), this, &MainWindow::onLookupOnlineAirports);
+    airports->addAction(tl("&Add by Hand..."), this, &MainWindow::onAddAirport);
     airports->addSeparator();
-    airports->addAction("Download &Runways for Every Airport...", this, &MainWindow::onDownloadRunways);
-    airports->addAction("Load Runways from &File...", this, &MainWindow::onImportRunwaysFile);
+    airports->addAction(tl("Download &Runways for Every Airport..."), this, &MainWindow::onDownloadRunways);
+    airports->addAction(tl("Load Runways from &File..."), this, &MainWindow::onImportRunwaysFile);
 
-    auto* airline = menuBar()->addMenu("Air&line");
-    airline->addAction("Airline &Profile and Crew...", this, &MainWindow::onAirlineProfile);
-    airline->addAction("Crew &Overview...", this, &MainWindow::onCrewOverview);
+    auto* airline = menuBar()->addMenu(tl("Air&line"));
+    airline->addAction(tl("Airline &Profile and Crew..."), this, &MainWindow::onAirlineProfile);
+    airline->addAction(tl("Crew &Overview..."), this, &MainWindow::onCrewOverview);
     airline->addSeparator();
-    airline->addAction("&Add Aircraft...", this, &MainWindow::onAddAircraft);
+    airline->addAction(tl("&Add Aircraft..."), this, &MainWindow::onAddAircraft);
     airline->addSeparator();
-    airline->addAction("Add Aircraft &File (Performance Tables)...", this, &MainWindow::onImportAircraftFile);
-    airline->addAction("&New Aircraft File...", this, [this]() { editAircraftFile({}); });
-    airline->addAction("&Edit Aircraft File...", this, &MainWindow::onEditAircraftFile);
-    airline->addAction("&Open Aircraft Files Folder", this, &MainWindow::onOpenAircraftFilesFolder);
+    airline->addAction(tl("Add Aircraft &File (Performance Tables)..."), this, &MainWindow::onImportAircraftFile);
+    airline->addAction(tl("&New Aircraft File..."), this, [this]() { editAircraftFile({}); });
+    airline->addAction(tl("&Edit Aircraft File..."), this, &MainWindow::onEditAircraftFile);
+    airline->addAction(tl("&Open Aircraft Files Folder"), this, &MainWindow::onOpenAircraftFilesFolder);
 
-    auto* live = menuBar()->addMenu("Li&ve Flight");
-    auto* connectSim = live->addAction("&Connect X-Plane", m_trackerTab, &FlightTrackerTab::onToggleConnect);
+    auto* live = menuBar()->addMenu(tl("Li&ve Flight"));
+    auto* connectSim = live->addAction(tl("&Connect X-Plane"), m_trackerTab, &FlightTrackerTab::onToggleConnect);
     connect(live, &QMenu::aboutToShow, this, [this, connectSim]() {
-        connectSim->setText(m_controller->xplaneClient()->isActive() ? "Dis&connect X-Plane" : "&Connect X-Plane");
+        connectSim->setText(m_controller->xplaneClient()->isActive() ? tl("Dis&connect X-Plane") : tl("&Connect X-Plane"));
     });
     live->addActions(m_trackerTab->menuActions());
 
-    auto* view = menuBar()->addMenu("Vie&w");
-    const std::pair<const char*, QWidget*> tabs[] = {
-        {"Operations Board", m_opsTab}, {"Missions", m_missionsTab}, {"Mission Briefing", m_briefingTab},
-        {"Live Flight and Weather Map", m_trackerTab}, {"Airports Directory", m_airportsTab},
-        {"Fleet Registry", m_fleetTab}, {"Pilot Logbook", m_logbookTab}, {"Maintenance", m_maintenanceTab}};
+    auto* view = menuBar()->addMenu(tl("Vie&w"));
+    const std::pair<QString, QWidget*> tabs[] = {
+        {tl("Operations Board"), m_opsTab}, {"Missions", m_missionsTab}, {tl("Mission Briefing"), m_briefingTab},
+        {tl("Live Flight and Weather Map"), m_trackerTab}, {tl("Airports Directory"), m_airportsTab},
+        {tl("Fleet Registry"), m_fleetTab}, {tl("Pilot Logbook"), m_logbookTab}, {tl("Maintenance"), m_maintenanceTab}};
     int number = 1;
     for (const auto& [name, tab] : tabs) {
         view->addAction(QString("&%1 %2").arg(number).arg(name), QKeySequence(QString("Ctrl+%1").arg(number)), this,
@@ -389,42 +390,53 @@ void MainWindow::buildMenus() {
         ++number;
     }
     view->addSeparator();
-    auto* textSize = view->addMenu("Text &Size");
-    auto* look = view->addMenu("&Look");
+    auto* textSize = view->addMenu(tl("Text &Size"));
+    auto* look = view->addMenu(tl("&Look"));
     auto* looks = new QActionGroup(look);
-    for (const auto& [name, key] : {std::pair("Classic", "classic"), {"Dark", "dark"}}) {
+    for (const auto& [name, key] : {std::pair(tl("Classic"), "classic"), {tl("Dark"), "dark"}}) {
         auto* action = look->addAction(name, this, [this, key = QString(key)]() {
             QSettings().setValue("ui/theme", key);
-            setStatusMsg("THE NEW LOOK COMES WITH THE NEXT START OF THE PROGRAM.");
+            setStatusMsg(tl("THE NEW LOOK COMES WITH THE NEXT START OF THE PROGRAM."));
         });
         action->setCheckable(true);
         action->setChecked(QSettings().value("ui/theme", "classic").toString() == key);
         looks->addAction(action);
     }
-    for (const auto& [name, pt] : {std::pair("Compact", 8.5), {"Standard", 9.5}, {"Large", 10.5}, {"Extra Large", 11.5}}) {
+    auto* languages = view->addMenu(tl("L&anguage") + (language() == Language::English ? "" : " / Language"));
+    auto* languageGroup = new QActionGroup(languages);
+    for (const Language l : {Language::English, Language::French}) {
+        auto* action = languages->addAction(languageName(l), this, [this, l]() {
+            QSettings().setValue("ui/language", languageCode(l));
+            setStatusMsg(tl("THE NEW LANGUAGE COMES WITH THE NEXT START OF THE PROGRAM."));
+        });
+        action->setCheckable(true);
+        action->setChecked(l == language());
+        languageGroup->addAction(action);
+    }
+    for (const auto& [name, pt] : {std::pair(tl("Compact"), 8.5), {tl("Standard"), 9.5}, {tl("Large"), 10.5}, {tl("Extra Large"), 11.5}}) {
         textSize->addAction(QString("%1 (%2 pt)").arg(name).arg(pt), this, [this, pt = pt]() { applyUiFontSize(pt, true); });
     }
 
-    auto* help = menuBar()->addMenu("&Help");
-    help->addAction("Open &Log Folder", this, [this]() {
+    auto* help = menuBar()->addMenu(tl("&Help"));
+    help->addAction(tl("Open &Log Folder"), this, [this]() {
         QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(m_controller->storageLocation()).absolutePath() + "/logs"));
-    })->setToolTip("The log of the program, for problem reports. It stays on this PC.");
-    help->addAction("&User Guide", this, []() { QDesktopServices::openUrl(QUrl("https://github.com/lilrom13/apron-dispatch/blob/main/docs/wiki/Home.md")); });
-    help->addAction("Check for a New &Version...", this, [this]() { onCheckForUpdates(false); });
+    })->setToolTip(tl("The log of the program, for problem reports. It stays on this PC."));
+    help->addAction(tl("&User Guide"), this, []() { QDesktopServices::openUrl(QUrl("https://github.com/lilrom13/apron-dispatch/blob/main/docs/wiki/Home.md")); });
+    help->addAction(tl("Check for a New &Version..."), this, [this]() { onCheckForUpdates(false); });
     help->addSeparator();
-    help->addAction(QString("&About %1...").arg(kAppName), this, &MainWindow::onAbout);
+    help->addAction(tl("&About %1...").arg(kAppName), this, &MainWindow::onAbout);
 }
 
 // Only what starts a flight. Everything else is in the menus or next to the list it works on.
 void MainWindow::buildToolBar() {
-    auto* tb = addToolBar("Main Toolbar");
+    auto* tb = addToolBar(tl("Main Toolbar"));
     tb->setMovable(false);
     tb->setFloatable(false);
 
-    auto* newMission = new QPushButton("New Mission", tb);
+    auto* newMission = new QPushButton(tl("New Mission"), tb);
     newMission->setStyleSheet(themed("font-weight:bold;"));
     connect(newMission, &QPushButton::clicked, m_newMission, &QAction::trigger);
-    auto* openPlan = new QPushButton("Open Flight Plan", tb);
+    auto* openPlan = new QPushButton(tl("Open Flight Plan"), tb);
     openPlan->setToolTip(m_openPlan->toolTip());
     connect(openPlan, &QPushButton::clicked, m_openPlan, &QAction::trigger);
     tb->addWidget(newMission);
@@ -441,22 +453,22 @@ void MainWindow::buildToolBar() {
 void MainWindow::updateChromeCounts() {
     const AppData& data = m_controller->data();
     m_tabs->setTabText(m_tabs->indexOf(m_missionsTab), QString("Missions [%1]").arg(data.missions.size()));
-    m_tabs->setTabText(m_tabs->indexOf(m_airportsTab), QString("Airports Directory [%1]").arg(data.airports.size()));
-    m_tabs->setTabText(m_tabs->indexOf(m_fleetTab), QString("Fleet Registry [%1]").arg(data.aircraft.size()));
+    m_tabs->setTabText(m_tabs->indexOf(m_airportsTab), tl("Airports Directory [%1]").arg(data.airports.size()));
+    m_tabs->setTabText(m_tabs->indexOf(m_fleetTab), tl("Fleet Registry [%1]").arg(data.aircraft.size()));
     const int mxDue = m_controller->computeOpsStats().maintenanceDue;
     m_tabs->setTabText(m_tabs->indexOf(m_maintenanceTab),
-                       mxDue > 0 ? QString("Maintenance [%1 DUE]").arg(mxDue) : QString("Maintenance"));
+                       mxDue > 0 ? tl("Maintenance [%1 DUE]").arg(mxDue) : tl("Maintenance"));
     const DispatchSettings& st = data.settings;
     setWindowTitle(QString("%1 - %2").arg(st.airlineName, kAppName));
     m_badge->setText(st.airlineCode + "-OPS");
     m_airline->setText(st.airlineName.toUpper());
     if (st.airlineColour != m_bannerColour) colourBanner(st.airlineColour); // a style sheet is slow to set
-    m_stationLabel->setText(QString("STATION: %1 | DISPATCHER: %2  ")
+    m_stationLabel->setText(tl("STATION: %1 | DISPATCHER: %2  ")
                                 .arg(st.stationId.isEmpty() ? "----" : st.stationId,
-                                     st.dispatcherName.isEmpty() ? "NOT SET" : st.dispatcherName.toUpper()));
+                                     st.dispatcherName.isEmpty() ? tl("NOT SET") : st.dispatcherName.toUpper()));
 
     m_statusCounts->setText(
-        QString("MSN: %1 | APT: %2 | FLT: %3")
+        tl("MSN: %1 | APT: %2 | FLT: %3")
             .arg(data.missions.size())
             .arg(data.airports.size())
             .arg(data.aircraft.size()));

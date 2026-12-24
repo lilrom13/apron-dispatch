@@ -3,6 +3,7 @@
 #include "domain/LittleNavmapLink.h"
 #include "domain/RunwayPlanning.h"
 #include "services/LnmPlanParser.h"
+#include "domain/Language.h"
 
 #include <QDateTime>
 #include <QFileInfo>
@@ -20,12 +21,12 @@ std::optional<ProposedRoute> DispatchController::routeFor(const Mission& mission
         return std::nullopt;
     };
     const QString xplane = XPlaneWeatherReader::detectXPlaneFolder(data().settings.xplaneFolder);
-    if (xplane.isEmpty()) return fail("X-Plane was not found, and the route comes from its navigation data. Choose its folder in File > Settings.");
+    if (xplane.isEmpty()) return fail(tl("X-Plane was not found, and the route comes from its navigation data. Choose its folder in File > Settings."));
     if (m_navDataFrom != xplane || m_navData.isEmpty()) {
         m_navData = loadNavData(xplane);
         m_navDataFrom = xplane;
     }
-    if (m_navData.isEmpty()) return fail("X-Plane's navigation data was not found in " + xplane + "/Resources/default data.");
+    if (m_navData.isEmpty()) return fail(tl("X-Plane's navigation data was not found in ") + xplane + "/Resources/default data.");
 
     RouteRequest r;
     r.departure = departure;
@@ -40,7 +41,7 @@ std::optional<ProposedRoute> DispatchController::routeFor(const Mission& mission
     std::optional<ProposedRoute> route;
     if (typed.isEmpty()) {
         route = findRoute(m_navData, r);
-        if (!route) return fail("There is no way between these airports in X-Plane's navigation data.");
+        if (!route) return fail(tl("There is no way between these airports in X-Plane's navigation data."));
     } else {
         const TypedRoute read = readRoute(m_navData, r, typed);
         if (!read.route.hasRoute) return fail(read.error);
@@ -55,14 +56,14 @@ std::optional<ProposedRoute> DispatchController::routeFor(const Mission& mission
 Airport DispatchController::airportFromLnmWaypoint(const RouteWaypoint& wp, const QString& importedFrom) {
     Airport created;
     created.icao = wp.ident.trimmed().toUpper();
-    created.name = wp.name.isEmpty() ? (created.icao + " Airport") : wp.name;
+    created.name = wp.name.isEmpty() ? (created.icao + tl(" Airport")) : wp.name;
     created.city = created.icao;
-    created.country = QString("Imported (%1)").arg(importedFrom == "Little Navmap" ? "LNM" : importedFrom);
+    created.country = tl("Imported (%1)").arg(importedFrom == "Little Navmap" ? "LNM" : importedFrom);
     created.latitude = wp.latitude;
     created.longitude = wp.longitude;
     // For airport waypoints LNM stores the field elevation; 0 ft is a valid elevation.
     created.elevationFt = wp.altitudeFt;
-    created.notes = QString("Auto-created from a %1 flight plan.").arg(importedFrom);
+    created.notes = tl("Auto-created from a %1 flight plan.").arg(importedFrom);
     return created;
 }
 
@@ -88,13 +89,13 @@ std::optional<PlanDraft> DispatchController::buildDraftMissionFromLnmPlan(
 }
 
 void DispatchController::fetchSimBriefPlan(const QString& pilot) {
-    emit statusMessage("FETCHING THE SIMBRIEF FLIGHT PLAN...");
+    emit statusMessage(tl("FETCHING THE SIMBRIEF FLIGHT PLAN..."));
     m_simBrief->fetch(pilot, [this](const std::optional<SimBriefPlan>& plan, const QString& error) {
         if (plan) {
-            emit statusMessage("SIMBRIEF FLIGHT PLAN RECEIVED.");
+            emit statusMessage(tl("SIMBRIEF FLIGHT PLAN RECEIVED."));
             emit simBriefReady(*plan);
         } else {
-            emit statusMessage("SIMBRIEF IMPORT FAILED.");
+            emit statusMessage(tl("SIMBRIEF IMPORT FAILED."));
             emit simBriefFailed(error);
         }
     });
@@ -116,7 +117,7 @@ QString DispatchController::defaultSimBriefPilot() const {
 
 void DispatchController::fetchLatestSimBriefPlan(const QString& pilot,
                                                  std::function<void(const std::optional<SimBriefPlan>&, const QString&)> done) {
-    emit statusMessage("FETCHING THE SIMBRIEF FLIGHT PLAN...");
+    emit statusMessage(tl("FETCHING THE SIMBRIEF FLIGHT PLAN..."));
     m_simBrief->fetch(pilot, std::move(done));
 }
 
@@ -163,7 +164,7 @@ PlanDraft DispatchController::draftFromPlan(const LnmPlanParseResult& plan, cons
     const AppData& snapshot = m_store->data();
     Mission& m = draft.mission;
     m.missionCode = nextMissionCode();
-    m.title = QString("%1 to %2 (%3)")
+    m.title = tl("%1 to %2 (%3)")
                   .arg(parsed->route.departureIdent, parsed->route.destinationIdent, parsed->route.flightRules);
     m.status = MissionStatus::Draft;
     m.flightType = "Charter";
@@ -196,7 +197,7 @@ std::optional<Mission> DispatchController::attachLnmPlanToMission(
 
     auto found = findMission(missionId);
     if (!found) {
-        if (errorOut) *errorOut = "Mission not found.";
+        if (errorOut) *errorOut = tl("Mission not found.");
         return std::nullopt;
     }
 
@@ -211,7 +212,7 @@ std::optional<Mission> DispatchController::attachLnmPlanToMission(
 
     const auto saved = saveMission(std::move(target), errorOut);
     if (saved) {
-        emit statusMessage(QString("ATTACHED LNM ROUTE (%1 NM) TO MISSION %2.")
+        emit statusMessage(tl("ATTACHED LNM ROUTE (%1 NM) TO MISSION %2.")
                                .arg(parsed->route.routeDistanceNm)
                                .arg(saved->missionCode));
     }

@@ -1,4 +1,5 @@
 #include "AircraftFileEditing.h"
+#include "domain/Language.h"
 
 #include <QHash>
 #include <QJsonArray>
@@ -11,77 +12,77 @@ namespace apron {
 const QList<AircraftFileValue>& aircraftFileValues() {
     using enum AircraftFileCell;
     static const QList<AircraftFileValue> all{
-        {"", "name", "Name", Text, false, true},
-        {"", "icaoTypes", "ICAO types", Text, true, true},
-        {"", "modelContains", "Words in the model name", Text, true},
-        {"", "revision", "Revision", Text},
-        {"", "author", "Author", Text},
-        {"", "source", "Where the figures come from", Text},
-        {"", "license", "How others may use the file", Text},
-        {"weights", "bowLbs", "Basic operating weight, crew included (lb)", Number, false, true},
-        {"weights", "mtowLbs", "Max takeoff weight (lb)", Number, false, true},
-        {"weights", "maxRampLbs", "Max ramp weight (lb)"},
-        {"weights", "mlwLbs", "Max landing weight (lb)"},
-        {"weights", "mzfwLbs", "Max zero fuel weight (lb)"},
-        {"weights", "maxPayloadLbs", "Max payload (lb)"},
-        {"weights", "typicalTakeoffLbs", "Usual takeoff weight (lb)"},
-        {"fuel", "usableLbs", "Usable fuel (lb)", Number, false, true},
-        {"fuel", "alternateKtas", "Speed to the alternate (KTAS)", Number, false, true},
-        {"fuel", "alternateFuelLbsPerHour", "Fuel flow to the alternate (lb/h)", Number, false, true},
-        {"fuel", "taxiLbs", "Taxi fuel (lb)"},
-        {"fuel", "contingencyPercent", "Contingency (%)"},
-        {"fuel", "typicalLoadLbs", "Usual fuel load (lb)"},
-        {"aircraft", "category", "Category", Text},
-        {"aircraft", "maxPassengers", "Max passengers"},
-        {"aircraft", "maxRangeNm", "Range (NM)"},
-        {"aircraft", "minRunwayFt", "Shortest runway (ft)"},
-        {"aircraft", "cruiseKtas", "Cruise speed (KTAS)"},
-        {"aircraft", "fuelType", "Fuel", Text},
-        {"limits", "maxTailwindKts", "Max tailwind (kt)"},
-        {"limits", "maxCrosswindKts", "Max crosswind (kt)"},
-        {"limits", "maxAltitudeFt", "Max altitude (ft)"},
-        {"limits", "maxAirportAltitudeFt", "Highest airport (ft)"},
-        {"takeoff", "enrouteClimbKias", "Climb speed after takeoff (KIAS)"},
-        {"climb", "schedule", "Climb speeds, as a text", Text},
-        {"cruise", "antiIceFuelFactor", "Cruise fuel flow with anti-ice (1.05 = 5 % more)"},
+        {"", "name", tl("Name"), Text, false, true},
+        {"", "icaoTypes", tl("ICAO types"), Text, true, true},
+        {"", "modelContains", tl("Words in the model name"), Text, true},
+        {"", "revision", tl("Revision"), Text},
+        {"", "author", tl("Author"), Text},
+        {"", "source", tl("Where the figures come from"), Text},
+        {"", "license", tl("How others may use the file"), Text},
+        {"weights", "bowLbs", tl("Basic operating weight, crew included (lb)"), Number, false, true},
+        {"weights", "mtowLbs", tl("Max takeoff weight (lb)"), Number, false, true},
+        {"weights", "maxRampLbs", tl("Max ramp weight (lb)")},
+        {"weights", "mlwLbs", tl("Max landing weight (lb)")},
+        {"weights", "mzfwLbs", tl("Max zero fuel weight (lb)")},
+        {"weights", "maxPayloadLbs", tl("Max payload (lb)")},
+        {"weights", "typicalTakeoffLbs", tl("Usual takeoff weight (lb)")},
+        {"fuel", "usableLbs", tl("Usable fuel (lb)"), Number, false, true},
+        {"fuel", "alternateKtas", tl("Speed to the alternate (KTAS)"), Number, false, true},
+        {"fuel", "alternateFuelLbsPerHour", tl("Fuel flow to the alternate (lb/h)"), Number, false, true},
+        {"fuel", "taxiLbs", tl("Taxi fuel (lb)")},
+        {"fuel", "contingencyPercent", tl("Contingency (%)")},
+        {"fuel", "typicalLoadLbs", tl("Usual fuel load (lb)")},
+        {"aircraft", "category", tl("Category"), Text},
+        {"aircraft", "maxPassengers", tl("Max passengers")},
+        {"aircraft", "maxRangeNm", tl("Range (NM)")},
+        {"aircraft", "minRunwayFt", tl("Shortest runway (ft)")},
+        {"aircraft", "cruiseKtas", tl("Cruise speed (KTAS)")},
+        {"aircraft", "fuelType", tl("Fuel"), Text},
+        {"limits", "maxTailwindKts", tl("Max tailwind (kt)")},
+        {"limits", "maxCrosswindKts", tl("Max crosswind (kt)")},
+        {"limits", "maxAltitudeFt", tl("Max altitude (ft)")},
+        {"limits", "maxAirportAltitudeFt", tl("Highest airport (ft)")},
+        {"takeoff", "enrouteClimbKias", tl("Climb speed after takeoff (KIAS)")},
+        {"climb", "schedule", tl("Climb speeds, as a text"), Text},
+        {"cruise", "antiIceFuelFactor", tl("Cruise fuel flow with anti-ice (1.05 = 5 % more)")},
     };
     return all;
 }
 
 QString titleOfTable(const QString& section) {
     static const QHash<QString, QString> titles{
-        {"takeoff", "Takeoff"},
-        {"returnSpeeds", "Return speeds"},
-        {"climb", "Climb"},
-        {"cruise", "Cruise"},
-        {"descent", "Descent"},
-        {"holding", "Holding"},
-        {"altitudeForDistance", "Cruise level by distance"},
-        {"landing", "Landing"},
-        {"takeoffLimits", "Takeoff weight limits"},
-        {"landingLimits", "Landing weight limits"},
-        {"climbGradients", "Climb with one engine"},
-        {"runwayConditions", "Wet and covered runways"},
-        {"runwaySlopes", "Runway slopes"},
+        {"takeoff", tl("Takeoff")},
+        {"returnSpeeds", tl("Return speeds")},
+        {"climb", tl("Climb")},
+        {"cruise", tl("Cruise")},
+        {"descent", tl("Descent")},
+        {"holding", tl("Holding")},
+        {"altitudeForDistance", tl("Cruise level by distance")},
+        {"landing", tl("Landing")},
+        {"takeoffLimits", tl("Takeoff weight limits")},
+        {"landingLimits", tl("Landing weight limits")},
+        {"climbGradients", tl("Climb with one engine")},
+        {"runwayConditions", tl("Wet and covered runways")},
+        {"runwaySlopes", tl("Runway slopes")},
     };
     return titles.value(section, section);
 }
 
 QString hintOfTable(const QString& section) {
     static const QHash<QString, QString> hints{
-        {"takeoff", "Speeds and field length. Every altitude and temperature needs a row for every weight; leave the figures empty where the chart has none. The first flaps are the standard ones."},
-        {"returnSpeeds", "Speeds for coming back right after takeoff."},
-        {"climb", "From sea level to the altitude. The weight is the one at takeoff."},
-        {"cruise", "The first mode is the standard one. A row for every level and weight of the chart."},
-        {"descent", "From the altitude to sea level. The first mode is the standard one."},
-        {"holding", "The final reserve is worked out from the row nearest to 5,000 ft."},
-        {"altitudeForDistance", "The cruise level for a trip without a flight plan. Leave belowNm of the last row empty: any distance."},
-        {"landing", "Speeds and distance from 50 ft on a dry runway. Leave the figures empty where the chart has none."},
-        {"takeoffLimits", "The highest weight that climbs well enough with one engine. Empty = no takeoff there."},
-        {"landingLimits", "The highest weight for a go-around with one engine and for the brakes. Slope and wind: zero or negative."},
-        {"climbGradients", "Segment: second (after takeoff), enroute or approach. Without wind."},
-        {"runwayConditions", "Phase: takeoff or landing. The condition is a name of your choice; for landing, Wet is the wet runway."},
-        {"runwaySlopes", "Phase: takeoff or landing. Slope in percent, negative = downhill."},
+        {"takeoff", tl("Speeds and field length. Every altitude and temperature needs a row for every weight; leave the figures empty where the chart has none. The first flaps are the standard ones.")},
+        {"returnSpeeds", tl("Speeds for coming back right after takeoff.")},
+        {"climb", tl("From sea level to the altitude. The weight is the one at takeoff.")},
+        {"cruise", tl("The first mode is the standard one. A row for every level and weight of the chart.")},
+        {"descent", tl("From the altitude to sea level. The first mode is the standard one.")},
+        {"holding", tl("The final reserve is worked out from the row nearest to 5,000 ft.")},
+        {"altitudeForDistance", tl("The cruise level for a trip without a flight plan. Leave belowNm of the last row empty: any distance.")},
+        {"landing", tl("Speeds and distance from 50 ft on a dry runway. Leave the figures empty where the chart has none.")},
+        {"takeoffLimits", tl("The highest weight that climbs well enough with one engine. Empty = no takeoff there.")},
+        {"landingLimits", tl("The highest weight for a go-around with one engine and for the brakes. Slope and wind: zero or negative.")},
+        {"climbGradients", tl("Segment: second (after takeoff), enroute or approach. Without wind.")},
+        {"runwayConditions", tl("Phase: takeoff or landing. The condition is a name of your choice; for landing, Wet is the wet runway.")},
+        {"runwaySlopes", tl("Phase: takeoff or landing. Slope in percent, negative = downhill.")},
     };
     return hints.value(section);
 }
@@ -127,7 +128,7 @@ PastedCells readPastedCells(const QString& text, const AircraftFileTable& table)
         if (std::any_of(cells.cbegin(), cells.cend(), [](const QString& c) { return !c.isEmpty(); })) out.rows << cells;
     }
     if (out.rows.isEmpty()) {
-        out.problem = "The clipboard has no rows.";
+        out.problem = tl("The clipboard has no rows.");
         return out;
     }
 
@@ -142,10 +143,10 @@ PastedCells readPastedCells(const QString& text, const AircraftFileTable& table)
         if (found == table.columns.cend() && !cell.isEmpty()) unknown << cell;
     }
     if (named) {
-        if (!unknown.isEmpty()) out.problem = "Unknown column: " + unknown.join(", ") + ".";
+        if (!unknown.isEmpty()) out.problem = tl("Unknown column: ") + unknown.join(", ") + ".";
         out.columns = names;
         out.rows.removeFirst();
-        if (out.problem.isEmpty() && out.rows.isEmpty()) out.problem = "There are no rows below the names of the columns.";
+        if (out.problem.isEmpty() && out.rows.isEmpty()) out.problem = tl("There are no rows below the names of the columns.");
     }
     return out;
 }

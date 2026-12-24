@@ -3,6 +3,7 @@
 #include "domain/FuelPlanner.h"
 #include "domain/WeightBalance.h"
 #include "domain/Units.h"
+#include "domain/Language.h"
 
 #include <QColor>
 #include <QFont>
@@ -51,19 +52,19 @@ int FleetTableModel::columnCount(const QModelIndex& parent) const {
 QVariant FleetTableModel::headerData(int section, Qt::Orientation orientation, int role) const {
     if (orientation != Qt::Horizontal || role != Qt::DisplayRole) return {};
     switch (section) {
-        case ColTail: return "TAIL / REG";
+        case ColTail: return tl("TAIL / REG");
         case ColIcaoType: return "TYPE";
-        case ColModel: return "MODEL";
-        case ColCategory: return "CATEGORY";
+        case ColModel: return tl("MODEL");
+        case ColCategory: return tl("CATEGORY");
         case ColBase: return "BASE";
         case ColPax: return "PAX";
-        case ColMaxLoad: return "MAX LOAD (" + loadUnitName().toUpper() + ")";
-        case ColCruise: return "CRUISE (KTAS)";
-        case ColRange: return "RANGE (NM)";
-        case ColMinRwy: return "MIN RWY (FT)";
+        case ColMaxLoad: return tl("MAX LOAD (") + loadUnitName().toUpper() + ")";
+        case ColCruise: return tl("CRUISE (KTAS)");
+        case ColRange: return tl("RANGE (NM)");
+        case ColMinRwy: return tl("MIN RWY (FT)");
         case ColWeights: return QString("MTOW / MLW (%1)").arg(weightUnitName().toUpper());
-        case ColFuelProfile: return "FUEL";
-        case ColTables: return "AIRCRAFT FILE";
+        case ColFuelProfile: return tl("FUEL");
+        case ColTables: return tl("AIRCRAFT FILE");
         case ColNotes: return "NOTES";
         default: return {};
     }
@@ -94,15 +95,15 @@ QVariant FleetTableModel::data(const QModelIndex& index, int role) const {
 
     if (role == Qt::ToolTipRole) {
         switch (sourceOf(index.column())) {
-            case ValueSource::Tail: return "Entered for this aircraft";
-            case ValueSource::File: return "From the aircraft file " + m_tableNames[index.row()];
-            case ValueSource::Estimate: return "Estimate: set it in Edit Aircraft or in the aircraft file";
+            case ValueSource::Tail: return tl("Entered for this aircraft");
+            case ValueSource::File: return tl("From the aircraft file ") + m_tableNames[index.row()];
+            case ValueSource::Estimate: return tl("Estimate: set it in Edit Aircraft or in the aircraft file");
             case ValueSource::None: break;
         }
         if (index.column() == ColFuelProfile) {
             return m_fuel[index.row()].estimate
-                ? "Estimate for the aircraft category: no aircraft file with climb, cruise and descent tables"
-                : "From the aircraft file " + m_tableNames[index.row()];
+                ? tl("Estimate for the aircraft category: no aircraft file with climb, cruise and descent tables")
+                : tl("From the aircraft file ") + m_tableNames[index.row()];
         }
         return {};
     }
@@ -112,7 +113,7 @@ QVariant FleetTableModel::data(const QModelIndex& index, int role) const {
             case ColTail: return ac.tailNumber;
             case ColIcaoType: return ac.icaoType;
             case ColModel: return ac.model;
-            case ColCategory: return ac.category;
+            case ColCategory: return tl(ac.category);
             case ColBase: return ac.homeBaseIcao;
             case ColPax: return ac.maxPassengers;
             case ColMaxLoad: return ac.maxPayloadKg;
@@ -132,7 +133,7 @@ QVariant FleetTableModel::data(const QModelIndex& index, int role) const {
             case ColTail: return ac.tailNumber;
             case ColIcaoType: return ac.icaoType.isEmpty() ? "-" : ac.icaoType;
             case ColModel: return ac.model;
-            case ColCategory: return ac.category.isEmpty() ? "-" : ac.category;
+            case ColCategory: return ac.category.isEmpty() ? "-" : tl(ac.category);
             case ColBase: return ac.homeBaseIcao.isEmpty() ? "-" : ac.homeBaseIcao;
             case ColPax: return shown(ac.maxPassengers, src.maxPassengers);
             case ColMaxLoad: return shown(shownLoad(ac.maxPayloadKg), src.maxPayloadKg);

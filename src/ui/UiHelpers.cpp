@@ -2,7 +2,10 @@
 #include "app/Theme.h"
 #include "domain/Models.h"
 #include "domain/WeatherWords.h"
+#include "domain/Language.h"
 
+#include <QComboBox>
+#include <QTranslator>
 #include <QStyleFactory>
 #include <QApplication>
 #include <QAbstractItemView>
@@ -51,6 +54,19 @@ QTableWidget* makeRecordTable(QWidget* parent, const QStringList& headers) {
     return t;
 }
 
+void addChoices(QComboBox* combo, const QStringList& values) {
+    for (const QString& value : values) combo->addItem(tl(value), value);
+}
+
+void selectChoice(QComboBox* combo, const QString& value) {
+    if (const int index = combo->findData(value); index >= 0) combo->setCurrentIndex(index);
+}
+
+QString shownSurface(const QString& surface) {
+    const QString text = tl(surface);
+    return text.left(1).toUpper() + text.mid(1);
+}
+
 QPushButton* makeButton(QAction* action, QWidget* parent, const char* styleSheet) {
     auto* button = new QPushButton(parent);
     if (styleSheet) button->setStyleSheet(themed(styleSheet));
@@ -91,6 +107,26 @@ void RefreshWhenShown::flush() {
 bool RefreshWhenShown::eventFilter(QObject* watched, QEvent* event) {
     if (event->type() == QEvent::Show) flush();
     return QObject::eventFilter(watched, event);
+}
+
+namespace {
+// "&Yes", "Cancel", "Select All": Qt's own texts, "&Yes @qt" in the list of French texts
+class QtTexts : public QTranslator {
+public:
+    using QTranslator::QTranslator;
+    bool isEmpty() const override { return false; }
+    QString translate(const char* /*context*/, const char* text, const char* /*comment*/, int /*n*/) const override {
+        const QString english = QString::fromUtf8(text), translated = tl(english, "qt");
+        return translated == english ? QString() : translated;
+    }
+};
+} // namespace
+
+void startLanguage(QApplication& app, Language language) {
+    setLanguage(language);
+    if (language == Language::English) return;
+    QLocale::setDefault(textLocale());
+    app.installTranslator(new QtTexts(&app));
 }
 
 void applyTheme(QApplication& app) {

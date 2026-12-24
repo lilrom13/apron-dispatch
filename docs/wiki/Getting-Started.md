@@ -6,8 +6,9 @@ Download Apron Dispatch from the repository's **Releases** page. For Windows 10 
 
 **Setup file**, `ApronDispatch-<version>-setup.exe`
 
-1. Run it. No administrator is needed: it installs for you only, in `%LOCALAPPDATA%\Programs\Apron Dispatch` unless you choose another folder.
-2. Start *Apron Dispatch* from the Start menu.
+1. Run it and choose the language, **English** or **French**. It proposes the language of your Windows, and English when that is neither of the two. The program then starts in the language you choose here.
+2. Go through the pages. No administrator is needed: it installs for you only, in `%LOCALAPPDATA%\Programs\Apron Dispatch` unless you choose another folder.
+3. Start *Apron Dispatch* from the Start menu.
 
 A later version is installed the same way, over the old one. Close the program first. To remove it, use **Settings → Apps** in Windows.
 
@@ -74,7 +75,7 @@ Everything the app can do is in the menus. The toolbar only has the two ways to 
 | Airports | Look up an airport online, add one by hand, download the runways or load them from a file. |
 | Airline | Airline profile and crew, add an aircraft, add an aircraft file. |
 | Live Flight | Connect to X-Plane, reload its weather, record the post-flight, iPad view, X-Plane settings. |
-| View | Go to a tab, text size (remembered), and **Look**: *Classic*, or *Dark* for flying at night. A new look comes with the next start of the program; the printed briefing stays black on white. |
+| View | Go to a tab, text size (remembered), and **Look**: *Classic*, or *Dark* for flying at night. A new look comes with the next start of the program; the printed briefing stays black on white. **Language**: *English* or *Français*, see [below](#language). |
 | Help | Open the folder with the [log and the crash reports](Data-and-Backups.md#log-and-crash-reports), for problem reports. About. |
 
 - **Missions**: right-click one for its commands, or use the buttons and **More**.
@@ -92,6 +93,18 @@ Everything the app can do is in the menus. The toolbar only has the two ways to 
 | `Ctrl+P` | Print the briefing |
 | `Ctrl+Z`, `Ctrl+Y` | Undo and redo the last changes to missions, aircraft and airports |
 | `Ctrl+1` to `Ctrl+8` | Go to a tab |
+
+## Language
+
+The program is in **English** and **French**. The setup file asks which one you want. The zip file and the Linux package take French on a French system and English on every other.
+
+To change it later, use **View → Language** (*Affichage → Langue / Language*). It comes with the next start of the program.
+
+The language counts for the windows, the briefing and its PDF, the debrief, the alerts and the iPad view. These stay as they are in both:
+
+- your own texts (titles, notes, names, checklists) and the data file, so you can change the language at any time;
+- METAR, TAF, the ICAO flight plan and the usual codes (ETD, MTOW, V1);
+- the buttons and the voice of the [cockpit plugin](Cockpit-Plugin-and-Weather-Watch.md), which are English. Alerts and mission data arrive there in the language of the program, without accents.
 
 ## Command line
 

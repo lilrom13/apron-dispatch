@@ -1,6 +1,7 @@
 #include "MissionActions.h"
 #include "RecordTable.h"
 #include "app/MissionTableModel.h"
+#include "domain/Language.h"
 
 #include <QAction>
 
@@ -16,18 +17,18 @@ MissionActions::MissionActions(RecordTable* missions) : QObject(missions), m_mis
         m_missions->addAction(action);
         return action;
     };
-    briefing = add("Open Briefing", &MissionActions::openBriefingRequested);
-    edit = add("Edit...", &MissionActions::editMissionRequested);
-    nextLeg = add("Add Next Leg...", &MissionActions::nextLegRequested);
-    duplicate = add("Duplicate", &MissionActions::duplicateMissionRequested);
-    repeat = add("Repeat...", &MissionActions::repeatMissionRequested);
-    departureTimes = add("Compare Departure Times...", &MissionActions::departureTimesRequested);
-    fuelStop = add("Plan Fuel Stop...", &MissionActions::fuelStopRequested);
-    atcPlan = add("ATC Flight Plan...", &MissionActions::atcPlanRequested);
-    setUpInSim = add("Set Up in X-Plane...", &MissionActions::setUpInSimRequested);
-    routeWeather = add("Weather Charts...", &MissionActions::openRouteWeatherRequested);
-    performanceTables = add("Performance Tables...", &MissionActions::openPerformanceTablesRequested);
-    remove = add("Delete...", &MissionActions::deleteMissionRequested);
+    briefing = add(tl("Open Briefing"), &MissionActions::openBriefingRequested);
+    edit = add(tl("Edit..."), &MissionActions::editMissionRequested);
+    nextLeg = add(tl("Add Next Leg..."), &MissionActions::nextLegRequested);
+    duplicate = add(tl("Duplicate"), &MissionActions::duplicateMissionRequested);
+    repeat = add(tl("Repeat..."), &MissionActions::repeatMissionRequested);
+    departureTimes = add(tl("Compare Departure Times..."), &MissionActions::departureTimesRequested);
+    fuelStop = add(tl("Plan Fuel Stop..."), &MissionActions::fuelStopRequested);
+    atcPlan = add(tl("ATC Flight Plan..."), &MissionActions::atcPlanRequested);
+    setUpInSim = add(tl("Set Up in X-Plane..."), &MissionActions::setUpInSimRequested);
+    routeWeather = add(tl("Weather Charts..."), &MissionActions::openRouteWeatherRequested);
+    performanceTables = add(tl("Performance Tables..."), &MissionActions::openPerformanceTablesRequested);
+    remove = add(tl("Delete..."), &MissionActions::deleteMissionRequested);
     m_missions->setContextMenuPolicy(Qt::ActionsContextMenu);
 
     connect(m_missions, &RecordTable::selectedRecordChanged, this, &MissionActions::update);

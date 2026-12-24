@@ -6,6 +6,7 @@
 #include "app/MissionFilterProxyModel.h"
 #include "app/MissionTableModel.h"
 #include "domain/Models.h"
+#include "domain/Language.h"
 
 #include <QMenu>
 #include <QCheckBox>
@@ -27,19 +28,19 @@ MissionsTab::MissionsTab(DispatchController* controller, QWidget* parent)
     auto* bar = new QHBoxLayout();
     bar->setSpacing(6);
 
-    bar->addWidget(new QLabel("Search:", this));
+    bar->addWidget(new QLabel(tl("Search:"), this));
     m_search = new QLineEdit(this);
     m_search->setFixedWidth(220);
-    m_search->setPlaceholderText("Code, ICAO, city, PAX, cargo...");
+    m_search->setPlaceholderText(tl("Code, ICAO, city, PAX, cargo..."));
     bar->addWidget(m_search);
 
-    bar->addWidget(new QLabel("Status:", this));
+    bar->addWidget(new QLabel(tl("Status:"), this));
     m_statusFilter = new QComboBox(this);
-    m_statusFilter->addItem("All");
-    m_statusFilter->addItems(missionStatusList());
+    m_statusFilter->addItem(tl("All", "missions"), "All");
+    addChoices(m_statusFilter, missionStatusList());
     bar->addWidget(m_statusFilter);
 
-    m_payloadOnly = new QCheckBox("Payload flights only", this);
+    m_payloadOnly = new QCheckBox(tl("Payload flights only"), this);
     bar->addWidget(m_payloadOnly);
     bar->addStretch();
 
@@ -56,7 +57,7 @@ MissionsTab::MissionsTab(DispatchController* controller, QWidget* parent)
     more->addAction(m_actions->remove);
     bar->addWidget(makeButton(m_actions->briefing, this, "font-weight:bold;"));
     bar->addWidget(makeButton(m_actions->edit, this));
-    bar->addWidget(makeMenuButton("More", more, this));
+    bar->addWidget(makeMenuButton(tl("More"), more, this));
     root->addLayout(bar);
     root->addWidget(m_table, 1);
 
@@ -65,8 +66,8 @@ MissionsTab::MissionsTab(DispatchController* controller, QWidget* parent)
         m_proxy->setSearchText(text);
         m_refresh->request();
     });
-    connect(m_statusFilter, &QComboBox::currentTextChanged, this, [this](const QString& status) {
-        m_proxy->setStatusFilter(status);
+    connect(m_statusFilter, &QComboBox::currentIndexChanged, this, [this]() {
+        m_proxy->setStatusFilter(m_statusFilter->currentData().toString());
         m_refresh->request();
     });
     connect(m_payloadOnly, &QCheckBox::toggled, this, [this](bool on) {

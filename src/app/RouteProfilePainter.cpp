@@ -1,4 +1,5 @@
 #include "RouteProfilePainter.h"
+#include "domain/Language.h"
 
 #include <QFontMetricsF>
 #include <QPainter>
@@ -220,13 +221,13 @@ void paintLegend(QPainter& p, const QRectF& area, bool dark, const QColor& ink) 
         p.drawText(QPointF(x + 19, y + 9), name);
         x += w;
     };
-    item("Cloud", dark ? QColor(148, 163, 184) : QColor(100, 116, 139));
-    item("Cloud with icing", QColor(56, 189, 248));
-    item("Storms", QBrush(QColor(190, 24, 93), Qt::DiagCrossPattern));
+    item(tl("Cloud"), dark ? QColor(148, 163, 184) : QColor(100, 116, 139));
+    item(tl("Cloud with icing"), QColor(56, 189, 248));
+    item(tl("Storms"), QBrush(QColor(190, 24, 93), Qt::DiagCrossPattern));
     item("Turbulence", QBrush(QColor(234, 88, 12), Qt::BDiagPattern));
-    item("Rain on the ground", QColor(22, 163, 74));
+    item(tl("Rain on the ground"), QColor(22, 163, 74));
     item("0 °C", QBrush(dark ? QColor(125, 211, 252) : QColor(3, 105, 161), Qt::Dense4Pattern));
-    p.drawText(QPointF(x, y + 9), "H / T: headwind, tailwind in kt");
+    p.drawText(QPointF(x, y + 9), tl("H / T: headwind, tailwind in kt"));
 }
 
 } // namespace
@@ -238,7 +239,7 @@ void paintRouteProfile(QPainter& p, const QRectF& area, const RouteCrossSection&
     p.fillRect(area, v.dark ? QColor(11, 22, 38) : QColor(255, 255, 255));
     if (!s.isValid()) {
         p.setPen(ink);
-        p.drawText(area, Qt::AlignCenter, "No forecast from X-Plane for this route.");
+        p.drawText(area, Qt::AlignCenter, tl("No forecast from X-Plane for this route."));
         p.restore();
         return;
     }
@@ -279,24 +280,24 @@ QString describeRouteProfile(const QPointF& at, const QRectF& area, const RouteC
                                               0, s.points.size() - 1);
     QStringList lines{QString("%1 NM, %2").arg(std::lround(nm)).arg(formatLevel(static_cast<int>(std::lround(ft / 100.0)) * 100).replace(" FT", " ft"))};
     if (const auto wind = valueAt(s, s.altitudesFt, s.headwindKts, i, ft)) {
-        lines << QString("%1 %2 kt").arg(*wind >= 0 ? "Headwind" : "Tailwind").arg(std::lround(std::abs(*wind)));
+        lines << QString("%1 %2 kt").arg(*wind >= 0 ? tl("Headwind") : tl("Tailwind")).arg(std::lround(std::abs(*wind)));
     }
     if (const auto temp = valueAt(s, s.altitudesFt, s.tempC, i, ft)) lines << QString("%1 °C").arg(std::lround(*temp));
     for (const QList<CloudSpan>* layer : {&s.lowCloud, &s.midCloud, &s.highCloud}) {
         if (layer->size() != s.points.size()) continue;
         const CloudSpan& c = (*layer)[i];
         if (c.coverPct >= 10.0f && ft >= c.baseFt && ft <= c.topFt) {
-            lines << QString("Cloud %1 %").arg(std::lround(c.coverPct));
+            lines << tl("Cloud %1 %").arg(std::lround(c.coverPct));
             break;
         }
     }
     if (s.storms.size() == s.points.size()) {
         if (const CloudSpan& c = s.storms[i]; c.coverPct >= kStormCoverPct && ft <= c.topFt) {
-            lines << QString("Storms on %1 % of the area, tops %2").arg(std::lround(c.coverPct)).arg(formatLevel(static_cast<int>(c.topFt)));
+            lines << tl("Storms on %1 % of the area, tops %2").arg(std::lround(c.coverPct)).arg(formatLevel(static_cast<int>(c.topFt)));
         }
     }
     if (const auto edr = valueAt(s, s.turbulenceAltitudesFt, s.turbulenceEdr, i, ft); edr && *edr >= kModerateEdr) {
-        lines << QString("%1 turbulence").arg(*edr >= kSevereEdr ? "Severe" : "Moderate");
+        lines << tl("%1 turbulence").arg(*edr >= kSevereEdr ? tl("Severe") : tl("Moderate"));
     }
     return lines.join("\n");
 }

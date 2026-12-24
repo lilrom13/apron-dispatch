@@ -7,6 +7,7 @@
 #include "printing/BriefingDocument.h"
 #include "printing/TripSheet.h"
 #include "services/FmsPlanWriter.h"
+#include "domain/Language.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -43,7 +44,7 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
 
     auto* bar = new QHBoxLayout();
     bar->setSpacing(6);
-    bar->addWidget(new QLabel("Mission:", this));
+    bar->addWidget(new QLabel(tl("Mission:"), this));
 
     m_missionPicker = new QComboBox(this);
     m_missionPicker->setMinimumWidth(260);
@@ -52,7 +53,7 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
     bar->addStretch();
 
     m_btnStatus = new QToolButton(this);
-    m_btnStatus->setText("Flight Status");
+    m_btnStatus->setText(tl("Flight Status"));
     m_btnStatus->setPopupMode(QToolButton::InstantPopup);
     m_btnStatus->setToolButtonStyle(Qt::ToolButtonTextOnly);
     m_btnStatus->setStyleSheet(themed("QToolButton { font-weight:bold; color:#005c1c; padding:3px 8px; }"));
@@ -69,19 +70,19 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
             if (const auto m = currentMission()) emit (this->*signal)(m->id);
         });
     };
-    m_actEdit = addMissionAction("Edit...", &BriefingTab::editMissionRequested);
-    m_actPrint = addAction("Print...", [this]() { triggerPrint(); });
-    m_actPdf = addAction("Export PDF...", [this]() { triggerExportPdf(); });
-    m_actPostFlight = addMissionAction("Post-Flight...", &BriefingTab::postFlightRequested);
-    m_actDebrief = addMissionAction("Flight Debrief...", &BriefingTab::debriefRequested);
-    m_actCharts = addMissionAction("Weather Charts...", &BriefingTab::openRouteWeatherRequested);
-    m_actCharts->setToolTip("Route map, significant weather, winds and the route from the side, to look at or to print.\n"
-                            "They are apart from the briefing.");
-    m_actTables = addMissionAction("Performance Tables...", &BriefingTab::openPerformanceTablesRequested);
-    m_actCopy = addAction("Copy as Text", [this]() { copyPlainText(); });
-    m_actToXPlane = addAction("Send Route to X-Plane", [this]() { sendRouteToXPlane(); });
-    m_actToXPlane->setToolTip("Writes the route as a flight plan that the FMC and the GPS units of X-Plane can load");
-    auto* teletype = new QAction("Show as Teletype / ACARS Text", this);
+    m_actEdit = addMissionAction(tl("Edit..."), &BriefingTab::editMissionRequested);
+    m_actPrint = addAction(tl("Print..."), [this]() { triggerPrint(); });
+    m_actPdf = addAction(tl("Export PDF..."), [this]() { triggerExportPdf(); });
+    m_actPostFlight = addMissionAction(tl("Post-Flight..."), &BriefingTab::postFlightRequested);
+    m_actDebrief = addMissionAction(tl("Flight Debrief..."), &BriefingTab::debriefRequested);
+    m_actCharts = addMissionAction(tl("Weather Charts..."), &BriefingTab::openRouteWeatherRequested);
+    m_actCharts->setToolTip(tl("Route map, significant weather, winds and the route from the side, to look at or to print.\n"
+                            "They are apart from the briefing."));
+    m_actTables = addMissionAction(tl("Performance Tables..."), &BriefingTab::openPerformanceTablesRequested);
+    m_actCopy = addAction(tl("Copy as Text"), [this]() { copyPlainText(); });
+    m_actToXPlane = addAction(tl("Send Route to X-Plane"), [this]() { sendRouteToXPlane(); });
+    m_actToXPlane->setToolTip(tl("Writes the route as a flight plan that the FMC and the GPS units of X-Plane can load"));
+    auto* teletype = new QAction(tl("Show as Teletype / ACARS Text"), this);
     teletype->setCheckable(true);
     connect(teletype, &QAction::toggled, this, [this](bool on) {
         m_rawTextMode = on;
@@ -91,24 +92,24 @@ BriefingTab::BriefingTab(DispatchController* controller, QWidget* parent)
     auto* more = new QMenu(this);
     more->addActions({m_actPostFlight, m_actDebrief, m_actTables});
     more->addSeparator();
-    m_airportCharts = more->addMenu("Airport Charts on the Web");
+    m_airportCharts = more->addMenu(tl("Airport Charts on the Web"));
     connect(m_airportCharts, &QMenu::aboutToShow, this, &BriefingTab::fillAirportCharts);
-    more->addActions({addMissionAction("Set Up in X-Plane...", &BriefingTab::setUpInSimRequested), m_actToXPlane, addMissionAction("ATC Flight Plan...", &BriefingTab::atcPlanRequested), m_actCopy, teletype});
-    more->addAction("Trip Sheet for the Passengers (PDF)...", this, &BriefingTab::exportTripSheet);
-    more->addAction("Airport Notices (NOTAM)...", this, [this]() {
+    more->addActions({addMissionAction(tl("Set Up in X-Plane..."), &BriefingTab::setUpInSimRequested), m_actToXPlane, addMissionAction(tl("ATC Flight Plan..."), &BriefingTab::atcPlanRequested), m_actCopy, teletype});
+    more->addAction(tl("Trip Sheet for the Passengers (PDF)..."), this, &BriefingTab::exportTripSheet);
+    more->addAction(tl("Airport Notices (NOTAM)..."), this, [this]() {
         const auto m = currentMission();
         if (m) emit noticesRequested({m->departureAirportId, m->arrivalAirportId, m->alternateAirportId});
     });
-    more->addAction("Change History...", this, &BriefingTab::showHistory);
-    more->addAction("Larger Text", this, [this]() { m_viewer->zoomIn(1); });
-    more->addAction("Smaller Text", this, [this]() { m_viewer->zoomOut(1); });
+    more->addAction(tl("Change History..."), this, &BriefingTab::showHistory);
+    more->addAction(tl("Larger Text"), this, [this]() { m_viewer->zoomIn(1); });
+    more->addAction(tl("Smaller Text"), this, [this]() { m_viewer->zoomOut(1); });
 
     bar->addWidget(m_btnStatus);
     bar->addWidget(makeButton(m_actCharts, this));
     bar->addWidget(makeButton(m_actEdit, this));
     bar->addWidget(makeButton(m_actPrint, this));
     bar->addWidget(makeButton(m_actPdf, this));
-    bar->addWidget(makeMenuButton("More", more, this));
+    bar->addWidget(makeMenuButton(tl("More"), more, this));
     root->addLayout(bar);
 
     m_stateLine = new QLabel(this);
@@ -154,8 +155,8 @@ void BriefingTab::onDataChanged() {
         const auto& m = missions[i];
         const QString label = QString("%1 - %2 [%3]")
                                   .arg(m.missionCode,
-                                       m.title.isEmpty() ? m.flightType : m.title,
-                                       toString(m.status).toUpper());
+                                       m.title.isEmpty() ? tl(m.flightType) : m.title,
+                                       statusText(m.status).toUpper());
         m_missionPicker->addItem(label, m.id);
         if (m.id == m_selectedMissionId) targetIdx = i;
     }
@@ -203,7 +204,7 @@ void BriefingTab::rebuildStatusMenu(const std::optional<Mission>& m) {
         connect(act, &QAction::triggered, this, [this, id, to]() { emit statusChangeRequested(id, to); });
     }
     m_btnStatus->setEnabled(!next.isEmpty());
-    m_btnStatus->setText(QString("Status: %1").arg(toString(m->status)));
+    m_btnStatus->setText(tl("Status: %1").arg(statusText(m->status)));
 }
 
 void BriefingTab::renderBriefing() {
@@ -217,7 +218,7 @@ void BriefingTab::renderBriefing() {
     m_actPdf->setEnabled(has);
     m_actPostFlight->setEnabled(has && (m->status == MissionStatus::Released || m->status == MissionStatus::InFlight ||
                                         m->status == MissionStatus::Completed));
-    m_actPostFlight->setText(has && m->postFlight.recorded ? "Edit Post-Flight..." : "Post-Flight...");
+    m_actPostFlight->setText(has && m->postFlight.recorded ? tl("Edit Post-Flight...") : tl("Post-Flight..."));
     m_actDebrief->setEnabled(has && m->postFlight.recorded);
     rebuildStatusMenu(m);
 
@@ -227,7 +228,7 @@ void BriefingTab::renderBriefing() {
         m_stateLineBase.clear();
         m_shownWeather = {};
         m_stateLine->setText("-");
-        m_viewer->setPlainText("No missions available. Create a mission first to generate its briefing.");
+        m_viewer->setPlainText(tl("No missions available. Create a mission first to generate its briefing."));
         return;
     }
 
@@ -241,8 +242,8 @@ void BriefingTab::renderBriefing() {
     m_stateDangers = dangers;
     m_stateWarnings = warns;
     m_shownWeather = m->weather;
-    m_stateLineBase = QString("STATUS: %1  |  ALERTS: %2 DANGER / %3 WARN  |  DEP RWY: %4  |  ARR RWY: %5")
-                          .arg(toString(m->status).toUpper())
+    m_stateLineBase = tl("STATUS: %1  |  ALERTS: %2 DANGER / %3 WARN  |  DEP RWY: %4  |  ARR RWY: %5")
+                          .arg(statusText(m->status).toUpper())
                           .arg(dangers)
                           .arg(warns)
                           .arg(metrics.depRunway.label(), metrics.arrRunway.label());
@@ -257,14 +258,14 @@ void BriefingTab::updateStateLine() {
     if (!m_stateLine || m_stateLineBase.isEmpty()) return;
     const QDateTime now = QDateTime::currentDateTimeUtc();
     const bool stale = isWeatherStale(m_shownWeather, now);
-    m_stateLine->setText(QString("%1  |  WX: %2%3")
-                             .arg(m_stateLineBase, weatherFetchShort(m_shownWeather, now), stale ? " -- STALE" : ""));
+    m_stateLine->setText(tl("%1  |  WX: %2%3")
+                             .arg(m_stateLineBase, weatherFetchShort(m_shownWeather, now), stale ? tl(" -- STALE") : ""));
     const auto age = weatherAgeMinutes(m_shownWeather, now);
     const QString fetchedText = age.has_value()
-        ? QString("Weather fetched %1, %2.").arg(formatUtcDateTime(m_shownWeather.fetchedAtUtc), formatAgeAgo(*age).toLower()) +
-              (m_shownWeather.source.isEmpty() ? QString() : "\nSource: " + m_shownWeather.source + ".")
-        : QString("Weather not fetched yet.");
-    m_stateLine->setToolTip(fetchedText + (stale ? " Older than 90 minutes: fetch it again from Edit before release." : ""));
+        ? tl("Weather fetched %1, %2.").arg(formatUtcDateTime(m_shownWeather.fetchedAtUtc), formatAgeAgo(*age).toLower()) +
+              (m_shownWeather.source.isEmpty() ? QString() : tl("\nSource: ") + m_shownWeather.source + ".")
+        : tl("Weather not fetched yet.");
+    m_stateLine->setToolTip(fetchedText + (stale ? tl(" Older than 90 minutes: fetch it again from Edit before release.") : ""));
     const bool warnColour = m_stateWarnings > 0 || stale;
     m_stateLine->setStyleSheet(themed(QString("background:#ffffff; font-family:'Courier New',monospace; font-size:11px; "
                                        "padding:2px 6px; color:%1;")
@@ -277,17 +278,17 @@ void BriefingTab::copyPlainText() {
     const MissionInputs inputs = m_controller->inputsFor(*m);
     const MissionMetrics metrics = m_controller->computeMetrics(*m);
     QApplication::clipboard()->setText(buildPlainTextBriefing(*m, inputs, metrics));
-    emit statusNotification(QString("DISPATCH BRIEFING %1 COPIED TO CLIPBOARD.").arg(m->missionCode));
+    emit statusNotification(tl("DISPATCH BRIEFING %1 COPIED TO CLIPBOARD.").arg(m->missionCode));
 }
 
 void BriefingTab::showHistory() {
     const auto m = currentMission();
     if (!m) return;
     QDialog dlg(this);
-    dlg.setWindowTitle("Change History - " + m->missionCode);
+    dlg.setWindowTitle(tl("Change History - ") + m->missionCode);
     dlg.resize(720, 360);
     auto* lay = new QVBoxLayout(&dlg);
-    QTableWidget* table = makeRecordTable(&dlg, {"When (UTC)", "By", "What"});
+    QTableWidget* table = makeRecordTable(&dlg, {tl("When (UTC)"), tl("By"), tl("What")});
     table->setWordWrap(true);
     for (auto it = m->history.crbegin(); it != m->history.crend(); ++it) { // the newest first
         const int row = table->rowCount();
@@ -299,7 +300,7 @@ void BriefingTab::showHistory() {
     table->horizontalHeader()->setStretchLastSection(true);
     table->resizeRowsToContents();
     lay->addWidget(table, 1);
-    if (m->history.isEmpty()) lay->addWidget(new QLabel("Nothing yet: changes are kept from this version on.", &dlg));
+    if (m->history.isEmpty()) lay->addWidget(new QLabel(tl("Nothing yet: changes are kept from this version on."), &dlg));
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
     connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
     lay->addWidget(buttons);
@@ -315,7 +316,7 @@ void BriefingTab::fillAirportCharts() {
             if (page.isValid()) m_airportCharts->addAction(QString("%1  %2").arg(a->icao, a->name), this, [page]() { QDesktopServices::openUrl(page); });
         }
     }
-    if (m_airportCharts->isEmpty()) m_airportCharts->addAction("No chart website: enter one in File > Settings")->setEnabled(false);
+    if (m_airportCharts->isEmpty()) m_airportCharts->addAction(tl("No chart website: enter one in File > Settings"))->setEnabled(false);
 }
 
 void BriefingTab::sendRouteToXPlane() {
@@ -324,15 +325,15 @@ void BriefingTab::sendRouteToXPlane() {
     QString error;
     const auto file = writeFmsPlan(*m, m_controller->data().settings.xplaneFolder, &error);
     if (!file) {
-        QMessageBox::warning(this, "Route Not Sent", error);
+        QMessageBox::warning(this, tl("Route Not Sent"), error);
         return;
     }
-    QString text = QString("The route is in X-Plane as \"%1\". Load it in the cockpit: in the FMC as a company route (CO ROUTE), in a GPS "
+    QString text = tl("The route is in X-Plane as \"%1\". Load it in the cockpit: in the FMC as a company route (CO ROUTE), in a GPS "
                            "from its flight plan catalog.").arg(file->name);
     if (!file->leftOutProcedures.isEmpty()) {
-        text += QString("\n\nNot in X-Plane's navigation data, choose it in the cockpit: %1.").arg(file->leftOutProcedures.join(", "));
+        text += tl("\n\nNot in X-Plane's navigation data, choose it in the cockpit: %1.").arg(file->leftOutProcedures.join(", "));
     }
-    QMessageBox::information(this, "Route Sent to X-Plane", text);
+    QMessageBox::information(this, tl("Route Sent to X-Plane"), text);
 }
 
 void BriefingTab::triggerPrint() {
@@ -342,10 +343,10 @@ void BriefingTab::triggerPrint() {
     QPrinter printer(QPrinter::HighResolution);
     printer.setPageSize(QPageSize(QPageSize::A4));
     QPrintDialog dlg(&printer, this);
-    dlg.setWindowTitle("Print Mission Briefing");
+    dlg.setWindowTitle(tl("Print Mission Briefing"));
     if (dlg.exec() == QDialog::Accepted) {
         const bool sent = printBriefing(*m_currentDoc, m->missionCode, printer);
-        emit statusNotification(QString(sent ? "SENT BRIEFING %1 TO PRINTER." : "BRIEFING %1 NOT PRINTED: NO ANSWER FROM THE PRINTER.").arg(m->missionCode));
+        emit statusNotification(QString(sent ? tl("SENT BRIEFING %1 TO PRINTER.") : tl("BRIEFING %1 NOT PRINTED: NO ANSWER FROM THE PRINTER.")).arg(m->missionCode));
     }
 }
 
@@ -355,11 +356,11 @@ void BriefingTab::triggerExportPdf() {
     const QString docsDir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     const QString defaultFile = docsDir + "/Briefing-" + m->missionCode + ".pdf";
     const QString path = QFileDialog::getSaveFileName(
-        this, "Export Mission Briefing PDF", defaultFile, "PDF Files (*.pdf)");
+        this, tl("Export Mission Briefing PDF"), defaultFile, tl("PDF Files (*.pdf)"));
     if (path.isEmpty()) return;
 
     const auto doc = createBriefingDocument(*m, m_controller->inputsFor(*m), m_controller->computeMetrics(*m), m_rawTextMode);
-    if (writePdf(*doc, "Briefing " + m->missionCode, m->missionCode, path)) emit statusNotification("EXPORTED PDF BRIEFING: " + path);
+    if (writePdf(*doc, "Briefing " + m->missionCode, m->missionCode, path)) emit statusNotification(tl("EXPORTED PDF BRIEFING: ") + path);
 }
 
 bool BriefingTab::writePdf(const QTextDocument& doc, const QString& title, const QString& footer, const QString& path) {
@@ -368,7 +369,7 @@ bool BriefingTab::writePdf(const QTextDocument& doc, const QString& title, const
     writer.setTitle(title);
     writer.setPageSize(QPageSize(QPageSize::A4));
     if (printBriefing(doc, footer, writer)) return true;
-    QMessageBox::warning(this, "Not Exported", "The file could not be written:\n" + path);
+    QMessageBox::warning(this, tl("Not Exported"), tl("The file could not be written:\n") + path);
     return false;
 }
 
@@ -389,8 +390,8 @@ void BriefingTab::exportTripSheet() {
     if (!doc) return;
     const QString code = currentMission()->missionCode;
     const QString docs = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-    const QString path = QFileDialog::getSaveFileName(this, "Trip Sheet for the Passengers", docs + "/Trip-" + code + ".pdf", "PDF Files (*.pdf)");
-    if (!path.isEmpty() && writePdf(*doc, "Trip " + code, code, path)) emit statusNotification("TRIP SHEET SAVED: " + path);
+    const QString path = QFileDialog::getSaveFileName(this, tl("Trip Sheet for the Passengers"), docs + "/Trip-" + code + ".pdf", tl("PDF Files (*.pdf)"));
+    if (!path.isEmpty() && writePdf(*doc, tl("Trip ") + code, code, path)) emit statusNotification(tl("TRIP SHEET SAVED: ") + path);
 }
 
 } // namespace apron

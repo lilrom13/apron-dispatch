@@ -3,6 +3,7 @@
 #include "UiHelpers.h"
 #include "app/DispatchController.h"
 #include "app/Theme.h"
+#include "domain/Language.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -48,7 +49,7 @@ QString sectionHtml(const DebriefSection& s) {
     QString html = QString("<table width=\"100%\" cellspacing=\"0\"><tr style=\"background:#0a246a; color:#ffffff;\">"
                            "<td width=\"29%\" style=\"padding:3px 6px;\"><b>%1</b></td><td width=\"21%\" style=\"padding:3px 6px;\">%2</td>"
                            "<td width=\"22%\" style=\"padding:3px 6px;\">%3</td><td width=\"28%\"></td></tr>")
-                       .arg(s.title.toHtmlEscaped(), hasPlan ? "Planned" : "", hasPlan ? "Flown" : "");
+                       .arg(s.title.toHtmlEscaped(), hasPlan ? tl("Planned") : "", hasPlan ? tl("Flown") : "");
     bool shaded = false;
     for (const DebriefRow& r : s.rows) {
         const char* color = r.tone == DebriefTone::Good ? "#005c1c" : r.tone == DebriefTone::Bad ? "#a80000" : "#191919";
@@ -67,7 +68,7 @@ QString phasesHtml(const Debrief& d) {
     if (d.phases.isEmpty()) return {};
     const auto cell = [](const QString& text) { return "<td style=\"padding:2px 6px;\">" + text + "</td>"; };
     QString html = "<table width=\"100%\" cellspacing=\"0\"><tr style=\"background:#0a246a; color:#ffffff;\"><td style=\"padding:3px 6px;\"><b>PHASES</b></td>" +
-                   cell("Time") + cell("Distance") + cell("Fuel") + cell("Average flow") + "</tr>";
+                   cell(tl("Time")) + cell("Distance") + cell(tl("Fuel")) + cell(tl("Average flow")) + "</tr>";
     bool shaded = false;
     for (const DebriefPhase& p : d.phases) {
         const double hours = static_cast<double>(p.toSec - p.fromSec) / 3600.0;
@@ -94,7 +95,7 @@ DebriefChart::DebriefChart(const QList<TrackPoint>& track, const Debrief& debrie
     if (fuelKnown) m_topFuel = topFuel;
     setFixedHeight(260);
     setMouseTracking(true);
-    setAccessibleName("Altitude and fuel over the time of the flight");
+    setAccessibleName(tl("Altitude and fuel over the time of the flight"));
 }
 
 QRectF DebriefChart::plotArea() const {
@@ -178,7 +179,7 @@ void DebriefChart::draw(QPainter& p) const {
         p.setPen(limit);
         p.drawLine(QPointF(plot.left(), yLbs(m_reserveLbs)), QPointF(plot.right(), yLbs(m_reserveLbs)));
         // In the middle, below the cruise: at the sides the altitude crosses the line
-        p.drawText(QRectF(plot.left(), yLbs(m_reserveLbs) + 2, plot.width(), 16), Qt::AlignCenter, QString("Final reserve fuel %1").arg(weightText(m_reserveLbs)));
+        p.drawText(QRectF(plot.left(), yLbs(m_reserveLbs) + 2, plot.width(), 16), Qt::AlignCenter, tl("Final reserve fuel %1").arg(weightText(m_reserveLbs)));
     }
     const auto line = [&p](const QPainterPath& path, const QColor& color) {
         p.setPen(QPen(color, 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
@@ -197,7 +198,7 @@ void DebriefChart::draw(QPainter& p) const {
         p.drawText(QRectF(x, titleY - 8, width + 2, 16), Qt::AlignLeft | Qt::AlignVCenter, text);
     };
     title("Altitude (ft)", kAltitude, false);
-    if (hasFuel()) title(QString("Fuel on board (%1)").arg(weightUnitName()), kFuel, true);
+    if (hasFuel()) title(tl("Fuel on board (%1)").arg(weightUnitName()), kFuel, true);
 
     if (m_readSec > 0) {
         const auto next = std::lower_bound(m_track.cbegin(), m_track.cend(), m_readSec, [](const TrackPoint& t, qint64 s) { return t.epochSec < s; });
@@ -218,8 +219,8 @@ void DebriefChart::draw(QPainter& p) const {
         if (hasFuel()) dot(yLbs(lbs), kFuel);
         p.setPen(chartInk());
         p.drawText(QRectF(plot.left(), titleY - 8, plot.width(), 16), Qt::AlignCenter,
-                   QString("After %1:  %2 ft%3,  %4 kt over ground").arg(elapsed(std::max<qint64>(0, m_readSec - startSec()))).arg(qRound(ft))
-                       .arg(hasFuel() ? QString(",  %1 of fuel").arg(weightText(qRound(lbs))) : QString()).arg(qRound(between(a.groundSpeedKts, b.groundSpeedKts))));
+                   tl("After %1:  %2 ft%3,  %4 kt over ground").arg(elapsed(std::max<qint64>(0, m_readSec - startSec()))).arg(qRound(ft))
+                       .arg(hasFuel() ? tl(",  %1 of fuel").arg(weightText(qRound(lbs))) : QString()).arg(qRound(between(a.groundSpeedKts, b.groundSpeedKts))));
     }
 
     p.setPen(quietInk());
@@ -232,25 +233,25 @@ void DebriefChart::draw(QPainter& p) const {
         if (s > 0 && x > plot.right() - 100.0) break; // room for the unit
         p.drawText(QRectF(x - 30, y, 60, 15), Qt::AlignCenter, elapsed(s));
     }
-    p.drawText(QRectF(plot.right() - 90, y, 90, 15), Qt::AlignRight, "since off block");
+    p.drawText(QRectF(plot.right() - 110, y, 110, 15), Qt::AlignRight, tl("since off block"));
 }
 
 DebriefDialog::DebriefDialog(DispatchController* controller, const QString& missionId, QWidget* parent) : QDialog(parent) {
     const Debrief debrief = controller->debriefOf(missionId);
     const QList<TrackPoint> track = controller->savedTrack(missionId);
     const auto mission = controller->findMission(missionId);
-    setWindowTitle("Flight Debrief" + (mission ? " " + mission->missionCode : QString()));
+    setWindowTitle(tl("Flight Debrief") + (mission ? " " + mission->missionCode : QString()));
     resize(1080, 850);
 
     auto* root = new QVBoxLayout(this);
-    auto* headline = new QLabel(debrief.available ? debrief.headline : "This flight has no post-flight record yet.", this);
+    auto* headline = new QLabel(debrief.available ? debrief.headline : tl("This flight has no post-flight record yet."), this);
     headline->setObjectName("headline");
     headline->setWordWrap(true);
     headline->setStyleSheet(themed("background:#0a246a; color:#ffffff; font-family:'Courier New',monospace; font-weight:bold; font-size:12px; padding:5px 8px;"));
     root->addWidget(headline);
     if (debrief.available && !debrief.measured) {
-        auto* old = new QLabel(track.size() < 2 ? "This flight was not followed in X-Plane, so only the recorded times and fuel are known."
-                                                : "This flight was recorded by an earlier version: it has no fuel curve, takeoff or landing figures.", this);
+        auto* old = new QLabel(track.size() < 2 ? tl("This flight was not followed in X-Plane, so only the recorded times and fuel are known.")
+                                                : tl("This flight was recorded by an earlier version: it has no fuel curve, takeoff or landing figures."), this);
         old->setWordWrap(true);
         root->addWidget(old);
     }
@@ -263,7 +264,7 @@ DebriefDialog::DebriefDialog(DispatchController* controller, const QString& miss
     text->setObjectName("figures");
     QString left, right;
     for (const DebriefSection& s : debrief.sections) {
-        const bool onTheRight = s.title == "LANDING" || s.title == "TAKEOFF" || s.title == "PASSENGERS";
+        const bool onTheRight = s.title == tl("LANDING") || s.title == tl("TAKEOFF") || s.title == tl("PASSENGERS");
         (onTheRight ? right : left) += sectionHtml(s);
     }
     (right.isEmpty() ? left : right) += phasesHtml(debrief);
@@ -271,19 +272,19 @@ DebriefDialog::DebriefDialog(DispatchController* controller, const QString& miss
                                 : QString("<table width=\"100%\" cellspacing=\"0\"><tr><td width=\"50%\" style=\"padding-right:6px;\">%1</td>"
                                           "<td width=\"50%\" style=\"padding-left:6px;\">%2</td></tr></table>").arg(left, right);
     text->setHtml(themed(m_figures));
-    m_code = mission ? mission->missionCode : QString("flight");
+    m_code = mission ? mission->missionCode : tl("flight");
     m_headline = debrief.headline;
     root->addWidget(text, 1);
 
     auto* bar = new QHBoxLayout();
-    auto* replay = new QPushButton("Replay Flight...", this);
+    auto* replay = new QPushButton(tl("Replay Flight..."), this);
     replay->setEnabled(track.size() >= 2);
-    auto* copy = new QPushButton("Copy as Text", this);
+    auto* copy = new QPushButton(tl("Copy as Text"), this);
     copy->setEnabled(debrief.available);
-    auto* pdf = new QPushButton("Save as PDF...", this);
+    auto* pdf = new QPushButton(tl("Save as PDF..."), this);
     pdf->setEnabled(debrief.available);
     connect(pdf, &QPushButton::clicked, this, &DebriefDialog::askAndSavePdf);
-    auto* close = new QPushButton("Close", this);
+    auto* close = new QPushButton(tl("Close"), this);
     close->setDefault(true);
     bar->addWidget(replay);
     bar->addWidget(copy);
@@ -301,13 +302,13 @@ DebriefDialog::DebriefDialog(DispatchController* controller, const QString& miss
 
 void DebriefDialog::askAndSavePdf() {
     const QString folder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-    const QString path = QFileDialog::getSaveFileName(this, "Save Flight Debrief", folder + "/Debrief-" + m_code + ".pdf", "PDF Files (*.pdf)");
-    if (!path.isEmpty() && !savePdf(path)) QMessageBox::warning(this, "Not Saved", "The file could not be written:\n" + path);
+    const QString path = QFileDialog::getSaveFileName(this, tl("Save Flight Debrief"), folder + "/Debrief-" + m_code + ".pdf", tl("PDF Files (*.pdf)"));
+    if (!path.isEmpty() && !savePdf(path)) QMessageBox::warning(this, tl("Not Saved"), tl("The file could not be written:\n") + path);
 }
 
 bool DebriefDialog::savePdf(const QString& path) const {
     QPdfWriter writer(path);
-    writer.setTitle(m_code + " flight debrief");
+    writer.setTitle(m_code + tl(" flight debrief"));
     writer.setPageSize(QPageSize(QPageSize::A4));
     writer.setPageMargins(QMarginsF(12, 12, 12, 12), QPageLayout::Millimeter);
     QPainter p(&writer);
@@ -322,7 +323,7 @@ bool DebriefDialog::savePdf(const QString& path) const {
         d->setDocumentMargin(0);
         d->setTextWidth(wide);
     }
-    head.setHtml("<h3 style=\"margin:0;\">Flight Debrief</h3><p style=\"margin:4px 0 8px 0;\"><b>" + m_headline.toHtmlEscaped() + "</b></p>");
+    head.setHtml(tl("<h3 style=\"margin:0;\">Flight Debrief</h3><p style=\"margin:4px 0 8px 0;\"><b>") + m_headline.toHtmlEscaped() + "</b></p>");
     figures.setHtml(m_figures);
     const double chartHeight = m_chart ? m_chart->height() + 10.0 : 0.0;
     const double high = head.size().height() + chartHeight + figures.size().height();

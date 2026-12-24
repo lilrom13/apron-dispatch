@@ -5,6 +5,7 @@
 #include "domain/Economy.h"
 #include "domain/AviationCalc.h"
 #include "services/TrackFile.h"
+#include "domain/Language.h"
 
 #include <QDateTime>
 #include <QFile>
@@ -80,20 +81,20 @@ void DispatchController::clearFlightTrackAndMilestones() {
 
 namespace {
 DebriefSection moneySection(const std::optional<FlightMoney>& planned, const FlightMoney& flown, const QString& currency) {
-    DebriefSection s{"MONEY", {}, "With the prices of today."};
+    DebriefSection s{tl("MONEY"), {}, tl("With the prices of today.")};
     const auto row = [&](const QString& name, int FlightMoney::*part) {
         const int now = flown.*part;
         const int more = planned ? now - (*planned).*part : 0;
         s.rows << DebriefRow{name, planned ? moneyText((*planned).*part, currency) : QString(), moneyText(now, currency),
                              more == 0 ? QString() : (more > 0 ? "+" : "") + moneyText(more, currency)};
     };
-    row("Income", &FlightMoney::income);
-    row("Fuel", &FlightMoney::fuel);
-    row("Aircraft", &FlightMoney::aircraft);
-    row("Crew", &FlightMoney::crew);
-    row("Fees", &FlightMoney::fees);
+    row(tl("Income"), &FlightMoney::income);
+    row(tl("Fuel"), &FlightMoney::fuel);
+    row(tl("Aircraft"), &FlightMoney::aircraft);
+    row(tl("Crew"), &FlightMoney::crew);
+    row(tl("Fees"), &FlightMoney::fees);
     const int more = planned ? flown.result() - planned->result() : 0;
-    s.rows << DebriefRow{"Result", planned ? moneyText(planned->result(), currency) : QString(), moneyText(flown.result(), currency),
+    s.rows << DebriefRow{tl("Result"), planned ? moneyText(planned->result(), currency) : QString(), moneyText(flown.result(), currency),
                          more == 0 ? QString() : (more > 0 ? "+" : "") + moneyText(more, currency),
                          flown.result() < 0 ? DebriefTone::Bad : DebriefTone::Good};
     return s;
@@ -199,7 +200,7 @@ void DispatchController::saveTrackOf(const QString& missionId) {
     m_flightLogs.remove(missionId);
     const QList<TrackPoint> flight = m_recorder.flownTrack();
     QString error;
-    if (flight.size() >= 2 && !saveTrackFile(path, flight, &error, m_recorder.log())) emit statusMessage("FLOWN TRACK NOT SAVED: " + error);
+    if (flight.size() >= 2 && !saveTrackFile(path, flight, &error, m_recorder.log())) emit statusMessage(tl("FLOWN TRACK NOT SAVED: ") + error);
 }
 
 QString DispatchController::liveRecordingPath() const {
@@ -220,7 +221,7 @@ void DispatchController::saveLiveFlight() {
     m_liveSavedUtc = QDateTime::currentDateTimeUtc();
     QString error;
     if (!saveLiveRecording(liveRecordingPath(), {m_recorder.milestones(), m_recorder.track(), m_liveSavedUtc, m_watchState, m_recorder.log()}, &error)) {
-        emit statusMessage("FLIGHT RECORDING NOT SAVED: " + error);
+        emit statusMessage(tl("FLIGHT RECORDING NOT SAVED: ") + error);
     }
 }
 
@@ -243,7 +244,7 @@ void DispatchController::restoreLiveFlight() {
         m_watchState = recording->weatherWatch;
         syncPluginLinkState();
     }
-    const QString text = QString("FLIGHT RECORDING OF %1 RESTORED (OFF BLOCK %2).")
+    const QString text = tl("FLIGHT RECORDING OF %1 RESTORED (OFF BLOCK %2).")
                              .arg(mission->missionCode, formatUtcDateTime(ms.offBlockUtc));
     QTimer::singleShot(0, this, [this, text]() { emit statusMessage(text); }); // when the window is there
 }
@@ -296,11 +297,11 @@ void DispatchController::completeMissionAtTheStand(const XPlaneAircraftState& st
     QString err;
     const auto done = recordPostFlight(m_trackedMissionId, rec, &err);
     if (!done) {
-        emit statusMessage(QString("MISSION %1 NOT COMPLETED BY ITSELF: %2 RECORD THE POST-FLIGHT.").arg(tracked->missionCode, err));
+        emit statusMessage(tl("MISSION %1 NOT COMPLETED BY ITSELF: %2 RECORD THE POST-FLIGHT.").arg(tracked->missionCode, err));
         return;
     }
     const auto blk = blockMinutes(rec);
-    const QString summary = QString("Mission %1 completed at %2 (block %3, fuel %4)").arg(done->missionCode, end.parkedAt(), blk ? formatDuration(*blk) : QString("--"), weightText(fuelUsedLbs(rec)));
+    const QString summary = tl("Mission %1 completed at %2 (block %3, fuel %4)").arg(done->missionCode, end.parkedAt(), blk ? formatDuration(*blk) : QString("--"), weightText(fuelUsedLbs(rec)));
     if (m_pluginLink) m_pluginLink->sendMissionCompleted(done->id, summary);
     emit missionAutoCompleted(done->id, summary);
 }
@@ -357,11 +358,11 @@ void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) 
         state, nowUtc,
         trackedMission ? findAirport(trackedMission->departureAirportId) : nullptr,
         trackedMission ? findAirport(trackedMission->arrivalAirportId) : nullptr);
-    if (step.landingEstimated) emit statusMessage("LANDED WHILE X-PLANE WAS NOT CONNECTED: THE LANDING TIME IS AN ESTIMATE.");
+    if (step.landingEstimated) emit statusMessage(tl("LANDED WHILE X-PLANE WAS NOT CONNECTED: THE LANDING TIME IS AN ESTIMATE."));
     if (step.startedAgain) saveLiveFlight();
     if (wasAtTheStand && !m_recorder.milestones().offBlockUtc.isEmpty()) {
         if (const auto problems = departureProblems(); problems && !problems->isEmpty()) {
-            emit statusMessage("LEAVING THE STAND, BUT CHECK: " + problems->join(" ").toUpper());
+            emit statusMessage(tl("LEAVING THE STAND, BUT CHECK: ") + problems->join(" ").toUpper());
         }
     }
     if (step.recorded) {
@@ -384,8 +385,8 @@ void DispatchController::onXPlaneStateUpdated(const XPlaneAircraftState& state) 
         const LiveNavLog log = liveNavLog(*trackedMission);
         QStringList lines = cockpitFlightLines(progress, log.plan, log.flown, plan ? fuelOutlook(*plan, progress, state) : std::nullopt, state);
         if (const auto problems = departureProblems()) {
-            for (const QString& problem : *problems) lines << "CHECK: " + problem; // the plugin shows these in amber
-            if (problems->isEmpty()) lines << "Fuel, load and aircraft are as planned.";
+            for (const QString& problem : *problems) lines << tl("CHECK: ") + problem; // the plugin shows these in amber
+            if (problems->isEmpty()) lines << tl("Fuel, load and aircraft are as planned.");
         }
         if (const auto arrival = arrivalBrief(progress); arrival && !lines.isEmpty()) {
             for (const QString& line : {describeDescent(*arrival), describeLanding(*arrival)}) {

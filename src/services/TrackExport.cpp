@@ -1,4 +1,5 @@
 #include "TrackExport.h"
+#include "domain/Language.h"
 
 #include <QDateTime>
 #include <QSaveFile>
@@ -79,7 +80,7 @@ QByteArray trackAsKml(const QList<TrackPoint>& track, const QString& name, const
         xml.writeEndElement();
     };
     if (!track.isEmpty()) {
-        end("Start", track.first());
+        end(tl("Start"), track.first());
         end("End", track.last());
     }
     xml.writeEndDocument();

@@ -1,5 +1,6 @@
 #include "AircraftSpec.h"
 #include "Units.h"
+#include "Language.h"
 
 #include <cmath>
 #include <cstdlib>
@@ -106,9 +107,9 @@ ResolvedAircraft resolve(const Aircraft& own, const PerformanceTables* tables) {
 
 QString valueSourceLabel(ValueSource source) {
     switch (source) {
-        case ValueSource::Tail: return "tail";
-        case ValueSource::File: return "aircraft file";
-        case ValueSource::Estimate: return "estimate";
+        case ValueSource::Tail: return tl("tail");
+        case ValueSource::File: return tl("aircraft file");
+        case ValueSource::Estimate: return tl("estimate");
         case ValueSource::None: break;
     }
     return {};
@@ -134,17 +135,17 @@ QStringList differencesFromSim(const Aircraft& planned, const SimAircraft& sim) 
     constexpr double kSameWeight = 0.02;
     const QString type = planned.icaoType.trimmed().toUpper();
     if (!sim.type.isEmpty() && !type.isEmpty() && sim.type != type) {
-        return {QString("X-Plane has a %1 loaded, planned is a %2.").arg(sim.type, type)}; // its weights say nothing then
+        return {tl("X-Plane has a %1 loaded, planned is a %2.").arg(sim.type, type)}; // its weights say nothing then
     }
     QStringList out;
     const WeightBalanceSpec& wb = planned.wb;
     if (sim.emptyLbs > 0 && wb.bowLbs > 0) {
         const int crew = wb.bowLbs - sim.emptyLbs;
-        if (crew <= 0) out << QString("BOW %1 leaves no room for a crew: empty in X-Plane is %2.").arg(weightText(wb.bowLbs)).arg(weightText(sim.emptyLbs));
-        else if (crew > wb.bowLbs * kMaxCrewShare) out << QString("BOW %1 is %2 over empty in X-Plane, too much for a crew.").arg(weightText(wb.bowLbs)).arg(weightText(crew));
+        if (crew <= 0) out << tl("BOW %1 leaves no room for a crew: empty in X-Plane is %2.").arg(weightText(wb.bowLbs)).arg(weightText(sim.emptyLbs));
+        else if (crew > wb.bowLbs * kMaxCrewShare) out << tl("BOW %1 is %2 over empty in X-Plane, too much for a crew.").arg(weightText(wb.bowLbs)).arg(weightText(crew));
     }
     if (sim.maxLbs > 0 && wb.mtowLbs > 0 && std::abs(sim.maxLbs - wb.mtowLbs) > wb.mtowLbs * kSameWeight) {
-        out << QString("MTOW is %1 in X-Plane, planned with %2.").arg(weightText(sim.maxLbs)).arg(weightText(wb.mtowLbs));
+        out << tl("MTOW is %1 in X-Plane, planned with %2.").arg(weightText(sim.maxLbs)).arg(weightText(wb.mtowLbs));
     }
     return out;
 }

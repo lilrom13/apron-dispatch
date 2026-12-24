@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DataStore.h"
+#include "domain/Language.h"
 #include <QJsonObject>
 #include <QLockFile>
 
@@ -10,7 +11,7 @@ class JsonDataStore : public IDataStore {
 public:
     explicit JsonDataStore(const QString& filePath);
 
-    QString backendName() const override { return "LOCAL JSON"; }
+    QString backendName() const override { return tl("LOCAL JSON"); }
     QString storageLocation() const override { return m_filePath; }
 
     const AppData& data() const override { return m_data; }

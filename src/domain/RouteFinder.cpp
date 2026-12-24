@@ -1,5 +1,6 @@
 #include "RouteFinder.h"
 #include "Geo.h"
+#include "Language.h"
 
 #include <QRegularExpression>
 #include <algorithm>
@@ -306,7 +307,7 @@ TypedRoute readRoute(const NavData& nav, const RouteRequest& request, const QStr
                 continue;
             }
             if (nav.named(word).isEmpty()) {
-                out.error = QString("%1 does not lead from %2 to %3.").arg(word, before.ident, words[i + 1]);
+                out.error = tl("%1 does not lead from %2 to %3.").arg(word, before.ident, words[i + 1]);
                 return out;
             }
         }
@@ -321,8 +322,8 @@ TypedRoute readRoute(const NavData& nav, const RouteRequest& request, const QStr
             }
         }
         if (nearest < 0) {
-            out.error = airway >= 0 ? QString("%1 is an airway: it needs a point before and after it.").arg(word)
-                                    : QString("%1 is not in X-Plane's navigation data.").arg(word);
+            out.error = airway >= 0 ? tl("%1 is an airway: it needs a point before and after it.").arg(word)
+                                    : tl("%1 is not in X-Plane's navigation data.").arg(word);
             return out;
         }
         addPoint(nearest, -1);

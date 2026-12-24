@@ -1,6 +1,7 @@
 #include "FlightWeatherMapWidget.h"
 #include "domain/AviationCalc.h"
 #include "domain/Geo.h"
+#include "domain/Language.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -455,9 +456,9 @@ QString FlightWeatherMapWidget::buildHoverTooltip(const QPointF& pos) const {
     if (m_aircraft.valid) {
         const QPointF acPt = latLonToScreen(m_aircraft.latitude, m_aircraft.longitude);
         if (std::hypot(acPt.x() - pos.x(), acPt.y() - pos.y()) <= 16.0) {
-            return QString("AIRCRAFT %1\nPOS: %2 %3\nALT: %4 ft MSL (%5 ft AGL)\nGS: %6 kt | IAS: %7 kt | TAS: %8 kt\n"
+            return tl("AIRCRAFT %1\nPOS: %2 %3\nALT: %4 ft MSL (%5 ft AGL)\nGS: %6 kt | IAS: %7 kt | TAS: %8 kt\n"
                            "XP WX: OAT %9 C | WIND %10/%11 KT | QNH %12 hPa\nCLOUDS: %13")
-                .arg(m_aircraftLabel.isEmpty() ? "LIVE" : m_aircraftLabel)
+                .arg(m_aircraftLabel.isEmpty() ? tl("LIVE") : m_aircraftLabel)
                 .arg(formatCoordinate(m_aircraft.latitude, true), formatCoordinate(m_aircraft.longitude, false))
                 .arg(static_cast<int>(std::lround(m_aircraft.altitudeMslFt)))
                 .arg(static_cast<int>(std::lround(m_aircraft.altitudeAglFt)))
@@ -475,11 +476,11 @@ QString FlightWeatherMapWidget::buildHoverTooltip(const QPointF& pos) const {
     for (const VisitedAirport& a : m_visited) {
         const QPointF p = latLonToScreen(a.lat, a.lon);
         if (std::hypot(p.x() - pos.x(), p.y() - pos.y()) > 10.0) continue;
-        QStringList lines{QString("%1: %2 flight(s)").arg(a.icao).arg(a.flights)};
+        QStringList lines{tl("%1: %2 flight(s)").arg(a.icao).arg(a.flights)};
         for (const FlownRoute& r : m_flownRoutes) {
             if (lines.size() > 8 || (r.icaoA != a.icao && r.icaoB != a.icao)) continue;
             const QString other = r.icaoA == a.icao ? r.icaoB : r.icaoA;
-            lines << QString("%1  %2").arg(other == a.icao ? QString("local") : other).arg(r.flights);
+            lines << QString("%1  %2").arg(other == a.icao ? tl("local") : other).arg(r.flights);
         }
         return lines.join("\n");
     }
@@ -490,12 +491,12 @@ QString FlightWeatherMapWidget::buildHoverTooltip(const QPointF& pos) const {
             const QPointF p = latLonToScreen(pm.spot.latitude, pm.spot.longitude);
             if (std::hypot(p.x() - pos.x(), p.y() - pos.y()) <= 10.0) {
                 QStringList lines;
-                lines << QString("%1 STAND: %2%3")
+                lines << tl("%1 STAND: %2%3")
                              .arg(pm.airportIcao, pm.spot.name,
-                                  pm.selected ? (pm.isDeparture ? "  [BRIEFED DEPARTURE]" : "  [BRIEFED ARRIVAL]") : "");
-                QString meta = pm.spot.type.isEmpty() ? QStringLiteral("ramp") : pm.spot.type;
+                                  pm.selected ? (pm.isDeparture ? tl("  [BRIEFED DEPARTURE]") : tl("  [BRIEFED ARRIVAL]")) : "");
+                QString meta = pm.spot.type.isEmpty() ? tl("ramp") : pm.spot.type;
                 if (!pm.spot.sizeCode.isEmpty()) meta += " | Cat " + pm.spot.sizeCode;
-                meta += QString(" | HDG %1T").arg(static_cast<int>(std::lround(pm.spot.headingTrueDeg)), 3, 10, QChar('0'));
+                meta += tl(" | HDG %1T").arg(static_cast<int>(std::lround(pm.spot.headingTrueDeg)), 3, 10, QChar('0'));
                 lines << meta;
                 lines << QString("POS: %1 %2")
                              .arg(formatCoordinate(pm.spot.latitude, true), formatCoordinate(pm.spot.longitude, false));
@@ -509,21 +510,21 @@ QString FlightWeatherMapWidget::buildHoverTooltip(const QPointF& pos) const {
             const QPointF p = latLonToScreen(st.latitude, st.longitude);
             if (std::hypot(p.x() - pos.x(), p.y() - pos.y()) <= 14.0) {
                 QStringList lines;
-                lines << QString("%1 - %2 [%3]").arg(st.icao, st.name.isEmpty() ? "Aerodrome" : st.name, st.role);
+                lines << QString("%1 - %2 [%3]").arg(st.icao, st.name.isEmpty() ? tl("Aerodrome") : st.name, st.role);
                 if (!st.weather.flightCategory.isEmpty()) {
-                    lines << QString("CATEGORY: %1 | WIND: %2 | VIS: %3 SM | CEIL: %4")
+                    lines << tl("CATEGORY: %1 | WIND: %2 | VIS: %3 SM | CEIL: %4")
                                  .arg(st.weather.flightCategory,
                                       formatWind(st.weather),
                                       st.weather.visibility.isEmpty() ? "---" : st.weather.visibility,
                                       st.weather.ceilingFt.has_value() ? QString("%1 ft").arg(*st.weather.ceilingFt) : "UNL");
                 }
                 if (st.weather.tempC.has_value() || st.weather.qnhHpa.has_value()) {
-                    lines << QString("TEMP: %1 | QNH: %2")
+                    lines << tl("TEMP: %1 | QNH: %2")
                                  .arg(st.weather.tempC.has_value() ? QString("%1 C").arg(*st.weather.tempC, 0, 'f', 0) : "---",
                                       st.weather.qnhHpa.has_value() ? QString("%1 hPa").arg(static_cast<int>(std::lround(*st.weather.qnhHpa))) : "---");
                 }
                 if (!st.weather.metarRaw.isEmpty()) {
-                    lines << "X-PLANE METAR: " + st.weather.metarRaw;
+                    lines << tl("X-PLANE METAR: ") + st.weather.metarRaw;
                 }
                 return lines.join("\n");
             }
@@ -534,10 +535,10 @@ QString FlightWeatherMapWidget::buildHoverTooltip(const QPointF& pos) const {
         for (const auto& n : m_routeNodes) {
             const QPointF p = latLonToScreen(n.latitude, n.longitude);
             if (std::hypot(p.x() - pos.x(), p.y() - pos.y()) <= 10.0) {
-                return QString("WAYPOINT %1 (%2)\nROUTE DIST: %3 NM%4")
+                return tl("WAYPOINT %1 (%2)\nROUTE DIST: %3 NM%4")
                     .arg(n.ident, n.type)
                     .arg(static_cast<int>(std::lround(n.cumulativeNm)))
-                    .arg(n.plannedAltFt > 0 ? QString("\nPLANNED ALT: %1 ft").arg(n.plannedAltFt) : "");
+                    .arg(n.plannedAltFt > 0 ? tl("\nPLANNED ALT: %1 ft").arg(n.plannedAltFt) : "");
             }
         }
     }
@@ -549,7 +550,7 @@ QString FlightWeatherMapWidget::buildHoverTooltip(const QPointF& pos) const {
         const double halfLon = halfLat / std::max(0.05, std::cos(geo::toRad(lat)));
         for (const auto& c : m_radarCells) {
             if (std::abs(c.latitude - lat) > halfLat || std::abs(c.longitude - lon) > halfLon) continue;
-            return QString("X-PLANE RADAR CELL (%1 %2)\nCLOUDS: %3%  (BASE %4 ft / TOP %5 ft)\nPRECIPITATION: %6%")
+            return tl("X-PLANE RADAR CELL (%1 %2)\nCLOUDS: %3%  (BASE %4 ft / TOP %5 ft)\nPRECIPITATION: %6%")
                 .arg(formatCoordinate(c.latitude, true), formatCoordinate(c.longitude, false))
                 .arg(static_cast<int>(std::lround(c.cloudRatio * 100.0)))
                 .arg(static_cast<int>(std::lround(c.cloudBaseFt)))
@@ -562,8 +563,8 @@ QString FlightWeatherMapWidget::buildHoverTooltip(const QPointF& pos) const {
         if (!m_field) return {};
         double lat = 0.0, lon = 0.0;
         screenToLatLon(pos, lat, lon);
-        return QString("FORECAST %1Z (%2 %3)\n%4: %5")
-            .arg(m_field->validUtc.toString("dd MMM HH:mm"), formatCoordinate(lat, true), formatCoordinate(lon, false),
+        return tl("FORECAST %1Z (%2 %3)\n%4: %5")
+            .arg(textLocale().toString(m_field->validUtc, "dd MMM HH:mm"), formatCoordinate(lat, true), formatCoordinate(lon, false),
                  m_layerInfo->fullName(m_layerLevel).toUpper(), describeFieldValue(*m_field, lat, lon));
     }
 
@@ -571,8 +572,8 @@ QString FlightWeatherMapWidget::buildHoverTooltip(const QPointF& pos) const {
         double lat = 0.0, lon = 0.0;
         screenToLatLon(pos, lat, lon);
         const auto pct = [&](const ForecastGrid& grid) { return static_cast<int>(std::lround(grid.sample(lat, lon))); };
-        return QString("FORECAST %1Z (%2 %3)\nRAIN: %4 mm/h\nCLOUDS: LOW %5% / MIDDLE %6% / HIGH %7%")
-            .arg(m_forecast->validUtc.toString("dd MMM HH:mm"), formatCoordinate(lat, true), formatCoordinate(lon, false))
+        return tl("FORECAST %1Z (%2 %3)\nRAIN: %4 mm/h\nCLOUDS: LOW %5% / MIDDLE %6% / HIGH %7%")
+            .arg(textLocale().toString(m_forecast->validUtc, "dd MMM HH:mm"), formatCoordinate(lat, true), formatCoordinate(lon, false))
             .arg(m_forecast->rainMmPerHour.sample(lat, lon), 0, 'f', 1)
             .arg(pct(m_forecast->cloudLowPct)).arg(pct(m_forecast->cloudMidPct)).arg(pct(m_forecast->cloudHighPct));
     }
@@ -862,7 +863,7 @@ void FlightWeatherMapWidget::drawForecast(QPainter& p) {
         p.setPen(QPen(lightBg ? QColor("#0a246a") : QColor("#38bdf8"), 1.2, Qt::DashLine));
         p.drawRect(radar);
         p.setFont(mapMonoFont(7.5, true));
-        if (radar.width() > 90.0) p.drawText(radar.topLeft() + QPointF(5, 12), "LIVE RADAR");
+        if (radar.width() > 90.0) p.drawText(radar.topLeft() + QPointF(5, 12), tl("LIVE RADAR"));
         p.restore();
     }
 }
@@ -1355,21 +1356,21 @@ void FlightWeatherMapWidget::drawHudOverlays(QPainter& p) const {
     const double nmPx = currentNmPerPixel();
 
     // Top-left Mission & X-Plane Weather Source HUD
-    const QString hdr = m_missionLabel.isEmpty() ? QStringLiteral("NO MISSION SELECTED") : m_missionLabel;
-    const QString sub = m_replay ? QString("RECORDED FLIGHT")
-        : m_planning ? (m_weatherSourceLabel.isEmpty() ? QString("AIRPORT WEATHER NOT FETCHED") : m_weatherSourceLabel)
+    const QString hdr = m_missionLabel.isEmpty() ? tl("NO MISSION SELECTED") : m_missionLabel;
+    const QString sub = m_replay ? tl("RECORDED FLIGHT")
+        : m_planning ? (m_weatherSourceLabel.isEmpty() ? tl("AIRPORT WEATHER NOT FETCHED") : m_weatherSourceLabel)
         : m_weatherSourceLabel.isEmpty()
-        ? QString("X-PLANE: %1 | RADAR CELLS: %2").arg(toString(m_linkState)).arg(m_radarCells.size())
-        : QString("%1 | RADAR CELLS: %2").arg(m_weatherSourceLabel).arg(m_radarCells.size());
+        ? tl("X-PLANE: %1 | RADAR CELLS: %2").arg(toString(m_linkState)).arg(m_radarCells.size())
+        : tl("%1 | RADAR CELLS: %2").arg(m_weatherSourceLabel).arg(m_radarCells.size());
     QString fcst, note;
     const QString layerName = m_layerInfo->fullName(m_layerLevel).toUpper();
     if (m_showForecast && m_forecast) {
         fcst = showsField() && !m_field
-            ? "NO FILE FROM X-PLANE FOR: " + layerName
-            : layerName + ", REAL-WORLD FORECAST FROM X-PLANE FOR " + m_forecast->validUtc.toString("dd MMM HH:mm").toUpper() + "Z";
+            ? tl("NO FILE FROM X-PLANE FOR: ") + layerName
+            : layerName + tl(", REAL-WORLD FORECAST FROM X-PLANE FOR ") + textLocale().toString(m_forecast->validUtc, "dd MMM HH:mm").toUpper() + "Z";
         note = m_forecastNote;
     } else if (m_showForecast && !m_forecastNote.isEmpty()) {
-        fcst = "NO FORECAST: " + m_forecastNote;
+        fcst = tl("NO FORECAST: ") + m_forecastNote;
     }
 
     p.setFont(mapMonoFont(8.5, true));
@@ -1402,7 +1403,7 @@ void FlightWeatherMapWidget::drawHudOverlays(QPainter& p) const {
 
     // Top-right Live Aircraft Wind & Atmosphere Box
     if (m_aircraft.valid && !m_replay) {
-        const QString w1 = QString("XP WIND %1/%2 KT")
+        const QString w1 = tl("XP WIND %1/%2 KT")
                                .arg(static_cast<int>(std::lround(m_aircraft.windDirTrueDeg)), 3, 10, QChar('0'))
                                .arg(static_cast<int>(std::lround(m_aircraft.windSpeedKts)));
         const QString w2 = QString("OAT %1 C | Q%2")
@@ -1454,7 +1455,7 @@ void FlightWeatherMapWidget::drawHudOverlays(QPainter& p) const {
 
     double nextBottomLeftX = scalePill.right() + 6.0;
     if (m_basemapStyle != MapBasemapStyle::TacticalOffline) {
-        const QString attr = QString(QChar(0x00A9)) + " OpenStreetMap contributors";
+        const QString attr = QString(QChar(0x00A9)) + tl(" OpenStreetMap contributors");
         p.setFont(mapMonoFont(7.5, false));
         const int attrW = QFontMetrics(p.font()).horizontalAdvance(attr) + 12;
         const QRectF attrRect(nextBottomLeftX, height() - 28, attrW, 20);
@@ -1467,23 +1468,23 @@ void FlightWeatherMapWidget::drawHudOverlays(QPainter& p) const {
     }
 
     // Bottom-right legend: station flight categories (dots) and radar rain intensity (squares)
-    struct LegendEntry { const char* label; QColor color; bool square; bool striped = false; };
+    struct LegendEntry { QString label; QColor color; bool square; bool striped = false; };
     const LegendEntry entries[] = {
         {"VFR",  flightCategoryColor("VFR", lightBg), false},
         {"MVFR", flightCategoryColor("MVFR", lightBg), false},
         {"IFR",  flightCategoryColor("IFR", lightBg), false},
         {"LIFR", flightCategoryColor("LIFR", lightBg), false},
-        {"RAIN LGT", precipRadarColor(0.10, 255), true},
-        {"MOD", precipRadarColor(0.30, 255), true},
-        {"HVY", precipRadarColor(0.60, 255), true},
-        {"EXT", precipRadarColor(0.90, 255), true},
-        {"FORECAST", precipRadarColor(0.10, 255), true, true},
+        {tl("RAIN LGT"), precipRadarColor(0.10, 255), true},
+        {tl("MOD"), precipRadarColor(0.30, 255), true},
+        {tl("HVY", "rain"), precipRadarColor(0.60, 255), true},
+        {tl("EXT"), precipRadarColor(0.90, 255), true},
+        {tl("FORECAST"), precipRadarColor(0.10, 255), true, true},
     };
     p.setFont(mapMonoFont(7.8, true));
     const QFontMetrics legFm(p.font());
     double legW = 8.0;
     const auto shown = std::span(entries).first(showsField() ? 4 : std::size(entries)); // a field has its own legend
-    for (const auto& en : shown) legW += 11.0 + legFm.horizontalAdvance(QString::fromLatin1(en.label)) + 8.0;
+    for (const auto& en : shown) legW += 11.0 + legFm.horizontalAdvance(en.label) + 8.0;
     QRectF legRect(width() - legW - 8.0, height() - 30, legW, 22);
     if (legRect.left() <= nextBottomLeftX + 8.0) legRect.translate(0, -28); // a narrow map: above the other boxes
     if (legRect.left() >= 8.0) {
@@ -1494,7 +1495,7 @@ void FlightWeatherMapWidget::drawHudOverlays(QPainter& p) const {
         double x = legRect.left() + 8;
         const double cy = legRect.center().y();
         for (const auto& en : shown) {
-            const QString label = QString::fromLatin1(en.label);
+            const QString label = en.label;
             p.setPen(Qt::NoPen);
             p.setBrush(en.color);
             if (en.striped) { // same stripes as drawForecast()
@@ -1555,16 +1556,16 @@ QAction* addMapToggle(QMenu* menu, FlightWeatherMapWidget* map, const QString& t
 }
 
 void addMapToggles(QMenu* menu, FlightWeatherMapWidget* map) {
-    addMapToggle(menu, map, "Weather Stations", &FlightWeatherMapWidget::setShowWeatherStations);
-    addMapToggle(menu, map, "Wind Barbs", &FlightWeatherMapWidget::setShowWindBarbs);
-    addMapToggle(menu, map, "Waypoints", &FlightWeatherMapWidget::setShowWaypoints);
+    addMapToggle(menu, map, tl("Weather Stations"), &FlightWeatherMapWidget::setShowWeatherStations);
+    addMapToggle(menu, map, tl("Wind Barbs"), &FlightWeatherMapWidget::setShowWindBarbs);
+    addMapToggle(menu, map, tl("Waypoints"), &FlightWeatherMapWidget::setShowWaypoints);
 }
 
 void addMapStyles(QMenu* menu, FlightWeatherMapWidget* map) {
     auto* maps = new QActionGroup(menu);
-    const std::pair<const char*, MapBasemapStyle> styles[] = {{"OpenStreetMap", MapBasemapStyle::OsmStandard},
-                                                              {"OpenStreetMap, Dark", MapBasemapStyle::OsmDarkRadar},
-                                                              {"Plain Grid (Offline)", MapBasemapStyle::TacticalOffline}};
+    const std::pair<QString, MapBasemapStyle> styles[] = {{"OpenStreetMap", MapBasemapStyle::OsmStandard},
+                                                              {tl("OpenStreetMap, Dark"), MapBasemapStyle::OsmDarkRadar},
+                                                              {tl("Plain Grid (Offline)"), MapBasemapStyle::TacticalOffline}};
     for (const auto& [name, style] : styles) {
         QAction* action = maps->addAction(menu->addAction(name));
         action->setCheckable(true);

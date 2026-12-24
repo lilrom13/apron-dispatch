@@ -4,6 +4,7 @@
 #include "domain/Daylight.h"
 #include "domain/OpeningHours.h"
 #include "services/XPlaneAirportParser.h"
+#include "domain/Language.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -28,7 +29,7 @@ namespace apron {
 
 AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* parent, const QString& xplaneFolder)
     : QDialog(parent), m_api(new AirportsApiClient(this)), m_xplaneFolder(xplaneFolder) {
-    setWindowTitle(initial ? QString("Edit Airport - %1").arg(initial->icao) : "Add New Airport");
+    setWindowTitle(initial ? tl("Edit Airport - %1").arg(initial->icao) : tl("Add New Airport"));
     setMinimumWidth(620);
 
     if (initial) m_existingId = initial->id;
@@ -36,7 +37,7 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     auto* root = new QVBoxLayout(this);
     root->setSpacing(8);
 
-    auto* idGroup = new QGroupBox("Identification && Location", this);
+    auto* idGroup = new QGroupBox(tl("Identification && Location"), this);
     auto* idForm = new QFormLayout(idGroup);
     idForm->setSpacing(6);
 
@@ -44,7 +45,7 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     m_icao = new QLineEdit(this);
     m_icao->setMaxLength(8);
     m_icao->setPlaceholderText("LFPB");
-    m_btnLookup = new QPushButton("Lookup ICAO (AirportsAPI)", this);
+    m_btnLookup = new QPushButton(tl("Lookup ICAO (AirportsAPI)"), this);
     m_iata = new QLineEdit(this);
     m_iata->setMaxLength(3);
     m_iata->setFixedWidth(55);
@@ -52,9 +53,9 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     codeRow->addWidget(m_icao);
     codeRow->addWidget(m_btnLookup);
     codeRow->addSpacing(6);
-    codeRow->addWidget(new QLabel("IATA:", this));
+    codeRow->addWidget(new QLabel(tl("IATA:"), this));
     codeRow->addWidget(m_iata);
-    idForm->addRow("ICAO / Code *:", codeRow);
+    idForm->addRow(tl("ICAO / Code *:"), codeRow);
 
     m_lookupStatus = new QLabel(this);
     m_lookupStatus->setVisible(false);
@@ -63,22 +64,22 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
 
     m_name = new QLineEdit(this);
     m_name->setPlaceholderText("Paris-Le Bourget Airport");
-    idForm->addRow("Airport Name *:", m_name);
+    idForm->addRow(tl("Airport Name *:"), m_name);
 
     m_airportType = new QComboBox(this);
     m_airportType->addItem("", QString{});
     for (const auto& t : airportTypeList()) m_airportType->addItem(airportTypeLabel(t), t);
-    idForm->addRow("Airport Type:", m_airportType);
+    idForm->addRow(tl("Airport Type:"), m_airportType);
 
     auto* locRow = new QHBoxLayout();
     m_city = new QLineEdit(this);
     m_region = new QLineEdit(this);
-    m_region->setPlaceholderText("Region / State");
+    m_region->setPlaceholderText(tl("Region / State"));
     locRow->addWidget(m_city, 1);
     locRow->addSpacing(6);
-    locRow->addWidget(new QLabel("Region:", this));
+    locRow->addWidget(new QLabel(tl("Region:"), this));
     locRow->addWidget(m_region, 1);
-    idForm->addRow("City *:", locRow);
+    idForm->addRow(tl("City *:"), locRow);
 
     auto* countryRow = new QHBoxLayout();
     m_country = new QLineEdit(this);
@@ -92,11 +93,11 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     m_continent->setPlaceholderText("EU");
     countryRow->addWidget(m_country, 1);
     countryRow->addSpacing(6);
-    countryRow->addWidget(new QLabel("ISO:", this));
+    countryRow->addWidget(new QLabel(tl("ISO:"), this));
     countryRow->addWidget(m_countryCode);
-    countryRow->addWidget(new QLabel("Cont:", this));
+    countryRow->addWidget(new QLabel(tl("Cont:"), this));
     countryRow->addWidget(m_continent);
-    idForm->addRow("Country *:", countryRow);
+    idForm->addRow(tl("Country *:"), countryRow);
 
     m_timeZone = new QLineEdit(this);
     QStringList zones;
@@ -105,17 +106,17 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     completer->setCaseSensitivity(Qt::CaseInsensitive);
     completer->setFilterMode(Qt::MatchContains);
     m_timeZone->setCompleter(completer);
-    idForm->addRow("Time Zone:", m_timeZone);
+    idForm->addRow(tl("Time Zone:"), m_timeZone);
     m_openingHours = new QLineEdit(this);
     m_openingHours->setObjectName("openingHours");
-    m_openingHours->setPlaceholderText("For example 06:00-23:00");
-    m_openingHours->setToolTip("In local time. A mission that is there at another time gets an alert.\n"
-                               "06:00-23:00\nMon-Fri 07:00-20:00, Sat 09:00-12:00 14:00-18:00\nSR-SS (sunrise to sunset)\nH24");
-    idForm->addRow("Open:", m_openingHours);
+    m_openingHours->setPlaceholderText(tl("For example 06:00-23:00"));
+    m_openingHours->setToolTip(tl("In local time. A mission that is there at another time gets an alert.\n"
+                               "06:00-23:00\nMon-Fri 07:00-20:00, Sat 09:00-12:00 14:00-18:00\nSR-SS (sunrise to sunset)\nH24"));
+    idForm->addRow(tl("Open:"), m_openingHours);
     connect(m_countryCode, &QLineEdit::textChanged, this, &AirportDialog::showGuessedZone);
     root->addWidget(idGroup);
 
-    auto* navGroup = new QGroupBox("Navigation && Runway Data", this);
+    auto* navGroup = new QGroupBox(tl("Navigation && Runway Data"), this);
     auto* navForm = new QFormLayout(navGroup);
     navForm->setSpacing(6);
 
@@ -123,17 +124,17 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     m_lat->setRange(-90.0, 90.0);
     m_lat->setDecimals(6);
     m_lat->setSingleStep(0.01);
-    navForm->addRow("Latitude (dec) *:", m_lat);
+    navForm->addRow(tl("Latitude (dec) *:"), m_lat);
 
     m_lon = new QDoubleSpinBox(this);
     m_lon->setRange(-180.0, 180.0);
     m_lon->setDecimals(6);
     m_lon->setSingleStep(0.01);
     connect(m_lon, &QDoubleSpinBox::valueChanged, this, &AirportDialog::showGuessedZone);
-    navForm->addRow("Longitude (dec) *:", m_lon);
+    navForm->addRow(tl("Longitude (dec) *:"), m_lon);
 
     auto* elevRow = new QHBoxLayout();
-    m_hasElev = new QCheckBox("Specify", this);
+    m_hasElev = new QCheckBox(tl("Specify"), this);
     m_elev = new QSpinBox(this);
     m_elev->setRange(-1500, 18000);
     m_elev->setSuffix(" ft");
@@ -141,10 +142,10 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     connect(m_hasElev, &QCheckBox::toggled, m_elev, &QSpinBox::setEnabled);
     elevRow->addWidget(m_hasElev);
     elevRow->addWidget(m_elev, 1);
-    navForm->addRow("Field Elevation:", elevRow);
+    navForm->addRow(tl("Field Elevation:"), elevRow);
 
     auto* rwyRow = new QHBoxLayout();
-    m_hasRwy = new QCheckBox("Specify", this);
+    m_hasRwy = new QCheckBox(tl("Specify"), this);
     m_rwy = new QSpinBox(this);
     m_rwy->setRange(1000, 20000);
     m_rwy->setSuffix(" ft");
@@ -153,31 +154,31 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     connect(m_hasRwy, &QCheckBox::toggled, m_rwy, &QSpinBox::setEnabled);
     rwyRow->addWidget(m_hasRwy);
     rwyRow->addWidget(m_rwy, 1);
-    navForm->addRow("Longest Runway:", rwyRow);
+    navForm->addRow(tl("Longest Runway:"), rwyRow);
     root->addWidget(navGroup);
 
-    auto* fboGroup = new QGroupBox("Handling && Airfield Remarks", this);
+    auto* fboGroup = new QGroupBox(tl("Handling && Airfield Remarks"), this);
     auto* fboForm = new QFormLayout(fboGroup);
     m_fbo = new QLineEdit(this);
     m_fbo->setPlaceholderText("Signature Aviation / Jet Aviation...");
-    fboForm->addRow("Preferred FBO:", m_fbo);
+    fboForm->addRow(tl("Preferred FBO:"), m_fbo);
     m_fuelPrice = new QDoubleSpinBox(this);
     m_fuelPrice->setRange(0.0, 1000.0);
     m_fuelPrice->setSingleStep(0.05);
-    m_fuelPrice->setSuffix(" a US gallon");
-    m_fuelPrice->setSpecialValueText("Usual price of the airline");
-    fboForm->addRow("Fuel Price:", m_fuelPrice);
+    m_fuelPrice->setSuffix(tl(" a US gallon"));
+    m_fuelPrice->setSpecialValueText(tl("Usual price of the airline"));
+    fboForm->addRow(tl("Fuel Price:"), m_fuelPrice);
 
     m_notes = new QPlainTextEdit(this);
     m_notes->setMaximumHeight(68);
-    fboForm->addRow("Airfield Notes:", m_notes);
+    fboForm->addRow(tl("Airfield Notes:"), m_notes);
     root->addWidget(fboGroup);
 
-    auto* rwyGroup = new QGroupBox("Runways (headings true; leave a heading empty if unknown)", this);
+    auto* rwyGroup = new QGroupBox(tl("Runways (headings true; leave a heading empty if unknown)"), this);
     auto* rwyLay = new QVBoxLayout(rwyGroup);
     m_runways = new QTableWidget(0, 8, rwyGroup);
-    m_runways->setHorizontalHeaderLabels({"End 1", "End 2", "Length (ft)", "Width (ft)", "Surface",
-                                          "End 1 Hdg", "End 2 Hdg", "Closed (Y/N)"});
+    m_runways->setHorizontalHeaderLabels({tl("End 1"), tl("End 2"), tl("Length (ft)"), tl("Width (ft)"), tl("Surface"),
+                                          tl("End 1 Hdg"), tl("End 2 Hdg"), tl("Closed (Y/N)")});
     m_runways->verticalHeader()->setVisible(false);
     m_runways->verticalHeader()->setDefaultSectionSize(22);
     m_runways->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
@@ -186,9 +187,9 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     m_runways->setMinimumHeight(110);
     rwyLay->addWidget(m_runways);
     auto* rwyBtns = new QHBoxLayout();
-    auto* btnAddRwy = new QPushButton("+ Add Runway", rwyGroup);
-    auto* btnDelRwy = new QPushButton("Remove Selected", rwyGroup);
-    auto* rwyHint = new QLabel("Left empty, this is filled from OurAirports after saving.", rwyGroup);
+    auto* btnAddRwy = new QPushButton(tl("+ Add Runway"), rwyGroup);
+    auto* btnDelRwy = new QPushButton(tl("Remove Selected"), rwyGroup);
+    auto* rwyHint = new QLabel(tl("Left empty, this is filled from OurAirports after saving."), rwyGroup);
     rwyHint->setStyleSheet(themed("color:#444444;"));
     rwyBtns->addWidget(btnAddRwy);
     rwyBtns->addWidget(btnDelRwy);
@@ -206,10 +207,10 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     });
     root->addWidget(rwyGroup, 1);
 
-    auto* parkGroup = new QGroupBox("Parking Spots / Ramp Stands (X-Plane apt.dat 1300)", this);
+    auto* parkGroup = new QGroupBox(tl("Parking Spots / Ramp Stands (X-Plane apt.dat 1300)"), this);
     auto* parkLay = new QVBoxLayout(parkGroup);
     m_parking = new QTableWidget(0, 6, parkGroup);
-    m_parking->setHorizontalHeaderLabels({"Stand Name", "Type", "Latitude", "Longitude", "Hdg (T)", "Size"});
+    m_parking->setHorizontalHeaderLabels({tl("Stand Name"), "Type", "Latitude", "Longitude", tl("Hdg (T)"), tl("Size")});
     m_parking->verticalHeader()->setVisible(false);
     m_parking->verticalHeader()->setDefaultSectionSize(22);
     m_parking->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
@@ -218,9 +219,9 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     m_parking->setMinimumHeight(110);
     parkLay->addWidget(m_parking);
     auto* parkBtns = new QHBoxLayout();
-    auto* btnAddPark = new QPushButton("+ Add Stand", parkGroup);
-    auto* btnDelPark = new QPushButton("Remove Selected", parkGroup);
-    auto* btnImpPark = new QPushButton("Import from X-Plane...", parkGroup);
+    auto* btnAddPark = new QPushButton(tl("+ Add Stand"), parkGroup);
+    auto* btnDelPark = new QPushButton(tl("Remove Selected"), parkGroup);
+    auto* btnImpPark = new QPushButton(tl("Import from X-Plane..."), parkGroup);
     btnImpPark->setStyleSheet(themed("font-weight:bold; color:#0a246a;"));
     parkBtns->addWidget(btnAddPark);
     parkBtns->addWidget(btnDelPark);
@@ -230,7 +231,7 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     connect(btnAddPark, &QPushButton::clicked, this, [this]() {
         const int r = m_parking->rowCount();
         m_parking->insertRow(r);
-        m_parking->setItem(r, 0, new QTableWidgetItem("Stand 1"));
+        m_parking->setItem(r, 0, new QTableWidgetItem(tl("Stand 1")));
         m_parking->setItem(r, 1, new QTableWidgetItem("tie_down"));
         m_parking->setItem(r, 2, new QTableWidgetItem(QString::number(m_lat->value(), 'f', 6)));
         m_parking->setItem(r, 3, new QTableWidgetItem(QString::number(m_lon->value(), 'f', 6)));
@@ -244,7 +245,7 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
     connect(btnImpPark, &QPushButton::clicked, this, [this]() {
         const QString icao = m_icao->text().trimmed().toUpper();
         if (icao.length() < 3) {
-            QMessageBox::information(this, "X-Plane Parking Import", "Enter an ICAO code first (e.g. LFPB).");
+            QMessageBox::information(this, tl("X-Plane Parking Import"), tl("Enter an ICAO code first (e.g. LFPB)."));
             return;
         }
         QString err;
@@ -254,14 +255,14 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
         if (!found.landingAids.isEmpty()) m_landingAids = found.landingAids;
         showRadio();
         if (spots.isEmpty()) {
-            QMessageBox::warning(this, "X-Plane Parking Import",
-                                 err.isEmpty() ? QString("No parking stands found for %1 in X-Plane apt.dat.").arg(icao) : err);
+            QMessageBox::warning(this, tl("X-Plane Parking Import"),
+                                 err.isEmpty() ? tl("No parking stands found for %1 in X-Plane apt.dat.").arg(icao) : err);
             return;
         }
         m_initialParking = spots;
         populateParkingTable(spots);
-        QMessageBox::information(this, "X-Plane Parking Import",
-                                 QString("Imported %1 parking stand(s) for %2 from X-Plane.").arg(spots.size()).arg(icao));
+        QMessageBox::information(this, tl("X-Plane Parking Import"),
+                                 tl("Imported %1 parking stand(s) for %2 from X-Plane.").arg(spots.size()).arg(icao));
     });
     root->addWidget(parkGroup, 1);
 
@@ -330,13 +331,13 @@ AirportDialog::AirportDialog(const std::optional<Airport>& initial, QWidget* par
 void AirportDialog::onLookupIcao() {
     const QString code = m_icao->text().trimmed().toUpper();
     if (code.isEmpty()) {
-        QMessageBox::information(this, "AirportsAPI Lookup", "Enter an ICAO or airport code (e.g. LFPB, LSGG, KJFK) first.");
+        QMessageBox::information(this, tl("AirportsAPI Lookup"), tl("Enter an ICAO or airport code (e.g. LFPB, LSGG, KJFK) first."));
         return;
     }
     m_btnLookup->setEnabled(false);
     m_lookupStatus->setVisible(true);
     m_lookupStatus->setStyleSheet(themed("font-family:'Courier New',monospace; font-size:11px; color:#0a246a;"));
-    m_lookupStatus->setText("Querying https://airportsapi.com/api/airports/" + code + " ...");
+    m_lookupStatus->setText(tl("Querying https://airportsapi.com/api/airports/") + code + " ...");
     m_api->lookupAirportByCode(code);
 }
 
@@ -362,7 +363,7 @@ void AirportDialog::onLookupSucceeded(const Airport& apt) {
     m_lookupStatus->setVisible(true);
     m_lookupStatus->setStyleSheet(themed("font-family:'Courier New',monospace; font-size:11px; color:#005c1c;"));
     m_lookupStatus->setText(
-        QString("LOADED FROM AIRPORTSAPI: %1 - %2 [%3 / %4]")
+        tl("LOADED FROM AIRPORTSAPI: %1 - %2 [%3 / %4]")
             .arg(apt.icao, apt.country, apt.countryCode, apt.continent));
 }
 
@@ -370,7 +371,7 @@ void AirportDialog::onLookupFailed(const QString& error) {
     m_btnLookup->setEnabled(true);
     m_lookupStatus->setVisible(true);
     m_lookupStatus->setStyleSheet(themed("font-family:'Courier New',monospace; font-size:11px; color:#900000;"));
-    m_lookupStatus->setText("LOOKUP FAILED: " + error);
+    m_lookupStatus->setText(tl("LOOKUP FAILED: ") + error);
 }
 
 QList<Runway> AirportDialog::runwaysFromTable() const {
@@ -455,31 +456,31 @@ QList<ParkingSpot> AirportDialog::parkingFromTable() const {
 void AirportDialog::onAccept() {
     for (const Runway& rw : runwaysFromTable()) {
         if (rw.lengthFt <= 0) {
-            QMessageBox::warning(this, "Validation Error",
-                                 QString("Runway %1/%2 needs a length in feet.").arg(rw.leIdent, rw.heIdent));
+            QMessageBox::warning(this, tl("Validation Error"),
+                                 tl("Runway %1/%2 needs a length in feet.").arg(rw.leIdent, rw.heIdent));
             return;
         }
     }
     const QString icao = m_icao->text().trimmed().toUpper();
     if (icao.length() < 3) {
-        QMessageBox::warning(this, "Validation Error", "ICAO / Airport code must be at least 3 characters (e.g. LFPB).");
+        QMessageBox::warning(this, tl("Validation Error"), tl("ICAO / Airport code must be at least 3 characters (e.g. LFPB)."));
         return;
     }
     if (m_name->text().trimmed().isEmpty() || m_city->text().trimmed().isEmpty() || m_country->text().trimmed().isEmpty()) {
-        QMessageBox::warning(this, "Validation Error", "Airport name, city, and country are required.");
+        QMessageBox::warning(this, tl("Validation Error"), tl("Airport name, city, and country are required."));
         return;
     }
     if (const QString zone = m_timeZone->text().trimmed(); !zone.isEmpty() && !QTimeZone(zone.toUtf8()).isValid()) {
-        QMessageBox::warning(this, "Validation Error", QString("\"%1\" is no time zone. Choose one from the list that opens while you type, for example a city.").arg(zone));
+        QMessageBox::warning(this, tl("Validation Error"), tl("\"%1\" is no time zone. Choose one from the list that opens while you type, for example a city.").arg(zone));
         return;
     }
     if (const QString hours = m_openingHours->text().trimmed(); !hours.isEmpty() && !parseOpeningHours(hours)) {
-        QMessageBox::warning(this, "Validation Error", QString("The opening hours \"%1\" cannot be read. Write them like this:\n\n06:00-23:00\n"
+        QMessageBox::warning(this, tl("Validation Error"), tl("The opening hours \"%1\" cannot be read. Write them like this:\n\n06:00-23:00\n"
                                                                "Mon-Fri 07:00-20:00, Sat 09:00-12:00\nSR-SS (sunrise to sunset)\nH24").arg(hours));
         return;
     }
     if (m_lat->value() == 0.0 && m_lon->value() == 0.0) {
-        QMessageBox::warning(this, "Validation Error", "The airport has no position: enter its latitude and longitude, or look it up.");
+        QMessageBox::warning(this, tl("Validation Error"), tl("The airport has no position: enter its latitude and longitude, or look it up."));
         return;
     }
     accept();
@@ -490,19 +491,19 @@ void AirportDialog::showGuessedZone() {
     a.countryCode = m_countryCode->text();
     a.longitude = m_lon->value();
     const auto zone = localZone(a);
-    m_timeZone->setPlaceholderText(!zone ? QString("For example Europe/Paris") : QString("%1, from the country%2")
-                                       .arg(QString::fromUtf8(zone->zone.id()), zone->guessed ? " and the longitude: check it" : ""));
+    m_timeZone->setPlaceholderText(!zone ? tl("For example Europe/Paris") : tl("%1, from the country%2")
+                                       .arg(QString::fromUtf8(zone->zone.id()), zone->guessed ? tl(" and the longitude: check it") : ""));
 }
 
 void AirportDialog::showRadio() {
     Airport a;
     a.frequencies = m_frequencies;
     QStringList lines;
-    if (const QString line = radioLine(a); !line.isEmpty()) lines << "Radio: " + line;
+    if (const QString line = radioLine(a); !line.isEmpty()) lines << tl("Radio: ") + line;
     QStringList aids;
     for (const LandingAid& aid : m_landingAids) aids << QString("%1: %2").arg(aid.runway, landingAidText(aid));
-    if (!aids.isEmpty()) lines << "Landing aids: " + aids.join("; ");
-    m_radio->setText(lines.isEmpty() ? QString("Radio frequencies come with the stands from X-Plane.") : lines.join("\n"));
+    if (!aids.isEmpty()) lines << tl("Landing aids: ") + aids.join("; ");
+    m_radio->setText(lines.isEmpty() ? tl("Radio frequencies come with the stands from X-Plane.") : lines.join("\n"));
 }
 
 Airport AirportDialog::resultAirport() const {

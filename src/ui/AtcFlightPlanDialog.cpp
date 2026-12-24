@@ -2,6 +2,7 @@
 #include "UiHelpers.h"
 #include "app/DispatchController.h"
 #include "app/Theme.h"
+#include "domain/Language.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -20,7 +21,7 @@ namespace apron {
 AtcFlightPlanDialog::AtcFlightPlanDialog(DispatchController* controller, const QString& missionId, QWidget* parent)
     : QDialog(parent), m_controller(controller), m_missionId(missionId) {
     const auto mission = controller->findMission(missionId);
-    setWindowTitle("ATC Flight Plan" + (mission ? " - " + mission->missionCode : QString()));
+    setWindowTitle(tl("ATC Flight Plan") + (mission ? " - " + mission->missionCode : QString()));
     resize(680, 420);
 
     const AtcSettings usual = usualAtcSettings(mission ? controller->findAircraft(mission->aircraftId) : nullptr);
@@ -32,13 +33,13 @@ AtcFlightPlanDialog::AtcFlightPlanDialog(DispatchController* controller, const Q
         connect(e, &QLineEdit::textChanged, this, &AtcFlightPlanDialog::refresh);
         return e;
     };
-    m_callsign = field("Callsign:", usual.callsign, "Up to 7 letters and digits: the registration, or the three letters of an airline and a number.");
+    m_callsign = field(tl("Callsign:"), usual.callsign, tl("Up to 7 letters and digits: the registration, or the three letters of an airline and a number."));
     m_callsign->setMaxLength(10);
-    m_equipment = field("Equipment:", usual.equipment,
-                        "Radio and navigation, a slash, the transponder.\nS standard (VHF, VOR, ILS), D DME, F ADF, G GNSS, R RNAV (see PBN), W RVSM, Y 8.33 kHz\n"
-                        "Transponder: C altitude, S Mode S, L with ADS-B");
-    m_pbn = field("PBN:", usual.pbn, "What R in the equipment means.\nB2 RNAV 5, D2 RNAV 1, O2 RNP 1, S1 RNP approach, all with GNSS");
-    m_remarks = field("Remarks:", {}, "For example: new pilot, text only");
+    m_equipment = field(tl("Equipment:"), usual.equipment,
+                        tl("Radio and navigation, a slash, the transponder.\nS standard (VHF, VOR, ILS), D DME, F ADF, G GNSS, R RNAV (see PBN), W RVSM, Y 8.33 kHz\n"
+                        "Transponder: C altitude, S Mode S, L with ADS-B"));
+    m_pbn = field(tl("PBN:"), usual.pbn, tl("What R in the equipment means.\nB2 RNAV 5, D2 RNAV 1, O2 RNP 1, S1 RNP approach, all with GNSS"));
+    m_remarks = field(tl("Remarks:"), {}, tl("For example: new pilot, text only"));
 
     m_text = new QPlainTextEdit(this);
     m_text->setObjectName("plan");
@@ -50,12 +51,12 @@ AtcFlightPlanDialog::AtcFlightPlanDialog(DispatchController* controller, const Q
     m_problems->setWordWrap(true);
     m_problems->setStyleSheet(themed("color:#7a4f00;"));
 
-    auto* copyButton = new QPushButton("Copy", this);
-    auto* vatsim = new QPushButton("Open in VATSIM", this);
-    vatsim->setToolTip("Opens the page where VATSIM flight plans are filed, with this one filled in. You check it and file it there.");
-    auto* ivao = new QPushButton("Copy and Open IVAO", this);
-    ivao->setToolTip("Copies the plan and opens the flight plan page of IVAO. Paste it where the page imports a flight plan.");
-    auto* close = new QPushButton("Close", this);
+    auto* copyButton = new QPushButton(tl("Copy"), this);
+    auto* vatsim = new QPushButton(tl("Open in VATSIM"), this);
+    vatsim->setToolTip(tl("Opens the page where VATSIM flight plans are filed, with this one filled in. You check it and file it there."));
+    auto* ivao = new QPushButton(tl("Copy and Open IVAO"), this);
+    ivao->setToolTip(tl("Copies the plan and opens the flight plan page of IVAO. Paste it where the page imports a flight plan."));
+    auto* close = new QPushButton(tl("Close"), this);
     auto* buttons = new QHBoxLayout;
     for (QPushButton* b : {copyButton, vatsim, ivao}) buttons->addWidget(b);
     buttons->addStretch(1);
@@ -84,9 +85,9 @@ void AtcFlightPlanDialog::refresh() {
     m_plan = atcFlightPlan(*mission, m_controller->inputsFor(*mission), m_controller->computeMetrics(*mission),
                            {m_callsign->text(), m_equipment->text(), m_pbn->text()}, m_remarks->text());
     m_text->setPlainText(m_plan.text);
-    QString facts = QString("Persons on board: %1.").arg(m_plan.persons);
-    if (m_plan.enduranceMin > 0) facts += " Fuel endurance: " + formatDuration(m_plan.enduranceMin) + ".";
-    m_facts->setText(facts + " The networks ask for these next to the plan.");
+    QString facts = tl("Persons on board: %1.").arg(m_plan.persons);
+    if (m_plan.enduranceMin > 0) facts += tl(" Fuel endurance: ") + formatDuration(m_plan.enduranceMin) + ".";
+    m_facts->setText(facts + tl(" The networks ask for these next to the plan."));
     m_problems->setText(m_plan.problems.join(' '));
     m_problems->setVisible(!m_plan.problems.isEmpty());
 }
@@ -116,7 +117,7 @@ void AtcFlightPlanDialog::copy() {
 void AtcFlightPlanDialog::open(const QUrl& url) {
     keepSettings();
     if (!QDesktopServices::openUrl(url)) {
-        QMessageBox::warning(this, "ATC Flight Plan", "The browser could not be opened. The address is:\n\n" + url.toString());
+        QMessageBox::warning(this, tl("ATC Flight Plan"), tl("The browser could not be opened. The address is:\n\n") + url.toString());
     }
 }
 

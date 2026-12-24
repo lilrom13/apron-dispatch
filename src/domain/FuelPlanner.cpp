@@ -1,5 +1,6 @@
 #include "FuelPlanner.h"
 #include "Units.h"
+#include "Language.h"
 
 #include <QStringList>
 #include <algorithm>
@@ -15,7 +16,7 @@ int roundLbs(double v) { return static_cast<int>(std::lround(v)); }
 
 // Strategy 1: the flight profile from the tables of the aircraft file. Returns the burn rate for the alternate.
 double fillFromTables(FuelPlan& fp, const PerformanceTables& tables, const FlightProfile& p) {
-    fp.sourceLabel = "Perf. Tables";
+    fp.sourceLabel = tl("Perf. Tables");
     fp.taxiFuelLbs = tables.taxiFuelLbs;
     fp.contingencyPercent = tables.contingencyPercent;
     fp.usableFuelLbs = tables.usableFuelLbs;
@@ -30,7 +31,7 @@ double fillFromCategory(FuelPlan& fp, const Aircraft& ac, const PerformanceTable
     CategoryFuel c = categoryFuel(ac.category);
     c.burnLph *= burnFactor(ac);
     fp.isCategoryEstimate = true;
-    fp.sourceLabel = "Category Est.";
+    fp.sourceLabel = tl("Category Est.");
     fp.taxiFuelLbs = tables ? tables->taxiFuelLbs : c.taxiLbs;
     fp.tripFuelLbs = roundLbs(estimatedMinutes / 60.0 * c.burnLph);
     fp.contingencyPercent = tables ? tables->contingencyPercent : 5.0;
@@ -126,10 +127,10 @@ FuelPlan planFuel(
 
 QString describeUplift(const FuelPlan& p) {
     if (!p.available || p.inTanks.lbs <= 0 || p.totalRequiredLbs <= 0) return {};
-    const QString left = QString("%1 are left from %2").arg(weightText(p.inTanks.lbs).toUpper()).arg(p.inTanks.from);
+    const QString left = tl("%1 are left from %2").arg(weightText(p.inTanks.lbs).toUpper()).arg(p.inTanks.from);
     const int more = p.totalRequiredLbs - p.inTanks.lbs;
-    if (more <= 0) return QString("NONE, %1").arg(left) + (more < 0 ? QString(", %1 more than needed").arg(shownWeight(-more)) : QString());
-    return QString("%1 (~%2) more, %3").arg(weightText(more).toUpper()).arg(volumeText(static_cast<double>(more) * p.totalRequiredGal / p.totalRequiredLbs).toUpper()).arg(left);
+    if (more <= 0) return tl("NONE, %1").arg(left) + (more < 0 ? tl(", %1 more than needed").arg(shownWeight(-more)) : QString());
+    return tl("%1 (~%2) more, %3").arg(weightText(more).toUpper()).arg(volumeText(static_cast<double>(more) * p.totalRequiredGal / p.totalRequiredLbs).toUpper()).arg(left);
 }
 
 RoutingAllowance routingAllowance(const FlightProfile& p, int distanceNm, bool fromRoute, int headwindKts) {
@@ -146,10 +147,10 @@ RoutingAllowance routingAllowance(const FlightProfile& p, int distanceNm, bool f
 QString describeRouting(const RoutingAllowance& r) {
     if (r.minutes <= 0) return {};
     QStringList parts;
-    if (r.extraNm > 0) parts << QString("%1 NM MORE THAN THE STRAIGHT LINE").arg(r.extraNm);
-    if (r.procedures) parts << "DEPARTURE AND APPROACH";
-    if (r.enteredMinutes > 0) parts << QString("%1 MIN FOR THE ENTERED TIME").arg(r.enteredMinutes);
-    return QString("%1: %2 MIN, %3").arg(parts.join(", ")).arg(r.minutes).arg(weightText(r.fuelLbs).toUpper());
+    if (r.extraNm > 0) parts << tl("%1 NM MORE THAN THE STRAIGHT LINE").arg(r.extraNm);
+    if (r.procedures) parts << tl("DEPARTURE AND APPROACH");
+    if (r.enteredMinutes > 0) parts << tl("%1 MIN FOR THE ENTERED TIME").arg(r.enteredMinutes);
+    return tl("%1: %2 MIN, %3").arg(parts.join(", ")).arg(r.minutes).arg(weightText(r.fuelLbs).toUpper());
 }
 
 } // namespace apron

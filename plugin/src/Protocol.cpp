@@ -315,6 +315,7 @@ struct FlatMessage {
     std::string level;
     std::string word;
     std::string title;
+    std::string spoken;
     std::vector<std::string> lines;
     std::string note;
     std::string confidence;
@@ -412,6 +413,7 @@ bool parseFlatJsonObject(const std::string& line, FlatMessage& out) {
             else if (key == "word") out.word = std::move(val);
             else if (key == "kind" && out.word.empty()) out.word = kindToWord(val);
             else if (key == "title") out.title = std::move(val);
+            else if (key == "spoken") out.spoken = std::move(val);
             else if (key == "note") out.note = std::move(val);
             else if (key == "confidence") out.confidence = std::move(val);
             else if (key == "reached_utc" || key == "reachedUtc") out.reachedUtc = std::move(val);
@@ -522,7 +524,7 @@ void removeAlert(PluginLinkState& state, const std::string& id) {
 std::string buildSpeakSentence(const CockpitAlert& a, int64_t nowEpochSec) {
     std::ostringstream os;
     os << (a.level == "warning" ? "Weather warning. " : "Weather caution. ");
-    os << a.title;
+    os << (a.spoken.empty() ? a.title : a.spoken);
     if (a.reachedEpochSec > 0 && nowEpochSec > 0) {
         const int mins = std::max(0, static_cast<int>((a.reachedEpochSec - nowEpochSec + 30) / 60));
         if (mins > 0) os << ", in " << mins << " minutes";
@@ -751,6 +753,7 @@ ApplyResult applyServerMessage(PluginLinkState& state, const std::string& line, 
         alert.level = msg.level.empty() ? "caution" : msg.level;
         alert.word = msg.word;
         alert.title = msg.title;
+        alert.spoken = msg.spoken;
         alert.lines = msg.lines;
         alert.note = msg.note;
         alert.confidence = msg.confidence;

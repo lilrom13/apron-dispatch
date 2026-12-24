@@ -1,6 +1,7 @@
 #include "app/DispatchController.h"
 #include "app/Theme.h"
 #include "domain/AppInfo.h"
+#include "domain/Language.h"
 #include "services/CrashReport.h"
 #include "services/JsonDataStore.h"
 #include "services/LogFile.h"
@@ -48,6 +49,10 @@ int main(int argc, char* argv[]) {
     parser.addPositionalArgument("file", "A Little Navmap flight plan (.lnmpln) for a new mission, or an aircraft file (.json) to add.", "[file]");
     parser.process(app);
 
+    // The choice of the setup file or of the View menu, else the language of the system.
+    const QString chosenLanguage = QSettings().value("ui/language").toString();
+    apron::startLanguage(app, chosenLanguage.isEmpty() ? apron::languageFor(QLocale(QLocale::system().uiLanguages().value(0)))
+                                                       : apron::languageFromCode(chosenLanguage));
     apron::setCurrentTheme(QSettings().value("ui/theme").toString() == "dark" ? apron::Theme::Dark : apron::Theme::Classic);
     apron::applyTheme(app);
 

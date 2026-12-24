@@ -137,6 +137,7 @@ A normal build writes the plain version from `plugin/CMakeLists.txt`; when to ra
 | `tst_services` | Qt Test | OurAirports CSV parsing, METAR/TAF parsing and flight categories, the JSON store (seed, corrupt-file quarantine, backup recovery, read-only newer schema, v1 migration, round trip, restore safety copy), X-Plane packets, METAR and GRIB2 files, map tile cache, the local web server. |
 | `tst_fuzz` | Qt Test | Randomly damaged files and packets for every reader: flight plans, performance files, aircraft files, runways, METAR, TAF, GRIB, simulator packets, the data file. |
 | `tst_controller` | Qt Test | Mission codes, lifecycle rules, dispatcher requirement, release withdrawal on edit, protected fields, post-flight completion, referential integrity, pending LNM airports, runway import, metrics cache, the web view and its access code. |
+| `tst_language` | Qt Test | Every text has a French one with the same values, the data file is the same in both languages, the system's language as the first choice, the texts of the iPad page. |
 | `tst_ui` | Qt Test (offscreen) | Every dialog opens with real data and returns it unchanged; main window builds all tabs; live map drawing. |
 | `tst_crash` | Qt Test | Crashes the real program in four ways and reads the report it leaves (Windows). |
 | `DomainSmokeTests` | console | Earlier end-to-end checks: math, Little Navmap parsers, persistence. |

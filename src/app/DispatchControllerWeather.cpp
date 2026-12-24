@@ -4,6 +4,7 @@
 #include "domain/Geo.h"
 #include "domain/RunwayPlanning.h"
 #include "services/WeatherService.h"
+#include "domain/Language.h"
 
 #include <QDateTime>
 #include <QTimer>
@@ -28,7 +29,7 @@ void DispatchController::fetchWeather(const QString& missionId) {
     if (xplaneWeatherTimeKnown()) return fetchWeatherNow(missionId);
     if (!m_weatherWaiting.contains(missionId)) m_weatherWaiting << missionId;
     if (m_weatherWait->isActive()) return;
-    emit statusMessage("FETCHING WEATHER: LOOKING FOR X-PLANE ...");
+    emit statusMessage(tl("FETCHING WEATHER: LOOKING FOR X-PLANE ..."));
     m_weatherWaitOpenedLink = !m_xplane->isActive();
     if (!isXPlaneConnected()) connectXPlane(); // also asks again at once while it waits for the simulator
     m_weatherWait->start();
@@ -57,11 +58,11 @@ void DispatchController::fetchRealWorldWeather(const QString& missionId) {
     m_weatherWaiting.removeAll(missionId); // a wait for X-Plane would answer after this one
     const QStringList icaos = weatherIcaos(*m);
     if (icaos.isEmpty()) {
-        emit weatherFailed(missionId, "The mission has no airports to fetch weather for.");
+        emit weatherFailed(missionId, tl("The mission has no airports to fetch weather for."));
         return;
     }
     m_realWorldAsked.insert(missionId);
-    emit statusMessage("FETCHING REAL-WORLD METAR/TAF FOR " + icaos.join(", ") + " ...");
+    emit statusMessage(tl("FETCHING REAL-WORLD METAR/TAF FOR ") + icaos.join(", ") + " ...");
     m_weather->fetch(missionId, icaos);
 }
 
@@ -70,7 +71,7 @@ void DispatchController::fetchWeatherNow(const QString& missionId) {
     if (!m) return;
     const QStringList icaos = weatherIcaos(*m);
     if (icaos.isEmpty()) {
-        emit weatherFailed(missionId, "The mission has no airports to fetch weather for.");
+        emit weatherFailed(missionId, tl("The mission has no airports to fetch weather for."));
         return;
     }
     if (isXPlaneConnected()) return fetchWeatherFromXPlane(*m, icaos, resolveXPlaneRouteWeather(m->id));
@@ -85,7 +86,7 @@ void DispatchController::fetchWeatherNow(const QString& missionId) {
         });
         if (!files.metarFilePath.isEmpty() && hasOne) return fetchWeatherFromXPlane(*m, icaos, files);
     }
-    emit statusMessage("FETCHING METAR/TAF FOR " + icaos.join(", ") + " ...");
+    emit statusMessage(tl("FETCHING METAR/TAF FOR ") + icaos.join(", ") + " ...");
     m_weather->fetch(missionId, icaos);
 }
 
@@ -118,8 +119,8 @@ void DispatchController::fetchWeatherFromXPlane(const Mission& mission, const QS
     // With a file for this time, an airport that is not in it publishes no reports: waiting would not help
     if (metars.isEmpty() && report.metarFilePath.isEmpty()) {
         const QString error = report.sourceDescription +
-            ". After a change of time X-Plane needs a minute to download the reports; then fetch again.";
-        emit statusMessage("WEATHER FETCH FAILED: " + error);
+            tl(". After a change of time X-Plane needs a minute to download the reports; then fetch again.");
+        emit statusMessage(tl("WEATHER FETCH FAILED: ") + error);
         emit weatherFailed(mission.id, error);
         return;
     }
@@ -129,18 +130,18 @@ void DispatchController::fetchWeatherFromXPlane(const Mission& mission, const QS
     const QDateTime now = QDateTime::currentDateTimeUtc();
     const QDateTime weatherTime = report.reportsUtc.isValid() ? report.reportsUtc : xplaneWeatherTimeUtc();
     if (!report.simulatorOwnWeather && std::abs(weatherTime.secsTo(now)) <= kTafWindowSec) {
-        emit statusMessage("FETCHING TAF FOR " + icaos.join(", ") + " ...");
+        emit statusMessage(tl("FETCHING TAF FOR ") + icaos.join(", ") + " ...");
         m_weather->fetchTafs(mission.id, icaos, metars, report.sourceDescription);
         return;
     }
     WeatherBriefing briefing = buildWeatherBriefing(icaos, metars, {}, now);
     briefing.source = report.sourceDescription;
-    QStringList notes{"No TAF: the simulator does not use the current weather"};
-    if (!isXPlaneConnected()) notes.prepend("X-Plane did not answer: from its weather files for the departure time");
+    QStringList notes{tl("No TAF: the simulator does not use the current weather")};
+    if (!isXPlaneConnected()) notes.prepend(tl("X-Plane did not answer: from its weather files for the departure time"));
     for (const StationWeather& s : std::as_const(briefing.stations)) {
         if (!s.metarRaw.isEmpty()) continue;
         const QString nearest = nearestReport(report, s.icao);
-        notes << "no report in X-Plane for " + s.icao + (nearest.isEmpty() ? QString() : " (nearest: " + nearest + ")");
+        notes << tl("no report in X-Plane for ") + s.icao + (nearest.isEmpty() ? QString() : tl(" (nearest: ") + nearest + ")");
     }
     applyWeather(mission.id, briefing, notes.join("; "));
 }
@@ -155,7 +156,7 @@ void DispatchController::applyWeather(const QString& missionId, const WeatherBri
     checkStore(res);
     syncModels();
     emit missionSaved(m.id);
-    emit statusMessage(QString("WEATHER UPDATED FOR %1 AT %2 (%3 STATION%4%5).%6")
+    emit statusMessage(tl("WEATHER UPDATED FOR %1 AT %2 (%3 STATION%4%5).%6")
                            .arg(m.missionCode, formatUtcTimeOnly(parseUtcDateTime(briefing.fetchedAtUtc)))
                            .arg(briefing.stations.size())
                            .arg(briefing.stations.size() == 1 ? "" : "S")
@@ -241,7 +242,7 @@ static QString otherTimeNote(const Mission& mission, int flightMinutes, const QD
     const QDateTime departure = parseUtcDateTime(mission.departureDateTimeUtc);
     const bool other = departure.isValid() && (validUtc < departure.addSecs(-kReachSec) ||
                                                validUtc > departure.addSecs(flightMinutes * 60 + kReachSec));
-    return other ? "NOT FOR THE TIME OF THIS FLIGHT, DEPARTURE " + formatUtcDateTime(mission.departureDateTimeUtc) : QString();
+    return other ? tl("NOT FOR THE TIME OF THIS FLIGHT, DEPARTURE ") + formatUtcDateTime(mission.departureDateTimeUtc) : QString();
 }
 
 WeatherChartView DispatchController::weatherChartView(const Mission& mission, const MissionMetrics& metrics, double aspectRatio) const {
@@ -304,7 +305,7 @@ WeatherForecastPtr DispatchController::xplaneForecast(QString* note, const QDate
     const bool ownWeather = isXPlaneConnected() && st.weatherSource >= 0 && st.weatherSource != kRealWeather;
     WeatherForecastPtr forecast = m_xplaneForecastReader.load(
         XPlaneWeatherReader::detectXPlaneFolder(m_store->data().settings.xplaneFolder), at.isValid() ? at : xplaneWeatherTimeUtc());
-    if (note) *note = !forecast ? "NO X-PLANE FILE FOR THIS TIME" : ownWeather ? "NOT USED BY THE SIM: REAL WEATHER IS OFF" : "";
+    if (note) *note = !forecast ? tl("NO X-PLANE FILE FOR THIS TIME") : ownWeather ? tl("NOT USED BY THE SIM: REAL WEATHER IS OFF") : "";
     return forecast;
 }
 

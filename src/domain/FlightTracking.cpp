@@ -1,6 +1,7 @@
 #include "FlightTracking.h"
 #include "AviationCalc.h"
 #include "Geo.h"
+#include "Language.h"
 
 #include <QTimeZone>
 
@@ -115,7 +116,7 @@ FlightMoment momentOf(const XPlaneAircraftState& s, qint64 epochSec) {
 }
 
 QString describeBumps(double peakG) {
-    const char* name = peakG >= 1.0 ? "severe" : peakG >= 0.5 ? "moderate" : peakG >= 0.15 ? "light" : "smooth";
+    const QString name = peakG >= 1.0 ? tl("severe") : peakG >= 0.5 ? tl("moderate") : peakG >= 0.15 ? tl("light") : tl("smooth");
     return QString("%1, %2 g").arg(name).arg(peakG, 0, 'f', 1);
 }
 
@@ -154,17 +155,17 @@ QDateTime simWeatherTimeUtc(const XPlaneAircraftState& st, const QDateTime& nowU
 
 QString toString(FlightPhase phase) {
     switch (phase) {
-        case FlightPhase::Parked:   return "PARKED";
-        case FlightPhase::TaxiOut:  return "TAXI";
-        case FlightPhase::Takeoff:  return "TAKEOFF";
-        case FlightPhase::Climb:    return "CLIMB";
-        case FlightPhase::Cruise:   return "CRUISE";
-        case FlightPhase::Descent:  return "DESCENT";
-        case FlightPhase::Approach: return "APPROACH";
-        case FlightPhase::Landed:   return "LANDED";
-        case FlightPhase::Arrived:  return "ON BLOCK";
+        case FlightPhase::Parked:   return tl("PARKED");
+        case FlightPhase::TaxiOut:  return tl("TAXI");
+        case FlightPhase::Takeoff:  return tl("TAKEOFF");
+        case FlightPhase::Climb:    return tl("CLIMB");
+        case FlightPhase::Cruise:   return tl("CRUISE");
+        case FlightPhase::Descent:  return tl("DESCENT");
+        case FlightPhase::Approach: return tl("APPROACH");
+        case FlightPhase::Landed:   return tl("LANDED");
+        case FlightPhase::Arrived:  return tl("ON BLOCK");
     }
-    return "UNKNOWN";
+    return tl("UNKNOWN");
 }
 
 void thinTrack(QList<TrackPoint>& track, int maxPoints) {
@@ -579,41 +580,41 @@ PostFlightRecord LiveFlightMilestones::toPostFlightRecord(
         r.actualSic = mission.firstOfficerName.trimmed();
     }
     if (r.remarks.trimmed().isEmpty()) {
-        r.remarks = "Captured automatically from X-Plane live telemetry.";
+        r.remarks = tl("Captured automatically from X-Plane live telemetry.");
     }
     return r;
 }
 
 QString MissionEndCheck::parkedAt() const {
     if (diverted()) {
-        return landedIcao + (parkedStandName.isEmpty() ? QString() : " stand " + parkedStandName) +
-               (arrivalIcao.isEmpty() ? QString() : QString(" (diverted from %1)").arg(arrivalIcao));
+        return landedIcao + (parkedStandName.isEmpty() ? QString() : tl(" stand ") + parkedStandName) +
+               (arrivalIcao.isEmpty() ? QString() : tl(" (diverted from %1)").arg(arrivalIcao));
     }
-    const QString apt = arrivalIcao.isEmpty() ? QStringLiteral("destination") : arrivalIcao;
+    const QString apt = arrivalIcao.isEmpty() ? tl("destination") : arrivalIcao;
     if (parkedStandName.isEmpty()) return apt;
     if (!arrivalStandName.isEmpty() && parkedStandName.compare(arrivalStandName, Qt::CaseInsensitive) != 0) {
-        return QString("%1 stand %2 (briefed %3)").arg(apt, parkedStandName, arrivalStandName);
+        return tl("%1 stand %2 (briefed %3)").arg(apt, parkedStandName, arrivalStandName);
     }
-    return QString("%1 stand %2").arg(apt, parkedStandName);
+    return tl("%1 stand %2").arg(apt, parkedStandName);
 }
 
 QString MissionEndCheck::statusSummary() const {
     if (!eligible) return {};
-    if (shouldComplete()) return QString("Mission end detected at %1.").arg(parkedAt());
+    if (shouldComplete()) return tl("Mission end detected at %1.").arg(parkedAt());
     if (!onGroundStopped) return {};
     if (diverted() && !atAlternate && canCompleteHere()) {
-        return QString("At %1, not at %2 -- record the post-flight to end the mission here.").arg(landedIcao, arrivalIcao);
+        return tl("At %1, not at %2 -- record the post-flight to end the mission here.").arg(landedIcao, arrivalIcao);
     }
     if (arrivalAirportKnown && !arrivalAirportOk && !diverted()) {
-        return QString("Stopped %1 NM from %2 -- taxi/fly to destination to complete.")
+        return tl("Stopped %1 NM from %2 -- taxi/fly to destination to complete.")
             .arg(distanceToAirportNm, 0, 'f', 1)
             .arg(arrivalIcao);
     }
     QStringList pending;
-    if (!enginesOff) pending << "shut down engines";
-    if (!parkingBrakeSet) pending << "set parking brake";
+    if (!enginesOff) pending << tl("shut down engines");
+    if (!parkingBrakeSet) pending << tl("set parking brake");
     if (pending.isEmpty()) return {};
-    return QString("At %1 -- %2 to end mission.").arg(parkedAt(), pending.join(" and "));
+    return tl("At %1 -- %2 to end mission.").arg(parkedAt(), pending.join(tl(" and ")));
 }
 
 MissionEndCheck evaluateMissionEnd(
@@ -696,7 +697,7 @@ QString formatAircraftCloudSummary(const XPlaneAircraftState& state) {
                       .arg(static_cast<int>(std::lround(base / 100.0) * 100))
                       .arg(static_cast<int>(std::lround(top / 100.0) * 100));
     }
-    return layers.isEmpty() ? QStringLiteral("CLR / NIL SIG CLOUDS") : layers.join(", ");
+    return layers.isEmpty() ? tl("CLR / NIL SIG CLOUDS") : layers.join(", ");
 }
 
 } // namespace apron

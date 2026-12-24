@@ -5,6 +5,7 @@
 #include "app/Theme.h"
 #include "domain/PostFlight.h"
 #include "domain/TechnicalLog.h"
+#include "domain/Language.h"
 
 #include <QBrush>
 #include <QCheckBox>
@@ -39,27 +40,27 @@ MaintenanceTab::MaintenanceTab(DispatchController* controller, QWidget* parent)
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(6, 6, 6, 6);
 
-    auto* fleetBox = new QGroupBox("Fleet Airframe Totals", this);
+    auto* fleetBox = new QGroupBox(tl("Fleet Airframe Totals"), this);
     auto* fl = new QVBoxLayout(fleetBox);
-    m_fleet = makeRecordTable(fleetBox, {"Tail", "Model", "Airframe Hours", "Cycles", "Tracked Flights",
-                                   "Overdue", "Due Soon", "Items", "Defects"});
+    m_fleet = makeRecordTable(fleetBox, {tl("Tail"), tl("Model"), tl("Airframe Hours"), "Cycles", tl("Tracked Flights"),
+                                   tl("Overdue", "maintenance"), tl("Due Soon"), tl("Items"), tl("Defects")});
     m_fleet->setMaximumHeight(200);
     fl->addWidget(m_fleet);
     root->addWidget(fleetBox);
 
-    auto* itemsBox = new QGroupBox("Maintenance Items", this);
+    auto* itemsBox = new QGroupBox(tl("Maintenance Items"), this);
     auto* il = new QVBoxLayout(itemsBox);
     auto* bar = new QHBoxLayout();
-    m_itemsLabel = new QLabel("Select an aircraft.", itemsBox);
+    m_itemsLabel = new QLabel(tl("Select an aircraft."), itemsBox);
     m_itemsLabel->setStyleSheet(themed("font-family:'Courier New',monospace; font-weight:bold; color:#0a246a;"));
-    m_btnDone = new QPushButton("Mark Selected Item Done Now", itemsBox);
-    m_btnDone->setToolTip("Record the item as done at the current airframe hours, cycles and today's date");
-    m_btnEdit = new QPushButton("Edit Items...", itemsBox);
+    m_btnDone = new QPushButton(tl("Mark Selected Item Done Now"), itemsBox);
+    m_btnDone->setToolTip(tl("Record the item as done at the current airframe hours, cycles and today's date"));
+    m_btnEdit = new QPushButton(tl("Edit Items..."), itemsBox);
     bar->addWidget(m_itemsLabel, 1);
     bar->addWidget(m_btnDone);
     bar->addWidget(m_btnEdit);
     il->addLayout(bar);
-    m_items = makeRecordTable(itemsBox, {"Item", "State", "Remaining", "Interval", "Last Done", "Notes"});
+    m_items = makeRecordTable(itemsBox, {tl("Item"), tl("State"), tl("Remaining"), tl("Interval"), tl("Last Done"), "Notes"});
     il->addWidget(m_items);
     root->addWidget(itemsBox, 1);
     root->addWidget(buildTechnicalLog(), 1);
@@ -78,13 +79,13 @@ MaintenanceTab::MaintenanceTab(DispatchController* controller, QWidget* parent)
         if (acId.isEmpty() || !it) return;
         const QString itemId = it->data(Qt::UserRole).toString(); // the table may be filled again while the question is open
         const auto ans = QMessageBox::question(
-            this, "Mark Maintenance Done",
-            QString("Record '%1' as done now (current airframe hours, cycles and today's date)?").arg(it->text()),
+            this, tl("Mark Maintenance Done"),
+            tl("Record '%1' as done now (current airframe hours, cycles and today's date)?").arg(it->text()),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
         if (ans != QMessageBox::Yes) return;
         QString err;
         if (!m_controller->markMaintenanceDone(acId, itemId, &err)) {
-            QMessageBox::warning(this, "Maintenance", err);
+            QMessageBox::warning(this, tl("Maintenance"), err);
         }
     });
     auto* refreshShown = new RefreshWhenShown(this, [this]() { refresh(); });
@@ -93,19 +94,19 @@ MaintenanceTab::MaintenanceTab(DispatchController* controller, QWidget* parent)
 }
 
 QWidget* MaintenanceTab::buildTechnicalLog() {
-    auto* box = new QGroupBox("Technical Log", this);
+    auto* box = new QGroupBox(tl("Technical Log"), this);
     auto* lay = new QVBoxLayout(box);
     auto* bar = new QHBoxLayout();
-    m_showFixed = new QCheckBox("Show fixed defects", box);
-    m_btnReport = new QPushButton("Report a Defect...", box);
-    m_btnReport->setToolTip("The aircraft stays on the ground until the defect is fixed, or deferred to a date");
-    m_btnDefect = new QPushButton("Defer, Fix or Edit...", box);
+    m_showFixed = new QCheckBox(tl("Show fixed defects"), box);
+    m_btnReport = new QPushButton(tl("Report a Defect..."), box);
+    m_btnReport->setToolTip(tl("The aircraft stays on the ground until the defect is fixed, or deferred to a date"));
+    m_btnDefect = new QPushButton(tl("Defer, Fix or Edit..."), box);
     bar->addWidget(m_showFixed);
     bar->addStretch();
     bar->addWidget(m_btnReport);
     bar->addWidget(m_btnDefect);
     lay->addLayout(bar);
-    m_defects = makeRecordTable(box, {"Reported", "State", "Defect", "Deferred To", "Limits", "Mission", "Repair"});
+    m_defects = makeRecordTable(box, {tl("Reported"), tl("State"), tl("Defect"), tl("Deferred To"), tl("Limits"), "Mission", tl("Repair")});
     lay->addWidget(m_defects);
     connect(m_showFixed, &QCheckBox::toggled, this, &MaintenanceTab::refreshDefects);
     connect(m_btnReport, &QPushButton::clicked, this, [this]() { editDefect(true); });
@@ -129,7 +130,7 @@ void MaintenanceTab::editDefect(bool isNew) {
     DefectDialog dlg(defect, ac->tailNumber, QDateTime::currentDateTimeUtc().date(), this);
     if (dlg.exec() != QDialog::Accepted) return;
     QString err;
-    if (!m_controller->saveDefect(aircraftId, dlg.defect(), &err)) QMessageBox::warning(this, "Technical Log", err);
+    if (!m_controller->saveDefect(aircraftId, dlg.defect(), &err)) QMessageBox::warning(this, tl("Technical Log"), err);
 }
 
 void MaintenanceTab::refreshDefects() {
@@ -145,7 +146,7 @@ void MaintenanceTab::refreshDefects() {
         const DefectState state = defectState(d, today);
         if (state == DefectState::Fixed && !m_showFixed->isChecked()) continue;
         QStringList limits;
-        if (d.maxFlightLevel > 0) limits << QString("Not above FL%1").arg(d.maxFlightLevel, 3, 10, QChar('0'));
+        if (d.maxFlightLevel > 0) limits << tl("Not above FL%1").arg(d.maxFlightLevel, 3, 10, QChar('0'));
         if (!d.restriction.isEmpty()) limits << d.restriction;
         const int r = m_defects->rowCount();
         m_defects->insertRow(r);
@@ -218,7 +219,7 @@ void MaintenanceTab::refreshItems() {
     m_items->setRowCount(0);
     m_btnEdit->setEnabled(ac != nullptr);
     if (!ac) {
-        m_itemsLabel->setText("Select an aircraft.");
+        m_itemsLabel->setText(tl("Select an aircraft."));
         m_btnDone->setEnabled(false);
         return;
     }
@@ -230,11 +231,11 @@ void MaintenanceTab::refreshItems() {
         }
         QStringList interval;
         if (item.intervalHours > 0) interval << QString("%1 h").arg(item.intervalHours, 0, 'f', 1);
-        if (item.intervalCycles > 0) interval << QString("%1 cyc").arg(item.intervalCycles);
-        if (item.intervalDays > 0) interval << QString("%1 d").arg(item.intervalDays);
+        if (item.intervalCycles > 0) interval << tl("%1 cyc").arg(item.intervalCycles);
+        if (item.intervalDays > 0) interval << tl("%1 d").arg(item.intervalDays);
         QStringList last;
         if (item.lastDoneHours > 0) last << QString("%1 h").arg(item.lastDoneHours, 0, 'f', 1);
-        if (item.lastDoneCycles > 0) last << QString("%1 cyc").arg(item.lastDoneCycles);
+        if (item.lastDoneCycles > 0) last << tl("%1 cyc").arg(item.lastDoneCycles);
         if (!item.lastDoneDate.isEmpty()) last << item.lastDoneDate;
 
         const int r = m_items->rowCount();
@@ -253,7 +254,7 @@ void MaintenanceTab::refreshItems() {
     m_items->horizontalHeader()->setStretchLastSection(true);
     const AirframeTotals totals = m_controller->airframeTotalsFor(acId);
     m_itemsLabel->setText(ac->maintenance.isEmpty()
-                              ? QString("%1: no maintenance items. Use Edit Items... to add inspections.").arg(ac->tailNumber)
+                              ? tl("%1: no maintenance items. Use Edit Items... to add inspections.").arg(ac->tailNumber)
                               : QString("%1  |  %2 H  |  %3 CYC").arg(ac->tailNumber)
                                     .arg(totals.hours, 0, 'f', 1).arg(totals.cycles));
     m_btnDone->setEnabled(!ac->maintenance.isEmpty());

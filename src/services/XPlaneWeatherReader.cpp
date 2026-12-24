@@ -1,6 +1,7 @@
 #include "XPlaneWeatherReader.h"
 #include "WeatherService.h"
 #include "domain/Geo.h"
+#include "domain/Language.h"
 
 #include <QDir>
 #include <QFile>
@@ -51,7 +52,7 @@ constexpr qint64 kMaxMetarAgeSec = 2 * 3600;
 constexpr double kAroundAircraftNm = 50.0;
 
 QString timeLabel(const QDateTime& utc) {
-    return QLocale::c().toString(utc.toUTC(), "d MMM yyyy HH:mm") + "Z";
+    return textLocale().toString(utc.toUTC(), "d MMM yyyy HH:mm") + "Z";
 }
 
 // "metar-2026-12-15-11.45.txt"; X-Plane 11's METAR.rwx has no time in its name
@@ -107,11 +108,11 @@ StationWeather weatherAroundAircraft(const XPlaneAircraftState& st, const QStrin
     }
     w.flightCategory = deriveFlightCategory(w.ceilingFt, st.visibilitySm);
     w.metarRaw = QString("%1 [%2] %3/%4KT VIS %5SM%6%7 Q%8")
-                     .arg(icao, setting ? "X-PLANE WEATHER SETTING" : "X-PLANE AROUND AIRCRAFT")
+                     .arg(icao, setting ? tl("X-PLANE WEATHER SETTING") : tl("X-PLANE AROUND AIRCRAFT"))
                      .arg(*w.windDirDegTrue, 3, 10, QChar('0'))
                      .arg(w.windSpeedKts, 2, 10, QChar('0'))
                      .arg(w.visibility)
-                     .arg(w.ceilingFt ? QString(" CEILING %1FT").arg(*w.ceilingFt) : QString())
+                     .arg(w.ceilingFt ? tl(" CEILING %1FT").arg(*w.ceilingFt) : QString())
                      .arg(w.tempC ? QString(" %1C").arg(static_cast<int>(*w.tempC)) : QString())
                      .arg(static_cast<int>(std::lround(st.qnhHpa)));
     return w;
@@ -516,7 +517,7 @@ XPlaneRouteWeatherReport XPlaneWeatherReader::resolveRouteAndVicinityWeather(
 
     if (!metarFile.isEmpty()) {
         report.metarFilePath = metarFile;
-        report.sourceDescription = "X-Plane real weather, " + timeLabel(report.reportsUtc);
+        report.sourceDescription = tl("X-Plane real weather, ") + timeLabel(report.reportsUtc);
 
         readFile(metarFile);
 
@@ -527,16 +528,16 @@ XPlaneRouteWeatherReport XPlaneWeatherReader::resolveRouteAndVicinityWeather(
         xpMetars = parseXPlaneMetarFile(m_cachedBytes, wanted, report.reportsUtc);
     } else if (report.simulatorOwnWeather) {
         report.sourceDescription = liveAircraft->weatherSource == kPluginWeather
-            ? "X-Plane weather set by a plugin, around the aircraft only"
-            : "X-Plane weather settings, real weather is off";
+            ? tl("X-Plane weather set by a plugin, around the aircraft only")
+            : tl("X-Plane weather settings, real weather is off");
     } else if (xpRoot.isEmpty()) {
-        report.sourceDescription = "X-Plane folder not found, set it in Live Flight > X-Plane Settings";
+        report.sourceDescription = tl("X-Plane folder not found, set it in Live Flight > X-Plane Settings");
     } else if (connected) {
-        report.sourceDescription = "X-Plane has no airport reports for " + timeLabel(weatherTimeUtc) + " yet";
+        report.sourceDescription = tl("X-Plane has no airport reports for %1 yet").arg(timeLabel(weatherTimeUtc));
     } else if (mission && !mission->weather.stations.isEmpty()) {
-        report.sourceDescription = "Weather of the mission briefing";
+        report.sourceDescription = tl("Weather of the mission briefing");
     } else {
-        report.sourceDescription = "No current weather from X-Plane";
+        report.sourceDescription = tl("No current weather from X-Plane");
     }
 
     QList<Candidate> sorted = candidates.values();

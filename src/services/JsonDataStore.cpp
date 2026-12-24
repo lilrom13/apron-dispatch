@@ -1,6 +1,7 @@
 #include "JsonDataStore.h"
 #include "domain/AviationCalc.h"
 #include "domain/WeightBalance.h"
+#include "domain/Language.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -66,7 +67,7 @@ bool JsonDataStore::loadFile(const QString& path, AppData& out, QString* error) 
     QJsonParseError err{};
     const QJsonDocument doc = QJsonDocument::fromJson(bytes, &err);
     if (err.error != QJsonParseError::NoError || !doc.isObject()) {
-        if (error) *error = "JSON parse error: " + err.errorString();
+        if (error) *error = tl("JSON parse error: ") + err.errorString();
         return false;
     }
     return deserialize(doc.object(), out, error);
@@ -107,13 +108,13 @@ bool JsonDataStore::reload() {
         AppData shown;
         m_data = loadFile(m_filePath, shown, nullptr) ? std::move(shown) : createSeedData();
         m_readOnly = true;
-        m_loadWarning = QString("Apron Dispatch is already open with this data file:\n%1\n\n"
+        m_loadWarning = tl("Apron Dispatch is already open with this data file:\n%1\n\n"
                                 "Use the window that is open. This one is read-only: it shows the data as it is now, "
                                 "and nothing you change here is saved.").arg(QDir::toNativeSeparators(m_filePath));
         qint64 pid = 0;
         QString host, program;
         if (m_lock.getLockInfo(&pid, &host, &program) && !host.isEmpty() && host != QSysInfo::machineHostName()) {
-            m_loadWarning += QString("\n\nIt is open on the computer %1. If that computer stopped without closing the program, "
+            m_loadWarning += tl("\n\nIt is open on the computer %1. If that computer stopped without closing the program, "
                                      "delete this file:\n%2").arg(host, QDir::toNativeSeparators(m_filePath + ".lock"));
         }
         return false;
@@ -123,7 +124,7 @@ bool JsonDataStore::reload() {
         m_data = createSeedData();
         QString err;
         if (!persist(m_filePath, &err)) {
-            m_loadWarning = "Could not create the data file: " + err;
+            m_loadWarning = tl("Could not create the data file: ") + err;
         }
         return true;
     }
@@ -135,7 +136,7 @@ bool JsonDataStore::reload() {
         // The file exists but cannot be read (locked, permissions). Never overwrite it.
         m_data = createSeedData();
         m_readOnly = true;
-        m_loadWarning = QString("The data file could not be opened (%1).\n%2\n\n"
+        m_loadWarning = tl("The data file could not be opened (%1).\n%2\n\n"
                                 "Sample data is shown and nothing will be saved until the file can be read "
                                 "and the application is restarted.")
                             .arg(probe.errorString(), m_filePath);
@@ -147,7 +148,7 @@ bool JsonDataStore::reload() {
         if (parsed.schemaVersion > AppData::kCurrentSchemaVersion) {
             m_data = std::move(parsed);
             m_readOnly = true;
-            m_loadWarning = QString("The data file was written by a newer version of Apron Dispatch "
+            m_loadWarning = tl("The data file was written by a newer version of Apron Dispatch "
                                     "(schema %1). It is opened read-only so newer fields are not lost.")
                                 .arg(m_data.schemaVersion);
             return false;
@@ -162,7 +163,7 @@ bool JsonDataStore::reload() {
     if (quarantined.isEmpty()) {
         m_data = createSeedData();
         m_readOnly = true;
-        m_loadWarning = QString("The data file is damaged (%1) and a safety copy could not be made.\n%2\n\n"
+        m_loadWarning = tl("The data file is damaged (%1) and a safety copy could not be made.\n%2\n\n"
                                 "Sample data is shown read-only; the original file is untouched.")
                             .arg(error, m_filePath);
         return false;
@@ -178,7 +179,7 @@ bool JsonDataStore::reload() {
             m_data = std::move(fromBackup);
             QString err;
             persist(m_filePath, &err);
-            m_loadWarning = QString("The data file was damaged (%1).\nIt was copied to:\n%2\n\n"
+            m_loadWarning = tl("The data file was damaged (%1).\nIt was copied to:\n%2\n\n"
                                     "Data was restored from the backup %3. Changes made after that backup are only "
                                     "in the damaged copy.")
                                 .arg(error, quarantined, name);
@@ -189,7 +190,7 @@ bool JsonDataStore::reload() {
     m_data = createSeedData();
     QString err;
     persist(m_filePath, &err);
-    m_loadWarning = QString("The data file was damaged (%1) and no usable backup was found.\n"
+    m_loadWarning = tl("The data file was damaged (%1) and no usable backup was found.\n"
                             "It was copied to:\n%2\n\nThe application started with sample data.")
                         .arg(error, quarantined);
     return false;
@@ -220,12 +221,12 @@ bool JsonDataStore::persist(const QString& targetPath, QString* errorOut) const 
 
 StoreResult JsonDataStore::commit() {
     if (m_readOnly) {
-        return {false, "The data store is read-only for this session (see the warning shown at startup). "
-                       "The change is visible now but was not saved."};
+        return {false, tl("The data store is read-only for this session (see the warning shown at startup). "
+                       "The change is visible now but was not saved.")};
     }
     QString err;
     if (!persist(m_filePath, &err)) {
-        return {false, QString("Could not write %1: %2").arg(m_filePath, err)};
+        return {false, tl("Could not write %1: %2").arg(m_filePath, err)};
     }
     return {};
 }
@@ -265,7 +266,7 @@ DeleteResult JsonDataStore::deleteAirport(const QString& id) {
     for (const auto& m : m_data.missions) {
         if (m.departureAirportId == id || m.arrivalAirportId == id || m.alternateAirportId == id ||
             m.postFlight.landedAirportId == id) {
-            return {false, QString("Cannot delete this airport because mission %1 uses it as departure, "
+            return {false, tl("Cannot delete this airport because mission %1 uses it as departure, "
                                    "arrival or alternate, or landed there.").arg(m.missionCode)};
         }
     }
@@ -315,7 +316,7 @@ StoreResult JsonDataStore::saveAircraft(Aircraft& aircraft) {
 DeleteResult JsonDataStore::deleteAircraft(const QString& id) {
     for (const auto& m : m_data.missions) {
         if (m.aircraftId == id) {
-            return {false, QString("Cannot delete this aircraft because it is assigned to mission %1.")
+            return {false, tl("Cannot delete this aircraft because it is assigned to mission %1.")
                                .arg(m.missionCode)};
         }
     }
@@ -379,17 +380,17 @@ bool JsonDataStore::exportBackupJson(const QString& filePath, QString* errorOut)
 
 bool JsonDataStore::importBackupJson(const QString& filePath, QString* errorOut) {
     if (m_readOnly) {
-        if (errorOut) *errorOut = "The data store is read-only for this session.";
+        if (errorOut) *errorOut = tl("The data store is read-only for this session.");
         return false;
     }
     AppData imported;
     QString error;
     if (!loadFile(filePath, imported, &error)) {
-        if (errorOut) *errorOut = "Selected file is not a valid Apron Dispatch backup: " + error;
+        if (errorOut) *errorOut = tl("Selected file is not a valid Apron Dispatch backup: ") + error;
         return false;
     }
     if (imported.schemaVersion > AppData::kCurrentSchemaVersion) {
-        if (errorOut) *errorOut = "This backup was made by a newer version of Apron Dispatch.";
+        if (errorOut) *errorOut = tl("This backup was made by a newer version of Apron Dispatch.");
         return false;
     }
 
@@ -400,7 +401,7 @@ bool JsonDataStore::importBackupJson(const QString& filePath, QString* errorOut)
                                     QDateTime::currentDateTimeUtc().toString("yyyyMMdd-HHmmss"));
     QDir().mkpath(backupDirectory());
     if (!persist(safety, &error)) {
-        if (errorOut) *errorOut = "Could not save a safety copy of the current data first: " + error;
+        if (errorOut) *errorOut = tl("Could not save a safety copy of the current data first: ") + error;
         return false;
     }
 

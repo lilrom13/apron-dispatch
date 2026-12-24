@@ -1,6 +1,7 @@
 #include "TripSheet.h"
 #include "Colours.h"
 #include "domain/Daylight.h"
+#include "domain/Language.h"
 
 #include <QImage>
 #include <QLocale>
@@ -49,7 +50,7 @@ LocalMoment localMoment(const Airport* airport, const QDateTime& utc) {
     if (!utc.isValid()) return out;
     const auto zone = airport ? localZone(*airport) : std::nullopt;
     if (!zone) return {utc.toUTC(), "UTC", 0, false};
-    return {utc.toTimeZone(zone->zone), zone->guessed ? "local time, to be confirmed" : "local time", zone->zone.offsetFromUtc(utc), true};
+    return {utc.toTimeZone(zone->zone), zone->guessed ? tl("local time, to be confirmed") : tl("local time"), zone->zone.offsetFromUtc(utc), true};
 }
 
 QString townOf(const Airport& a) { return a.city.trimmed().isEmpty() ? a.name : a.city.trimmed(); }
@@ -57,7 +58,7 @@ QString townOf(const Airport& a) { return a.city.trimmed().isEmpty() ? a.name : 
 QString hoursText(int seconds) {
     const int minutes = std::abs(seconds) / 60;
     if (minutes % 60) return QString("%1 h %2 min").arg(minutes / 60).arg(minutes % 60);
-    return QString("%1 hour%2").arg(minutes / 60).arg(minutes == 60 ? "" : "s");
+    return tl("%1 hour%2").arg(minutes / 60).arg(minutes == 60 ? "" : "s");
 }
 
 void writeHeader(QTextCursor& cur, const TripSheetLeg& first, const QColor& colour) {
@@ -80,7 +81,7 @@ void writeHeader(QTextCursor& cur, const TripSheetLeg& first, const QColor& colo
     QTextBlockFormat block;
     block.setAlignment(Qt::AlignRight);
     right.setBlockFormat(block);
-    right.insertText("Your trip", textFormat(17));
+    right.insertText(tl("Your trip"), textFormat(17));
     if (!first.mission.title.trimmed().isEmpty()) right.insertText("\n" + first.mission.title.trimmed(), textFormat(10, false, kQuiet));
     cur.movePosition(QTextCursor::End);
 }
@@ -94,15 +95,15 @@ void writeEnd(QTextTable* table, int column, const QString& title, const Airport
     if (at.when.isValid()) {
         c.insertText(at.when.toString("HH:mm"), textFormat(22, true));
         c.insertText("  " + at.note, textFormat(9, false, kQuiet));
-        if (at.when.date() != startDate) c.insertText("\n" + QLocale(QLocale::English).toString(at.when.date(), "dddd d MMMM"), textFormat(10, true));
+        if (at.when.date() != startDate) c.insertText("\n" + textLocale().toString(at.when.date(), "dddd d MMMM"), textFormat(10, true));
     } else {
-        c.insertText("To be confirmed", textFormat(14, true));
+        c.insertText(tl("To be confirmed"), textFormat(14, true));
     }
     if (!airport) return;
     c.insertText("\n" + airport->name, textFormat(11, true));
     const QString place = airport->city.trimmed().isEmpty() ? airport->country : airport->country.isEmpty() ? airport->city : airport->city + ", " + airport->country;
     c.insertText(QString("\n%1%2%3").arg(place, place.isEmpty() ? "" : "  -  ", airport->iata.isEmpty() ? airport->icao : airport->iata + " / " + airport->icao), textFormat(9.5, false, kQuiet));
-    if (!handler.trimmed().isEmpty()) c.insertText("\nTerminal: " + handler.trimmed(), textFormat(10.5));
+    if (!handler.trimmed().isEmpty()) c.insertText(tl("\nTerminal: ") + handler.trimmed(), textFormat(10.5));
 }
 
 void writeLeg(QTextCursor& cur, const TripSheetLeg& leg, int number, int count, const QColor& colour) {
@@ -120,29 +121,29 @@ void writeLeg(QTextCursor& cur, const TripSheetLeg& leg, int number, int count, 
     QTextTableCell heading = table->cellAt(0, 0);
     heading.setFormat(bar);
     QStringList title;
-    if (count > 1) title << QString("Flight %1 of %2").arg(number).arg(count);
-    title << (from.when.isValid() ? QLocale(QLocale::English).toString(from.when.date(), "dddd d MMMM yyyy") : QString("Date to be confirmed"));
-    title << QString("%1 to %2").arg(dep ? townOf(*dep) : "?", arr ? townOf(*arr) : "?");
+    if (count > 1) title << tl("Flight %1 of %2").arg(number).arg(count);
+    title << (from.when.isValid() ? textLocale().toString(from.when.date(), "dddd d MMMM yyyy") : tl("Date to be confirmed"));
+    title << tl("%1 to %2").arg(dep ? townOf(*dep) : "?", arr ? townOf(*arr) : "?");
     heading.firstCursorPosition().insertText(title.join("   |   "), textFormat(11, true, readableOn(background)));
-    writeEnd(table, 0, "DEPARTURE", dep, from, m.departureFbo.trimmed().isEmpty() && dep ? dep->fboName : m.departureFbo, from.when.date());
-    writeEnd(table, 1, "ARRIVAL", arr, to, m.arrivalFbo.trimmed().isEmpty() && arr ? arr->fboName : m.arrivalFbo, from.when.date());
+    writeEnd(table, 0, tl("DEPARTURE"), dep, from, m.departureFbo.trimmed().isEmpty() && dep ? dep->fboName : m.departureFbo, from.when.date());
+    writeEnd(table, 1, tl("ARRIVAL"), arr, to, m.arrivalFbo.trimmed().isEmpty() && arr ? arr->fboName : m.arrivalFbo, from.when.date());
     cur.movePosition(QTextCursor::End);
 
     QList<std::pair<QString, QString>> rows;
-    rows << std::pair(QString("Flight time"), "About " + hoursText(leg.metrics.estimatedMinutes * 60));
+    rows << std::pair(tl("Flight time"), tl("About ") + hoursText(leg.metrics.estimatedMinutes * 60));
     if (from.known && to.known && from.offsetSec != to.offsetSec && dep && arr) {
-        rows << std::pair(QString("Time change"), QString("%1 is %2 %3 %4").arg(townOf(*arr), hoursText(to.offsetSec - from.offsetSec),
-                                                                                 to.offsetSec > from.offsetSec ? "ahead of" : "behind", townOf(*dep)));
+        rows << std::pair(tl("Time change"), tl("%1 is %2 %3 %4").arg(townOf(*arr), hoursText(to.offsetSec - from.offsetSec),
+                                                                                 to.offsetSec > from.offsetSec ? tl("ahead of") : tl("behind"), townOf(*dep)));
     }
-    if (const Aircraft* ac = leg.inputs.ac) rows << std::pair(QString("Aircraft"), ac->model + ", " + ac->tailNumber);
+    if (const Aircraft* ac = leg.inputs.ac) rows << std::pair(tl("Aircraft"), ac->model + ", " + ac->tailNumber);
     QStringList crew;
     for (const QString& name : {m.captainName.trimmed(), m.firstOfficerName.trimmed()}) if (!name.isEmpty()) crew << name;
-    if (!crew.isEmpty()) rows << std::pair(QString("Crew"), crew.join(", "));
+    if (!crew.isEmpty()) rows << std::pair(tl("Crew"), crew.join(", "));
     QStringList names;
     for (const Passenger& p : m.passengers) if (!p.fullName.trimmed().isEmpty()) names << p.fullName.trimmed();
-    if (!names.isEmpty()) rows << std::pair(QString("Passengers"), names.join(", "));
-    if (!m.cateringNotes.trimmed().isEmpty()) rows << std::pair(QString("On board"), m.cateringNotes.trimmed());
-    if (!m.groundTransportNotes.trimmed().isEmpty()) rows << std::pair(QString("Ground transport"), m.groundTransportNotes.trimmed());
+    if (!names.isEmpty()) rows << std::pair(tl("Passengers"), names.join(", "));
+    if (!m.cateringNotes.trimmed().isEmpty()) rows << std::pair(tl("On board"), m.cateringNotes.trimmed());
+    if (!m.groundTransportNotes.trimmed().isEmpty()) rows << std::pair(tl("Ground transport"), m.groundTransportNotes.trimmed());
     QTextTableFormat below = tableFormat({22, 78});
     below.setTopMargin(10.0);
     below.setBottomMargin(16.0);
@@ -165,7 +166,7 @@ std::unique_ptr<QTextDocument> createTripSheet(const QList<TripSheetLeg>& legs) 
     writeHeader(cur, legs.first(), colour);
     for (int i = 0; i < legs.size(); ++i) writeLeg(cur, legs[i], i + 1, legs.size(), colour);
     cur.insertBlock();
-    cur.insertText("The times can change with the weather and the traffic. Please bring your travel documents.", textFormat(9, false, kQuiet));
+    cur.insertText(tl("The times can change with the weather and the traffic. Please bring your travel documents."), textFormat(9, false, kQuiet));
     return doc;
 }
 

@@ -1,5 +1,6 @@
 #include "SimBriefLink.h"
 #include "RunwayPlanning.h"
+#include "Language.h"
 
 #include <QLocale>
 #include <QRegularExpression>
@@ -62,11 +63,11 @@ SimBriefRequest simBriefRequestFor(const Mission& mission, const Airport* dep, c
 
 QUrl simBriefDispatchUrl(const SimBriefRequest& request, QString* error) {
     QStringList missing;
-    if (request.orig.isEmpty()) missing << "departure airport";
-    if (request.dest.isEmpty()) missing << "destination";
-    if (request.type.isEmpty()) missing << "aircraft type";
+    if (request.orig.isEmpty()) missing << tl("departure airport");
+    if (request.dest.isEmpty()) missing << tl("destination", "airport");
+    if (request.type.isEmpty()) missing << tl("aircraft type");
     if (!missing.isEmpty()) {
-        if (error) *error = "SimBrief needs the " + missing.join(" and the ") + ".";
+        if (error) *error = tl("SimBrief needs the ") + missing.join(tl(" and the ")) + ".";
         return {};
     }
 

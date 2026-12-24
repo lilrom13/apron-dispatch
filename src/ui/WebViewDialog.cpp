@@ -3,6 +3,7 @@
 #include "app/WeatherWebServer.h"
 #include "app/Theme.h"
 #include "domain/QrCode.h"
+#include "domain/Language.h"
 
 #include <QCheckBox>
 #include <QClipboard>
@@ -48,13 +49,13 @@ QString addressWithCode(const WeatherWebServer& server, const QString& url) {
 
 WebViewDialog::WebViewDialog(DispatchController* controller, WeatherWebServer* server, QWidget* parent)
     : QDialog(parent), m_controller(controller), m_server(server) {
-    setWindowTitle("Web View for iPad");
+    setWindowTitle(tl("Web View for iPad"));
     setMinimumWidth(470);
     const DispatchSettings& settings = m_controller->data().settings;
 
     auto* root = new QVBoxLayout(this);
-    auto* intro = new QLabel("Shows the live map, its weather and the flight plan in the browser of an iPad, tablet or phone on the same "
-                             "Wi-Fi network as this PC. The page can only be looked at; it cannot change anything here.", this);
+    auto* intro = new QLabel(tl("Shows the live map, its weather and the flight plan in the browser of an iPad, tablet or phone on the same "
+                             "Wi-Fi network as this PC. The page can only be looked at; it cannot change anything here."), this);
     intro->setWordWrap(true);
     root->addWidget(intro);
 
@@ -77,31 +78,31 @@ WebViewDialog::WebViewDialog(DispatchController* controller, WeatherWebServer* s
     m_port = new QSpinBox(this);
     m_port->setRange(1024, 65535);
     m_port->setValue(settings.webServerPort);
-    form->addRow("Status:", m_status);
-    form->addRow("Open on the iPad:", m_address);
+    form->addRow(tl("Status:"), m_status);
+    form->addRow(tl("Open on the iPad:"), m_address);
     form->addRow("", m_otherAddresses);
-    m_newCode = new QPushButton("New Code", this);
-    m_newCode->setToolTip("Locks out every device until it gets the new code.");
+    m_newCode = new QPushButton(tl("New Code"), this);
+    m_newCode->setToolTip(tl("Locks out every device until it gets the new code."));
     auto* codeRow = new QHBoxLayout();
     codeRow->addWidget(m_code);
     codeRow->addWidget(m_newCode);
     codeRow->addStretch();
-    form->addRow("Access code:", codeRow);
+    form->addRow(tl("Access code:"), codeRow);
     m_qr = new QLabel(this);
-    form->addRow("Or scan with its camera:", m_qr);
-    form->addRow("Connected devices:", m_devices);
-    form->addRow("Port:", m_port);
+    form->addRow(tl("Or scan with its camera:"), m_qr);
+    form->addRow(tl("Connected devices:"), m_devices);
+    form->addRow(tl("Port:"), m_port);
     root->addLayout(form);
 
-    m_autoStart = new QCheckBox("Start the web view together with the application", this);
+    m_autoStart = new QCheckBox(tl("Start the web view together with the application"), this);
     m_autoStart->setChecked(settings.webServerAutoStart);
     root->addWidget(m_autoStart);
-    m_briefing = new QCheckBox("Also show the briefing sheet, with the names of crew and passengers", this);
+    m_briefing = new QCheckBox(tl("Also show the briefing sheet, with the names of crew and passengers"), this);
     m_briefing->setChecked(settings.webServerBriefing);
     root->addWidget(m_briefing);
 
-    auto* note = new QLabel("If Windows asks whether to allow access, tick private networks and allow it. "
-                            "If the iPad cannot open the page, check that the PC's Wi-Fi is set as a private network.", this);
+    auto* note = new QLabel(tl("If Windows asks whether to allow access, tick private networks and allow it. "
+                            "If the iPad cannot open the page, check that the PC's Wi-Fi is set as a private network."), this);
     note->setWordWrap(true);
     note->setStyleSheet(themed("color:#444444;"));
     root->addWidget(note);
@@ -109,7 +110,7 @@ WebViewDialog::WebViewDialog(DispatchController* controller, WeatherWebServer* s
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     m_toggle = buttons->addButton("", QDialogButtonBox::ActionRole);
-    m_copy = buttons->addButton("Copy Address", QDialogButtonBox::ActionRole);
+    m_copy = buttons->addButton(tl("Copy Address"), QDialogButtonBox::ActionRole);
     root->addWidget(buttons);
 
     connect(m_toggle, &QPushButton::clicked, this, &WebViewDialog::toggle);
@@ -155,8 +156,8 @@ void WebViewDialog::toggle() {
     saveOptions();
     QString error;
     if (!m_server->start(&error)) {
-        QMessageBox::warning(this, "Web View",
-                             QString("The web view could not start on port %1:\n%2\n\nTry another port.")
+        QMessageBox::warning(this, tl("Web View"),
+                             tl("The web view could not start on port %1:\n%2\n\nTry another port.")
                                  .arg(m_port->value()).arg(error));
     }
 }
@@ -164,13 +165,13 @@ void WebViewDialog::toggle() {
 void WebViewDialog::refresh() {
     const bool on = m_server->isRunning();
     const QStringList urls = on ? m_server->urls() : QStringList{};
-    m_status->setText(on ? "ON" : "OFF");
+    m_status->setText(on ? tl("ON", "web") : tl("OFF", "web"));
     m_status->setStyleSheet(themed(on ? "color:#006400; font-weight:bold;" : "color:#800000; font-weight:bold;"));
     const auto setIfChanged = [](QLabel* label, const QString& text) { // keeps a text selection
         if (label->text() != text) label->setText(text);
     };
-    setIfChanged(m_address, !on ? "---" : urls.isEmpty() ? "This PC is not on a local network" : urls.first());
-    setIfChanged(m_otherAddresses, urls.size() > 1 ? "If that does not open, try " + urls.mid(1).join(" or ") : QString());
+    setIfChanged(m_address, !on ? "---" : urls.isEmpty() ? tl("This PC is not on a local network") : urls.first());
+    setIfChanged(m_otherAddresses, urls.size() > 1 ? tl("If that does not open, try ") + urls.mid(1).join(tl(" or ")) : QString());
     m_otherAddresses->setVisible(urls.size() > 1);
     setIfChanged(m_code, on ? m_server->accessCode() : "---");
     const QString scan = urls.isEmpty() ? QString() : addressWithCode(*m_server, urls.first());
@@ -181,7 +182,7 @@ void WebViewDialog::refresh() {
     }
     m_newCode->setEnabled(on);
     m_devices->setText(on ? QString::number(m_server->connectedDevices()) : "---");
-    m_toggle->setText(on ? "Stop" : "Start");
+    m_toggle->setText(on ? tl("Stop") : tl("Start"));
     m_copy->setEnabled(!urls.isEmpty());
     m_port->setEnabled(!on);
 }

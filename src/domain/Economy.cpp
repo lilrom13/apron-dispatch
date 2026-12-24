@@ -1,6 +1,7 @@
 #include "Economy.h"
 #include "FuelPlanner.h"
 #include "PostFlight.h"
+#include "Language.h"
 
 #include <QLocale>
 #include <algorithm>
@@ -9,7 +10,7 @@
 namespace apron {
 
 namespace {
-QString grouped(int amount) { return QLocale(QLocale::English, QLocale::UnitedKingdom).toString(amount); }
+QString grouped(int amount) { return textLocale().toString(amount); }
 
 FlightMoney moneyFor(const EconomySettings& set, const Mission& m, const MissionInputs& in, int plannedMinutes, int minutes, int burnedLbs, int landings) {
     FlightMoney out;
@@ -63,7 +64,7 @@ std::optional<TankeringOffer> tankeringOffer(const EconomySettings& set, const M
 QString moneyText(int amount, const QString& currency) { return grouped(amount) + " " + currency; }
 
 QString describeMoney(const FlightMoney& m, const QString& currency) {
-    return QString("%1%2: %3 less fuel %4, aircraft %5, crew %6 and fees %7")
+    return tl("%1%2: %3 less fuel %4, aircraft %5, crew %6 and fees %7")
         .arg(m.result() > 0 ? "+" : "", moneyText(m.result(), currency), moneyText(m.income, currency), grouped(m.fuel), grouped(m.aircraft), grouped(m.crew),
              grouped(m.fees));
 }

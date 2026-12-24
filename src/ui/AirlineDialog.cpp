@@ -1,6 +1,8 @@
 #include "AirlineDialog.h"
 #include "app/Theme.h"
 #include "printing/Colours.h"
+#include "UiHelpers.h"
+#include "domain/Language.h"
 
 #include <QBuffer>
 #include <QColorDialog>
@@ -31,41 +33,41 @@ constexpr QSize kLogoPreview(160, 36);
 }
 
 AirlineDialog::AirlineDialog(const AppData& data, QWidget* parent) : QDialog(parent), m_initial(data.settings) {
-    setWindowTitle("Airline Profile and Crew");
+    setWindowTitle(tl("Airline Profile and Crew"));
     resize(980, 640);
     auto* root = new QVBoxLayout(this);
 
-    auto* airlineBox = new QGroupBox("Airline", this);
+    auto* airlineBox = new QGroupBox(tl("Airline"), this);
     auto* form = new QFormLayout(airlineBox);
     m_name = new QLineEdit(m_initial.airlineName, airlineBox);
-    m_name->setPlaceholderText("Shown in the window and at the top of every briefing");
+    m_name->setPlaceholderText(tl("Shown in the window and at the top of every briefing"));
     m_code = new QLineEdit(m_initial.airlineCode, airlineBox);
-    m_code->setPlaceholderText("1 to 4 letters or digits");
+    m_code->setPlaceholderText(tl("1 to 4 letters or digits"));
     m_code->setValidator(new QRegularExpressionValidator(QRegularExpression("[A-Za-z0-9]{1,4}"), m_code));
-    m_code->setToolTip("Starts the codes of new missions, for example VA-2612-001");
+    m_code->setToolTip(tl("Starts the codes of new missions, for example VA-2612-001"));
     m_callsign = new QLineEdit(m_initial.airlineCallsign, airlineBox);
-    m_callsign->setPlaceholderText("Radio callsign, e.g. APRON");
-    form->addRow("Name *:", m_name);
-    form->addRow("Code *:", m_code);
-    form->addRow("Callsign:", m_callsign);
+    m_callsign->setPlaceholderText(tl("Radio callsign, e.g. APRON"));
+    form->addRow(tl("Name *:"), m_name);
+    form->addRow(tl("Code *:"), m_code);
+    form->addRow(tl("Callsign:"), m_callsign);
     auto* logoRow = new QHBoxLayout();
     m_logoPicture = new QLabel(airlineBox);
     m_logoPicture->setMinimumHeight(kLogoPreview.height());
-    auto* chooseLogo = new QPushButton("Choose...", airlineBox);
-    chooseLogo->setToolTip("A PNG or JPEG picture, printed at the top of every briefing");
-    m_removeLogo = new QPushButton("Remove", airlineBox);
+    auto* chooseLogo = new QPushButton(tl("Choose..."), airlineBox);
+    chooseLogo->setToolTip(tl("A PNG or JPEG picture, printed at the top of every briefing"));
+    m_removeLogo = new QPushButton(tl("Remove"), airlineBox);
     logoRow->addWidget(m_logoPicture);
     logoRow->addWidget(chooseLogo);
     logoRow->addWidget(m_removeLogo);
     m_colour = new QPushButton(airlineBox);
-    m_colour->setToolTip("Of the headings of the briefing and of the bar at the top of the window");
-    m_removeColour = new QPushButton("Remove", airlineBox);
+    m_colour->setToolTip(tl("Of the headings of the briefing and of the bar at the top of the window"));
+    m_removeColour = new QPushButton(tl("Remove"), airlineBox);
     logoRow->addSpacing(24);
-    logoRow->addWidget(new QLabel("Colour:", airlineBox));
+    logoRow->addWidget(new QLabel(tl("Colour:"), airlineBox));
     logoRow->addWidget(m_colour);
     logoRow->addWidget(m_removeColour);
     logoRow->addStretch();
-    form->addRow("Logo:", logoRow);
+    form->addRow(tl("Logo:"), logoRow);
     setColour(m_initial.airlineColour);
     connect(m_colour, &QPushButton::clicked, this, &AirlineDialog::chooseColour);
     connect(m_removeColour, &QPushButton::clicked, this, [this]() { setColour({}); });
@@ -74,10 +76,10 @@ AirlineDialog::AirlineDialog(const AppData& data, QWidget* parent) : QDialog(par
     connect(m_removeLogo, &QPushButton::clicked, this, [this]() { setLogo({}); });
     root->addWidget(airlineBox);
 
-    auto* crewBox = new QGroupBox("Crew", this);
+    auto* crewBox = new QGroupBox(tl("Crew", "people"), this);
     auto* crewLay = new QVBoxLayout(crewBox);
     m_crew = new QTableWidget(0, ColCount, crewBox);
-    m_crew->setHorizontalHeaderLabels({"Name", "Position", "Licence No.", "Licence Until", "Medical Until", "Base (ICAO)", "SimBrief ID", "Notes"});
+    m_crew->setHorizontalHeaderLabels({tl("Name"), tl("Position"), tl("Licence No."), tl("Licence Until"), tl("Medical Until"), tl("Base (ICAO)"), tl("SimBrief ID"), "Notes"});
     m_crew->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_crew->verticalHeader()->setVisible(false);
     m_crew->setColumnWidth(ColName, 190);
@@ -90,17 +92,17 @@ AirlineDialog::AirlineDialog(const AppData& data, QWidget* parent) : QDialog(par
     crewLay->addWidget(m_crew);
 
     auto* bar = new QHBoxLayout();
-    auto* btnAdd = new QPushButton("Add Crew Member", crewBox);
-    auto* btnRemove = new QPushButton("Remove", crewBox);
+    auto* btnAdd = new QPushButton(tl("Add Crew Member"), crewBox);
+    auto* btnRemove = new QPushButton(tl("Remove"), crewBox);
     m_defaultCaptain = new QComboBox(crewBox);
     m_defaultCaptain->setEditable(true);
     m_defaultCaptain->setInsertPolicy(QComboBox::NoInsert);
     m_defaultCaptain->setMinimumWidth(220);
-    m_defaultCaptain->setToolTip("Put on new missions, and used when a mission has no captain");
+    m_defaultCaptain->setToolTip(tl("Put on new missions, and used when a mission has no captain"));
     bar->addWidget(btnAdd);
     bar->addWidget(btnRemove);
     bar->addStretch();
-    bar->addWidget(new QLabel("Default captain:", crewBox));
+    bar->addWidget(new QLabel(tl("Default captain:"), crewBox));
     bar->addWidget(m_defaultCaptain);
     crewLay->addLayout(bar);
 
@@ -109,7 +111,7 @@ AirlineDialog::AirlineDialog(const AppData& data, QWidget* parent) : QDialog(par
         auto* spin = new QSpinBox(crewBox);
         spin->setRange(0, most);
         spin->setSuffix(" h");
-        spin->setSpecialValueText("No limit");
+        spin->setSpecialValueText(tl("No limit"));
         spin->setValue(value);
         spin->setToolTip(tip);
         limits->addWidget(new QLabel(label, crewBox));
@@ -118,19 +120,19 @@ AirlineDialog::AirlineDialog(const AppData& data, QWidget* parent) : QDialog(par
         return spin;
     };
     const CrewLimits& set = m_initial.crewLimits;
-    m_maxDuty = addLimit("Longest duty:", set.maxDutyHours, 48, "From an hour before the first flight of a pilot to half an hour after the last one");
-    m_minRest = addLimit("Least rest:", set.minRestHours, 48, "Flights with less rest between them count as one duty");
-    m_minRest->setSpecialValueText("None");
-    m_maxHours = addLimit("Flight time in 28 days:", set.maxFlightHours28Days, 400, "Off-block to on-block, planned and flown");
+    m_maxDuty = addLimit(tl("Longest duty:"), set.maxDutyHours, 48, tl("From an hour before the first flight of a pilot to half an hour after the last one"));
+    m_minRest = addLimit(tl("Least rest:"), set.minRestHours, 48, tl("Flights with less rest between them count as one duty"));
+    m_minRest->setSpecialValueText(tl("None", "limit"));
+    m_maxHours = addLimit(tl("Flight time in 28 days:"), set.maxFlightHours28Days, 400, tl("Off-block to on-block, planned and flown"));
     limits->addStretch();
     crewLay->addLayout(limits);
     root->addWidget(crewBox, 1);
 
-    auto* planBox = new QGroupBox("Limits of the airline: a flight that breaks one gets an alert", this);
+    auto* planBox = new QGroupBox(tl("Limits of the airline: a flight that breaks one gets an alert"), this);
     auto* planRow = new QHBoxLayout(planBox);
     const auto addPlan = [&](const QString& label, auto* spin, const QString& suffix, const QString& tip) {
         spin->setSuffix(suffix);
-        spin->setSpecialValueText("Not checked");
+        spin->setSpecialValueText(tl("Not checked"));
         spin->setToolTip(tip);
         planRow->addWidget(new QLabel(label, planBox));
         planRow->addWidget(spin);
@@ -151,18 +153,18 @@ AirlineDialog::AirlineDialog(const AppData& data, QWidget* parent) : QDialog(par
     m_minVisibility->setSingleStep(0.5);
     m_minVisibility->setDecimals(2);
     m_minVisibility->setValue(m_initial.minimums.visibilitySm);
-    addPlan("Time on the ground:", m_turnaround, " min", "The least of an aircraft, from the arrival of a flight to the departure of its next one");
-    addPlan("Lowest ceiling:", m_minCeiling, " ft", "At the departure, the arrival and the alternate: in the METAR of now, or in the TAF for later");
-    addPlan("Least visibility:", m_minVisibility, " SM", "The same. 1 SM is 1,600 m, 3 SM are 5 km");
-    addPlan("Strongest wind:", m_maxWind, " kt", "The same, with the gusts");
+    addPlan(tl("Time on the ground:"), m_turnaround, " min", tl("The least of an aircraft, from the arrival of a flight to the departure of its next one"));
+    addPlan(tl("Lowest ceiling:"), m_minCeiling, " ft", tl("At the departure, the arrival and the alternate: in the METAR of now, or in the TAF for later"));
+    addPlan(tl("Least visibility:"), m_minVisibility, " SM", tl("The same. 1 SM is 1,600 m, 3 SM are 5 km"));
+    addPlan(tl("Strongest wind:"), m_maxWind, " kt", tl("The same, with the gusts"));
     planRow->addStretch();
     root->addWidget(planBox);
 
     const EconomySettings& money = m_initial.economy;
-    m_money = new QGroupBox("Money: income, costs and result of every flight", this);
+    m_money = new QGroupBox(tl("Money: income, costs and result of every flight"), this);
     m_money->setCheckable(true);
     m_money->setChecked(money.enabled);
-    m_money->setToolTip("The charter price and the operating cost of an aircraft are in its own window, the fuel price of an airport in the airport's.");
+    m_money->setToolTip(tl("The charter price and the operating cost of an aircraft are in its own window, the fuel price of an airport in the airport's."));
     auto* moneyRow = new QHBoxLayout(m_money);
     const auto addMoney = [&](const QString& label, QWidget* field, const QString& tip) {
         field->setToolTip(tip);
@@ -186,10 +188,10 @@ AirlineDialog::AirlineDialog(const AppData& data, QWidget* parent) : QDialog(par
     };
     m_crewCost = amount(money.crewCostPerHour);
     m_airportFee = amount(money.airportFee);
-    addMoney("Currency:", m_currency, "As it is written behind the amounts");
-    addMoney("Fuel, a US gallon:", m_fuelPrice, "Where an airport has no price of its own");
-    addMoney("Crew, a block hour:", m_crewCost, "All pilots together");
-    addMoney("Each landing:", m_airportFee, "Landing and handling fees");
+    addMoney(tl("Currency:"), m_currency, tl("As it is written behind the amounts"));
+    addMoney(tl("Fuel, a US gallon:"), m_fuelPrice, tl("Where an airport has no price of its own"));
+    addMoney(tl("Crew, a block hour:"), m_crewCost, tl("All pilots together"));
+    addMoney(tl("Each landing:"), m_airportFee, tl("Landing and handling fees"));
     moneyRow->addStretch();
     root->addWidget(m_money);
 
@@ -219,8 +221,8 @@ void AirlineDialog::addCrewRow(const CrewMember& member) {
     const int row = m_crew->rowCount();
     m_crew->insertRow(row);
     auto* position = new QComboBox(m_crew);
-    position->addItems(crewPositions());
-    position->setCurrentText(member.position);
+    addChoices(position, crewPositions());
+    selectChoice(position, member.position);
     connect(position, &QComboBox::currentIndexChanged, this, &AirlineDialog::fillCaptains);
     m_crew->setCellWidget(row, ColPosition, position);
     m_crew->setItem(row, ColName, new QTableWidgetItem(member.name));
@@ -252,22 +254,22 @@ void AirlineDialog::setLogo(const QString& base64) {
 void AirlineDialog::setColour(const QString& name) {
     const QColor colour(name);
     m_initial.airlineColour = colour.isValid() ? colour.name() : QString();
-    m_colour->setText(colour.isValid() ? colour.name().toUpper() : "Choose...");
+    m_colour->setText(colour.isValid() ? colour.name().toUpper() : tl("Choose..."));
     m_colour->setStyleSheet(themed(colour.isValid() ? QString("background:%1; color:%2; padding:3px 12px;").arg(colour.name(), readableOn(colour).name()) : QString()));
     m_removeColour->setEnabled(colour.isValid());
 }
 
 void AirlineDialog::chooseColour() {
     const QColor now(m_initial.airlineColour);
-    const QColor colour = QColorDialog::getColor(now.isValid() ? now : QColor("#0a246a"), this, "Airline Colour");
+    const QColor colour = QColorDialog::getColor(now.isValid() ? now : QColor("#0a246a"), this, tl("Airline Colour"));
     if (colour.isValid()) setColour(colour.name());
 }
 
 void AirlineDialog::chooseLogo() {
-    const QString path = QFileDialog::getOpenFileName(this, "Choose Airline Logo", QString{}, "Pictures (*.png *.jpg *.jpeg *.bmp)");
+    const QString path = QFileDialog::getOpenFileName(this, tl("Choose Airline Logo"), QString{}, tl("Pictures (*.png *.jpg *.jpeg *.bmp)"));
     if (path.isEmpty()) return;
     const QString logo = logoFromPicture(QImage(path));
-    if (logo.isEmpty()) QMessageBox::warning(this, "Logo Not Read", "This file is not a picture the program can read.");
+    if (logo.isEmpty()) QMessageBox::warning(this, tl("Logo Not Read"), tl("This file is not a picture the program can read."));
     else setLogo(logo);
 }
 
@@ -286,14 +288,14 @@ QString AirlineDialog::logoFromPicture(const QImage& picture) {
 void AirlineDialog::onAccept() {
     setFocus(); // ends an open cell edit, so its text counts
     if (m_name->text().trimmed().isEmpty() || m_code->text().trimmed().isEmpty()) {
-        QMessageBox::warning(this, "Airline Not Complete", "Enter a name and a code for the airline.");
+        QMessageBox::warning(this, tl("Airline Not Complete"), tl("Enter a name and a code for the airline."));
         return;
     }
     for (const CrewMember& member : crew()) {
         for (const QString& date : {member.licenceExpiry, member.medicalExpiry}) {
             if (date.isEmpty() || QDate::fromString(date, Qt::ISODate).isValid()) continue;
-            QMessageBox::warning(this, "Date Not Understood",
-                                 QString("\"%1\" of %2 is not a date. Write it as year-month-day, for example 2027-06-30.").arg(date, member.name));
+            QMessageBox::warning(this, tl("Date Not Understood"),
+                                 tl("\"%1\" of %2 is not a date. Write it as year-month-day, for example 2027-06-30.").arg(date, member.name));
             return;
         }
     }
@@ -325,7 +327,7 @@ QList<CrewMember> AirlineDialog::crew() const {
         };
         if (text(ColName).isEmpty()) continue;
         const auto* position = qobject_cast<QComboBox*>(m_crew->cellWidget(row, ColPosition));
-        members.append({text(ColName), position ? position->currentText() : QString(), text(ColLicence),
+        members.append({text(ColName), position ? position->currentData().toString() : QString(), text(ColLicence),
                         text(ColLicenceExpiry), text(ColMedicalExpiry), text(ColBase).toUpper(), text(ColSimbrief), text(ColNotes)});
     }
     return members;

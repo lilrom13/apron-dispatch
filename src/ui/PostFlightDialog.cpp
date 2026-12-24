@@ -2,6 +2,7 @@
 #include "app/Theme.h"
 #include "domain/AviationCalc.h"
 #include "domain/PostFlight.h"
+#include "domain/Language.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -43,7 +44,7 @@ QDateTime utcOr(const QString& iso, const QDateTime& fallback) {
 PostFlightDialog::PostFlightDialog(const Mission& mission, const QList<Airport>& airports, int plannedRampFuelLbs, int plannedTripFuelLbs,
                                    QWidget* parent)
     : QDialog(parent), m_mission(mission), m_plannedTripFuelLbs(plannedTripFuelLbs) {
-    setWindowTitle(QString("Post-Flight Record - %1").arg(mission.missionCode));
+    setWindowTitle(tl("Post-Flight Record - %1").arg(mission.missionCode));
     resize(560, 520);
 
     const PostFlightRecord& prev = mission.postFlight;
@@ -53,26 +54,26 @@ PostFlightDialog::PostFlightDialog(const Mission& mission, const QList<Airport>&
 
     auto* root = new QVBoxLayout(this);
 
-    auto* timesBox = new QGroupBox("Actual Times (UTC)", this);
+    auto* timesBox = new QGroupBox(tl("Actual Times (UTC)"), this);
     auto* tg = new QGridLayout(timesBox);
     m_offBlock = makeUtcEdit(timesBox, utcOr(prev.offBlockUtc, etd));
     m_takeoff = makeUtcEdit(timesBox, utcOr(prev.takeoffUtc, etd.addSecs(10 * 60)));
     m_landing = makeUtcEdit(timesBox, utcOr(prev.landingUtc, etd.addSecs((10 + ete) * 60)));
     m_onBlock = makeUtcEdit(timesBox, utcOr(prev.onBlockUtc, etd.addSecs((15 + ete) * 60)));
-    m_hasAirborne = new QCheckBox("Record takeoff / landing times", timesBox);
+    m_hasAirborne = new QCheckBox(tl("Record takeoff / landing times"), timesBox);
     m_hasAirborne->setChecked(!prev.recorded || !prev.takeoffUtc.isEmpty());
-    tg->addWidget(new QLabel("Off-Block:", timesBox), 0, 0);
+    tg->addWidget(new QLabel(tl("Off-Block:"), timesBox), 0, 0);
     tg->addWidget(m_offBlock, 0, 1);
-    tg->addWidget(new QLabel("On-Block:", timesBox), 0, 2);
+    tg->addWidget(new QLabel(tl("On-Block:"), timesBox), 0, 2);
     tg->addWidget(m_onBlock, 0, 3);
     tg->addWidget(m_hasAirborne, 1, 0, 1, 4);
-    tg->addWidget(new QLabel("Takeoff:", timesBox), 2, 0);
+    tg->addWidget(new QLabel(tl("Takeoff:"), timesBox), 2, 0);
     tg->addWidget(m_takeoff, 2, 1);
-    tg->addWidget(new QLabel("Landing:", timesBox), 2, 2);
+    tg->addWidget(new QLabel(tl("Landing:"), timesBox), 2, 2);
     tg->addWidget(m_landing, 2, 3);
     root->addWidget(timesBox);
 
-    auto* fuelBox = new QGroupBox("Fuel && Landings", this);
+    auto* fuelBox = new QGroupBox(tl("Fuel && Landings"), this);
     auto* ff = new QFormLayout(fuelBox);
     m_fuelOut = new QSpinBox(fuelBox);
     m_fuelOut->setRange(0, 100000);
@@ -88,14 +89,14 @@ PostFlightDialog::PostFlightDialog(const Mission& mission, const QList<Airport>&
     m_landings = new QSpinBox(fuelBox);
     m_landings->setRange(1, 50);
     m_landings->setValue(prev.recorded ? std::max(1, prev.landings) : 1);
-    ff->addRow("Fuel at Off-Block (out):", m_fuelOut);
-    ff->addRow("Fuel at On-Block (in):", m_fuelIn);
-    ff->addRow("Landings:", m_landings);
+    ff->addRow(tl("Fuel at Off-Block (out):"), m_fuelOut);
+    ff->addRow(tl("Fuel at On-Block (in):"), m_fuelIn);
+    ff->addRow(tl("Landings:"), m_landings);
     m_landedAt = new QComboBox(fuelBox);
-    m_landedAt->setToolTip("Another airport than planned: a diversion, or a return to the departure. The aircraft is then at that airport.");
+    m_landedAt->setToolTip(tl("Another airport than planned: a diversion, or a return to the departure. The aircraft is then at that airport."));
     const auto add = [this, &mission](const Airport& a) {
-        const QString role = a.id == mission.arrivalAirportId ? " (planned)" : a.id == mission.alternateAirportId ? " (alternate)"
-                           : a.id == mission.departureAirportId ? " (returned to departure)" : QString();
+        const QString role = a.id == mission.arrivalAirportId ? tl(" (planned)") : a.id == mission.alternateAirportId ? tl(" (alternate)")
+                           : a.id == mission.departureAirportId ? tl(" (returned to departure)") : QString();
         m_landedAt->addItem(a.icao + role + "  " + a.name, a.id);
     };
     const QStringList first{mission.arrivalAirportId, mission.alternateAirportId, mission.departureAirportId};
@@ -107,22 +108,22 @@ PostFlightDialog::PostFlightDialog(const Mission& mission, const QList<Airport>&
         if (!first.contains(a.id)) add(a);
     }
     m_landedAt->setCurrentIndex(std::max(0, m_landedAt->findData(endAirportId(mission))));
-    ff->addRow("Landed at:", m_landedAt);
+    ff->addRow(tl("Landed at:"), m_landedAt);
     root->addWidget(fuelBox);
 
-    auto* crewBox = new QGroupBox("Crew Flown", this);
+    auto* crewBox = new QGroupBox(tl("Crew Flown"), this);
     auto* cf = new QFormLayout(crewBox);
     m_pic = new QLineEdit(prev.recorded ? prev.actualPic : mission.captainName, crewBox);
     m_sic = new QLineEdit(prev.recorded ? prev.actualSic : mission.firstOfficerName, crewBox);
     m_remarks = new QPlainTextEdit(prev.remarks, crewBox);
     m_remarks->setFixedHeight(60);
-    cf->addRow("PIC *:", m_pic);
-    cf->addRow("SIC:", m_sic);
-    cf->addRow("Remarks:", m_remarks);
+    cf->addRow(tl("PIC *:"), m_pic);
+    cf->addRow(tl("SIC:"), m_sic);
+    cf->addRow(tl("Remarks:"), m_remarks);
     m_defects = new QPlainTextEdit(crewBox);
     m_defects->setFixedHeight(44);
-    m_defects->setPlaceholderText("What does not work, one per line. The aircraft stays on the ground until it is fixed or deferred on the Maintenance tab.");
-    cf->addRow("New Defects:", m_defects);
+    m_defects->setPlaceholderText(tl("What does not work, one per line. The aircraft stays on the ground until it is fixed or deferred on the Maintenance tab."));
+    cf->addRow(tl("New Defects:"), m_defects);
     root->addWidget(crewBox);
 
     m_summary = new QLabel(this);
@@ -132,7 +133,7 @@ PostFlightDialog::PostFlightDialog(const Mission& mission, const QList<Airport>&
     root->addWidget(m_summary);
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, this);
-    buttons->button(QDialogButtonBox::Save)->setText("Save && Complete Flight");
+    buttons->button(QDialogButtonBox::Save)->setText(tl("Save && Complete Flight"));
     connect(buttons, &QDialogButtonBox::accepted, this, &PostFlightDialog::onAccept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     root->addWidget(buttons);
@@ -185,10 +186,10 @@ void PostFlightDialog::updateSummary() {
     const auto block = blockMinutes(r);
     const auto air = airborneMinutes(r);
     const int used = fuelUsedLbs(r);
-    QString text = QString("BLOCK %1  |  FLIGHT %2  |  FUEL USED %3").arg(block ? formatDuration(*block) : QString("--")).arg(air ? formatDuration(*air) : QString("--")).arg(weightText(used));
+    QString text = tl("BLOCK %1  |  FLIGHT %2  |  FUEL USED %3").arg(block ? formatDuration(*block) : QString("--")).arg(air ? formatDuration(*air) : QString("--")).arg(weightText(used));
     if (m_plannedTripFuelLbs > 0) {
         const int diff = used - m_plannedTripFuelLbs;
-        text += QString(" (plan trip %1, %2)").arg(weightText(m_plannedTripFuelLbs), signedWeight(diff));
+        text += tl(" (plan trip %1, %2)").arg(weightText(m_plannedTripFuelLbs), signedWeight(diff));
     }
     const QStringList problems = validatePostFlight(r);
     if (!problems.isEmpty()) text += "\n" + problems.join("\n");
@@ -200,7 +201,7 @@ void PostFlightDialog::updateSummary() {
 void PostFlightDialog::onAccept() {
     const QStringList problems = validatePostFlight(record());
     if (!problems.isEmpty()) {
-        QMessageBox::warning(this, "Post-Flight Record", problems.join("\n"));
+        QMessageBox::warning(this, tl("Post-Flight Record"), problems.join("\n"));
         return;
     }
     accept();

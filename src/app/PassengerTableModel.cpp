@@ -1,6 +1,7 @@
 #include "PassengerTableModel.h"
 #include "domain/RandomPassenger.h"
 #include "domain/Units.h"
+#include "domain/Language.h"
 
 #include <QRandomGenerator>
 #include <algorithm>
@@ -104,13 +105,13 @@ QVariant PassengerTableModel::data(const QModelIndex& index, int role) const {
     if (role == PassengerIdRole) return p.id;
 
     if (role == Qt::ToolTipRole && index.column() == ColCarryOn) {
-        return QString("Standard carry-on bag (+%1)").arg(loadText(kCarryOnKg));
+        return tl("Standard carry-on bag (+%1)").arg(loadText(kCarryOnKg));
     }
     if (role == Qt::ToolTipRole && index.column() == ColWeight) {
-        return QString("Body weight used for weight & balance (standard %1)").arg(loadText(kStandardPaxWeightKg));
+        return tl("Body weight used for weight & balance (standard %1)").arg(loadText(kStandardPaxWeightKg));
     }
     if (role == Qt::ToolTipRole && index.column() == ColName && p.fullName.trimmed().isEmpty()) {
-        return QStringLiteral("Unnamed rows are not saved and do not count toward baggage or weight");
+        return tl("Unnamed rows are not saved and do not count toward baggage or weight");
     }
 
     if (role == Qt::TextAlignmentRole) {
@@ -126,9 +127,9 @@ QVariant PassengerTableModel::data(const QModelIndex& index, int role) const {
     if (role == Qt::DisplayRole) {
         switch (index.column()) {
             case ColName:     return p.fullName;
-            case ColRole:     return p.role;
+            case ColRole:     return tl(p.role);
             case ColDocument: return p.documentRef;
-            case ColCarryOn:  return p.hasCarryOn ? QString("Yes (+%1)").arg(loadText(kCarryOnKg)) : QStringLiteral("No");
+            case ColCarryOn:  return p.hasCarryOn ? tl("Yes (+%1)").arg(loadText(kCarryOnKg)) : tl("No");
             case ColBaggage:  return loadText(p.baggageKg);
             case ColWeight:   return loadText(p.weightKg);
             case ColNotes:    return p.notes;
@@ -226,13 +227,13 @@ Qt::ItemFlags PassengerTableModel::flags(const QModelIndex& index) const {
 QVariant PassengerTableModel::headerData(int section, Qt::Orientation orientation, int role) const {
     if (orientation != Qt::Horizontal || role != Qt::DisplayRole) return {};
     switch (section) {
-        case ColName:     return "Full Name";
-        case ColRole:     return "Role";
-        case ColDocument: return "Passport / ID";
-        case ColCarryOn:  return "Carry-On";
-        case ColBaggage:  return QString("Bag (%1)").arg(loadUnitName());
-        case ColWeight:   return QString("Weight (%1)").arg(loadUnitName());
-        case ColNotes:    return "Passenger Notes";
+        case ColName:     return tl("Full Name");
+        case ColRole:     return tl("Role");
+        case ColDocument: return tl("Passport / ID");
+        case ColCarryOn:  return tl("Carry-On");
+        case ColBaggage:  return tl("Bag (%1)").arg(loadUnitName());
+        case ColWeight:   return tl("Weight (%1)").arg(loadUnitName());
+        case ColNotes:    return tl("Passenger Notes");
         default:          return {};
     }
 }

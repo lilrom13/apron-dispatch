@@ -1,5 +1,6 @@
 #include "RouteWeather.h"
 #include "Geo.h"
+#include "Language.h"
 
 #include <algorithm>
 #include <cmath>
@@ -270,9 +271,9 @@ QString formatLevel(int altitudeFt) {
 
 QString routeWindText(const RouteForecast& forecast, int altitudeFt) {
     const auto wind = routeWindAt(forecast, altitudeFt);
-    if (!wind) return "No wind forecast";
-    QString text = QString("%1: %2").arg(formatLevel(altitudeFt), wind->headwindKts == 0 ? QString("no head- or tailwind")
-        : QString("%1 %2 kt").arg(wind->headwindKts > 0 ? "headwind" : "tailwind").arg(std::abs(wind->headwindKts)));
+    if (!wind) return tl("No wind forecast");
+    QString text = tl("%1: %2").arg(formatLevel(altitudeFt), wind->headwindKts == 0 ? tl("no head- or tailwind")
+        : QString("%1 %2 kt").arg(wind->headwindKts > 0 ? tl("headwind") : tl("tailwind")).arg(std::abs(wind->headwindKts)));
     if (wind->tempC) {
         const int deviation = *wind->tempC - static_cast<int>(std::lround(geo::isaTempC(altitudeFt)));
         text += QString(", %1 °C (ISA %2%3)").arg(*wind->tempC).arg(deviation < 0 ? "" : "+").arg(deviation);
@@ -281,12 +282,12 @@ QString routeWindText(const RouteForecast& forecast, int altitudeFt) {
 }
 
 QString hazardText(const RouteHazard& h) {
-    const QString where = h.toNm > h.fromNm ? QString("from %1 to %2 NM").arg(h.fromNm).arg(h.toNm) : QString("at %1 NM").arg(h.fromNm);
+    const QString where = h.toNm > h.fromNm ? tl("from %1 to %2 NM").arg(h.fromNm).arg(h.toNm) : tl("at %1 NM").arg(h.fromNm);
     if (h.kind == RouteHazard::kStorm) {
-        return QString("Storms %1, tops %2, on up to %3 % of the area.").arg(where, formatLevel(h.topFt)).arg(std::lround(h.value));
+        return tl("Storms %1, tops %2, on up to %3 % of the area.").arg(where, formatLevel(h.topFt)).arg(std::lround(h.value));
     }
-    const QString level = h.topFt > h.baseFt ? formatLevel(h.baseFt) + " to " + formatLevel(h.topFt) : formatLevel(h.baseFt);
-    return QString("%1 turbulence %2 at %3.").arg(h.severe ? "Severe" : "Moderate", where, level);
+    const QString level = h.topFt > h.baseFt ? formatLevel(h.baseFt) + tl(" to ") + formatLevel(h.topFt) : formatLevel(h.baseFt);
+    return tl("%1 turbulence %2 at %3.").arg(h.severe ? tl("Severe") : tl("Moderate"), where, level);
 }
 
 } // namespace apron

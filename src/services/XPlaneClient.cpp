@@ -1,6 +1,7 @@
 #include "XPlaneClient.h"
 #include "domain/Geo.h"
 #include "domain/Units.h"
+#include "domain/Language.h"
 
 #include <QDateTime>
 #include <QHostInfo>
@@ -216,11 +217,11 @@ int radarBucket(double deg) { return static_cast<int>(std::lround(deg * kRadarBu
 
 QString toString(XPlaneLinkState state) {
     switch (state) {
-        case XPlaneLinkState::Disconnected:  return "DISCONNECTED";
-        case XPlaneLinkState::WaitingForSim: return "WAITING FOR X-PLANE";
-        case XPlaneLinkState::Live:          return "LIVE";
+        case XPlaneLinkState::Disconnected:  return tl("DISCONNECTED");
+        case XPlaneLinkState::WaitingForSim: return tl("WAITING FOR X-PLANE");
+        case XPlaneLinkState::Live:          return tl("LIVE");
     }
-    return "DISCONNECTED";
+    return tl("DISCONNECTED");
 }
 
 QByteArray buildRrefRequestPacket(qint32 frequencyHz, qint32 index, const QByteArray& datarefPath) {
@@ -462,7 +463,7 @@ void XPlaneClient::connectToSim(const QString& host, quint16 port) {
     m_watchdogTimer->start();
     m_emitTimer->start();
     setLinkState(XPlaneLinkState::WaitingForSim,
-                 QString("WAITING FOR X-PLANE (%1:%2)...").arg(m_host).arg(m_port));
+                 tl("WAITING FOR X-PLANE (%1:%2)...").arg(m_host).arg(m_port));
 }
 
 void XPlaneClient::disconnectFromSim() {
@@ -477,7 +478,7 @@ void XPlaneClient::disconnectFromSim() {
     m_state.engineRunning = false;
     m_stateDirty = false;
     m_radarDirty = false;
-    setLinkState(XPlaneLinkState::Disconnected, "DISCONNECTED");
+    setLinkState(XPlaneLinkState::Disconnected, tl("DISCONNECTED"));
 }
 
 void XPlaneClient::publishRadarCells() {
@@ -544,7 +545,7 @@ void XPlaneClient::onReadyRead() {
         m_lastPacketMs = nowMs;
         if (m_linkState != XPlaneLinkState::Live) {
             setLinkState(XPlaneLinkState::Live,
-                         QString("LIVE - X-PLANE (%1:%2)").arg(m_host).arg(m_port));
+                         tl("LIVE - X-PLANE (%1:%2)").arg(m_host).arg(m_port));
         }
     }
 }
@@ -577,7 +578,7 @@ void XPlaneClient::onWatchdogTick() {
     if (m_linkState == XPlaneLinkState::Live && m_lastPacketMs > 0 && (nowMs - m_lastPacketMs) > 4500) {
         m_probe.forgetPlace();
         setLinkState(XPlaneLinkState::WaitingForSim,
-                     QString("SIGNAL LOST - RETRYING X-PLANE (%1:%2)...").arg(m_host).arg(m_port));
+                     tl("SIGNAL LOST - RETRYING X-PLANE (%1:%2)...").arg(m_host).arg(m_port));
     }
 
     // Periodically refresh RREF + RADR subscriptions so starting/restarting X-Plane locks on seamlessly

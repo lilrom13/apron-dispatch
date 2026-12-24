@@ -1,6 +1,7 @@
 #include "FleetScheduleWidget.h"
 #include "app/DispatchController.h"
 #include "app/Theme.h"
+#include "domain/Language.h"
 
 #include <QDateTime>
 #include <QHelpEvent>
@@ -118,7 +119,7 @@ void FleetScheduleWidget::layoutBars() {
         for (const Aircraft& ac : m_controller->data().aircraft) m_rows.append({ac.id, ac.tailNumber, ac.model});
     }
     std::sort(m_rows.begin(), m_rows.end(), [](const Row& a, const Row& b) { return a.name.compare(b.name, Qt::CaseInsensitive) < 0; });
-    m_rows.append({QString(), m_byPilot ? "No captain" : "No aircraft", QString()});
+    m_rows.append({QString(), m_byPilot ? tl("No captain") : tl("No aircraft"), QString()});
 
     double top = kHeaderHeight;
     for (Row& row : m_rows) {
@@ -147,7 +148,7 @@ void FleetScheduleWidget::layoutBars() {
             b.aircraftId = f.aircraftId;
             b.from = f.from;
             b.to = f.to;
-            b.tooltip = QString("%1  %2\n%3Z to %4\n%5")
+            b.tooltip = tl("%1  %2\n%3Z to %4\n%5")
                             .arg(f.missionCode, b.text, f.from.toString("yyyy-MM-dd HH:mm"), formatUtcTimeOnly(f.to), toString(f.status));
             if (m_byPilot) {
                 if (const Aircraft* ac = m_controller->findAircraft(f.aircraftId)) b.tooltip += "\n" + ac->tailNumber;
@@ -192,14 +193,14 @@ void FleetScheduleWidget::paintGrid(QPainter& p) const {
     p.fillRect(rect(), paper(Qt::white));
     p.fillRect(QRectF(0, 0, width(), kHeaderHeight), paper(QColor("#e3e6eb")));
     p.setFont(bold);
-    p.drawText(QRectF(6, 0, kNameWidth, kHeaderHeight), Qt::AlignVCenter, m_byPilot ? "Pilot (times in UTC)" : "Aircraft (times in UTC)");
+    p.drawText(QRectF(6, 0, kNameWidth, kHeaderHeight), Qt::AlignVCenter, m_byPilot ? tl("Pilot (times in UTC)") : tl("Aircraft (times in UTC)"));
     for (int d = 0; d < kDays; ++d) {
         const QDate day = m_firstDay.addDays(d);
         const QRectF column(kNameWidth + d * dayWidth, kHeaderHeight, dayWidth, end - kHeaderHeight);
         if (day == now.date()) p.fillRect(column, paper(QColor("#fff9e0")));
         else if (day.dayOfWeek() >= 6) p.fillRect(column, paper(QColor("#f4f5f7")));
         p.setPen(ink(Qt::black));
-        p.drawText(QRectF(column.left(), 0, dayWidth, kHeaderHeight), Qt::AlignCenter, QLocale::c().toString(day, "ddd d MMM"));
+        p.drawText(QRectF(column.left(), 0, dayWidth, kHeaderHeight), Qt::AlignCenter, textLocale().toString(day, "ddd d MMM"));
         p.setPen(line);
         p.drawLine(QPointF(column.left(), 0), column.bottomLeft());
         p.setPen(edge(QColor("#e4e7ec")));
@@ -347,7 +348,7 @@ void FleetScheduleWidget::paintDrag(QPainter& p) const {
     p.setPen(QPen(ink(QColor("#0a246a")), 2));
     p.setBrush(QColor(10, 36, 106, 60));
     p.drawRect(ghost);
-    const QString text = QLocale::c().toString(from, "ddd HH:mm") + "Z" + (row ? "  " + row->name : QString());
+    const QString text = textLocale().toString(from, "ddd HH:mm") + "Z" + (row ? "  " + row->name : QString());
     QRectF label(ghost.left(), ghost.bottom() + 3, p.fontMetrics().horizontalAdvance(text) + 12, 20);
     label.moveLeft(std::clamp(label.left(), 0.0, std::max(0.0, width() - label.width())));
     if (label.bottom() > height()) label.moveBottom(ghost.top() - 3);

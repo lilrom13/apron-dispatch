@@ -29,6 +29,7 @@
 #include "app/WeatherWebServer.h"
 #include "domain/AppInfo.h"
 #include "services/UpdateChecker.h"
+#include "domain/Language.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -73,7 +74,7 @@ void MainWindow::runMissionDialog(const std::optional<Mission>& initial, const Q
         QString err;
         const auto saved = m_controller->saveMissionWithAirports(dlg.resultMission(), dlg.resultPendingAirports(), &err);
         if (!saved) {
-            QMessageBox::warning(this, "Mission Not Saved", err);
+            QMessageBox::warning(this, tl("Mission Not Saved"), err);
             continue; // reopen with the dispatcher's edits intact
         }
         if (before) offerToMoveLaterLegs(*before, *saved);
@@ -106,12 +107,12 @@ void MainWindow::onGoTo() {
     };
     for (const Mission* m : missions) {
         const Aircraft* ac = m_controller->findAircraft(m->aircraftId);
-        QStringList detail{place(m->departureAirportId) + " to " + place(m->arrivalAirportId), formatUtcDateTime(m->departureDateTimeUtc), toString(m->status)};
+        QStringList detail{place(m->departureAirportId) + tl(" to ", "route") + place(m->arrivalAirportId), formatUtcDateTime(m->departureDateTimeUtc), statusText(m->status)};
         for (const QString& text : {m->title, ac ? ac->tailNumber : QString(), m->captainName}) if (!text.trimmed().isEmpty()) detail << text.trimmed();
-        items.append({"Mission", m->id, m->missionCode, detail.join(", ")});
+        items.append({tl("Mission"), m->id, m->missionCode, detail.join(", ")});
     }
-    for (const Airport& a : data.airports) items.append({"Airport", a.id, a.iata.isEmpty() ? a.icao : a.icao + " / " + a.iata, a.name + ", " + a.city + ", " + a.country});
-    for (const Aircraft& ac : data.aircraft) items.append({"Aircraft", ac.id, ac.tailNumber, ac.model + (ac.icaoType.isEmpty() ? "" : ", " + ac.icaoType)});
+    for (const Airport& a : data.airports) items.append({tl("Airport"), a.id, a.iata.isEmpty() ? a.icao : a.icao + " / " + a.iata, a.name + ", " + a.city + ", " + a.country});
+    for (const Aircraft& ac : data.aircraft) items.append({tl("Aircraft"), ac.id, ac.tailNumber, ac.model + (ac.icaoType.isEmpty() ? "" : ", " + ac.icaoType)});
     QList<QAction*> commands;
     const auto addMenu = [&](const auto& self, const QMenu* menu, const QString& path) -> void {
         for (QAction* action : menu->actions()) {
@@ -120,7 +121,7 @@ void MainWindow::onGoTo() {
             if (action->menu()) {
                 self(self, action->menu(), path + " > " + name);
             } else {
-                items.append({"Command", QString::number(commands.size()), name, "Menu " + path});
+                items.append({tl("Command"), QString::number(commands.size()), name, tl("Menu ") + path});
                 commands << action;
             }
         }
@@ -132,12 +133,12 @@ void MainWindow::onGoTo() {
         flight = readTypedFlight(text, data.airports, data.aircraft, QDateTime::currentDateTimeUtc());
         if (!flight) return std::nullopt;
         const Aircraft* ac = m_controller->findAircraft(flight->aircraftId);
-        return FindItem{"New flight", {}, place(flight->departureAirportId) + " to " + place(flight->arrivalAirportId),
+        return FindItem{tl("New flight"), {}, place(flight->departureAirportId) + tl(" to ", "route") + place(flight->arrivalAirportId),
                         formatUtcDateTime(flight->departureUtc.toString("yyyy-MM-ddTHH:mm")) + (ac ? ", " + ac->tailNumber : QString())};
     });
     if (dlg.exec() != QDialog::Accepted || !dlg.chosen()) return;
     const FindItem item = *dlg.chosen();
-    if (item.kind == "New flight" && flight) {
+    if (item.kind == tl("New flight") && flight) {
         Mission m;
         m.departureAirportId = flight->departureAirportId;
         m.arrivalAirportId = flight->arrivalAirportId;
@@ -146,9 +147,9 @@ void MainWindow::onGoTo() {
         runMissionDialog(m, {}, false);
         return;
     }
-    if (item.kind == "Mission") onOpenBriefing(item.id);
-    else if (item.kind == "Airport") onEditAirport(item.id);
-    else if (item.kind == "Aircraft") onEditAircraft(item.id);
+    if (item.kind == tl("Mission")) onOpenBriefing(item.id);
+    else if (item.kind == tl("Airport")) onEditAirport(item.id);
+    else if (item.kind == tl("Aircraft")) onEditAircraft(item.id);
     else commands[item.id.toInt()]->trigger();
 }
 
@@ -161,7 +162,7 @@ void MainWindow::onNewTrip() {
             m_tabs->setCurrentWidget(m_missionsTab);
             return;
         }
-        QMessageBox::warning(this, "Trip Not Saved", err);
+        QMessageBox::warning(this, tl("Trip Not Saved"), err);
     }
 }
 
@@ -177,20 +178,20 @@ void MainWindow::offerToMoveLaterLegs(const Mission& before, const Mission& afte
         codes << m.missionCode;
         anySigned |= isSignedStatus(m.status);
     }
-    const QString by = formatDuration(std::abs(minutes)) + (minutes > 0 ? " later" : " earlier");
-    if (!confirm("Move the Trip", QString("%1 leaves %2. Move the later legs of the trip too?\n\n%3%4")
+    const QString by = formatDuration(std::abs(minutes)) + (minutes > 0 ? tl(" later") : tl(" earlier"));
+    if (!confirm(tl("Move the Trip"), tl("%1 leaves %2. Move the later legs of the trip too?\n\n%3%4")
                                       .arg(after.missionCode, by, codes.join(", "),
-                                           anySigned ? "\n\nBriefed or released legs have to be signed again." : ""))) return;
+                                           anySigned ? tl("\n\nBriefed or released legs have to be signed again.") : ""))) return;
     QString err;
-    if (m_controller->moveMissions(legs, minutes, &err) < legs.size()) QMessageBox::warning(this, "Not All Legs Moved", err);
+    if (m_controller->moveMissions(legs, minutes, &err) < legs.size()) QMessageBox::warning(this, tl("Not All Legs Moved"), err);
 }
 
 void MainWindow::onNewMissionFromLnmPlan() {
     const QString path = QFileDialog::getOpenFileName(
         this,
-        "Open Little Navmap Flight Plan (.lnmpln)",
+        tl("Open Little Navmap Flight Plan (.lnmpln)"),
         QString{},
-        "Little Navmap Flight Plan (*.lnmpln *.xml);;All Files (*)");
+        tl("Little Navmap Flight Plan (*.lnmpln *.xml);;All Files (*)"));
     if (!path.isEmpty()) newMissionFromLnmPlan(path);
 }
 
@@ -198,7 +199,7 @@ void MainWindow::newMissionFromLnmPlan(const QString& path) {
     QString err;
     const auto draft = m_controller->buildDraftMissionFromLnmPlan(path, &err);
     if (!draft) {
-        QMessageBox::warning(this, "Flight Plan Load Failed", err);
+        QMessageBox::warning(this, tl("Flight Plan Load Failed"), err);
         return;
     }
     runMissionDialog(draft->mission, draft->pendingAirports, true);
@@ -207,8 +208,8 @@ void MainWindow::newMissionFromLnmPlan(const QString& path) {
 void MainWindow::onNewMissionFromSimBrief() {
     QString pilot = m_controller->defaultSimBriefPilot();
     bool ok = false;
-    pilot = QInputDialog::getText(this, "Import from SimBrief",
-                                  "SimBrief Pilot ID or user name.\nThe latest flight plan of this pilot starts a new mission.",
+    pilot = QInputDialog::getText(this, tl("Import from SimBrief"),
+                                  tl("SimBrief Pilot ID or user name.\nThe latest flight plan of this pilot starts a new mission."),
                                   QLineEdit::Normal, pilot, &ok).trimmed();
     if (ok && !pilot.isEmpty()) m_controller->fetchSimBriefPlan(pilot);
 }
@@ -217,7 +218,7 @@ void MainWindow::onEditMission(const QString& missionId) {
     const auto found = m_controller->findMission(missionId);
     if (!found) return;
     if (isSignedStatus(found->status) && found->status != MissionStatus::Completed) {
-        setStatusMsg(QString("%1 IS %2: SAVING PLANNING CHANGES WITHDRAWS THE SIGN-OFF.")
+        setStatusMsg(tl("%1 IS %2: SAVING PLANNING CHANGES WITHDRAWS THE SIGN-OFF.")
                          .arg(found->missionCode, toString(found->status).toUpper()));
     }
     runMissionDialog(found, {}, false);
@@ -238,14 +239,14 @@ void MainWindow::onRepeatMission(const QString& missionId) {
     if (dlg.exec() != QDialog::Accepted) return;
     QString err;
     m_controller->createRepeats(dlg.request(), &err);
-    if (!err.isEmpty()) QMessageBox::warning(this, "Not All Missions Added", err);
+    if (!err.isEmpty()) QMessageBox::warning(this, tl("Not All Missions Added"), err);
 }
 
 void MainWindow::onCompareDepartures(const QString& missionId) {
     const auto found = m_controller->findMission(missionId);
     if (!found) return;
     if (!parseUtcDateTime(found->departureDateTimeUtc).isValid() || !isActiveStatus(found->status) || found->status == MissionStatus::InFlight) {
-        QMessageBox::information(this, "Compare Departure Times", "This is for missions that have a departure time and have not left yet.");
+        QMessageBox::information(this, tl("Compare Departure Times"), tl("This is for missions that have a departure time and have not left yet."));
         return;
     }
     DepartureTimesDialog dlg(*found, m_controller->findAirport(found->departureAirportId), m_controller->findAirport(found->arrivalAirportId),
@@ -254,10 +255,10 @@ void MainWindow::onCompareDepartures(const QString& missionId) {
     Mission later = *found;
     later.departureDateTimeUtc = dlg.chosenTime().toString("yyyy-MM-ddTHH:mm");
     if (later.departureDateTimeUtc == found->departureDateTimeUtc) return;
-    if (isSignedStatus(found->status) && !confirm("Move the Departure", found->missionCode + " is briefed or released. With another departure time it has to be signed again. Move it?")) return;
+    if (isSignedStatus(found->status) && !confirm(tl("Move the Departure"), found->missionCode + tl(" is briefed or released. With another departure time it has to be signed again. Move it?"))) return;
     QString err;
     if (!m_controller->saveMission(later, &err)) {
-        QMessageBox::warning(this, "Mission Not Moved", err);
+        QMessageBox::warning(this, tl("Mission Not Moved"), err);
         return;
     }
     if (const auto moved = m_controller->findMission(missionId)) offerToMoveLaterLegs(*found, *moved);
@@ -271,14 +272,14 @@ void MainWindow::onFuelStop(const QString& missionId) {
 void MainWindow::onAtcPlan(const QString& missionId) { AtcFlightPlanDialog(m_controller, missionId, this).exec(); }
 
 void MainWindow::onSetUpInSim(const QString& missionId) {
-    if (SimFlightDialog(m_controller, missionId, this).exec() == QDialog::Accepted) setStatusMsg("X-PLANE LOADS THE FLIGHT.");
+    if (SimFlightDialog(m_controller, missionId, this).exec() == QDialog::Accepted) setStatusMsg(tl("X-PLANE LOADS THE FLIGHT."));
 }
 
 void MainWindow::onDeleteMission(const QString& missionId) {
     const auto found = m_controller->findMission(missionId);
     if (!found) return;
 
-    if (confirm("Confirm Delete", QString("Delete mission %1? Edit > Undo brings it back until the program is closed.").arg(found->missionCode))) {
+    if (confirm(tl("Confirm Delete"), tl("Delete mission %1? Edit > Undo brings it back until the program is closed.").arg(found->missionCode))) {
         m_controller->deleteMission(missionId);
     }
 }
@@ -288,17 +289,17 @@ bool MainWindow::confirmDespiteConcerns(const Mission& m, MissionStatus to) {
     const MissionMetrics metrics = m_controller->computeMetrics(m);
     QStringList dangers, concerns;
     for (const auto& a : metrics.alerts) {
-        if (a.level == AlertLevel::Danger) dangers << QString("- %1: %2").arg(a.title, a.detail);
+        if (a.level == AlertLevel::Danger) dangers << tl("- %1: %2").arg(a.title, a.detail);
     }
     if (release) {
         for (const QString& c : releaseConcerns(m, m_controller->inputsFor(m), metrics, QDateTime::currentDateTimeUtc())) concerns << "- " + c;
     }
     if (dangers.isEmpty() && concerns.isEmpty()) return true;
     QStringList parts;
-    if (!dangers.isEmpty()) parts << QString("%1 has %2 DANGER alert(s):\n\n%3").arg(m.missionCode).arg(dangers.size()).arg(dangers.join("\n"));
-    if (!concerns.isEmpty()) parts << QString("Check before the release of %1:\n\n%2").arg(m.missionCode, concerns.join("\n"));
-    parts << (release ? "Release anyway?" : "Sign the briefing anyway?");
-    return QMessageBox::warning(this, dangers.isEmpty() ? "Check Before Release" : "Danger Alerts", parts.join("\n\n"),
+    if (!dangers.isEmpty()) parts << tl("%1 has %2 DANGER alert(s):\n\n%3").arg(m.missionCode).arg(dangers.size()).arg(dangers.join("\n"));
+    if (!concerns.isEmpty()) parts << tl("Check before the release of %1:\n\n%2").arg(m.missionCode, concerns.join("\n"));
+    parts << (release ? tl("Release anyway?") : tl("Sign the briefing anyway?"));
+    return QMessageBox::warning(this, dangers.isEmpty() ? tl("Check Before Release") : tl("Danger Alerts"), parts.join("\n\n"),
                                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes;
 }
 
@@ -307,13 +308,13 @@ void MainWindow::onStatusChange(const QString& missionId, MissionStatus to) {
     if (!m) return;
 
     if ((to == MissionStatus::Released || to == MissionStatus::Briefed) && !confirmDespiteConcerns(*m, to)) return;
-    if (to == MissionStatus::Cancelled && !confirm("Cancel Mission", QString("Cancel mission %1?").arg(m->missionCode))) return;
+    if (to == MissionStatus::Cancelled && !confirm(tl("Cancel Mission"), tl("Cancel mission %1?").arg(m->missionCode))) return;
 
     QString err;
     auto updated = m_controller->transitionMissionStatus(missionId, to, &err);
     if (!updated && err.contains("dispatcher", Qt::CaseInsensitive)) {
-        const auto ans = QMessageBox::question(this, "No Dispatcher",
-                                               err + "\n\nOpen the settings now?",
+        const auto ans = QMessageBox::question(this, tl("No Dispatcher"),
+                                               err + tl("\n\nOpen the settings now?"),
                                                QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
         if (ans == QMessageBox::Yes) {
             onSettings();
@@ -324,7 +325,7 @@ void MainWindow::onStatusChange(const QString& missionId, MissionStatus to) {
         }
     }
     if (!updated) {
-        QMessageBox::warning(this, "Status Not Changed", err);
+        QMessageBox::warning(this, tl("Status Not Changed"), err);
         return;
     }
     m_briefingTab->selectMission(updated->id);
@@ -348,19 +349,19 @@ void MainWindow::onPostFlightWithActuals(const QString& missionId, const PostFli
     const int trip = met && met->fuel.available ? met->fuel.tripFuelLbs + met->fuel.taxiFuelLbs : 0;
     PostFlightDialog dlg(m, m_controller->data().airports, ramp, trip, this);
     if (const auto rate = m_controller->hardLandingFpm(missionId); rate && !found->postFlight.recorded) {
-        dlg.suggestDefect(QString("Hard landing, %1 ft/min: inspection needed").arg(qRound(*rate)));
+        dlg.suggestDefect(tl("Hard landing, %1 ft/min: inspection needed").arg(qRound(*rate)));
     }
     if (dlg.exec() != QDialog::Accepted) return;
     QString err;
     if (!m_controller->recordPostFlight(missionId, dlg.record(), &err)) {
-        QMessageBox::warning(this, "Post-Flight Not Saved", err);
+        QMessageBox::warning(this, tl("Post-Flight Not Saved"), err);
         return;
     }
     for (const QString& text : dlg.defects()) {
         Defect d;
         d.text = text;
         d.missionCode = m.missionCode;
-        if (!m_controller->saveDefect(m.aircraftId, d, &err)) QMessageBox::warning(this, "Defect Not Saved", err);
+        if (!m_controller->saveDefect(m.aircraftId, d, &err)) QMessageBox::warning(this, tl("Defect Not Saved"), err);
     }
     m_briefingTab->selectMission(missionId);
 }
@@ -396,7 +397,7 @@ bool MainWindow::editAirport(const std::optional<Airport>& initial) {
     while (dlg.exec() == QDialog::Accepted) {
         QString err;
         if (m_controller->saveAirport(dlg.resultAirport(), &err)) return true;
-        QMessageBox::warning(this, "Airport Not Saved", err);
+        QMessageBox::warning(this, tl("Airport Not Saved"), err);
     }
     return false;
 }
@@ -407,7 +408,7 @@ bool MainWindow::editAircraft(const std::optional<Aircraft>& initial) {
     while (dlg.exec() == QDialog::Accepted) {
         QString err;
         if (m_controller->saveAircraft(dlg.resultAircraft(), &err)) return true;
-        QMessageBox::warning(this, "Aircraft Not Saved", err);
+        QMessageBox::warning(this, tl("Aircraft Not Saved"), err);
     }
     return false;
 }
@@ -452,13 +453,13 @@ void MainWindow::onAirportNotices(const QStringList& airportIds) {
 void MainWindow::onDownloadRunways() {
     if (m_runwayProgress) return;
     const auto ans = QMessageBox::question(
-        this, "Download Runway Data",
-        "Download the OurAirports runway list (about 4 MB) from davidmegginson.github.io and add runways "
-        "to every airport in the directory?\n\nA copy is kept next to the data file for airports added later.",
+        this, tl("Download Runway Data"),
+        tl("Download the OurAirports runway list (about 4 MB) from davidmegginson.github.io and add runways "
+        "to every airport in the directory?\n\nA copy is kept next to the data file for airports added later."),
         QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
     if (ans != QMessageBox::Yes) return;
-    m_runwayProgress = new QProgressDialog("Downloading OurAirports runways.csv...", QString(), 0, 0, this);
-    m_runwayProgress->setWindowTitle("Runway Data");
+    m_runwayProgress = new QProgressDialog(tl("Downloading OurAirports runways.csv..."), QString(), 0, 0, this);
+    m_runwayProgress->setWindowTitle(tl("Runway Data"));
     m_runwayProgress->setWindowModality(Qt::WindowModal);
     m_runwayProgress->setMinimumDuration(0);
     m_runwayProgress->show();
@@ -466,12 +467,12 @@ void MainWindow::onDownloadRunways() {
 }
 
 void MainWindow::onImportRunwaysFile() {
-    const QString path = QFileDialog::getOpenFileName(this, "Load OurAirports runways.csv", QString{},
-                                                      "CSV Files (*.csv);;All Files (*)");
+    const QString path = QFileDialog::getOpenFileName(this, tl("Load OurAirports runways.csv"), QString{},
+                                                      tl("CSV Files (*.csv);;All Files (*)"));
     if (path.isEmpty()) return;
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) {
-        QMessageBox::warning(this, "Runway Import Failed", f.errorString());
+        QMessageBox::warning(this, tl("Runway Import Failed"), f.errorString());
         return;
     }
     showRunwayImportResult(m_controller->importRunwayDatabase(f.readAll(), true));
@@ -480,28 +481,28 @@ void MainWindow::onImportRunwaysFile() {
 void MainWindow::onImportXPlaneParking() {
     const ParkingImportResult res = m_controller->importXPlaneParkingSpots();
     if (!res.ok) {
-        QMessageBox::warning(this, "X-Plane Parking Import Failed", res.error);
+        QMessageBox::warning(this, tl("X-Plane Parking Import Failed"), res.error);
         return;
     }
-    QString msg = QString("Imported %1 parking stand(s) across %2 airport(s) from X-Plane apt.dat.")
+    QString msg = tl("Imported %1 parking stand(s) across %2 airport(s) from X-Plane apt.dat.")
                       .arg(res.spots)
                       .arg(res.airportsUpdated);
     if (!res.notFound.isEmpty()) {
-        msg += QString("\n\nNo parking stands found in X-Plane for: %1").arg(res.notFound.join(", "));
+        msg += tl("\n\nNo parking stands found in X-Plane for: %1").arg(res.notFound.join(", "));
     }
-    QMessageBox::information(this, "X-Plane Parking Import", msg);
+    QMessageBox::information(this, tl("X-Plane Parking Import"), msg);
 }
 
 void MainWindow::showRunwayImportResult(const RunwayImportResult& res) {
     if (!res.ok) {
-        QMessageBox::warning(this, "Runway Import Failed", res.error);
+        QMessageBox::warning(this, tl("Runway Import Failed"), res.error);
         return;
     }
-    QString msg = QString("Runways added to %1 airport(s) (%2 runways).").arg(res.airportsUpdated).arg(res.runways);
+    QString msg = tl("Runways added to %1 airport(s) (%2 runways).").arg(res.airportsUpdated).arg(res.runways);
     if (!res.notFound.isEmpty()) {
-        msg += QString("\n\nNot in the runway list: %1").arg(res.notFound.join(", "));
+        msg += tl("\n\nNot in the runway list: %1").arg(res.notFound.join(", "));
     }
-    QMessageBox::information(this, "Runway Import", msg);
+    QMessageBox::information(this, tl("Runway Import"), msg);
 }
 
 void MainWindow::onDeleteAirport(const QString& airportId) {
@@ -509,11 +510,11 @@ void MainWindow::onDeleteAirport(const QString& airportId) {
     if (!found) return;
     const QString label = found->icao + " (" + found->name + ")";
 
-    if (!confirm("Confirm Delete", "Delete airport " + label + "?")) return;
+    if (!confirm(tl("Confirm Delete"), tl("Delete airport ") + label + "?")) return;
 
     const DeleteResult res = m_controller->deleteAirport(airportId);
     if (!res.ok) {
-        QMessageBox::warning(this, "Cannot Delete Airport", res.error);
+        QMessageBox::warning(this, tl("Cannot Delete Airport"), res.error);
     }
 }
 
@@ -522,16 +523,16 @@ void MainWindow::onAddAircraft() {
 }
 
 void MainWindow::onImportAircraftFile() {
-    const QString path = QFileDialog::getOpenFileName(this, "Add Aircraft File", QString{},
-                                                      "Aircraft File (*.json);;All Files (*)");
+    const QString path = QFileDialog::getOpenFileName(this, tl("Add Aircraft File"), QString{},
+                                                      tl("Aircraft File (*.json);;All Files (*)"));
     if (!path.isEmpty()) addAircraftFile(path);
 }
 
 void MainWindow::addAircraftFile(const QString& path) {
     const QString target = m_controller->aircraftFileTarget(path);
     if (QFileInfo::exists(target) && QFileInfo(target) != QFileInfo(path) &&
-        QMessageBox::question(this, "Add Aircraft File",
-                              QString("There is already an aircraft file named %1. Replace it?")
+        QMessageBox::question(this, tl("Add Aircraft File"),
+                              tl("There is already an aircraft file named %1. Replace it?")
                                   .arg(QFileInfo(target).fileName())) != QMessageBox::Yes) {
         return;
     }
@@ -539,7 +540,7 @@ void MainWindow::addAircraftFile(const QString& path) {
     QString err;
     const auto added = m_controller->importAircraftFile(path, &err);
     if (!added) {
-        QMessageBox::warning(this, "Aircraft File Not Added", err);
+        QMessageBox::warning(this, tl("Aircraft File Not Added"), err);
         return;
     }
     QStringList tails;
@@ -548,20 +549,20 @@ void MainWindow::addAircraftFile(const QString& path) {
         if (used && used->fileName == added->fileName) tails << ac.tailNumber;
     }
     QMessageBox::information(
-        this, "Aircraft File Added",
-        QString("%1 (%2) was added.\n\n%3")
+        this, tl("Aircraft File Added"),
+        tl("%1 (%2) was added.\n\n%3")
             .arg(added->name, added->icaoTypes.join(", "),
-                 tails.isEmpty() ? QString("No aircraft in your fleet uses it yet. It is used for aircraft with one of these ICAO types.")
-                                 : "Used for: " + tails.join(", ") + "."));
+                 tails.isEmpty() ? tl("No aircraft in your fleet uses it yet. It is used for aircraft with one of these ICAO types.")
+                                 : tl("Used for: ") + tails.join(", ") + "."));
     showAircraftFileProblems();
 }
 
 void MainWindow::onEditAircraftFile() {
-    const QString path = QFileDialog::getOpenFileName(this, "Edit Aircraft File", m_controller->prepareAircraftFilesFolder(), "Aircraft File (*.json)");
+    const QString path = QFileDialog::getOpenFileName(this, tl("Edit Aircraft File"), m_controller->prepareAircraftFilesFolder(), tl("Aircraft File (*.json)"));
     if (path.isEmpty()) return;
     QString error;
     if (!AircraftFileDialog::readFile(path, &error)) {
-        QMessageBox::warning(this, "Edit Aircraft File", QFileInfo(path).fileName() + " cannot be edited here.\n\n" + error);
+        QMessageBox::warning(this, tl("Edit Aircraft File"), QFileInfo(path).fileName() + tl(" cannot be edited here.\n\n") + error);
         return;
     }
     editAircraftFile(path);
@@ -586,13 +587,13 @@ void MainWindow::showAircraftFileProblems() {
     // otherwise it could not be closed.
     if (!m_fileProblems) {
         QWidget* dialog = QApplication::activeModalWidget();
-        m_fileProblems = new QMessageBox(QMessageBox::Warning, "Aircraft Files", {}, QMessageBox::Ok, dialog ? dialog : this);
+        m_fileProblems = new QMessageBox(QMessageBox::Warning, tl("Aircraft Files"), {}, QMessageBox::Ok, dialog ? dialog : this);
         m_fileProblems->setAttribute(Qt::WA_DeleteOnClose);
         m_fileProblems->setModal(false);
         m_fileProblems->setTextFormat(Qt::PlainText);
     }
-    m_fileProblems->setText("Some aircraft files are not used:\n\n" + problems.join("\n") +
-                            "\n\nCorrect them in Airline > Open Aircraft Files Folder. They are read again as soon as you save.");
+    m_fileProblems->setText(tl("Some aircraft files are not used:\n\n") + problems.join("\n") +
+                            tl("\n\nCorrect them in Airline > Open Aircraft Files Folder. They are read again as soon as you save."));
     m_fileProblems->show();
 }
 
@@ -607,11 +608,11 @@ void MainWindow::onDeleteAircraft(const QString& aircraftId) {
     if (!found) return;
     const QString label = found->tailNumber + " (" + found->model + ")";
 
-    if (!confirm("Confirm Delete", "Delete aircraft " + label + "?")) return;
+    if (!confirm(tl("Confirm Delete"), tl("Delete aircraft ") + label + "?")) return;
 
     const DeleteResult res = m_controller->deleteAircraft(aircraftId);
     if (!res.ok) {
-        QMessageBox::warning(this, "Cannot Delete Aircraft", res.error);
+        QMessageBox::warning(this, tl("Cannot Delete Aircraft"), res.error);
     }
 }
 
@@ -620,12 +621,12 @@ void MainWindow::onExportBackup() {
     const QString defName = docsDir + "/apron-dispatch-backup-" +
                             QDateTime::currentDateTimeUtc().toString("yyyy-MM-dd") + ".json";
     const QString path = QFileDialog::getSaveFileName(
-        this, "Back Up Data", defName, "JSON Files (*.json)");
+        this, tl("Back Up Data"), defName, tl("JSON Files (*.json)"));
     if (path.isEmpty()) return;
 
     QString err;
     if (!m_controller->exportBackup(path, &err)) {
-        QMessageBox::critical(this, "Backup Failed", err);
+        QMessageBox::critical(this, tl("Backup Failed"), err);
     }
 }
 
@@ -633,37 +634,37 @@ void MainWindow::onExportCalendar() {
     int count = 0;
     const QByteArray calendar = m_controller->calendarOfPlannedFlights(QDateTime::currentDateTimeUtc(), &count);
     if (count == 0) {
-        QMessageBox::information(this, "Export Calendar", "There is no planned flight to come.");
+        QMessageBox::information(this, tl("Export Calendar"), tl("There is no planned flight to come."));
         return;
     }
-    const QString path = QFileDialog::getSaveFileName(this, "Export Calendar",
+    const QString path = QFileDialog::getSaveFileName(this, tl("Export Calendar"),
                                                       QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + "/apron-schedule.ics",
-                                                      "Calendar Files (*.ics)");
+                                                      tl("Calendar Files (*.ics)"));
     if (path.isEmpty()) return;
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(calendar) != calendar.size() || !file.commit()) {
-        QMessageBox::critical(this, "Export Calendar", QString("The file could not be written: %1").arg(file.errorString()));
+        QMessageBox::critical(this, tl("Export Calendar"), tl("The file could not be written: %1").arg(file.errorString()));
         return;
     }
-    setStatusMsg(QString("%1 FLIGHT(S) WRITTEN TO %2.").arg(count).arg(QDir::toNativeSeparators(path)));
+    setStatusMsg(tl("%1 FLIGHT(S) WRITTEN TO %2.").arg(count).arg(QDir::toNativeSeparators(path)));
 }
 
 void MainWindow::onImportBackup() {
     const QString docsDir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     const QString path = QFileDialog::getOpenFileName(
-        this, "Restore Backup", docsDir, "JSON Files (*.json)");
+        this, tl("Restore Backup"), docsDir, tl("JSON Files (*.json)"));
     if (path.isEmpty()) return;
 
     const auto ans = QMessageBox::warning(
-        this, "Restore Backup",
-        "Replace ALL current missions, airports, aircraft and settings with the contents of\n" + path +
-            "\n\nA safety copy of the current data is saved first next to the data file.",
+        this, tl("Restore Backup"),
+        tl("Replace ALL current missions, airports, aircraft and settings with the contents of\n") + path +
+            tl("\n\nA safety copy of the current data is saved first next to the data file."),
         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
     if (ans != QMessageBox::Yes) return;
 
     QString err;
     if (!m_controller->importBackup(path, &err)) {
-        QMessageBox::critical(this, "Import Failed", err);
+        QMessageBox::critical(this, tl("Import Failed"), err);
     }
 }
 
@@ -672,7 +673,7 @@ void MainWindow::onSettings() {
     if (dlg.exec() != QDialog::Accepted) return;
     QString err;
     if (!m_controller->saveSettings(m_controller->data().defaultCaptain, dlg.settings(), &err)) {
-        QMessageBox::warning(this, "Settings Not Saved", err);
+        QMessageBox::warning(this, tl("Settings Not Saved"), err);
     }
 }
 
@@ -686,7 +687,7 @@ void MainWindow::onAirlineProfile() {
     if (dlg.exec() != QDialog::Accepted) return;
     QString err;
     if (!m_controller->saveAirline(dlg.defaultCaptain(), dlg.settings(), dlg.crew(), &err)) {
-        QMessageBox::warning(this, "Airline Not Saved", err);
+        QMessageBox::warning(this, tl("Airline Not Saved"), err);
     }
 }
 
@@ -721,8 +722,8 @@ void MainWindow::openFromSecondStart(const QString& file) {
     activateWindow();
     if (file.isEmpty()) return;
     // The form that is being filled in comes first
-    if (QApplication::activeModalWidget()) setStatusMsg("CLOSE THE OPEN WINDOW FIRST, THEN OPEN THE FILE AGAIN.");
-    else if (!openFile(file)) setStatusMsg("CANNOT OPEN " + QFileInfo(file).fileName().toUpper() + ".");
+    if (QApplication::activeModalWidget()) setStatusMsg(tl("CLOSE THE OPEN WINDOW FIRST, THEN OPEN THE FILE AGAIN."));
+    else if (!openFile(file)) setStatusMsg(tl("CANNOT OPEN ") + QFileInfo(file).fileName().toUpper() + ".");
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
@@ -740,9 +741,9 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     const LiveFlightMilestones& ms = m_controller->flightMilestones();
     const bool flying = m_controller->isXPlaneConnected() && ms.airborneSeen && ms.onBlockUtc.isEmpty();
     if (flying && !m_controller->isReadOnly() &&
-        QMessageBox::question(this, "Flight in Progress",
-                              "A flight is being recorded. What was recorded so far is kept, and goes on when you open the "
-                              "program again. The landing is missed if the program is closed at that moment.\n\nClose now?",
+        QMessageBox::question(this, tl("Flight in Progress"),
+                              tl("A flight is being recorded. What was recorded so far is kept, and goes on when you open the "
+                              "program again. The landing is missed if the program is closed at that moment.\n\nClose now?"),
                               QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
         event->ignore();
         return;
@@ -753,7 +754,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
 void MainWindow::startWebViewIfWanted() {
     if (!m_controller->data().settings.webServerAutoStart) return;
     QString error;
-    if (!m_webServer->start(&error)) setStatusMsg("WEB VIEW NOT STARTED: " + error);
+    if (!m_webServer->start(&error)) setStatusMsg(tl("WEB VIEW NOT STARTED: ") + error);
 }
 
 void MainWindow::checkForUpdatesIfWanted() {
@@ -769,43 +770,43 @@ void MainWindow::onCheckForUpdates(bool atStartup) {
         m_updates = nullptr;
         setStatusMsg(status);
         if (atStartup && page.isEmpty()) return;
-        auto* box = new QMessageBox(QMessageBox::Information, "New Version", text, QMessageBox::Close, this);
+        auto* box = new QMessageBox(QMessageBox::Information, tl("New Version"), text, QMessageBox::Close, this);
         box->setAttribute(Qt::WA_DeleteOnClose);
         box->setModal(false);
         box->setTextFormat(Qt::PlainText);
-        auto* always = new QCheckBox("Check every time the program starts", box);
+        auto* always = new QCheckBox(tl("Check every time the program starts"), box);
         always->setChecked(QSettings().value("updates/atStartup", false).toBool());
         connect(always, &QCheckBox::toggled, box, [](bool on) { QSettings().setValue("updates/atStartup", on); });
         box->setCheckBox(always);
         if (!page.isEmpty()) {
-            connect(box->addButton("Open Download Page", QMessageBox::ActionRole), &QPushButton::clicked, box,
+            connect(box->addButton(tl("Open Download Page"), QMessageBox::ActionRole), &QPushButton::clicked, box,
                     [page]() { QDesktopServices::openUrl(page); });
         }
         box->show();
     };
     const QString running = QApplication::applicationVersion();
     connect(m_updates, &UpdateChecker::finished, this, [show, running](const std::optional<ReleaseInfo>& newer) {
-        if (!newer) show("NO NEWER VERSION THAN " + running + ".", QString("%1 %2 is the newest version.").arg(kAppName, running), {});
-        else show("NEW VERSION: " + newer->version, QString("%1 %2 is there. You have %3.\n\nThe download page says what is new. Your data stays.")
+        if (!newer) show(tl("NO NEWER VERSION THAN ") + running + ".", tl("%1 %2 is the newest version.").arg(kAppName, running), {});
+        else show(tl("NEW VERSION: ") + newer->version, tl("%1 %2 is there. You have %3.\n\nThe download page says what is new. Your data stays.")
                                                         .arg(kAppName, newer->version, running), newer->page);
     });
     connect(m_updates, &UpdateChecker::failed, this, [show](const QString& error) {
-        show("NO ANSWER ABOUT NEW VERSIONS.", "GitHub could not be asked for new versions:\n" + error, {});
+        show(tl("NO ANSWER ABOUT NEW VERSIONS."), tl("GitHub could not be asked for new versions:\n") + error, {});
     });
     m_updates->check(running);
 }
 
 void MainWindow::showCrashReport(const QString& reportFile) {
-    auto* box = new QMessageBox(QMessageBox::Warning, "Crash Report",
-                                QString("%1 stopped unexpectedly the last time. Your saved data is not affected.\n\n"
+    auto* box = new QMessageBox(QMessageBox::Warning, tl("Crash Report"),
+                                tl("%1 stopped unexpectedly the last time. Your saved data is not affected.\n\n"
                                         "A report was written on this PC. It was not sent to anyone. To have the problem "
                                         "corrected, copy it into a bug report on the page where you downloaded the program, "
                                         "and say what you were doing.").arg(kAppName),
                                 QMessageBox::Close, this);
     box->setAttribute(Qt::WA_DeleteOnClose);
     box->setModal(false); // the program can be used meanwhile
-    QPushButton* copy = box->addButton("Copy Report", QMessageBox::ActionRole);
-    QPushButton* folder = box->addButton("Open Folder", QMessageBox::ActionRole);
+    QPushButton* copy = box->addButton(tl("Copy Report"), QMessageBox::ActionRole);
+    QPushButton* folder = box->addButton(tl("Open Folder"), QMessageBox::ActionRole);
     copy->disconnect(); // these two leave the message open
     folder->disconnect();
     QFile file(reportFile);
@@ -813,7 +814,7 @@ void MainWindow::showCrashReport(const QString& reportFile) {
     box->setDetailedText(text); // to read it before passing it on
     connect(copy, &QPushButton::clicked, this, [this, text]() {
         QApplication::clipboard()->setText(text);
-        setStatusMsg("CRASH REPORT COPIED.");
+        setStatusMsg(tl("CRASH REPORT COPIED."));
     });
     connect(folder, &QPushButton::clicked, this, [reportFile]() {
         QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(reportFile).absolutePath()));
@@ -824,9 +825,9 @@ void MainWindow::showCrashReport(const QString& reportFile) {
 void MainWindow::onAbout() {
     QMessageBox::about(
         this,
-        QString("About ") + kAppName,
+        tl("About ", "program") + kAppName,
         QString("%1 %2\n").arg(kAppName, QApplication::applicationVersion()) +
-        "Flight dispatch and mission briefing for flight simulators\n\n"
+        tl("Flight dispatch and mission briefing for flight simulators\n\n"
         "Copyright (C) 2026 Apron Dispatch. Free software under the GNU General Public License, version 3, "
         "WITHOUT ANY WARRANTY. You may share and change it under the terms in the LICENSE file. "
         "The source code is on the page where you downloaded it.\n\n"
@@ -835,7 +836,7 @@ void MainWindow::onAbout() {
         "Weather: aviationweather.gov (NOAA), X-Plane. Runways: OurAirports (public domain).\n"
         "Map data: \u00A9 OpenStreetMap contributors (ODbL), openstreetmap.org/copyright\n"
         "Not for real-world flight operations.\n\n"
-        "Data File: " + m_controller->storageLocation());
+        "Data File: ") + m_controller->storageLocation());
 }
 
 } // namespace apron

@@ -4,6 +4,7 @@
 #include "app/AirportTableModel.h"
 #include "app/DispatchController.h"
 #include "app/Theme.h"
+#include "domain/Language.h"
 
 #include <QHBoxLayout>
 #include <QLabel>
@@ -23,36 +24,36 @@ AirportsTab::AirportsTab(DispatchController* controller, QWidget* parent)
 
     auto* bar = new QHBoxLayout();
     bar->setSpacing(6);
-    bar->addWidget(new QLabel("Search Local Airports:", this));
+    bar->addWidget(new QLabel(tl("Search Local Airports:"), this));
 
     m_search = new QLineEdit(this);
     m_search->setFixedWidth(230);
-    m_search->setPlaceholderText("ICAO, IATA, name, city, country, FBO...");
+    m_search->setPlaceholderText(tl("ICAO, IATA, name, city, country, FBO..."));
     bar->addWidget(m_search);
 
-    m_countLabel = new QLabel("(0 records)", this);
+    m_countLabel = new QLabel(tl("(0 records)"), this);
     m_countLabel->setStyleSheet(themed("color:#444444;"));
     bar->addWidget(m_countLabel);
     bar->addStretch();
 
     auto* addMenu = new QMenu(this);
-    addMenu->addAction("Look Up Online...", this, &AirportsTab::lookupOnlineRequested);
-    addMenu->addAction("Enter by Hand...", this, &AirportsTab::addAirportRequested);
+    addMenu->addAction(tl("Look Up Online..."), this, &AirportsTab::lookupOnlineRequested);
+    addMenu->addAction(tl("Enter by Hand..."), this, &AirportsTab::addAirportRequested);
     auto* runwayMenu = new QMenu(this);
-    runwayMenu->addAction("Download for Every Airport...", this, &AirportsTab::downloadRunwaysRequested);
-    runwayMenu->addAction("Load runways.csv from File...", this, &AirportsTab::importRunwaysFileRequested);
-    auto* btnRunways = makeMenuButton("Runways", runwayMenu, this);
-    btnRunways->setToolTip("Runways are added automatically. Use this to refresh every airport from OurAirports "
-                           "(replaces hand-edited runways)");
-    auto* btnParking = new QPushButton("Import XP Parking", this);
-    btnParking->setToolTip("Scan X-Plane 12 apt.dat and import parking stands / gates for every airport in this list");
+    runwayMenu->addAction(tl("Download for Every Airport..."), this, &AirportsTab::downloadRunwaysRequested);
+    runwayMenu->addAction(tl("Load runways.csv from File..."), this, &AirportsTab::importRunwaysFileRequested);
+    auto* btnRunways = makeMenuButton(tl("Runways"), runwayMenu, this);
+    btnRunways->setToolTip(tl("Runways are added automatically. Use this to refresh every airport from OurAirports "
+                           "(replaces hand-edited runways)"));
+    auto* btnParking = new QPushButton(tl("Import XP Parking"), this);
+    btnParking->setToolTip(tl("Scan X-Plane 12 apt.dat and import parking stands / gates for every airport in this list"));
     connect(btnParking, &QPushButton::clicked, this, &AirportsTab::importXPlaneParkingRequested);
-    m_btnEdit = new QPushButton("Edit...", this);
-    m_btnDel = new QPushButton("Delete...", this);
-    m_btnNotices = new QPushButton("Notices...", this);
-    m_btnNotices->setToolTip("NOTAMs of the selected airport: what they close is left out of the planning");
+    m_btnEdit = new QPushButton(tl("Edit..."), this);
+    m_btnDel = new QPushButton(tl("Delete..."), this);
+    m_btnNotices = new QPushButton(tl("Notices..."), this);
+    m_btnNotices->setToolTip(tl("NOTAMs of the selected airport: what they close is left out of the planning"));
 
-    bar->addWidget(makeMenuButton("Add Airport", addMenu, this));
+    bar->addWidget(makeMenuButton(tl("Add Airport"), addMenu, this));
     bar->addWidget(btnRunways);
     bar->addWidget(btnParking);
     bar->addWidget(m_btnEdit);
@@ -73,7 +74,7 @@ AirportsTab::AirportsTab(DispatchController* controller, QWidget* parent)
     root->addWidget(m_table, 1);
 
     m_refresh = new RefreshWhenShown(this, [this]() {
-        m_countLabel->setText(QString("(%1 records)").arg(m_proxy->rowCount()));
+        m_countLabel->setText(tl("(%1 records)").arg(m_proxy->rowCount()));
         m_table->fitColumns();
         updateButtons();
     });

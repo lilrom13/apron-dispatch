@@ -2,6 +2,7 @@
 #include "WorldMapData.h"
 #include "domain/Geo.h"
 #include "services/OsmTileProvider.h"
+#include "domain/Language.h"
 
 #include <QFont>
 #include <QFontMetricsF>
@@ -54,17 +55,17 @@ QFont chartSans(double pt, bool bold = false) {
 }
 
 QString formatValidStamp(const QDateTime& validUtc) {
-    if (!validUtc.isValid()) return "NO FORECAST";
+    if (!validUtc.isValid()) return tl("NO FORECAST");
     const QDateTime u = validUtc.toUTC();
-    static const QLocale en(QLocale::English, QLocale::UnitedStates);
-    return QString("VALID %1 UTC ON %2").arg(u.toString("HH"), en.toString(u, "dd.MMM.yyyy"));
+    const QLocale names = textLocale();
+    return tl("VALID %1 UTC ON %2").arg(u.toString("HH"), names.toString(u, "dd.MMM.yyyy"));
 }
 
 QString flightFooterLine(const WeatherChartView& view) {
     const QString code = view.missionCode.isEmpty() ? "---" : view.missionCode;
     const QString dep = view.departureIcao.isEmpty() ? "---" : view.departureIcao;
     const QString arr = view.arrivalIcao.isEmpty() ? "---" : view.arrivalIcao;
-    return QString("  Flight: %1        Dep / Dest: %2 / %3").arg(code, dep, arr);
+    return tl("  Flight: %1        Dep / Dest: %2 / %3").arg(code, dep, arr);
 }
 
 struct ChartFrame {
@@ -877,16 +878,16 @@ void paintSignificantWeatherChart(QPainter& p, const QRectF& area, const Signifi
     } else {
         p.setFont(chartFont(9.5, true));
         p.setPen(Qt::black);
-        p.drawText(proj.plot, Qt::AlignCenter, "No X-Plane forecast files for significant weather.");
+        p.drawText(proj.plot, Qt::AlignCenter, tl("No X-Plane forecast files for significant weather."));
     }
 
-    drawChartFooterChrome(p, frame, view, wx.hasForecast() && !wx.missing.isEmpty() ? "NO FILES FOR " + wx.missing.join(", ").toUpper() : QString());
+    drawChartFooterChrome(p, frame, view, wx.hasForecast() && !wx.missing.isEmpty() ? tl("NO FILES FOR ") + wx.missing.join(", ").toUpper() : QString());
 
     // Row 1 footer: SIG WX title + valid time + numbered ICAO symbols & top/base flight levels
     p.save();
     p.setFont(chartFont(8.5));
     p.setPen(Qt::black);
-    const QString left1 = QString("  SIG WX  CRZ %1  X-PLANE").arg(view.cruiseAltitudeFt > 0 ? formatLevel(view.cruiseAltitudeFt) : "ALL");
+    const QString left1 = tl("  SIG WX  CRZ %1  X-PLANE").arg(view.cruiseAltitudeFt > 0 ? formatLevel(view.cruiseAltitudeFt) : tl("ALL"));
     const QString left2 = "  " + formatValidStamp(view.validUtc);
     p.drawText(QRectF(frame.infoBar.left(), frame.infoBar.top() + 1, 240, 13), Qt::AlignLeft | Qt::AlignVCenter, left1);
     p.drawText(QRectF(frame.infoBar.left(), frame.infoBar.top() + 13, 240, 13), Qt::AlignLeft | Qt::AlignVCenter, left2);
@@ -991,7 +992,7 @@ void paintWindTempChart(QPainter& p, const QRectF& area, const WeatherField* win
     } else {
         p.setFont(chartFont(9.5, true));
         p.setPen(Qt::black);
-        p.drawText(proj.plot, Qt::AlignCenter, "No X-Plane wind or temperature files for this level.");
+        p.drawText(proj.plot, Qt::AlignCenter, tl("No X-Plane wind or temperature files for this level."));
     }
 
     QList<QRectF> taken;
@@ -1003,7 +1004,7 @@ void paintWindTempChart(QPainter& p, const QRectF& area, const WeatherField* win
     p.setFont(chartFont(9.0));
     p.setPen(Qt::black);
     const QString flText = altitudeFt > 0 ? QString("FL %1").arg(flDigits(altitudeFt)) : QString("SFC");
-    const QString info = QString("  WIND / TEMPERATURE      %1      %2").arg(formatValidStamp(view.validUtc), flText);
+    const QString info = tl("  WIND / TEMPERATURE      %1      %2").arg(formatValidStamp(view.validUtc), flText);
     p.drawText(frame.infoBar.adjusted(6, 0, -6, 0), Qt::AlignLeft | Qt::AlignVCenter, info);
     p.restore();
     p.restore();
@@ -1085,7 +1086,7 @@ void paintVerticalProfileChart(QPainter& p, const QRectF& area, const RouteCross
     // Axis headers ("Flightlevel" top-left, "hPa" top-right) + ticks
     p.setFont(chartSans(8.0, true));
     p.setPen(Qt::black);
-    p.drawText(QRectF(frame.plot.left() + 4, frame.plot.top() + 2, 74, 15), Qt::AlignLeft | Qt::AlignVCenter, "Flightlevel");
+    p.drawText(QRectF(frame.plot.left() + 4, frame.plot.top() + 2, 74, 15), Qt::AlignLeft | Qt::AlignVCenter, tl("Flightlevel"));
     p.drawText(QRectF(frame.plot.right() - 44, frame.plot.top() + 2, 38, 15), Qt::AlignRight | Qt::AlignVCenter, "hPa");
 
     const QFont axisFont = chartSans(7.5);
@@ -1151,7 +1152,7 @@ void paintVerticalProfileChart(QPainter& p, const QRectF& area, const RouteCross
     } else {
         p.setFont(chartFont(9.5, true));
         p.setPen(Qt::black);
-        p.drawText(plot, Qt::AlignCenter, "No X-Plane forecast files for this route.");
+        p.drawText(plot, Qt::AlignCenter, tl("No X-Plane forecast files for this route."));
     }
 
     // Red climb / cruise / descent profile line + yellow waypoint squares + light-blue boxed labels
@@ -1248,7 +1249,7 @@ void paintVerticalProfileChart(QPainter& p, const QRectF& area, const RouteCross
     p.setFont(chartFont(9.0));
     p.setPen(Qt::black);
     p.drawText(frame.infoBar.adjusted(6, 0, -6, 0), Qt::AlignLeft | Qt::AlignVCenter,
-               QString("  Profile      %1").arg(formatValidStamp(s.validUtc.isValid() ? s.validUtc : view.validUtc)));
+               tl("  Profile      %1").arg(formatValidStamp(s.validUtc.isValid() ? s.validUtc : view.validUtc)));
     p.restore();
     p.restore();
 }
@@ -1285,13 +1286,13 @@ QString describeSignificantWeatherChart(const QPointF& at, const QRectF& area, c
 
     const quint8 flags = wx.at(r, c);
     if (!flags) {
-        lines << "No significant weather";
+        lines << tl("No significant weather");
         return lines.join("\n");
     }
-    if (flags & SignificantWeather::Storm) lines << "CB storm clouds";
-    if (flags & SignificantWeather::SevereTurbulence) lines << "Severe turbulence near cruise";
-    else if (flags & SignificantWeather::Turbulence) lines << "Moderate turbulence near cruise";
-    if (flags & SignificantWeather::Icing) lines << "Icing possible (cloud 0 to -20 °C)";
+    if (flags & SignificantWeather::Storm) lines << tl("CB storm clouds");
+    if (flags & SignificantWeather::SevereTurbulence) lines << tl("Severe turbulence near cruise");
+    else if (flags & SignificantWeather::Turbulence) lines << tl("Moderate turbulence near cruise");
+    if (flags & SignificantWeather::Icing) lines << tl("Icing possible (cloud 0 to -20 °C)");
     return lines.join("\n");
 }
 
@@ -1315,10 +1316,10 @@ QString describeWindTempChart(const QPointF& at, const QRectF& area, const Weath
         if (std::isfinite(east) && std::isfinite(north)) {
             const int spd = static_cast<int>(std::lround(std::hypot(east, north)));
             if (spd < 1) {
-                lines << "Wind: calm";
+                lines << tl("Wind: calm");
             } else {
                 const int dir = static_cast<int>(std::lround(geo::normalizeDeg(geo::toDeg(std::atan2(-east, -north))))) % 360;
-                lines << QString("Wind: %1 deg / %2 kt").arg(dir == 0 ? 360 : dir, 3, 10, QChar('0')).arg(spd);
+                lines << tl("Wind: %1 deg / %2 kt").arg(dir == 0 ? 360 : dir, 3, 10, QChar('0')).arg(spd);
             }
         }
     }
@@ -1330,9 +1331,9 @@ QString describeWindTempChart(const QPointF& at, const QRectF& area, const Weath
             const int deg = static_cast<int>(std::lround(tC));
             if (altitudeFt > 0) {
                 const int isaDev = static_cast<int>(std::lround(tC - geo::isaTempC(altitudeFt)));
-                lines << QString("Temperature: %1 °C (ISA %2%3)").arg(deg).arg(isaDev >= 0 ? "+" : "").arg(isaDev);
+                lines << tl("Temperature: %1 °C (ISA %2%3)").arg(deg).arg(isaDev >= 0 ? "+" : "").arg(isaDev);
             } else {
-                lines << QString("Temperature: %1 °C").arg(deg);
+                lines << tl("Temperature: %1 °C").arg(deg);
             }
         }
     }
@@ -1363,12 +1364,12 @@ QString describeVerticalProfileChart(const QPointF& at, const QRectF& area, cons
             const float spd = s.windSpeedKts[s.index(bestA, i)];
             if (std::isfinite(dir) && std::isfinite(spd)) {
                 const int d = static_cast<int>(std::lround(dir)) % 360;
-                lines << QString("Wind: %1 deg / %2 kt").arg(d == 0 ? 360 : d, 3, 10, QChar('0')).arg(std::lround(spd));
+                lines << tl("Wind: %1 deg / %2 kt").arg(d == 0 ? 360 : d, 3, 10, QChar('0')).arg(std::lround(spd));
             }
         }
         if (s.tempC.size() == s.altitudesFt.size() * s.points.size()) {
             const float tC = s.tempC[s.index(bestA, i)];
-            if (std::isfinite(tC)) lines << QString("Temperature: %1 °C").arg(std::lround(tC));
+            if (std::isfinite(tC)) lines << tl("Temperature: %1 °C").arg(std::lround(tC));
         }
     }
     return lines.join("\n");

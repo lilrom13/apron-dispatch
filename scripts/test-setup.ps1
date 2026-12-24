@@ -16,6 +16,7 @@ $setupPath = (Resolve-Path $Setup).Path
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ApronDispatch'
 $planKey = 'HKCU:\Software\Classes\ApronDispatch.FlightPlan\shell\open\command'
 $openWith = 'HKCU:\Software\Classes\.lnmpln\OpenWithProgids'
+$languageKey = 'HKCU:\Software\ApronDispatch\ApronDispatch\ui'
 $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Apron Dispatch.lnk'
 if ((Test-Path $key) -or (Test-Path $shortcut)) { throw 'Apron Dispatch is installed for this user. Remove it first.' }
 
@@ -35,8 +36,10 @@ function Uninstall {
     Start-Process (Join-Path $target 'uninstall.exe') -ArgumentList '/S' -Wait
     for ($i = 0; $i -lt 60 -and (Test-Path $key); ++$i) { Start-Sleep -Milliseconds 500 } # it goes on as a copy of itself
 }
+function Language { (Get-ItemProperty $languageKey -ErrorAction SilentlyContinue).language }
 $data = "--data-file `"$(Join-Path $work 'data.json')`""
 
+$language = Language
 try {
     Assert ((Install) -eq 0) 'installs'
     Assert ((Test-Path $exe) -and (Test-Path (Join-Path $target 'platforms\qwindows.dll'))) 'the files are there'
@@ -58,6 +61,7 @@ try {
 
     Assert ((Install) -eq 0) 'installs over an earlier one'
     Assert ((Test-Path $exe) -and (Test-Path $shortcut) -and (Test-Path $own)) 'the update is complete, other files are kept'
+    Assert ((Language) -eq $language) 'the language stays as chosen when the setup asks nothing'
 
     Uninstall
     Assert (-not (Test-Path $key) -and -not (Test-Path $shortcut)) 'removes itself from Windows'

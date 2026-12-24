@@ -1,6 +1,7 @@
 #include "AtcFlightPlan.h"
 #include "FuelPlanner.h"
 #include "RunwayPlanning.h"
+#include "Language.h"
 
 #include <QRegularExpression>
 #include <algorithm>
@@ -58,7 +59,7 @@ AtcFlightPlan atcFlightPlan(const Mission& mission, const MissionInputs& in, con
     if (!given.pbn.trimmed().isEmpty()) set.pbn = given.pbn;
 
     plan.callsign = lettersAndDigits(set.callsign).left(7);
-    if (plan.callsign.isEmpty()) plan.problems << "Choose an aircraft or enter a callsign.";
+    if (plan.callsign.isEmpty()) plan.problems << tl("Choose an aircraft or enter a callsign.");
 
     const ProposedRoute& route = mission.proposedRoute;
     const bool routed = routeFitsAirports(route, in.dep, in.arr);
@@ -75,23 +76,23 @@ AtcFlightPlan atcFlightPlan(const Mission& mission, const MissionInputs& in, con
     if (onBoard.contains('R') && !pbn.isEmpty()) before << "PBN/" + pbn;
 
     // An airport without an ICAO code is named in item 18
-    const auto airport = [&](const Airport* a, const char* key, const char* what, QStringList& other) {
+    const auto airport = [&](const Airport* a, const char* key, const QString& what, QStringList& other) {
         const QString ident = a ? lettersAndDigits(a->icao) : QString();
         if (ident.isEmpty()) {
-            plan.problems << QString("The %1 is missing.").arg(what);
+            plan.problems << tl("The %1 is missing.").arg(what);
             return QString("ZZZZ");
         }
         if (isIcaoAirport(ident)) return ident;
         other << QString("%1/%2").arg(key, freeText(a->icao + " " + a->name));
         return QString("ZZZZ");
     };
-    const QString dep = airport(in.dep, "DEP", "departure airport", before);
-    const QString dest = airport(in.arr, "DEST", "destination", before);
-    const QString altn = in.alt ? " " + airport(in.alt, "ALTN", "alternate", after) : QString();
+    const QString dep = airport(in.dep, "DEP", tl("departure airport"), before);
+    const QString dest = airport(in.arr, "DEST", tl("destination", "airport"), before);
+    const QString altn = in.alt ? " " + airport(in.alt, "ALTN", tl("alternate"), after) : QString();
 
     QString type = in.ac ? lettersAndDigits(in.ac->icaoType) : QString();
     if (type.size() < 2 || type.size() > 4) {
-        if (type.isEmpty()) plan.problems << "The aircraft has no ICAO type.";
+        if (type.isEmpty()) plan.problems << tl("The aircraft has no ICAO type.");
         after.prepend("TYP/" + (in.ac && !in.ac->model.isEmpty() ? freeText(in.ac->model) : QString("UNKNOWN")));
         type = "ZZZZ";
     }
@@ -101,21 +102,21 @@ AtcFlightPlan atcFlightPlan(const Mission& mission, const MissionInputs& in, con
     const QString wake = type == "A388" ? "J" : light ? "L" : mtow >= kHeavyLbs ? "H" : "M";
 
     const QDateTime etd = parseUtcDateTime(mission.departureDateTimeUtc);
-    if (!etd.isValid()) plan.problems << "The departure time is missing.";
+    if (!etd.isValid()) plan.problems << tl("The departure time is missing.");
     const QString off = etd.isValid() ? etd.toUTC().toString("HHmm") : QString("0000");
 
     const int tas = met.flightProfile && met.flightProfile->valid && met.flightProfile->cruiseKtas > 0 ? met.flightProfile->cruiseKtas
                     : in.ac && in.ac->cruiseSpeedKts > 0                                                ? in.ac->cruiseSpeedKts : 0;
-    if (tas <= 0) plan.problems << "The cruise speed is not known.";
+    if (tas <= 0) plan.problems << tl("The cruise speed is not known.");
     const int feet = met.cruiseAltitudeFt;
     const QString level = feet > 0 ? levelText(feet) : visual ? QString("VFR") : QString("F000");
-    if (feet <= 0 && !visual) plan.problems << "The cruise level is not known.";
-    if (feet > 28500 && feet <= 41000 && !onBoard.contains('W')) plan.problems << "Above FL290 the equipment needs W (RVSM).";
+    if (feet <= 0 && !visual) plan.problems << tl("The cruise level is not known.");
+    if (feet > 28500 && feet <= 41000 && !onBoard.contains('W')) plan.problems << tl("Above FL290 the equipment needs W (RVSM).");
 
     QStringList way = routed ? routeWithoutAirports(route.routeString, in.dep->icao.toUpper(), in.arr->icao.toUpper()) : QStringList();
     if (way.isEmpty()) {
         way = QStringList{"DCT"};
-        if (!visual) plan.problems << "The mission has no route: the plan goes direct.";
+        if (!visual) plan.problems << tl("The mission has no route: the plan goes direct.");
     }
 
     if (etd.isValid()) before << "DOF/" + etd.toUTC().toString("yyMMdd");

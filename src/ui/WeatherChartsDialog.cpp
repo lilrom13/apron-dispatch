@@ -1,6 +1,7 @@
 #include "WeatherChartsDialog.h"
 #include "UiHelpers.h"
 #include "app/DispatchController.h"
+#include "domain/Language.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -36,7 +37,7 @@ int altitudeForWindLevel(int level) {
 
 QString formatSignificantAreaSummary(const SignificantArea& a) {
     const QStringList lbl = significantAreaLabel(a);
-    const QString tag = a.onRoute ? "[ON ROUTE] " : "";
+    const QString tag = a.onRoute ? tl("[ON ROUTE] ") : "";
     return tag + lbl.join("  ");
 }
 
@@ -178,7 +179,7 @@ private:
 
 WeatherChartsDialog::WeatherChartsDialog(DispatchController* controller, const QString& missionId, QWidget* parent)
     : QDialog(parent), m_controller(controller), m_missionId(missionId) {
-    setWindowTitle("Weather Charts");
+    setWindowTitle(tl("Weather Charts"));
     resize(1120, 720);
 
     auto* root = new QVBoxLayout(this);
@@ -205,13 +206,13 @@ WeatherChartsDialog::WeatherChartsDialog(DispatchController* controller, const Q
     m_sigwxSummary->setWordWrap(true);
     m_sigwxSummary->setTextInteractionFlags(Qt::TextSelectableByMouse);
     sigwxLayout->addWidget(m_sigwxSummary);
-    m_tabs->addTab(sigwxPage, "Significant Weather");
+    m_tabs->addTab(sigwxPage, tl("Significant Weather"));
 
     // Tab 3: Upper Air Wind & Temp / UAD
     auto* windPage = new QWidget(this);
     auto* windLayout = new QVBoxLayout(windPage);
     auto* windBar = new QHBoxLayout();
-    windBar->addWidget(new QLabel("Flight level:", windPage));
+    windBar->addWidget(new QLabel(tl("Flight level:"), windPage));
     m_levelCombo = new QComboBox(windPage);
     const QStringList levels = weatherLayerInfo(WeatherLayer::Wind).levels;
     for (int i = 0; i < levels.size(); ++i) m_levelCombo->addItem(levels[i], i);
@@ -225,13 +226,13 @@ WeatherChartsDialog::WeatherChartsDialog(DispatchController* controller, const Q
     m_windSummary->setWordWrap(true);
     m_windSummary->setTextInteractionFlags(Qt::TextSelectableByMouse);
     windLayout->addWidget(m_windSummary);
-    m_tabs->addTab(windPage, "Wind && Temperature");
+    m_tabs->addTab(windPage, tl("Wind && Temperature"));
 
     // Tab 4: Vertical Profile
     auto* profilePage = new QWidget(this);
     auto* profileLayout = new QVBoxLayout(profilePage);
     auto* profBar = new QHBoxLayout();
-    m_chkProfileWx = new QCheckBox("Overlay clouds, storms and turbulence", profilePage);
+    m_chkProfileWx = new QCheckBox(tl("Overlay clouds, storms and turbulence"), profilePage);
     m_chkProfileWx->setChecked(true);
     profBar->addWidget(m_chkProfileWx);
     profBar->addStretch(1);
@@ -243,15 +244,15 @@ WeatherChartsDialog::WeatherChartsDialog(DispatchController* controller, const Q
     m_profileSummary->setWordWrap(true);
     m_profileSummary->setTextInteractionFlags(Qt::TextSelectableByMouse);
     profileLayout->addWidget(m_profileSummary);
-    m_tabs->addTab(profilePage, "Vertical Profile");
+    m_tabs->addTab(profilePage, tl("Vertical Profile"));
 
     // Open on SIGWX by default (the main briefing weather chart)
     m_tabs->setCurrentIndex(1);
     root->addWidget(m_tabs, 1);
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
-    m_btnPrint = buttons->addButton("Print...", QDialogButtonBox::ActionRole);
-    m_btnPdf = buttons->addButton("Export PDF...", QDialogButtonBox::ActionRole);
+    m_btnPrint = buttons->addButton(tl("Print..."), QDialogButtonBox::ActionRole);
+    m_btnPdf = buttons->addButton(tl("Export PDF..."), QDialogButtonBox::ActionRole);
     connect(m_btnPrint, &QPushButton::clicked, this, &WeatherChartsDialog::triggerPrint);
     connect(m_btnPdf, &QPushButton::clicked, this, &WeatherChartsDialog::triggerExportPdf);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -286,9 +287,9 @@ void WeatherChartsDialog::refresh() {
     const QDateTime validUtc = m_section.validUtc.isValid() ? m_section.validUtc : m_chartView.validUtc;
     const bool hasAnyForecast = m_section.isValid() || m_sigwx.hasForecast();
     if (!hasAnyForecast) {
-        m_source->setText(m_routeLabel + "  |  NO X-PLANE FORECAST FOR THIS TIME");
+        m_source->setText(m_routeLabel + tl("  |  NO X-PLANE FORECAST FOR THIS TIME"));
     } else {
-        m_source->setText(QString("%1  |  X-PLANE FORECAST FOR %2Z  |  CRUISE %3")
+        m_source->setText(tl("%1  |  X-PLANE FORECAST FOR %2Z  |  CRUISE %3")
                               .arg(m_routeLabel, validUtc.toUTC().toString("yyyy-MM-dd HH:mm"), formatLevel(m_cruiseAltitudeFt)));
     }
 
@@ -298,7 +299,7 @@ void WeatherChartsDialog::refresh() {
     // 2. SIGWX tab
     m_sigwxWidget->showChart(m_sigwx, m_chartView);
     if (!m_sigwx.hasForecast()) {
-        m_sigwxSummary->setText("X-Plane has no forecast files for this time. They appear when X-Plane has used its real weather within the last hours.");
+        m_sigwxSummary->setText(tl("X-Plane has no forecast files for this time. They appear when X-Plane has used its real weather within the last hours."));
     } else {
         QStringList lines;
         int onRouteCount = 0;
@@ -308,15 +309,15 @@ void WeatherChartsDialog::refresh() {
             if (onRouteCount <= 4) lines << formatSignificantAreaSummary(a);
         }
         if (onRouteCount == 0) {
-            lines << "No storms, icing or turbulence near the cruise level on the route.";
+            lines << tl("No storms, icing or turbulence near the cruise level on the route.");
         } else if (onRouteCount > 4) {
-            lines << QString("and %1 more on the route.").arg(onRouteCount - 4);
+            lines << tl("and %1 more on the route.").arg(onRouteCount - 4);
         }
         if (!m_sigwx.missing.isEmpty()) {
-            lines << "Missing X-Plane forecast files: " + m_sigwx.missing.join(", ") + ".";
+            lines << tl("Missing X-Plane forecast files: ") + m_sigwx.missing.join(", ") + ".";
         }
-        lines << "Wavy line: storm clouds. Black dashes: turbulence within 2,000 ft of the cruise level. Blue dashes: cloud with icing. "
-                 "The numbers stand for top and base in hundreds of feet.";
+        lines << tl("Wavy line: storm clouds. Black dashes: turbulence within 2,000 ft of the cruise level. Blue dashes: cloud with icing. "
+                 "The numbers stand for top and base in hundreds of feet.");
         m_sigwxSummary->setText(lines.join("\n"));
     }
 
@@ -332,14 +333,14 @@ void WeatherChartsDialog::refresh() {
     // 4. Vertical Profile tab
     m_profileWidget->showProfile(m_section, m_profileView, m_chartView, m_chkProfileWx->isChecked());
     if (!m_section.isValid()) {
-        m_profileSummary->setText("X-Plane has no forecast files for this time. They are there when X-Plane has used its real weather within the last hours.");
+        m_profileSummary->setText(tl("X-Plane has no forecast files for this time. They are there when X-Plane has used its real weather within the last hours."));
     } else {
         const RouteForecast forecast = summarizeRoute(m_section, routeKeyOf(*mission));
         QStringList lines{routeWindText(forecast, m_profileView.cruiseAltitudeFt)};
         const QList<RouteHazard> hazards = hazardsAlong(forecast, metrics.path);
         for (const RouteHazard& h : hazards) lines << hazardText(h);
-        if (hazards.isEmpty()) lines << "No storms or turbulence on the way.";
-        if (!metrics.cruiseWind) lines << "Fetch the weather in the mission form (Weather) to count this wind in the flight time and the fuel.";
+        if (hazards.isEmpty()) lines << tl("No storms or turbulence on the way.");
+        if (!metrics.cruiseWind) lines << tl("Fetch the weather in the mission form (Weather) to count this wind in the flight time and the fuel.");
         m_profileSummary->setText(lines.join("\n"));
     }
 
@@ -355,16 +356,16 @@ void WeatherChartsDialog::refreshWindTemp() {
     m_windWidget->showChart(m_windField, m_tempField, altFt, m_chartView);
 
     if (!m_windField && !m_tempField) {
-        m_windSummary->setText("No X-Plane wind or temperature files for this level.");
+        m_windSummary->setText(tl("No X-Plane wind or temperature files for this level."));
         return;
     }
     const QString lvlName = m_levelCombo->currentText();
-    QString line = QString("Wind and temperature at %1.").arg(lvlName);
+    QString line = tl("Wind and temperature at %1.").arg(lvlName);
     if (m_section.isValid() && altFt > 0) {
         if (const auto mission = m_controller->findMission(m_missionId)) {
             const RouteForecast forecast = summarizeRoute(m_section, routeKeyOf(*mission));
             const QString avg = routeWindText(forecast, altFt);
-            if (!avg.isEmpty()) line += "  Route average: " + avg;
+            if (!avg.isEmpty()) line += tl("  Route average: ") + avg;
         }
     }
     m_windSummary->setText(line);
@@ -375,22 +376,22 @@ void WeatherChartsDialog::triggerPrint() {
     printer.setPageOrientation(QPageLayout::Landscape);
     printer.setPageSize(QPageSize(QPageSize::A4));
     QPrintDialog dlg(&printer, this);
-    dlg.setWindowTitle("Print Weather Chart Pack");
+    dlg.setWindowTitle(tl("Print Weather Chart Pack"));
     if (dlg.exec() == QDialog::Accepted) drawChartPack(printer);
 }
 
 void WeatherChartsDialog::triggerExportPdf() {
     const QString suggested = QString("%1-weather-charts.pdf").arg(m_missionCode.isEmpty() ? "mission" : m_missionCode);
     const QString folder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-    const QString path = QFileDialog::getSaveFileName(this, "Export Weather Charts", folder + "/" + suggested, "PDF Files (*.pdf)");
+    const QString path = QFileDialog::getSaveFileName(this, tl("Export Weather Charts"), folder + "/" + suggested, tl("PDF Files (*.pdf)"));
     if (path.isEmpty()) return;
-    if (!exportPdf(path)) QMessageBox::warning(this, "Not Exported", "The file could not be written:\n" + path);
+    if (!exportPdf(path)) QMessageBox::warning(this, tl("Not Exported"), tl("The file could not be written:\n") + path);
 }
 
 bool WeatherChartsDialog::exportPdf(const QString& path) const {
     // Not a QPrinter: that asks Windows about its printers first, which can take most of a minute
     QPdfWriter writer(path);
-    writer.setTitle(m_missionCode + " weather charts");
+    writer.setTitle(m_missionCode + tl(" weather charts"));
     writer.setPageSize(QPageSize(QPageSize::A4));
     writer.setPageOrientation(QPageLayout::Landscape);
     return drawChartPack(writer);
@@ -418,7 +419,7 @@ bool WeatherChartsDialog::drawChartPack(QPagedPaintDevice& printer) const {
         small.setPixelSize(11);
         p.setFont(small);
         p.setPen(QColor(60, 60, 60));
-        p.drawText(footRect, Qt::AlignCenter, "- Not for real world navigation -");
+        p.drawText(footRect, Qt::AlignCenter, tl("- Not for real world navigation -"));
         p.drawText(footRect, Qt::AlignRight | Qt::AlignVCenter, QString("%1 / %2").arg(num).arg(totalPages));
         p.restore();
     };

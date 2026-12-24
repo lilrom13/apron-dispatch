@@ -4,6 +4,7 @@
 #include "app/DispatchController.h"
 #include "app/Theme.h"
 #include "domain/Economy.h"
+#include "domain/Language.h"
 
 #include <QComboBox>
 #include <QGridLayout>
@@ -114,7 +115,7 @@ void StatChart::paintEvent(QPaintEvent*) {
         p.setPen(QPen(std::abs(tick) < step * 0.01 ? quietInk() : gridLine(), 1.0));
         p.drawLine(QPointF(plot.left(), y(tick)), QPointF(plot.right(), y(tick)));
         p.setPen(quietInk());
-        p.drawText(QRectF(0, y(tick) - 8, kLeft - 6, 16), Qt::AlignRight | Qt::AlignVCenter, QLocale(QLocale::English).toString(tick, 'f', std::abs(step - std::round(step)) > 0.01 ? 1 : 0));
+        p.drawText(QRectF(0, y(tick) - 8, kLeft - 6, 16), Qt::AlignRight | Qt::AlignVCenter, textLocale().toString(tick, 'f', std::abs(step - std::round(step)) > 0.01 ? 1 : 0));
     }
 
     const double slot = plot.width() / double(m_marks.size());
@@ -162,7 +163,7 @@ void StatChart::paintEvent(QPaintEvent*) {
 
 StatisticsDialog::StatisticsDialog(DispatchController* controller, QWidget* parent)
     : QDialog(parent), m_controller(controller), m_flights(controller->flownFlights()) {
-    setWindowTitle("Flight Statistics");
+    setWindowTitle(tl("Flight Statistics"));
     resize(1040, 660);
     auto* root = new QVBoxLayout(this);
 
@@ -176,12 +177,12 @@ StatisticsDialog::StatisticsDialog(DispatchController* controller, QWidget* pare
         connect(box, &QComboBox::currentIndexChanged, this, &StatisticsDialog::refresh);
         return box;
     };
-    m_pilot = addFilter("Pilot:", "All Pilots");
-    m_aircraft = addFilter("Aircraft:", "All Aircraft");
-    m_period = addFilter("Period:", "All Flights");
-    m_period->addItem("Last 12 Months", 12);
-    m_period->addItem("Last 3 Months", 3);
-    m_period->addItem("Last Month", 1);
+    m_pilot = addFilter(tl("Pilot:"), tl("All Pilots"));
+    m_aircraft = addFilter(tl("Aircraft:"), tl("All Aircraft"));
+    m_period = addFilter(tl("Period:"), tl("All Flights"));
+    m_period->addItem(tl("Last 12 Months"), 12);
+    m_period->addItem(tl("Last 3 Months"), 3);
+    m_period->addItem(tl("Last Month"), 1);
     for (const PilotTotals& t : pilotTotals(m_controller->logbook())) m_pilot->addItem(t.pilot, t.pilot);
     for (const Aircraft& ac : m_controller->data().aircraft) m_aircraft->addItem(ac.tailNumber, ac.id);
     filters->addStretch();
@@ -195,18 +196,18 @@ StatisticsDialog::StatisticsDialog(DispatchController* controller, QWidget* pare
 
     auto* grid = new QGridLayout();
     grid->setSpacing(6);
-    const QString followed = "Nothing to show yet. Flights that are followed in X-Plane have a landing rate.";
-    m_hours = new StatChart("Block hours per month", false, "No flights in this period.", this);
-    m_landings = new StatChart("Landing rate (ft/min)", true, followed, this);
-    m_delays = new StatChart("Landed later (+) or earlier (-) than planned (min)", false, "No flight was flown at its planned time.", this);
-    m_fuel = new StatChart("Trip fuel more (+) or less (-) than planned (%)", false, "No flight has a fuel plan and both fuel figures.", this);
+    const QString followed = tl("Nothing to show yet. Flights that are followed in X-Plane have a landing rate.");
+    m_hours = new StatChart(tl("Block hours per month"), false, tl("No flights in this period."), this);
+    m_landings = new StatChart(tl("Landing rate (ft/min)"), true, followed, this);
+    m_delays = new StatChart(tl("Landed later (+) or earlier (-) than planned (min)"), false, tl("No flight was flown at its planned time."), this);
+    m_fuel = new StatChart(tl("Trip fuel more (+) or less (-) than planned (%)"), false, tl("No flight has a fuel plan and both fuel figures."), this);
     grid->addWidget(m_hours, 0, 0);
     grid->addWidget(m_landings, 0, 1);
     grid->addWidget(m_delays, 1, 0);
     grid->addWidget(m_fuel, 1, 1);
     if (const EconomySettings& economy = m_controller->data().settings.economy; economy.enabled) {
-        m_results = new StatChart(QString("Result per month (%1)").arg(economy.currency), false, "No flights in this period.", this);
-        m_byAircraft = new StatChart(QString("Result per aircraft (%1)").arg(economy.currency), false, "No flights in this period.", this);
+        m_results = new StatChart(tl("Result per month (%1)").arg(economy.currency), false, tl("No flights in this period."), this);
+        m_byAircraft = new StatChart(tl("Result per aircraft (%1)").arg(economy.currency), false, tl("No flights in this period."), this);
         grid->addWidget(m_results, 0, 2);
         grid->addWidget(m_byAircraft, 1, 2);
         resize(1320, 660);
@@ -217,11 +218,11 @@ StatisticsDialog::StatisticsDialog(DispatchController* controller, QWidget* pare
     }
 
     auto* bar = new QHBoxLayout();
-    bar->addWidget(new QLabel(QString("Point at a flight for its figures, double-click it for its debrief. The last %1 flights are shown.").arg(kFlightsShown), this), 1);
-    m_map = new QPushButton("Map of These Flights...", this);
+    bar->addWidget(new QLabel(tl("Point at a flight for its figures, double-click it for its debrief. The last %1 flights are shown.").arg(kFlightsShown), this), 1);
+    m_map = new QPushButton(tl("Map of These Flights..."), this);
     connect(m_map, &QPushButton::clicked, this, &StatisticsDialog::showMap);
     bar->addWidget(m_map);
-    auto* close = new QPushButton("Close", this);
+    auto* close = new QPushButton(tl("Close"), this);
     close->setDefault(true);
     connect(close, &QPushButton::clicked, this, &QDialog::accept);
     bar->addWidget(close);
@@ -245,39 +246,39 @@ void StatisticsDialog::refresh() {
     m_map->setEnabled(!routesOf(flights).isEmpty());
 
     const FlightTotals t = totalsOf(flights);
-    const QLocale number(QLocale::English, QLocale::UnitedKingdom);
+    const QLocale number = textLocale();
     const auto tile = [](const QString& value, const QString& name) {
         return QString("<td style=\"padding:2px 16px;\"><span style=\"font-size:17px; font-weight:bold; color:#191919;\">%1</span><br>"
                        "<span style=\"color:#595959;\">%2</span></td>").arg(value, name);
     };
-    m_totals->setText(themed("<table cellspacing=\"0\"><tr>" + tile(number.toString(t.flights), "flights") +
-                      tile(QString("%1:%2").arg(t.blockMinutes / 60).arg(t.blockMinutes % 60, 2, 10, QChar('0')), "block hours") +
-                      tile(number.toString(t.distanceNm) + " NM", "distance") + tile(number.toString(shownWeight(t.fuelUsedLbs)) + " " + weightUnitName(), "fuel used") +
-                      tile(number.toString(t.airports), "airports") +
-                      tile(t.onTimePct ? QString("%1 %").arg(*t.onTimePct) : "--", "landed on time") +
-                      tile(t.usualLandingFpm ? QString("%1 ft/min").arg(*t.usualLandingFpm) : "--", "usual landing") +
-                      (t.passengerPoints ? tile(starsText(*t.passengerPoints), "stars of passengers") : QString()) +
-                      tile(t.usualFuelPct ? signedText(*t.usualFuelPct) + " %" : "--", "usual trip fuel") +
-                      (t.result ? tile(moneyText(*t.result, m_controller->data().settings.economy.currency), "result") : QString()) + "</tr></table>"));
+    m_totals->setText(themed("<table cellspacing=\"0\"><tr>" + tile(number.toString(t.flights), tl("flights")) +
+                      tile(QString("%1:%2").arg(t.blockMinutes / 60).arg(t.blockMinutes % 60, 2, 10, QChar('0')), tl("block hours")) +
+                      tile(number.toString(t.distanceNm) + " NM", tl("distance")) + tile(number.toString(shownWeight(t.fuelUsedLbs)) + " " + weightUnitName(), tl("fuel used")) +
+                      tile(number.toString(t.airports), tl("airports")) +
+                      tile(t.onTimePct ? QString("%1 %").arg(*t.onTimePct) : "--", tl("landed on time")) +
+                      tile(t.usualLandingFpm ? QString("%1 ft/min").arg(*t.usualLandingFpm) : "--", tl("usual landing")) +
+                      (t.passengerPoints ? tile(starsText(*t.passengerPoints), tl("stars of passengers")) : QString()) +
+                      tile(t.usualFuelPct ? signedText(*t.usualFuelPct) + " %" : "--", tl("usual trip fuel")) +
+                      (t.result ? tile(moneyText(*t.result, m_controller->data().settings.economy.currency), tl("result")) : QString()) + "</tr></table>"));
 
     QList<StatMark> hours;
     for (const MonthHours& m : hoursByMonth(flights, 12, today)) {
-        const QString month = QLocale(QLocale::English).toString(m.month, "MMM");
-        hours.append({m.minutes / 60.0, month, QString("%1 %2: %3, %4 flight(s)").arg(month).arg(m.month.year()).arg(formatDuration(m.minutes)).arg(m.flights), {}});
+        const QString month = textLocale().toString(m.month, "MMM");
+        hours.append({m.minutes / 60.0, month, tl("%1 %2: %3, %4 flight(s)").arg(month).arg(m.month.year()).arg(formatDuration(m.minutes)).arg(m.flights), {}});
     }
     m_hours->setMarks(hours);
     if (m_results) {
         const QString currency = m_controller->data().settings.economy.currency;
         QList<StatMark> results, tails;
         for (const MonthHours& m : hoursByMonth(flights, 12, today)) {
-            const QString month = QLocale(QLocale::English).toString(m.month, "MMM");
+            const QString month = textLocale().toString(m.month, "MMM");
             results.append({double(m.result), month, QString("%1 %2: %3").arg(month).arg(m.month.year()).arg(moneyText(m.result, currency)), {}});
         }
         for (const Aircraft& ac : m_controller->data().aircraft) {
             QList<FlownFlight> own;
             std::copy_if(flights.cbegin(), flights.cend(), std::back_inserter(own), [&](const FlownFlight& f) { return f.aircraftId == ac.id; });
             const FlightTotals of = totalsOf(own);
-            if (of.flights > 0) tails.append({double(of.result.value_or(0)), ac.tailNumber, QString("%1: %2, %3 flight(s)").arg(ac.tailNumber, moneyText(of.result.value_or(0), currency)).arg(of.flights), {}});
+            if (of.flights > 0) tails.append({double(of.result.value_or(0)), ac.tailNumber, tl("%1: %2, %3 flight(s)").arg(ac.tailNumber, moneyText(of.result.value_or(0), currency)).arg(of.flights), {}});
         }
         m_results->setMarks(results);
         m_byAircraft->setMarks(tails);
@@ -288,20 +289,20 @@ void StatisticsDialog::refresh() {
         for (auto f = flights.crbegin(); f != flights.crend() && marks.size() < kFlightsShown; ++f) {
             if (!((*f).*figure)) continue;
             const int value = *((*f).*figure);
-            marks.prepend({double(value), QLocale(QLocale::English).toString(f->offBlockUtc.date(), "d MMM"),
+            marks.prepend({double(value), textLocale().toString(f->offBlockUtc.date(), "d MMM"),
                            QString("%1  %2-%3  %4%5").arg(f->missionCode, f->departureIcao, f->arrivalIcao, withSign ? signedText(value) : QString::number(value), unit),
                            f->missionId});
         }
         return marks;
     };
-    m_landings->setMarks(marksOf(&FlownFlight::landingFpm, " ft/min", false), {{kFirmLandingFpm, "firm"}, {kHardLandingFpm, "hard"}});
-    m_delays->setMarks(marksOf(&FlownFlight::arrivalDelayMin, " min", true), {{double(Debrief::kOnTimeMinutes), "late"}});
+    m_landings->setMarks(marksOf(&FlownFlight::landingFpm, " ft/min", false), {{kFirmLandingFpm, tl("firm")}, {kHardLandingFpm, tl("hard")}});
+    m_delays->setMarks(marksOf(&FlownFlight::arrivalDelayMin, " min", true), {{double(Debrief::kOnTimeMinutes), tl("late")}});
     m_fuel->setMarks(marksOf(&FlownFlight::fuelDifferencePct, " %", true));
 }
 
 void StatisticsDialog::showMap() {
     QDialog dialog(this);
-    dialog.setWindowTitle("Flown Routes");
+    dialog.setWindowTitle(tl("Flown Routes"));
     dialog.resize(1100, 720);
     auto* layout = new QVBoxLayout(&dialog);
     auto* map = new FlightWeatherMapWidget(m_controller->osmTileProvider(), &dialog);
@@ -314,14 +315,14 @@ void StatisticsDialog::showMap() {
     }
     map->setPlanning(true);
     map->setFollowAircraft(false);
-    map->setMissionRoute(QString("%1 FLIGHTS, %2 ROUTES, %3 AIRPORTS").arg(flights).arg(routes.size()).arg(airports.size()), {}, {}, nullptr, {});
-    map->setLinkStatus(XPlaneLinkState::Disconnected, "A WIDER LINE HAS MORE FLIGHTS");
+    map->setMissionRoute(tl("%1 FLIGHTS, %2 ROUTES, %3 AIRPORTS").arg(flights).arg(routes.size()).arg(airports.size()), {}, {}, nullptr, {});
+    map->setLinkStatus(XPlaneLinkState::Disconnected, tl("A WIDER LINE HAS MORE FLIGHTS"));
     map->setFlownRoutes(routes);
     layout->addWidget(map, 1);
 
     auto* bar = new QHBoxLayout();
-    bar->addWidget(new QLabel("Point at an airport for its routes. Drag to move the map, turn the wheel to zoom.", &dialog), 1);
-    auto* close = new QPushButton("Close", &dialog);
+    bar->addWidget(new QLabel(tl("Point at an airport for its routes. Drag to move the map, turn the wheel to zoom."), &dialog), 1);
+    auto* close = new QPushButton(tl("Close"), &dialog);
     connect(close, &QPushButton::clicked, &dialog, &QDialog::accept);
     bar->addWidget(close);
     layout->addLayout(bar);

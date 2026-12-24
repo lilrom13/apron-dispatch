@@ -1,5 +1,6 @@
 #include "AirportsApiClient.h"
 #include "domain/AppInfo.h"
+#include "domain/Language.h"
 
 #include <QHash>
 #include <QJsonArray>
@@ -165,7 +166,7 @@ void AirportsApiClient::fetchCountriesPage(
 
         const QJsonDocument doc = QJsonDocument::fromJson(body);
         if (!doc.isObject()) {
-            emit countriesFailed("Invalid response from Airports API.");
+            emit countriesFailed(tl("Invalid response from Airports API."));
             return;
         }
 
@@ -237,7 +238,7 @@ void AirportsApiClient::searchAirports(const AirportSearchQuery& query) {
 
         const QJsonDocument doc = QJsonDocument::fromJson(body);
         if (!doc.isObject()) {
-            emit airportsFailed("Invalid JSON response from Airports API.");
+            emit airportsFailed(tl("Invalid JSON response from Airports API."));
             return;
         }
 
@@ -261,7 +262,7 @@ void AirportsApiClient::searchAirports(const AirportSearchQuery& query) {
 void AirportsApiClient::lookupAirportByCode(const QString& code) {
     const QString cleaned = code.trimmed().toUpper();
     if (cleaned.isEmpty()) {
-        emit airportLookupFailed("Enter an ICAO or airport code first.");
+        emit airportLookupFailed(tl("Enter an ICAO or airport code first."));
         return;
     }
 
@@ -283,7 +284,7 @@ void AirportsApiClient::lookupAirportByCode(const QString& code) {
 
         if (netErr != QNetworkReply::NoError) {
             if (httpStatus == 404) {
-                emit airportLookupFailed(QString("Airport code '%1' not found in AirportsAPI.").arg(cleaned));
+                emit airportLookupFailed(tl("Airport code '%1' not found in AirportsAPI.").arg(cleaned));
             } else {
                 emit airportLookupFailed(extractJsonApiError(body, errStr));
             }
@@ -292,7 +293,7 @@ void AirportsApiClient::lookupAirportByCode(const QString& code) {
 
         const QJsonDocument doc = QJsonDocument::fromJson(body);
         if (!doc.isObject() || !doc.object().value("data").isObject()) {
-            emit airportLookupFailed("Unexpected response format from AirportsAPI.");
+            emit airportLookupFailed(tl("Unexpected response format from AirportsAPI."));
             return;
         }
 

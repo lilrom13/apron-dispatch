@@ -1,5 +1,6 @@
 #include "Daylight.h"
 #include "Geo.h"
+#include "Language.h"
 
 #include <QHash>
 #include <QLocale>
@@ -139,19 +140,19 @@ LocalTimes localTimes(const Airport& airport, const QDateTime& when) {
     if (zone) {
         const int offset = zone->zone.offsetFromUtc(when);
         const int minutes = std::abs(offset) / 60;
-        out.time = QString("%1%2 (UTC%3%4%5)").arg(zone->guessed ? "ABOUT " : "", text(when), offset < 0 ? "-" : "+").arg(minutes / 60)
+        out.time = QString("%1%2 (UTC%3%4%5)").arg(zone->guessed ? tl("ABOUT ") : "", text(when), offset < 0 ? "-" : "+").arg(minutes / 60)
                        .arg(minutes % 60 ? QString(":%1").arg(minutes % 60, 2, 10, QChar('0')) : QString());
     }
     const SunTimes sun = sunTimes(airport.latitude, airport.longitude, when);
-    if (sun.riseUtc.isValid()) out.sun = QString("SUN %1-%2%3").arg(text(sun.riseUtc), text(sun.setUtc), zone ? " LOCAL" : "Z");
-    else out.sun = sun.upAllDay ? "SUN UP ALL DAY" : "NO SUNRISE TODAY";
+    if (sun.riseUtc.isValid()) out.sun = tl("SUN %1-%2%3").arg(text(sun.riseUtc), text(sun.setUtc), zone ? tl(" LOCAL") : "Z");
+    else out.sun = sun.upAllDay ? tl("SUN UP ALL DAY") : tl("NO SUNRISE TODAY");
     out.night = isNight(airport.latitude, airport.longitude, when);
     return out;
 }
 
 QString localTimesText(const LocalTimes& times) {
     QStringList parts;
-    if (times.night) parts << "NIGHT";
+    if (times.night) parts << tl("NIGHT");
     if (!times.time.isEmpty()) parts << times.time;
     if (!times.sun.isEmpty()) parts << times.sun;
     return parts.join(", ");

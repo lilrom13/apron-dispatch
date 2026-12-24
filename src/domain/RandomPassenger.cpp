@@ -1,4 +1,5 @@
 #include "RandomPassenger.h"
+#include "Language.h"
 
 #include <QRandomGenerator>
 
@@ -19,20 +20,20 @@ Passenger randomPassenger(const QList<Passenger>& already, QRandomGenerator& ran
     };
     static const QStringList kDocPrefixes = {"FR", "DE", "CH", "UK", "IT", "ES", "NL", "SE", "US", "AT"};
     static const QStringList kNotes = {
-        "Prefers espresso and sparkling water on boarding.",
-        "Forward club window seat; vegetarian catering.",
-        "Direct ramp transfer arranged at arrival FBO.",
-        "Gluten-free meal requested; carry-on baggage only.",
-        "Quiet cabin preferred -- working en route.",
-        "Still water only; allergic to tree nuts.",
-        "Light Mediterranean platter; 2 hard-shell suitcases.",
-        "Priority customs pre-clearance confirmed.",
-        "Hot towel and green tea service after climb.",
-        "No dietary restrictions; standard bar service.",
-        "Champagne service requested after level-off.",
-        "Chauffeur meeting aircraft airside on arrival.",
-        "Double espresso prior to descent; light briefcase.",
-        "Executive security escort -- aft seat preferred."
+        tl("Prefers espresso and sparkling water on boarding."),
+        tl("Forward club window seat; vegetarian catering."),
+        tl("Direct ramp transfer arranged at arrival FBO."),
+        tl("Gluten-free meal requested; carry-on baggage only."),
+        tl("Quiet cabin preferred -- working en route."),
+        tl("Still water only; allergic to tree nuts."),
+        tl("Light Mediterranean platter; 2 hard-shell suitcases."),
+        tl("Priority customs pre-clearance confirmed."),
+        tl("Hot towel and green tea service after climb."),
+        tl("No dietary restrictions; standard bar service."),
+        tl("Champagne service requested after level-off."),
+        tl("Chauffeur meeting aircraft airside on arrival."),
+        tl("Double espresso prior to descent; light briefcase."),
+        tl("Executive security escort -- aft seat preferred.")
     };
 
     QStringList existingNames;
@@ -71,26 +72,26 @@ Passenger randomPassenger(const QList<Passenger>& already, QRandomGenerator& ran
     if (bagRoll < 12) {
         hasCarryOn = false;
         bagKg = 0;
-        bagNote = "Day trip -- no baggage.";
+        bagNote = tl("Day trip -- no baggage.");
     } else if (bagRoll < 52) {
         hasCarryOn = true;
         bagKg = 7 + random.bounded(4);
-        bagNote = "Carry-on trolley only.";
+        bagNote = tl("Carry-on trolley only.");
     } else if (bagRoll < 88) {
         hasCarryOn = true;
         bagKg = 8 + 14 + random.bounded(10);
-        bagNote = "Carry-on + 1 checked suitcase.";
+        bagNote = tl("Carry-on + 1 checked suitcase.");
     } else {
         hasCarryOn = false;
         bagKg = 15 + random.bounded(10);
-        bagNote = "1 checked suitcase in aft compartment.";
+        bagNote = tl("1 checked suitcase in aft compartment.");
     }
 
     QString note;
     if (role == "Security") {
-        note = "Executive protection escort -- aft seat. " + bagNote;
+        note = tl("Executive protection escort -- aft seat. ") + bagNote;
     } else if (role == "Medical") {
-        note = "Flight medic -- medical kit aft. " + bagNote;
+        note = tl("Flight medic -- medical kit aft. ") + bagNote;
     } else {
         note = kNotes[random.bounded(kNotes.size() - 1)] + " " + bagNote;
     }

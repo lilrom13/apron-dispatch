@@ -1,5 +1,6 @@
 #include "LnmPlanParser.h"
 #include "domain/Geo.h"
+#include "domain/Language.h"
 
 #include <QFile>
 #include <QXmlStreamReader>
@@ -268,11 +269,11 @@ std::optional<LnmPlanParseResult> parseLnmPlanXml(
     }
 
     if (xml.hasError()) {
-        if (errorOut) *errorOut = "XML parse error: " + xml.errorString();
+        if (errorOut) *errorOut = tl("XML parse error: ") + xml.errorString();
         return std::nullopt;
     }
     if (!foundFlightplan || res.route.waypoints.size() < 2) {
-        if (errorOut) *errorOut = "Not a valid Little Navmap .lnmpln flight plan (fewer than 2 waypoints).";
+        if (errorOut) *errorOut = tl("Not a valid Little Navmap .lnmpln flight plan (fewer than 2 waypoints).");
         return std::nullopt;
     }
 
@@ -309,7 +310,7 @@ std::optional<LnmPlanParseResult> parseLnmPlanXml(
 std::optional<LnmPlanParseResult> loadLnmPlanFile(const QString& filePath, QString* errorOut) {
     QFile f(filePath);
     if (!f.open(QIODevice::ReadOnly)) {
-        if (errorOut) *errorOut = "Could not open flight plan file: " + f.errorString();
+        if (errorOut) *errorOut = tl("Could not open flight plan file: ") + f.errorString();
         return std::nullopt;
     }
     return parseLnmPlanXml(f.readAll(), filePath, errorOut);

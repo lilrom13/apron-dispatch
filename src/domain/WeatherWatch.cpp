@@ -3,6 +3,7 @@
 #include "AviationCalc.h"
 #include "Geo.h"
 #include "RunwayPlanning.h"
+#include "Language.h"
 
 #include <QRegularExpression>
 #include <algorithm>
@@ -463,15 +464,15 @@ bool radarConfirmsStormNow(const QList<XPlaneRadarCell>& cells, double latNow, d
 
 QString formatMovementLine(const Vec2& v, double trackTrueDeg) {
     const double spd = v.speed();
-    if (spd < 5.0) return "Nearly stationary";
+    if (spd < 5.0) return tl("Nearly stationary");
     const double tr = geo::toRad(trackTrueDeg);
     // Cross-track component pointing right of track
     const double crossRight = v.east * std::cos(tr) - v.north * std::sin(tr);
     const int kt = static_cast<int>(std::lround(spd));
     if (std::abs(crossRight) >= spd * 0.35) {
-        return QString("Moving onto the route from the %1 at %2 kt").arg(crossRight > 0.0 ? "left" : "right").arg(kt);
+        return tl("Moving onto the route from the %1 at %2 kt").arg(crossRight > 0.0 ? tl("left") : tl("right")).arg(kt);
     }
-    return QString("Moving along the route at %1 kt").arg(kt);
+    return tl("Moving along the route at %1 kt").arg(kt);
 }
 
 QString plainFl(int ft) {
@@ -502,7 +503,7 @@ bool sameHazard(WatchHazardKind kindA, double fromA, double toA, int baseA, int 
 struct BriefingMatch {
     bool known = false;
     bool significantChange = true;
-    QString note = "Not in the briefing";
+    QString note = tl("Not in the briefing");
 };
 
 BriefingMatch compareWithBriefing(const WatchHazard& h, const WeatherWatchInput& in, const WeatherWatchSettings& cfg) {
@@ -532,7 +533,7 @@ BriefingMatch compareWithBriefing(const WatchHazard& h, const WeatherWatchInput&
                               (briefedLen <= 0.0 || newLen >= briefedLen * (1.0 + cfg.growthRatioThreshold));
             out.known = true;
             out.significantChange = escalated || grew;
-            out.note = out.significantChange ? "Worse than briefed" : "In the briefing";
+            out.note = out.significantChange ? tl("Worse than briefed") : tl("In the briefing");
             if (!out.significantChange) return out;
         }
         return out;
@@ -559,10 +560,10 @@ BriefingMatch compareWithBriefing(const WatchHazard& h, const WeatherWatchInput&
             out.known = true;
             if (static_cast<int>(h.level) > static_cast<int>(briefedLevel)) {
                 out.significantChange = true;
-                out.note = "Worse than briefed";
+                out.note = tl("Worse than briefed");
             } else {
                 out.significantChange = false;
-                out.note = "In the briefing";
+                out.note = tl("In the briefing");
             }
         }
         return out;
@@ -940,10 +941,10 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
                          h.distanceAheadNm = std::max(0.0, ahead[a].aheadNm);
                          h.reachedUtc = ahead[a].arrivalUtc;
                          h.movementLine = formatMovementLine(evals[a].stormV, ahead[a].sample.trackTrue);
-                         h.title = "Storm on route";
+                         h.title = tl("Storm on route");
                          const int fromAhead = static_cast<int>(std::lround(ahead[a].aheadNm));
                          const int toAhead = static_cast<int>(std::lround(ahead[b].aheadNm));
-                         h.lines << QString("%1 to %2 NM ahead, tops %3, %4 % cover")
+                         h.lines << tl("%1 to %2 NM ahead, tops %3, %4 % cover")
                                         .arg(fromAhead).arg(std::max(fromAhead, toAhead)).arg(plainFl(h.topFt)).arg(std::lround(peakCov));
                          if (cfg.useMovement) h.lines << h.movementLine;
 
@@ -967,7 +968,7 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
                          h.toNm = ahead[b].sample.nm;
                          h.distanceAheadNm = std::max(0.0, ahead[a].aheadNm);
                          h.reachedUtc = ahead[a].arrivalUtc;
-                         h.title = "Storm passing near route (10-20 NM)";
+                         h.title = tl("Storm passing near route (10-20 NM)");
                          st.nearbyHazards << h;
                      });
 
@@ -996,10 +997,10 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
                          h.value = peakEdr;
                          h.distanceAheadNm = std::max(0.0, ahead[a].aheadNm);
                          h.reachedUtc = ahead[a].arrivalUtc;
-                         h.title = peakEdr >= cfg.turbWarningEdr ? "Severe turbulence on route" : "Moderate turbulence on route";
+                         h.title = peakEdr >= cfg.turbWarningEdr ? tl("Severe turbulence on route") : tl("Moderate turbulence on route");
                          const int fromAhead = static_cast<int>(std::lround(ahead[a].aheadNm));
                          const int toAhead = static_cast<int>(std::lround(ahead[b].aheadNm));
-                         h.lines << QString("%1 to %2 NM ahead, near %3, EDR %4")
+                         h.lines << tl("%1 to %2 NM ahead, near %3, EDR %4")
                                         .arg(fromAhead).arg(std::max(fromAhead, toAhead))
                                         .arg(plainFl(static_cast<int>(ahead[a].altFt))).arg(peakEdr, 0, 'f', 2);
                          if (peakEdr >= cfg.turbWarningEdr) h.level = WatchAlertLevel::Warning;
@@ -1026,10 +1027,10 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
                          h.value = lengthNm;
                          h.distanceAheadNm = std::max(0.0, ahead[a].aheadNm);
                          h.reachedUtc = ahead[a].arrivalUtc;
-                         h.title = "Icing conditions on route";
+                         h.title = tl("Icing conditions on route");
                          const int fromAhead = static_cast<int>(std::lround(ahead[a].aheadNm));
                          const int toAhead = static_cast<int>(std::lround(ahead[b].aheadNm));
-                         h.lines << QString("%1 to %2 NM ahead (%3 NM stretch), cloud 0 to -20 C")
+                         h.lines << tl("%1 to %2 NM ahead (%3 NM stretch), cloud 0 to -20 C")
                                         .arg(fromAhead).arg(std::max(fromAhead, toAhead)).arg(std::lround(lengthNm));
                          h.level = lengthNm >= cfg.icingCautionLengthNm ? WatchAlertLevel::Caution : WatchAlertLevel::None;
 
@@ -1071,10 +1072,10 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
             h.reachedUtc = destEtaUtc;
             h.level = (warnCeil || warnVis) ? WatchAlertLevel::Warning
                     : (cautCeil || cautVis) ? WatchAlertLevel::Caution : WatchAlertLevel::None;
-            h.title = QString("%1 %2 below limits").arg(isArr ? "Destination" : "Alternate", h.airportIcao);
+            h.title = tl("%1 %2 below limits").arg(isArr ? tl("Destination") : tl("Alternate"), h.airportIcao);
             QStringList bits;
-            if (wx.ceilingFt) bits << QString("ceiling %1 ft").arg(*wx.ceilingFt);
-            if (visSm) bits << QString("vis %1 SM").arg(*visSm, 0, 'f', 1);
+            if (wx.ceilingFt) bits << tl("ceiling %1 ft").arg(*wx.ceilingFt);
+            if (visSm) bits << tl("vis %1 SM").arg(*visSm, 0, 'f', 1);
             if (!wx.flightCategory.isEmpty()) bits << wx.flightCategory;
             h.lines << bits.join(", ");
             clearablePresence << h;
@@ -1100,8 +1101,8 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
                 h.level = xw > in.maxCrosswindKts ? WatchAlertLevel::Warning
                         : xw >= in.maxCrosswindKts * cfg.crosswindCautionFactor ? WatchAlertLevel::Caution
                         : WatchAlertLevel::None;
-                h.title = QString("Crosswind on %1 RWY %2").arg(h.airportIcao, in.arrivalRunway->ident);
-                h.lines << QString("Crosswind %1 kt (limit %2 kt), wind %3")
+                h.title = tl("Crosswind on %1 RWY %2").arg(h.airportIcao, in.arrivalRunway->ident);
+                h.lines << tl("Crosswind %1 kt (limit %2 kt), wind %3")
                                .arg(std::lround(xw)).arg(in.maxCrosswindKts).arg(formatWind(wx));
                 clearablePresence << h;
                 if (h.level != WatchAlertLevel::None) {
@@ -1129,8 +1130,8 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
             h.value = estLandingFuel;
             h.level = estLandingFuel < in.reserveFuelLbs ? WatchAlertLevel::Warning
                     : estLandingFuel < cautionLimit ? WatchAlertLevel::Caution : WatchAlertLevel::None;
-            h.title = "Low estimated landing fuel";
-            h.lines << QString("Estimated %1 at landing (reserve %2)").arg(weightText(std::lround(std::max(0.0, estLandingFuel)))).arg(weightText(in.reserveFuelLbs));
+            h.title = tl("Low estimated landing fuel");
+            h.lines << tl("Estimated %1 at landing (reserve %2)").arg(weightText(std::lround(std::max(0.0, estLandingFuel)))).arg(weightText(in.reserveFuelLbs));
             clearablePresence << h;
             if (h.level != WatchAlertLevel::None) detected << h;
         }
@@ -1156,7 +1157,7 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
                                   c.kind, c.fromNm, c.toNm, c.baseFt, c.topFt, {}, cfg.sameHazardDistanceNm);
             });
             if (!stillThere) {
-                st.clearedBriefedNotes << QString("Briefed %1 (%2-%3 NM) cleared").arg(bh.kind).arg(bh.fromNm).arg(bh.toNm);
+                st.clearedBriefedNotes << tl("Briefed %1 (%2-%3 NM) cleared").arg(bh.kind).arg(bh.fromNm).arg(bh.toNm);
             }
         }
     }
@@ -1285,7 +1286,7 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
                 a.acknowledged = false;
                 a.revision++;
                 a.sound = true;
-                if (escalated) a.note = "Escalated";
+                if (escalated) a.note = tl("Escalated");
                 out.toSend << a;
             } else if (movedSignificantly) {
                 a.sound = false;
@@ -1336,7 +1337,7 @@ WeatherWatchOutput evaluateWeatherWatch(const WeatherWatchInput& in,
                                 a.toNm <= aircraftNm;
             a.lifecycle = WatchAlertLifecycle::Cleared;
             a.clearedUtc = in.nowUtc;
-            a.clearReason = passed ? "passed" : "improved";
+            a.clearReason = passed ? tl("passed") : tl("improved");
             a.sound = false;
             out.toClear << qMakePair(a.id, a.clearReason);
         }

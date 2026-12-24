@@ -4,6 +4,7 @@
 #include "Geo.h"
 #include "RouteWeather.h"
 #include "RunwayPlanning.h"
+#include "Language.h"
 
 #include <QStringList>
 #include <algorithm>
@@ -12,32 +13,32 @@
 namespace apron {
 
 QString weatherSourceLine(const WeatherBriefing& briefing) {
-    if (briefing.stations.isEmpty()) return "Not fetched";
+    if (briefing.stations.isEmpty()) return tl("Not fetched");
     const QDateTime fetched = parseUtcDateTime(briefing.fetchedAtUtc);
-    const QString at = fetched.isValid() ? ", fetched " + formatUtcTimeOnly(fetched) : QString();
-    if (briefing.source.isEmpty()) return "Real world (aviationweather.gov)" + at;
+    const QString at = fetched.isValid() ? tl(", fetched ") + formatUtcTimeOnly(fetched) : QString();
+    if (briefing.source.isEmpty()) return tl("Real world (aviationweather.gov)") + at;
     return (briefing.source.startsWith("X-Plane", Qt::CaseInsensitive) ? briefing.source : "X-Plane: " + briefing.source) + at;
 }
 
 static QString windPart(const WindComponents& w) {
-    const QString along = w.headwindKts >= 0 ? QString("head %1 kt").arg(w.headwindKts) : QString("TAIL %1 kt").arg(w.tailwindKts());
+    const QString along = w.headwindKts >= 0 ? tl("head %1 kt").arg(w.headwindKts) : tl("TAIL %1 kt").arg(w.tailwindKts());
     if (w.crosswindKts == 0) return along;
-    return QString("%1, cross %2 kt %3").arg(along).arg(w.crosswindKts).arg(w.fromRight ? "R" : "L");
+    return tl("%1, cross %2 kt %3").arg(along).arg(w.crosswindKts).arg(w.fromRight ? tl("R", "side") : tl("L", "side"));
 }
 
 QString recommendedRunwayText(const Airport& airport, const StationWeather* weather, bool forLanding,
                               int preferMinLengthFt, const QString& plannedIdent) {
     const RunwaySelection best = selectRunway(airport, {}, {}, weather, preferMinLengthFt, forLanding);
-    if (!best.end) return "no runway data";
+    if (!best.end) return tl("no runway data");
     QString text = "RWY " + best.end->ident;
     if (best.source == RunwaySource::BestWind && weather && weather->windDirDegTrue) {
         text += "  " + windPart(windComponents(best.end->headingTrue, *weather->windDirDegTrue, weather->windSpeedKts));
     } else {
         text += weather && (weather->windVariable || weather->windSpeedKts == 0) && !weather->metarRaw.isEmpty()
-                    ? "  (calm or variable wind: longest)" : "  (no wind: longest)";
+                    ? tl("  (calm or variable wind: longest)") : tl("  (no wind: longest)");
     }
     const QString planned = normalizeRunwayIdent(plannedIdent);
-    if (!planned.isEmpty() && planned != best.end->ident) text += QString("  (planned %1)").arg(planned);
+    if (!planned.isEmpty() && planned != best.end->ident) text += tl("  (planned %1)").arg(planned);
     return text;
 }
 
@@ -45,13 +46,13 @@ QString stationWeatherLine(const QString& role, const Airport& airport, const St
                            const QString& runwayText) {
     const bool reported = weather && !weather->metarRaw.isEmpty();
     const QString cat = reported && !weather->flightCategory.isEmpty() ? weather->flightCategory : QString("---");
-    const QString wind = reported ? formatWind(*weather) : QString("no report");
+    const QString wind = reported ? formatWind(*weather) : tl("no report");
     return QString("%1 %2  %3  %4  %5").arg(role, airport.icao.leftJustified(4), cat.leftJustified(4), wind.leftJustified(12), runwayText);
 }
 
 QString hazardLocationText(const RouteHazard& h, const QString& departureIcao, const QList<RouteWaypoint>& waypoints) {
     const QString stretch = h.toNm > h.fromNm ? QString("%1-%2 NM").arg(h.fromNm).arg(h.toNm) : QString("%1 NM").arg(h.fromNm);
-    QString where = QString("%1 after %2").arg(stretch, departureIcao.isEmpty() ? QString("departure") : departureIcao);
+    QString where = tl("%1 after %2").arg(stretch, departureIcao.isEmpty() ? tl("departure") : departureIcao);
 
     // The waypoint nearest the middle of the stretch, counted along the route
     constexpr double kNearNm = 30.0;
@@ -72,13 +73,13 @@ QString hazardLocationText(const RouteHazard& h, const QString& departureIcao, c
             nearest = wp.ident;
         }
     }
-    if (!nearest.isEmpty()) where += ", near " + nearest;
+    if (!nearest.isEmpty()) where += tl(", near ") + nearest;
 
     if (h.kind == RouteHazard::kStorm) {
-        return QString("Storms %1, tops %2, up to %3 % of the area").arg(where, formatLevel(h.topFt)).arg(std::lround(h.value));
+        return tl("Storms %1, tops %2, up to %3 % of the area").arg(where, formatLevel(h.topFt)).arg(std::lround(h.value));
     }
-    const QString level = h.topFt > h.baseFt ? formatLevel(h.baseFt) + " to " + formatLevel(h.topFt) : formatLevel(h.baseFt);
-    return QString("%1 turbulence %2, %3").arg(h.severe ? "SEVERE" : "Moderate", where, level);
+    const QString level = h.topFt > h.baseFt ? formatLevel(h.baseFt) + tl(" to ") + formatLevel(h.topFt) : formatLevel(h.baseFt);
+    return tl("%1 turbulence %2, %3").arg(h.severe ? tl("SEVERE") : tl("Moderate"), where, level);
 }
 
 namespace {
@@ -149,17 +150,17 @@ std::optional<LevelAdvice> recommendCruiseLevel(const RouteForecast& forecast, c
 }
 
 static QString windAndHazards(int headwindKts, int hazards) {
-    const QString wind = headwindKts == 0 ? QString("no head- or tailwind")
-        : QString("%1 %2 kt").arg(headwindKts > 0 ? "headwind" : "tailwind").arg(std::abs(headwindKts));
-    const QString haz = hazards == 0 ? QString("no hazards") : QString("%1 hazard%2").arg(hazards).arg(hazards == 1 ? "" : "s");
+    const QString wind = headwindKts == 0 ? tl("no head- or tailwind")
+        : QString("%1 %2 kt").arg(headwindKts > 0 ? tl("headwind", "level") : tl("tailwind", "level")).arg(std::abs(headwindKts));
+    const QString haz = hazards == 0 ? tl("no hazards") : tl("%1 hazard%2").arg(hazards).arg(hazards == 1 ? "" : "s");
     return wind + ", " + haz;
 }
 
 QString levelAdviceText(const LevelAdvice& a) {
     if (a.isPlanned()) {
-        return QString("%1 (planned) recommended: %2.").arg(formatLevel(a.altitudeFt), windAndHazards(a.headwindKts, a.hazards));
+        return tl("%1 (planned) recommended: %2.").arg(formatLevel(a.altitudeFt), windAndHazards(a.headwindKts, a.hazards));
     }
-    return QString("%1 recommended: %2 (planned %3: %4).")
+    return tl("%1 recommended: %2 (planned %3: %4).")
         .arg(formatLevel(a.altitudeFt), windAndHazards(a.headwindKts, a.hazards), formatLevel(a.plannedFt),
              windAndHazards(a.plannedHeadwindKts, a.plannedHazards));
 }

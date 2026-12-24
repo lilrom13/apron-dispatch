@@ -1,6 +1,7 @@
 #include "MissionTableModel.h"
 #include "app/Theme.h"
 #include "domain/AviationCalc.h"
+#include "domain/Language.h"
 
 #include <QBrush>
 #include <QColor>
@@ -73,8 +74,8 @@ const Aircraft* MissionTableModel::findAircraft(const QString& id) const {
 QVariant MissionTableModel::headerData(int section, Qt::Orientation orientation, int role) const {
     if (orientation != Qt::Horizontal || role != Qt::DisplayRole) return {};
     switch (section) {
-        case ColCode: return "MISSION ID";
-        case ColStatus: return "STATUS";
+        case ColCode: return tl("MISSION ID");
+        case ColStatus: return tl("STATUS");
         case ColType: return "TYPE";
         case ColDep: return "DEP";
         case ColArr: return "ARR";
@@ -83,11 +84,11 @@ QVariant MissionTableModel::headerData(int section, Qt::Orientation orientation,
         case ColEta: return "ETA (UTC)";
         case ColDist: return "DIST";
         case ColEte: return "ETE";
-        case ColAircraft: return "AIRCRAFT";
+        case ColAircraft: return tl("AIRCRAFT");
         case ColPax: return "PAX";
-        case ColPayload: return "PAYLOAD";
-        case ColFlags: return "FLAGS";
-        case ColTitle: return "TITLE / REF";
+        case ColPayload: return tl("PAYLOAD");
+        case ColFlags: return tl("FLAGS");
+        case ColTitle: return tl("TITLE / REF");
         default: return {};
     }
 }
@@ -108,8 +109,8 @@ QVariant MissionTableModel::data(const QModelIndex& index, int role) const {
     if (role == HasTablesRole) return metricsAt(index.row()).hasPerformanceTables;
 
     if (role == SearchHaystackRole) {
-        QString hay = m.missionCode + " " + m.title + " " + m.flightType + " " +
-                      status + " " + m.payload.description + " " + m.proposedRoute.routeString;
+        QString hay = m.missionCode + " " + m.title + " " + m.flightType + " " + tl(m.flightType) + " " +
+                      status + " " + tl(status) + " " + m.payload.description + " " + m.proposedRoute.routeString;
         if (dep) hay += " " + dep->icao + " " + dep->city + " " + dep->name;
         if (arr) hay += " " + arr->icao + " " + arr->city + " " + arr->name;
         if (alt) hay += " " + alt->icao + " " + alt->city;
@@ -128,14 +129,14 @@ QVariant MissionTableModel::data(const QModelIndex& index, int role) const {
             QStringList lines;
             for (const auto& a : met.alerts) {
                 const QString lvl = a.level == AlertLevel::Danger ? "DANGER"
-                                  : a.level == AlertLevel::Warning ? "WARN" : "INFO";
+                                  : a.level == AlertLevel::Warning ? tl("WARN") : "INFO";
                 lines << QString("[%1] %2").arg(lvl, a.title);
             }
             return lines.join("\n");
         }
         if (index.column() == ColDist) {
-            return met.distanceFromRoute ? QString("Little Navmap route distance (great circle %1 NM)").arg(met.greatCircleNm)
-                                         : QString("Great-circle distance");
+            return met.distanceFromRoute ? tl("Little Navmap route distance (great circle %1 NM)").arg(met.greatCircleNm)
+                                         : tl("Great-circle distance");
         }
         return {};
     }
@@ -144,7 +145,7 @@ QVariant MissionTableModel::data(const QModelIndex& index, int role) const {
         switch (index.column()) {
             case ColCode: return m.missionCode;
             case ColStatus: return static_cast<int>(m.status);
-            case ColType: return m.flightType;
+            case ColType: return tl(m.flightType);
             case ColDep: return dep ? dep->icao : "ZZZZ";
             case ColArr: return arr ? arr->icao : "ZZZZ";
             case ColAlt: return alt ? alt->icao : "ZZZZ";
@@ -164,8 +165,8 @@ QVariant MissionTableModel::data(const QModelIndex& index, int role) const {
     if (role == Qt::DisplayRole) {
         switch (index.column()) {
             case ColCode: return m.missionCode;
-            case ColStatus: return status.toUpper();
-            case ColType: return m.flightType;
+            case ColStatus: return tl(status).toUpper();
+            case ColType: return tl(m.flightType);
             case ColDep: return dep ? dep->icao : "----";
             case ColArr: return arr ? arr->icao : "----";
             case ColAlt: return alt ? alt->icao : "-";
@@ -173,18 +174,18 @@ QVariant MissionTableModel::data(const QModelIndex& index, int role) const {
             case ColEta: return formatUtcTimeOnly(met.etaUtc);
             case ColDist: return QString("%1 NM%2").arg(met.distanceNm).arg(met.distanceFromRoute ? " R" : "");
             case ColEte: return formatDuration(met.estimatedMinutes);
-            case ColAircraft: return ac ? ac->tailNumber : "UNASSIGNED";
+            case ColAircraft: return ac ? ac->tailNumber : tl("UNASSIGNED");
             case ColPax: return QString::number(met.paxCount);
             case ColPayload:
-                return m.payload.hasPayload ? "YES " + loadText(met.cargoWeightKg).toUpper() : "NO";
+                return m.payload.hasPayload ? tl("YES ") + loadText(met.cargoWeightKg).toUpper() : tl("NO");
             case ColFlags:
                 if (dangers > 0) return QString("DANGER %1").arg(dangers + warnings);
-                if (warnings > 0) return QString("WARN %1").arg(warnings);
+                if (warnings > 0) return tl("WARN %1").arg(warnings);
                 return "OK";
             case ColTitle: {
                 const QString leg = m_tripPlace.value(m.id);
                 if (leg.isEmpty()) return m.title.isEmpty() ? "-" : m.title;
-                return QString("Leg %1  %2").arg(leg, m.title).trimmed();
+                return tl("Leg %1  %2").arg(leg, m.title).trimmed();
             }
             default: return {};
         }
