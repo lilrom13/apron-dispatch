@@ -169,6 +169,7 @@ struct PerformanceTables {
     QString author;
     QString source;
     QString license;
+    QString emergencyChecklists; // text for parseChecklists(), empty = not in the file
     QString fileName;
     QString checksum; // of the file, 8 characters
     int burnCorrectionPct = 0; // not of the file: withBurnCorrection() has changed its fuel figures

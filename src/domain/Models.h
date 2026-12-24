@@ -239,6 +239,7 @@ struct Aircraft {
     int charterPricePerHour = 0; // what a customer pays, for a block hour as planned
     int costPerHour = 0;         // maintenance, insurance, lease: without fuel and crew
     QString checklists; // text for parseChecklists(); empty = those of another tail of its type, else the standard ones
+    QString emergencyChecklists; // same format; empty = those of another tail of its type, else none
     QList<Defect> defects;
     AtcSettings atc;
     QString xplaneFile; // the aircraft to fly it with in X-Plane, see SimFlight.h

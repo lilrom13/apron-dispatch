@@ -1060,7 +1060,10 @@ async function loadKneeboard() {
     return box;
   }));
   checklists = board.checklists || [];
-  $('check-note').textContent = checklists.length ? board.checklistNote || '' : 'No mission yet. Select one in Apron Dispatch, on the live map.';
+  emergencies = board.emergencies || [];
+  checkNote = checklists.length ? board.checklistNote || '' : 'No mission yet. Select one in Apron Dispatch, on the live map.';
+  emergencyNote = emergencies.length ? board.emergencyNote || ''
+    : 'No emergency checklists for this aircraft. Write them in the aircraft window, under Emergency.';
   drawChecklists();
   $('plan-sheet-box').hidden = !board.sheet;
   $('plan-sheet').textContent = board.sheet || '';
@@ -1071,24 +1074,45 @@ async function loadKneeboard() {
 let checklists = [];
 let ticked = new Set();
 let openList = null; // its title
-const itemKey = (list, n) => `${list.title}/${n}/${list.items[n].join('/')}`;
+let emergencies = [];
+let inEmergency = false; // showing the emergency procedures instead of the normal lists
+let openEmergency = null;
+let checkNote = '';
+let emergencyNote = '';
+const shownLists = () => (inEmergency ? emergencies : checklists);
+const itemKey = (list, n) => `${emergencies.includes(list) ? '!' : ''}${list.title}/${n}/${list.items[n].join('/')}`;
 const ticksIn = (list) => list.items.filter((_, n) => ticked.has(itemKey(list, n))).length;
 const isDone = (list) => ticksIn(list) === list.items.length;
 function openChecklists(mission) {
   try { ticked = new Set(JSON.parse(storage.get(`check.${mission}`))); } catch { ticked = new Set(); }
   openList = storage.get(`list.${mission}`);
+  inEmergency = false; // another flight starts on the normal lists
+  openEmergency = null;
   drawChecklists();
 }
+function showOpen(title) {
+  if (inEmergency) openEmergency = title;
+  else {
+    openList = title;
+    storage.set(`list.${notesOf}`, title);
+  }
+}
 function showChecklist(title) {
-  openList = title;
-  storage.set(`list.${notesOf}`, title);
+  showOpen(title);
   drawChecklists();
   $('check-list').scrollTop = 0;
   $('check-tabs').querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 function drawChecklists() {
-  const list = checklists.find((l) => l.title === openList) || checklists.find((l) => !isDone(l)) || checklists[0];
-  $('check-tabs').replaceChildren(...checklists.map((each) => {
+  const lists = shownLists();
+  const open = inEmergency ? openEmergency : openList;
+  // no procedure is picked for you: in an emergency the wrong one must not look like the right one
+  const list = lists.find((l) => l.title === open) || (inEmergency ? null : lists.find((l) => !isDone(l)) || lists[0]);
+  $('page-check').classList.toggle('emergency', inEmergency);
+  $('check-emergency').setAttribute('aria-pressed', inEmergency);
+  $('check-emergency').textContent = inEmergency ? 'Back to normal' : 'Emergency';
+  $('check-note').textContent = inEmergency ? emergencyNote : checkNote;
+  $('check-tabs').replaceChildren(...lists.map((each) => {
     const tab = document.createElement('button');
     const count = document.createElement('small');
     count.textContent = isDone(each) ? 'complete' : `${ticksIn(each)} / ${each.items.length}`;
@@ -1099,10 +1123,10 @@ function drawChecklists() {
     tab.onclick = () => showChecklist(each.title);
     return tab;
   }));
-  $('check-title').textContent = list ? list.title : 'Checklists';
+  $('check-title').textContent = list ? list.title : inEmergency ? 'Emergency' : 'Checklists';
   $('check-count').textContent = list ? `${ticksIn(list)} of ${list.items.length} done` : '';
-  $('check-reset').disabled = !checklists.some(ticksIn);
-  const after = list && isDone(list) ? checklists.slice(checklists.indexOf(list) + 1).find((l) => !isDone(l)) : null;
+  $('check-reset').disabled = ![...checklists, ...emergencies].some(ticksIn);
+  const after = !inEmergency && list && isDone(list) ? lists.slice(lists.indexOf(list) + 1).find((l) => !isDone(l)) : null;
   $('check-next').hidden = !after;
   if (after) {
     $('check-next').textContent = `Next: ${after.title}`;
@@ -1131,8 +1155,7 @@ function drawChecklists() {
     item.onclick = () => {
       if (!ticked.delete(key)) ticked.add(key);
       storage.set(`check.${notesOf}`, JSON.stringify([...ticked]));
-      openList = list.title; // it stays open when it is complete
-      storage.set(`list.${notesOf}`, openList);
+      showOpen(list.title); // it stays open when it is complete
       drawChecklists();
     };
     return item;
@@ -1142,7 +1165,16 @@ $('check-reset').onclick = () => {
   if (!confirm('Untick every item of this mission?')) return;
   ticked.clear();
   storage.set(`check.${notesOf}`, '[]');
+  inEmergency = false;
+  openEmergency = null;
   if (checklists.length) showChecklist(checklists[0].title);
+  else drawChecklists();
+};
+$('check-emergency').onclick = () => {
+  inEmergency = !inEmergency;
+  openEmergency = null;
+  drawChecklists();
+  $('check-list').scrollTop = 0;
 };
 
 // Notes: typed text and lines drawn with a finger or pencil. x and y are thousandths of the width.

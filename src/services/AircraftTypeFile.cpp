@@ -417,6 +417,7 @@ PerformanceTables readFile(const QJsonObject& file) {
     t.author = file.value("author").toString().trimmed();
     t.source = file.value("source").toString().trimmed();
     t.license = file.value("license").toString().trimmed();
+    t.emergencyChecklists = textList(file, "emergencyChecklists").join('\n');
 
     const Values weights(file, "weights");
     t.weights.bowLbs = weights.whole("bowLbs", 100, kMaxWeight);

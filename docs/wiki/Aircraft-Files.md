@@ -51,6 +51,20 @@ One rule for every figure:
 
 Leave a field at 0 to follow the file: when the file is corrected, every aircraft of that type follows. **Reset to Aircraft File** in the aircraft window sets all of them back to 0. Arms, stations and maintenance are kept.
 
+## Emergency checklists
+
+An aircraft file can hold the emergency procedures of its type, one line for each entry, written like the checklists in the [iPad view](Live-Flight-Map.md#checklists):
+
+```json
+"emergencyChecklists": [
+  "# Name of the emergency",
+  "First action ... ANSWER",
+  "Second action ... ANSWER"
+]
+```
+
+Those written in the aircraft window, under **Emergency**, come before these.
+
 ## How the tables are read
 
 - **Takeoff**: the next higher pressure altitude and temperature of the chart, and the weight in between two rows. Below the chart, its lowest values are used, which is on the safe side.

@@ -195,6 +195,7 @@ AircraftDialog::AircraftDialog(const std::optional<Aircraft>& initial, const QLi
     tabs->addTab(buildWeightBalancePage(), "Weight && Balance");
     tabs->addTab(buildLimitsMaintenancePage(), "Limits && Maintenance");
     tabs->addTab(buildChecklistPage(), "Checklists");
+    tabs->addTab(buildEmergencyPage(), "Emergency");
 
     if (initial) {
         applyAircraftToFields(*initial);
@@ -432,6 +433,21 @@ QWidget* AircraftDialog::buildChecklistPage() {
     return page;
 }
 
+QWidget* AircraftDialog::buildEmergencyPage() {
+    auto* page = new QWidget(this);
+    auto* root = new QVBoxLayout(page);
+    auto* how = new QLabel("Emergency procedures for the Checklists page of the iPad view, behind its <b>Emergency</b> button. Written like the "
+                           "checklists, with one <b>#</b> list per emergency. Left empty, those of the aircraft file are used, else those of another aircraft of this type. "
+                           "There are no standard ones: take them from the manual of the aircraft.", page);
+    how->setWordWrap(true);
+    root->addWidget(how);
+    m_emergencies = new QPlainTextEdit(page);
+    m_emergencies->setFont(monoFont(10));
+    m_emergencies->setPlaceholderText("# Name of the emergency\nFirst action ... ANSWER\nSecond action ... ANSWER");
+    root->addWidget(m_emergencies, 1);
+    return page;
+}
+
 const PerformanceTables* AircraftDialog::matchingTables() const {
     Aircraft typed;
     typed.icaoType = m_icaoType->text();
@@ -625,6 +641,7 @@ void AircraftDialog::applyAircraftToFields(const Aircraft& ac) {
     m_charterPrice->setValue(ac.charterPricePerHour);
     m_hourlyCost->setValue(ac.costPerHour);
     m_checklists->setPlainText(ac.checklists);
+    m_emergencies->setPlainText(ac.emergencyChecklists);
     m_payloadBeforeKg = ac.maxPayloadKg;
     m_maxPayload->setValue(shownLoad(ac.maxPayloadKg));
     m_cruise->setValue(ac.cruiseSpeedKts);
@@ -734,6 +751,7 @@ Aircraft AircraftDialog::resultAircraft() const {
     ac.charterPricePerHour = m_charterPrice->value();
     ac.costPerHour = m_hourlyCost->value();
     ac.checklists = m_checklists->toPlainText().trimmed();
+    ac.emergencyChecklists = m_emergencies->toPlainText().trimmed();
     return ac;
 }
 

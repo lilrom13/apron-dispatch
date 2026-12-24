@@ -40,6 +40,7 @@ private:
     QWidget* buildWeightBalancePage();
     QWidget* buildLimitsMaintenancePage();
     QWidget* buildChecklistPage();
+    QWidget* buildEmergencyPage();
     WeightBalanceSpec weightSpecFromFields() const;
     QList<MaintenanceItem> maintenanceFromTable() const;
 
@@ -74,6 +75,7 @@ private:
     QSpinBox* m_baseCycles = nullptr;
     QTableWidget* m_maintTable = nullptr;
     QPlainTextEdit* m_checklists = nullptr;
+    QPlainTextEdit* m_emergencies = nullptr;
 
     QLineEdit* m_tail = nullptr;
     QLineEdit* m_icaoType = nullptr;

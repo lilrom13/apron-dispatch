@@ -90,6 +90,10 @@ nav button[aria-pressed="true"] { background: #24406a; color: #fff; }
 #check-title { font-size: 20px; }
 #check-next { background: #1c8a4a; border-color: #1c8a4a; color: #fff; }
 #check-note { margin: 0; }
+#check-emergency { border-color: #e0524a; color: #ff8a80; }
+#page-check.emergency #check-emergency { background: #b3261e; border-color: #b3261e; color: #fff; }
+#page-check.emergency #check-title { color: #ff8a80; }
+#page-check.emergency #check-list { border-color: #e0524a; }
 #check-list { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 #check-list:empty { display: none; }
 #check-list button {

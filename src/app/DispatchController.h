@@ -297,6 +297,8 @@ public:
     QList<FlownFlight> flownFlights() const;
     // The text of its checklists and, when it is not the aircraft's own, whose it is
     std::pair<QString, QString> checklistsFor(const Aircraft* aircraft) const;
+    // The same for its emergency procedures. There are no standard ones, so both can be empty.
+    std::pair<QString, QString> emergencyChecklistsFor(const Aircraft* aircraft) const;
     BurnHistory burnHistoryOf(const QString& aircraftId) const { return m_burn.value(aircraftId); }
     void reloadAircraftFiles();
     // Checks the file and copies it to aircraftFileTarget.

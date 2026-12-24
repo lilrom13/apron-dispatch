@@ -201,7 +201,8 @@ Card landingCard(const Airport& arr, const MissionMetrics& met) {
 } // namespace
 
 QJsonObject kneeboardJson(const Mission& mission, const MissionInputs& in, const MissionMetrics& met, bool withSheet,
-                          const QString& checklists, const QString& checklistNote, const QList<FlownPoint>& flownPoints) {
+                          const QString& checklists, const QString& checklistNote, const QList<FlownPoint>& flownPoints,
+                          const QString& emergencies, const QString& emergencyNote) {
     QJsonArray cards;
     cards.append(flightCard(mission, in, met).json());
     if (in.dep && met.takeoff && met.takeoff->valid) cards.append(takeoffCard(*in.dep, met).json());
@@ -228,16 +229,21 @@ QJsonObject kneeboardJson(const Mission& mission, const MissionInputs& in, const
         alerts.append(QJsonArray{level, a.title, a.detail});
     }
     QJsonObject root{{"cards", cards}, {"alerts", alerts}};
-    QJsonArray lists;
-    for (const Checklist& list : parseChecklists(checklists)) {
-        QJsonArray items;
-        for (const ChecklistItem& item : list.items) {
-            items.append(QJsonArray{withMissionFigures(item.text, mission, in, met), withMissionFigures(item.answer, mission, in, met)});
+    const auto add = [&](const char* key, const char* noteKey, const QString& text, const QString& note) {
+        QJsonArray lists;
+        for (const Checklist& list : parseChecklists(text)) {
+            QJsonArray items;
+            for (const ChecklistItem& item : list.items) {
+                items.append(QJsonArray{withMissionFigures(item.text, mission, in, met), withMissionFigures(item.answer, mission, in, met)});
+            }
+            lists.append(QJsonObject{{"title", list.title}, {"items", items}});
         }
-        lists.append(QJsonObject{{"title", list.title}, {"items", items}});
-    }
-    if (!lists.isEmpty()) root["checklists"] = lists;
-    if (!lists.isEmpty() && !checklistNote.isEmpty()) root["checklistNote"] = checklistNote;
+        if (lists.isEmpty()) return;
+        root[key] = lists;
+        if (!note.isEmpty()) root[noteKey] = note;
+    };
+    add("checklists", "checklistNote", checklists, checklistNote);
+    add("emergencies", "emergencyNote", emergencies, emergencyNote);
     if (withSheet) root["sheet"] = buildPlainTextBriefing(mission, in, met);
     return root;
 }

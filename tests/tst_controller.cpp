@@ -643,6 +643,18 @@ private slots:
         QVERIFY(m_ctl->saveAircraft(own));
         QCOMPARE(firstTitle(), QString("Mine"));
         QVERIFY(!checklists().contains("checklistNote"));
+        // Emergency procedures: none without any, then those of the same type, then its own
+        QVERIFY(!checklists().contains("emergencies"));
+        const auto firstEmergency = [&]() { return checklists()["emergencies"].toArray().first().toObject()["title"].toString(); };
+        twin.id = m_ctl->data().aircraft.last().id;
+        twin.emergencyChecklists = "# Of the twin\nAlarm ... SILENCE";
+        QVERIFY(m_ctl->saveAircraft(twin));
+        QCOMPARE(firstEmergency(), QString("Of the twin"));
+        QVERIFY(checklists()["emergencyNote"].toString().contains("F-TWIN"));
+        own.emergencyChecklists = "# Mine\nAlarm ... SILENCE";
+        QVERIFY(m_ctl->saveAircraft(own));
+        QCOMPARE(firstEmergency(), QString("Mine"));
+        QVERIFY(!checklists().contains("emergencyNote"));
         DispatchSettings settings = m_ctl->data().settings;
         settings.webServerBriefing = true;
         QVERIFY(m_ctl->saveSettings(m_ctl->data().defaultCaptain, settings));

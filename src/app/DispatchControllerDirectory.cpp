@@ -579,15 +579,34 @@ const PerformanceTables* DispatchController::performanceTablesFor(const Aircraft
     return &it->second;
 }
 
-std::pair<QString, QString> DispatchController::checklistsFor(const Aircraft* aircraft) const {
-    if (aircraft && !aircraft->checklists.trimmed().isEmpty()) return {aircraft->checklists, {}};
-    if (aircraft && !aircraft->icaoType.isEmpty()) {
-        for (const Aircraft& other : data().aircraft) {
-            if (other.icaoType.compare(aircraft->icaoType, Qt::CaseInsensitive) != 0 || other.checklists.trimmed().isEmpty()) continue;
-            return {other.checklists, QString("The checklists of %1, the same type.").arg(other.tailNumber)};
-        }
+namespace {
+
+// Its own text, else that of another aircraft of the same type, with a note saying whose it is
+std::pair<QString, QString> textOfType(const QList<Aircraft>& fleet, const Aircraft* aircraft, QString Aircraft::*text, const QString& what) {
+    if (!aircraft) return {};
+    if (!(aircraft->*text).trimmed().isEmpty()) return {aircraft->*text, {}};
+    if (aircraft->icaoType.isEmpty()) return {};
+    for (const Aircraft& other : fleet) {
+        if (other.icaoType.compare(aircraft->icaoType, Qt::CaseInsensitive) != 0 || (other.*text).trimmed().isEmpty()) continue;
+        return {other.*text, QString("The %1 of %2, the same type.").arg(what, other.tailNumber)};
     }
+    return {};
+}
+
+} // namespace
+
+std::pair<QString, QString> DispatchController::checklistsFor(const Aircraft* aircraft) const {
+    const auto found = textOfType(data().aircraft, aircraft, &Aircraft::checklists, "checklists");
+    if (!found.first.isEmpty()) return found;
     return {standardChecklists(), "Standard checklists for any aircraft. Write those of yours in the aircraft window, under Checklists."};
+}
+
+std::pair<QString, QString> DispatchController::emergencyChecklistsFor(const Aircraft* aircraft) const {
+    if (aircraft && !aircraft->emergencyChecklists.trimmed().isEmpty()) return {aircraft->emergencyChecklists, {}};
+    if (const PerformanceTables* file = performanceTablesFor(aircraft); file && !file->emergencyChecklists.isEmpty()) {
+        return {file->emergencyChecklists, QString("From the aircraft file %1.").arg(file->name)};
+    }
+    return textOfType(data().aircraft, aircraft, &Aircraft::emergencyChecklists, "emergency checklists");
 }
 
 void DispatchController::reloadAircraftFiles() {

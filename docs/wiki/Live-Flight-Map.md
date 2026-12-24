@@ -168,6 +168,10 @@ A line with `#` begins a list, every other line is an item, with its answer afte
 
 An aircraft without checklists uses those of another aircraft with the same ICAO type, otherwise the standard ones. An item loses its tick when its figure changes, for example after more fuel was planned: check it again.
 
+#### Emergency checklists
+
+Write them in the tab **Emergency** of the aircraft, in the same way, with one `#` list per emergency. On the tablet, tap **Emergency** on the Checklists page, then the emergency. They can also come from the [aircraft file](Aircraft-Files.md#emergency-checklists). An aircraft with none of its own uses those of its file, else those of another aircraft with the same ICAO type. There are no standard ones.
+
 If the page does not open:
 
 - Check that both devices are on the same network, and not on a guest Wi-Fi.

@@ -534,8 +534,9 @@ QByteArray WeatherWebServer::kneeboardBytes() const {
     if (mission) {
         const MissionInputs in = m_controller->inputsFor(*mission);
         const auto [checklists, whose] = m_controller->checklistsFor(in.ac);
+        const auto [emergencies, emergenciesOf] = m_controller->emergencyChecklistsFor(in.ac);
         root = kneeboardJson(*mission, in, m_controller->computeMetrics(*mission), m_controller->data().settings.webServerBriefing, checklists, whose,
-                             m_controller->liveNavLog(*mission).flown);
+                             m_controller->liveNavLog(*mission).flown, emergencies, emergenciesOf);
         QJsonArray charts;
         for (const Airport* a : {in.dep, in.arr, in.alt}) {
             const QUrl page = a ? chartLink(m_controller->data().settings.chartWebsite, a->icao) : QUrl();

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Emergency checklists**: write the emergency procedures of an aircraft in its new tab **Emergency**. On the tablet, the **Emergency** button of the Checklists page shows them. An aircraft file can also hold them, as `emergencyChecklists`.
+
 ## 0.3.0-beta.1 (2026-12-23)
 
 ### Added

@@ -240,6 +240,7 @@ constexpr auto aircraftFields = [](auto& io, auto& ac) {
     io.positive("charterPricePerHour", ac.charterPricePerHour);
     io.positive("costPerHour", ac.costPerHour);
     io.filled("checklists", ac.checklists);
+    io.filled("emergencyChecklists", ac.emergencyChecklists);
     io.filled("atcCallsign", ac.atc.callsign);
     io.filled("atcEquipment", ac.atc.equipment);
     io.filled("atcPbn", ac.atc.pbn);

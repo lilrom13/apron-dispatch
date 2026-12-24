@@ -734,6 +734,19 @@ private slots:
         QVERIFY(!withMissionFigures(standardChecklists(), m, in, met).contains('{'));
         QVERIFY(parseChecklists(standardChecklists()).size() >= 7);
         QVERIFY(withMissionFigures(checklistFigures().join(' '), {}, {}, {}).contains("--")); // an empty mission
+
+        // Emergency procedures of an aircraft file
+        QTemporaryDir dir;
+        QFile source(QStringLiteral(APRON_SOURCE_DIR) + "/aircraft-types/example-light-jet.json");
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        QByteArray text = source.readAll();
+        text.insert(text.indexOf('{') + 1, "\"emergencyChecklists\": [\"# Alarm\", \"Bell ... SILENCE\"],");
+        QFile copy(dir.filePath("jet.json"));
+        QVERIFY(copy.open(QIODevice::WriteOnly) && copy.write(text) == text.size());
+        copy.close();
+        const AircraftTypes loaded = loadAircraftTypes({dir.path()});
+        QCOMPARE(loaded.types.size(), 1);
+        QCOMPARE(parseChecklists(loaded.types[0].emergencyChecklists).value(0).title, QString("Alarm"));
     }
 
     void navLogAgreesWithThePlan() {
