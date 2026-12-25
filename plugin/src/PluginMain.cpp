@@ -1,3 +1,4 @@
+#include "ChecklistWindow.h"
 #include "Chime.h"
 #include "Protocol.h"
 #include "TcpClient.h"
@@ -128,6 +129,9 @@ struct PluginContext {
     std::unique_ptr<TcpClient> tcp;
     std::unique_ptr<CockpitChime> chime;
     std::unique_ptr<CockpitVoice> voice;
+    std::unique_ptr<ChecklistWindow> checklists;
+    std::string checklistsMissionId;
+    Rect btnChecklists;
     PluginLinkState linkState;
 
     ViewMode viewMode = ViewMode::Missions;
@@ -824,6 +828,10 @@ void onDrawWindow(XPLMWindowID inWindowID, void* inRefcon) {
     const int lw = static_cast<int>(XPLMMeasureString(xplmFont_Proportional, linkTxt, static_cast<int>(std::strlen(linkTxt))));
     XPLMDrawString(linkCol, r - pad - lw, t - 16, const_cast<char*>(linkTxt), nullptr, xplmFont_Proportional);
 
+    const int checklistsRight = r - pad - lw - 10;
+    ctx->btnChecklists = {checklistsRight - 92, t - 3, checklistsRight, t - 21};
+    drawButton(ctx->btnChecklists, "CHECKLISTS");
+
     // Reset dynamic hitboxes
     ctx->showBtnAck = false;
     ctx->showBtnPager = false;
@@ -1517,6 +1525,11 @@ int onMouseClick(XPLMWindowID, int x, int y, XPLMMouseStatus status, void* inRef
     auto* ctx = static_cast<PluginContext*>(inRefcon);
     if (!ctx) return 1;
 
+    if (status == xplm_MouseDown && ctx->btnChecklists.contains(x, y)) {
+        if (ctx->checklists) ctx->checklists->toggle();
+        return 1;
+    }
+
     // Support smooth click & drag on the Alert Volume slider
     if (ctx->viewMode == ViewMode::AudioSettings) {
         auto updateVolumeFromX = [&](int mx) {
@@ -1736,6 +1749,12 @@ float onFlightLoop(float, float, int, void* inRefcon) {
     for (const std::string& line : poll.lines) {
         const ApplyResult r = applyServerMessage(ctx->linkState, line, wallSec, lowAgl);
         handleAlertTriggers(*ctx, r);
+        if (r.checklistsChanged && ctx->checklists) ctx->checklists->listsChanged();
+    }
+    if (ctx->checklists && ctx->linkState.aircraftConfig.available &&
+        ctx->checklistsMissionId != ctx->linkState.aircraftConfig.missionId) {
+        ctx->checklistsMissionId = ctx->linkState.aircraftConfig.missionId;
+        ctx->checklists->missionChanged();
     }
 
     // Update active mission timeline milestones & completion detection at 5 Hz
@@ -1773,7 +1792,8 @@ enum MenuAction : intptr_t {
     kMenuAck = 5,
     kMenuSound = 6,
     kMenuSpeech = 7,
-    kMenuTest = 8
+    kMenuTest = 8,
+    kMenuChecklists = 9
 };
 
 void syncMenuChecks(PluginContext& ctx) {
@@ -1812,6 +1832,9 @@ void onMenuAction(void* inMenuRef, void* inItemRef) {
             ctx->speechEnabled = !ctx->speechEnabled;
             syncMenuChecks(*ctx);
             saveSettings(*ctx);
+            break;
+        case kMenuChecklists:
+            if (ctx->checklists) ctx->checklists->toggle();
             break;
         case kMenuTest:
             logLine("Test alert");
@@ -1918,6 +1941,7 @@ PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc) {
     g_ctx->menu = XPLMCreateMenu("Apron Dispatch", XPLMFindPluginsMenu(), g_ctx->menuSlot, onMenuAction, g_ctx);
     if (g_ctx->menu) {
         XPLMAppendMenuItem(g_ctx->menu, "Show window", reinterpret_cast<void*>(kMenuShow), 0);
+        XPLMAppendMenuItem(g_ctx->menu, "Checklists", reinterpret_cast<void*>(kMenuChecklists), 0);
         XPLMAppendMenuItem(g_ctx->menu, "Audio & voice...", reinterpret_cast<void*>(kMenuAudio), 0);
         XPLMAppendMenuItem(g_ctx->menu, "Acknowledge alert", reinterpret_cast<void*>(kMenuAck), 0);
         XPLMAppendMenuSeparator(g_ctx->menu);
@@ -1934,6 +1958,10 @@ PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc) {
     g_ctx->cmdAck = XPLMCreateCommand("apron_dispatch/acknowledge", "Acknowledge current Apron Dispatch alert");
     XPLMRegisterCommandHandler(g_ctx->cmdToggle, onCommandToggle, 0, g_ctx);
     XPLMRegisterCommandHandler(g_ctx->cmdAck, onCommandAck, 0, g_ctx);
+
+    g_ctx->checklists = std::make_unique<ChecklistWindow>(g_ctx->linkState.checklists, [](const std::string& text) {
+        if (g_ctx && g_ctx->voice) g_ctx->voice->speak(text, g_ctx->alertVolume);
+    });
 
     XPLMCreateFlightLoop_t fl{};
     fl.structSize = sizeof(fl);
@@ -1954,6 +1982,7 @@ PLUGIN_API void XPluginStop(void) {
     }
     if (g_ctx->cmdToggle) XPLMUnregisterCommandHandler(g_ctx->cmdToggle, onCommandToggle, 0, g_ctx);
     if (g_ctx->cmdAck) XPLMUnregisterCommandHandler(g_ctx->cmdAck, onCommandAck, 0, g_ctx);
+    g_ctx->checklists.reset();
     if (g_ctx->menu) {
         XPLMDestroyMenu(g_ctx->menu);
         g_ctx->menu = nullptr;

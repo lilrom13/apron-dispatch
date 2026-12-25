@@ -26,6 +26,10 @@ add_library(ApronDispatchPlugin MODULE
     src/Chime.cpp
     src/Voice.h
     src/Voice.cpp
+    src/ChecklistRun.h
+    src/ChecklistRun.cpp
+    src/ChecklistWindow.h
+    src/ChecklistWindow.cpp
     src/PluginMain.cpp
 )
 

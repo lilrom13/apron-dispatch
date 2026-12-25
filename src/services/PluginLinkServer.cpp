@@ -30,6 +30,13 @@ QString toPlainAscii(const QString& text) {
     return out.simplified();
 }
 
+// The same, with accented letters kept as their plain letter: checklists are read and spoken
+QString toSpokenAscii(const QString& text) {
+    QString plain = text.normalized(QString::NormalizationForm_D);
+    plain.removeIf([](QChar c) { return c.category() == QChar::Mark_NonSpacing; });
+    return toPlainAscii(plain);
+}
+
 QByteArray jsonLine(const QJsonObject& obj) {
     return QJsonDocument(obj).toJson(QJsonDocument::Compact) + '\n';
 }
@@ -150,6 +157,30 @@ QByteArray PluginLinkServer::encodeAircraftConfig(const PluginAircraftConfig& cf
         {"cgShiftM", std::round(cfg.cgShiftM * 10000.0) / 10000.0},
         {"stationsKg", stations}
     });
+}
+
+QByteArray PluginLinkServer::encodeChecklists(const QList<Checklist>& normal, const QList<Checklist>& emergencies) {
+    QByteArray out = jsonLine({{"type", "checklists_clear"}});
+    for (const bool emergency : {false, true}) {
+        for (const Checklist& list : emergency ? emergencies : normal) {
+            QJsonArray lines;
+            for (const ChecklistItem& item : list.items) {
+                lines.append(toSpokenAscii(item.text));
+                lines.append(toSpokenAscii(item.answer));
+            }
+            const QByteArray line = jsonLine({{"type", "checklist"}, {"emergency", emergency}, {"title", toSpokenAscii(list.title)}, {"lines", lines}});
+            // the plugin would drop a longer one; none is better than one with items missing
+            if (line.size() <= kMaxLineBytes) out += line;
+        }
+    }
+    return out;
+}
+
+void PluginLinkServer::setChecklists(const QList<Checklist>& normal, const QList<Checklist>& emergencies) {
+    const QByteArray lines = encodeChecklists(normal, emergencies);
+    if (lines == m_checklists) return;
+    m_checklists = lines;
+    if (isPluginConnected()) writeLine(m_checklists);
 }
 
 QByteArray PluginLinkServer::encodeFlightLines(const QString& missionId, const QStringList& lines) {
@@ -334,6 +365,7 @@ void PluginLinkServer::onNewConnection() {
         writeLine(encodeStatus(m_status, m_checkedUtc, m_missionCode));
         writeLine(encodeMissions(m_missions, m_selectedMissionId));
         writeLine(encodeAircraftConfig(m_aircraftConfig));
+        writeLine(m_checklists);
         for (const WatchAlert& a : std::as_const(m_openAlerts)) {
             if (a.isOpen()) writeLine(encodeAlert(a, true, alertNowUtc()));
         }

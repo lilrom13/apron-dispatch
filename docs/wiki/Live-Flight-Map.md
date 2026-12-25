@@ -172,6 +172,10 @@ An aircraft without checklists uses those of another aircraft with the same ICAO
 
 Write them in the tab **Emergency** of the aircraft, in the same way, with one `#` list per emergency. On the tablet, tap **Emergency** on the Checklists page, then the emergency. They can also come from the [aircraft file](Aircraft-Files.md#emergency-checklists). An aircraft with none of its own uses those of its file, else those of another aircraft with the same ICAO type. There are no standard ones.
 
+#### In the cockpit
+
+The X-Plane plugin shows the same lists: **CHECKLISTS** in its window, or *Plugins > Apron Dispatch > Checklists*. Click an item to tick it. **READ OUT** says the first open item and waits. Bind these in X-Plane under *Settings > Keyboard* or *Joystick* (search for *checklist*): check the item and go on, next item without checking, say the item again, go back one item, and show or hide the window. They act while a list is open in the window. Ticks stay until another mission is selected or X-Plane is closed.
+
 If the page does not open:
 
 - Check that both devices are on the same network, and not on a guest Wi-Fi.

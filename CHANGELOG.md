@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Checklists in the cockpit**: the plugin has a checklist window (button **CHECKLISTS**, or *Plugins > Apron Dispatch*) with the normal and emergency checklists of the mission. **READ OUT** says one item at a time and waits for you. Bind *check*, *next item*, *say again* and *go back* to keys or joystick buttons in X-Plane's settings.
 - **Emergency checklists**: write the emergency procedures of an aircraft in its new tab **Emergency**. On the tablet, the **Emergency** button of the Checklists page shows them. An aircraft file can also hold them, as `emergencyChecklists`.
 
 ## 0.3.0-beta.1 (2026-12-23)

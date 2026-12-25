@@ -2,6 +2,7 @@
 #include "DispatchController.h"
 #include "WeatherWatchRunner.h"
 #include "domain/AviationCalc.h"
+#include "domain/Checklist.h"
 #include "domain/NavLog.h"
 #include "domain/RouteWeather.h"
 #include "domain/RunwayPlanning.h"
@@ -322,6 +323,7 @@ void DispatchController::syncPluginMissionList() {
 
     // Also push the tracked mission's briefing departure, weight, fuel, and CG configuration.
     PluginAircraftConfig cfg;
+    QList<Checklist> normal, emergencies;
     if (const auto m = findMission(m_trackedMissionId)) {
         cfg.available = true;
         cfg.missionId = m->id;
@@ -377,6 +379,20 @@ void DispatchController::syncPluginMissionList() {
         cfg.baggageKg = static_cast<int>(std::lround(met->baggageWeightKg));
         cfg.cargoKg = static_cast<int>(std::lround(met->cargoWeightKg));
         cfg.plannedCruiseAltFt = met->cruiseAltitudeFt;
+
+        const MissionInputs inputs = inputsFor(*m);
+        const auto filled = [&](const QString& text) {
+            QList<Checklist> lists = parseChecklists(text);
+            for (Checklist& list : lists) {
+                for (ChecklistItem& item : list.items) {
+                    item.text = withMissionFigures(item.text, *m, inputs, *met);
+                    item.answer = withMissionFigures(item.answer, *m, inputs, *met);
+                }
+            }
+            return lists;
+        };
+        normal = filled(checklistsFor(inputs.ac).first);
+        emergencies = filled(emergencyChecklistsFor(inputs.ac).first);
         if (met->wb.available) cfg.bowKg = met->wb.spec.bowLbs / kLbsPerKg;
         cfg.payloadKg = met->wb.available && met->wb.payloadLbs > 0
             ? met->wb.payloadLbs / kLbsPerKg
@@ -413,6 +429,7 @@ void DispatchController::syncPluginMissionList() {
         }
     }
     m_pluginLink->setAircraftConfig(cfg);
+    m_pluginLink->setChecklists(normal, emergencies);
 }
 
 void DispatchController::clearWatchForMissionEnd() {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "domain/Checklist.h"
 #include "domain/WeatherWatch.h"
 
 #include <QDateTime>
@@ -68,7 +69,7 @@ struct PluginAircraftConfig {
 /**
  * Localhost-only TCP server (127.0.0.1:8771) for the X-Plane cockpit plugin.
  * Protocol: newline-delimited UTF-8 JSON (max 16 KB/line), one plugin client at a time.
- * Sends: hello, status, missions, alert, clear, ping. Receives: hello, ack, select_mission, ping.
+ * Sends: hello, status, missions, checklist, alert, clear, ping. Receives: hello, ack, select_mission, ping.
  * Pure QtCore + QtNetwork (zero QtGui/QtWidgets).
  */
 class PluginLinkServer : public QObject {
@@ -94,6 +95,8 @@ public:
     void setMissionList(const QList<PluginMissionItem>& missions, const QString& selectedId);
     const QList<PluginMissionItem>& missionList() const { return m_missions; }
     void setAircraftConfig(const PluginAircraftConfig& config);
+    // The checklists of the tracked mission, figures filled in; sent when they changed
+    void setChecklists(const QList<Checklist>& normal, const QList<Checklist>& emergencies);
     void sendStatus(WeatherWatchStatus status, const QDateTime& checkedUtc, const QString& missionCode);
     void sendMissionStarted(const QString& missionId, bool ok, const QString& message);
     void sendMissionCompleted(const QString& missionId, const QString& message);
@@ -110,6 +113,7 @@ public:
     static QByteArray encodeHello(const QString& appVersion);
     static QByteArray encodeStatus(WeatherWatchStatus status, const QDateTime& checkedUtc, const QString& missionCode);
     static QByteArray encodeMissions(const QList<PluginMissionItem>& missions, const QString& selectedId);
+    static QByteArray encodeChecklists(const QList<Checklist>& normal, const QList<Checklist>& emergencies); // several lines
     static QByteArray encodeAircraftConfig(const PluginAircraftConfig& config);
     static QByteArray encodeMissionStarted(const QString& missionId, bool ok, const QString& message);
     static QByteArray encodeMissionCompleted(const QString& missionId, const QString& message);
@@ -158,6 +162,7 @@ private:
     QString m_missionCode;
     QList<WatchAlert> m_openAlerts;
     QByteArray m_flightLines; // as sent last
+    QByteArray m_checklists = encodeChecklists({}, {});
     QList<PluginMissionItem> m_missions;
     QString m_selectedMissionId;
     PluginAircraftConfig m_aircraftConfig;

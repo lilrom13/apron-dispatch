@@ -1,3 +1,4 @@
+#include "domain/Checklist.h"
 #include "domain/WeatherWatch.h"
 #include "services/PluginLinkServer.h"
 #include "services/TrackFile.h"
@@ -155,6 +156,31 @@ class WeatherWatchTest : public QObject {
     Q_OBJECT
 
 private slots:
+    void cockpitChecklistsArriveAndAreReadOut() {
+        const QByteArray sent = apron::PluginLinkServer::encodeChecklists(
+            apron::parseChecklists("# Before start\nBrake ... SET\nBattery ... ON\n"),
+            apron::parseChecklists("# Alarm\nBell ... SILENCE"));
+        apron_plugin::PluginLinkState state;
+        for (const QByteArray& line : sent.split('\n')) apron_plugin::applyServerMessage(state, line.toStdString(), 0, false);
+        QCOMPARE(state.checklists.size(), size_t(2));
+        QVERIFY(!state.checklists[0].emergency && state.checklists[1].emergency);
+
+        apron_plugin::ChecklistRun run;
+        run.open(state.checklists[0]);
+        QCOMPARE(run.start(), std::string("Before start. Brake, SET"));
+        QCOMPARE(run.cursor(), size_t(0)); // nothing moves on its own
+        QCOMPARE(run.repeat(), std::string("Brake, SET"));
+        QCOMPARE(run.skip(), std::string("Battery, ON"));
+        QCOMPARE(run.back(), std::string("Brake, SET"));
+        QCOMPARE(run.check(), std::string("Battery, ON"));
+        QCOMPARE(run.check(), std::string("Before start complete"));
+        QVERIFY(!run.isReading());
+        QCOMPARE(run.tickedCount(), size_t(2));
+        state.checklists[0].answers[1] = "OFF"; // a changed figure has to be checked again
+        run.update(state.checklists);
+        QCOMPARE(run.tickedCount(), size_t(1));
+    }
+
     // Case 1: Storm on route drifts away before arrival -> no alert
     void case01_stormDriftsAwayNoAlert() {
         const QDateTime t0(QDate(2026, 12, 15), QTime(18, 0), QTimeZone::utc());

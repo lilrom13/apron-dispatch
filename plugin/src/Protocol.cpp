@@ -324,6 +324,7 @@ struct FlatMessage {
     bool sound = false;
     bool voice = true;
     bool acknowledged = false;
+    bool emergency = false;
     std::string reason;
     bool ok = false;
     std::string message;
@@ -440,6 +441,7 @@ bool parseFlatJsonObject(const std::string& line, FlatMessage& out) {
             else if (key == "sound") out.sound = (tok == "true");
             else if (key == "voice") out.voice = (tok == "true");
             else if (key == "acknowledged") out.acknowledged = (tok == "true");
+            else if (key == "emergency") out.emergency = (tok == "true");
             else if (key == "ok") out.ok = (tok == "true");
             else if (key == "available") out.available = (tok == "true");
             else if (key == "hasDeparturePos") out.hasDeparturePos = (tok == "true");
@@ -625,6 +627,25 @@ ApplyResult applyServerMessage(PluginLinkState& state, const std::string& line, 
     if (msg.type == "flight_info") {
         state.flightInfoMissionId = std::move(msg.missionId);
         state.flightInfo = std::move(msg.lines);
+        return res;
+    }
+
+    if (msg.type == "checklists_clear") {
+        state.checklists.clear();
+        res.checklistsChanged = true;
+        return res;
+    }
+
+    if (msg.type == "checklist") { // one list in a message: all of them would be too long for a line
+        CockpitChecklist list;
+        list.emergency = msg.emergency;
+        list.title = std::move(msg.title);
+        for (size_t i = 0; i + 1 < msg.lines.size(); i += 2) { // item, answer, item, answer ...
+            list.items.push_back(std::move(msg.lines[i]));
+            list.answers.push_back(std::move(msg.lines[i + 1]));
+        }
+        if (!list.items.empty()) state.checklists.push_back(std::move(list));
+        res.checklistsChanged = true;
         return res;
     }
 

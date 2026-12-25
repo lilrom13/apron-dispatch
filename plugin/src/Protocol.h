@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ChecklistRun.h"
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -171,6 +173,7 @@ struct ApplyResult {
     bool isPing = false;
     bool openWindow = false;
     bool newAlertArrived = false;
+    bool checklistsChanged = false;
     bool missionStartedReply = false;
     bool missionStartedOk = false;
     std::string missionStartedMessage;
@@ -204,6 +207,7 @@ struct PluginLinkState {
     std::string completedMessage;
     std::string flightInfoMissionId;
     std::vector<std::string> flightInfo; // the next point and the fuel, ready to show
+    std::vector<CockpitChecklist> checklists; // of the tracked mission's aircraft
 
     std::vector<CockpitAlert> alerts;
     size_t currentIndex = 0;
